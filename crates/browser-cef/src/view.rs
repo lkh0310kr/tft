@@ -577,9 +577,6 @@ impl Render for BrowserView {
             )
             .on_mouse_move(cx.listener(|view, event: &MouseMoveEvent, _, _| view.mouse_move(event)))
             .on_scroll_wheel(cx.listener(|view, event: &ScrollWheelEvent, _, _| view.wheel(event)))
-            .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
-                view.key_down(event, window, cx)
-            }))
             .child(
                 canvas(
                     {
@@ -634,6 +631,9 @@ impl Render for BrowserView {
             .flex_col()
             .track_focus(&self.focus)
             .key_context("Browser")
+            .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                view.key_down(event, window, cx)
+            }))
             .bg(tokens.background_primary)
             .text_color(tokens.text_normal)
             .child(toolbar)
