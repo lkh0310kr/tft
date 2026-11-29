@@ -144,6 +144,7 @@ pub enum Command {
         id: u64,
     },
     HideAll,
+    Print,
     Download {
         url: String,
     },

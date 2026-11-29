@@ -150,7 +150,7 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 | UI-018 | navigator.clipboard.readText/이미지 붙여넣기, 권한 처리 | ❌ FAIL | clipboard 읽기/이미지 붙여넣기 권한 처리 없음 | TODO |
 | UI-019 | 전체화면 API(비디오/페이지), Esc 해제와 gpui 레이아웃 연동 | ❌ FAIL | fullscreen resolved=False (no fullscreen handler) | TODO |
 | UI-020 | 네이티브 파일 열기/저장 대화상자 연동(현재는 테스트용 고정 경로) | ✅ PASS | 다운로드 저장 시 macOS 네이티브 Save 패널 확인 | TODO |
-| UI-021 | 인쇄/PDF 저장, 내장 PDF 뷰어 | ❌ FAIL | 인쇄/PDF 저장/내장 PDF 뷰어 없음 | TODO |
+| UI-021 | 인쇄/PDF 저장, 내장 PDF 뷰어 | 🟡 부분 | browser:print가 CEF 인쇄 대화상자를 연다. PDF 저장/내장 뷰어 없음 | TODO |
 | UI-022 | 접근성(스크린 리더)·키보드만으로 조작 | ⬜ TODO | 접근성/스크린 리더 미검증 | TODO |
 
 ## WEB
@@ -221,7 +221,7 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 
 ## 요약
 
-✅ PASS 79 · ⬜ TODO 22 · 🚫 N/A 18 · ❌ FAIL 10 · ℹ️ INFO 7 · 🟡 부분 7 · 🧑 수동 6
+✅ PASS 79 · ⬜ TODO 22 · 🚫 N/A 18 · ❌ FAIL 9 · 🟡 부분 8 · ℹ️ INFO 7 · 🧑 수동 6
 
 ## 재현
 

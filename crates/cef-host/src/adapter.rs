@@ -286,6 +286,12 @@ pub fn hide_all() {
     host::hide_all();
 }
 
+pub fn print_page() {
+    if let Some(host) = host(Which::Main) {
+        host.print();
+    }
+}
+
 pub fn download(url: &str) {
     if let Some(host) = host(Which::Main) {
         host.start_download(Some(&CefString::from(url)));

@@ -172,4 +172,5 @@ browser:zoom-in
 browser:zoom-out
 browser:zoom-reset
 browser:devtools
+browser:print
 browser:open-external

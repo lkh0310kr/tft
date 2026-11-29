@@ -155,4 +155,5 @@ browser:zoom-in	Browser: Zoom in
 browser:zoom-out	Browser: Zoom out
 browser:zoom-reset	Browser: Reset zoom
 browser:devtools	Browser: Developer tools
+browser:print	Browser: Print
 browser:open-external	Browser: Open in default browser

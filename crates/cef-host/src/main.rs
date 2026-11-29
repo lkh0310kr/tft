@@ -147,6 +147,7 @@ fn main() {
                     Command::SelectTab { id } => adapter::select_tab(id),
                     Command::CloseTab { id } => adapter::close_tab(id),
                     Command::HideAll => adapter::hide_all(),
+                    Command::Print => adapter::print_page(),
                     Command::Download { url } => adapter::download(&url),
                     Command::FileDialogResult { id, paths } => {
                         adapter::file_dialog_result(id, paths)

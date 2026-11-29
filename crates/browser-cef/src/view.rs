@@ -474,6 +474,10 @@ impl BrowserView {
         cx.notify();
     }
 
+    pub fn print(&mut self) {
+        self.send(HostCommand::Print);
+    }
+
     pub fn open_devtools(&mut self, cx: &mut Context<Self>) {
         let Some(port) = self
             .client

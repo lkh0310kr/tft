@@ -88,7 +88,7 @@ OVERRIDES: dict[str, tuple[str, str]] = {
     "UI-016": (TODO, "인증서 오류/혼합 콘텐츠 미검증"),
     "UI-018": (FAIL, "clipboard 읽기/이미지 붙여넣기 권한 처리 없음"),
     "UI-020": (PASS, "다운로드 저장 시 macOS 네이티브 Save 패널 확인"),
-    "UI-021": (FAIL, "인쇄/PDF 저장/내장 PDF 뷰어 없음"),
+    "UI-021": (PARTIAL, "browser:print가 CEF 인쇄 대화상자를 연다. PDF 저장/내장 뷰어 없음"),
     "UI-022": (TODO, "접근성/스크린 리더 미검증"),
     # WEB
     "WEB-003": (FAIL, "비디오 전체화면/PiP 핸들러 없음. H.264/AAC 코덱도 없음"),

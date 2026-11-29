@@ -163,6 +163,12 @@ mod macos {
             }
         }
 
+        pub(crate) fn print(&self, cx: &mut Context<super::super::Workspace>) {
+            if let Some(view) = self.view.clone() {
+                view.update(cx, |view, _| view.print());
+            }
+        }
+
         pub(crate) fn devtools(&self, cx: &mut Context<super::super::Workspace>) {
             if let Some(view) = self.view.clone() {
                 view.update(cx, |view, cx| view.open_devtools(cx));
@@ -497,6 +503,13 @@ impl super::Workspace {
             let _ = window;
             let _ = cx;
         }
+    }
+
+    pub fn browser_print(&mut self, cx: &mut gpui::Context<Self>) {
+        #[cfg(target_os = "macos")]
+        self.browser.print(cx);
+        #[cfg(not(target_os = "macos"))]
+        let _ = cx;
     }
 
     pub fn browser_devtools(&mut self, cx: &mut gpui::Context<Self>) {
