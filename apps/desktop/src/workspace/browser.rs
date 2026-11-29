@@ -109,10 +109,19 @@ mod macos {
             cx: &mut Context<super::super::Workspace>,
         ) {
             let view = cx.new(|cx| BrowserView::new(1, workspace_tab, url, cx));
-            let subscription = cx.subscribe(&view, move |this, _, event: &BrowserEvent, cx| {
-                let BrowserEvent::StateChanged(state) = event;
-                this.store_browser_state(workspace_tab, state.clone(), cx);
-            });
+            let subscription =
+                cx.subscribe(
+                    &view,
+                    move |this, _, event: &BrowserEvent, cx| match event {
+                        BrowserEvent::StateChanged(state) => {
+                            this.store_browser_state(workspace_tab, state.clone(), cx)
+                        }
+                        BrowserEvent::OpenTab { url, foreground } => {
+                            this.open_browser_url(url, *foreground, cx)
+                        }
+                        BrowserEvent::OpenExternal { url } => cx.open_url(url),
+                    },
+                );
             self.view = Some(view);
             self.subscription = Some(subscription);
         }
@@ -151,6 +160,12 @@ mod macos {
         ) {
             if let Some(view) = self.view.clone() {
                 view.update(cx, |view, cx| view.open_find(window, cx));
+            }
+        }
+
+        pub(crate) fn devtools(&self, cx: &mut Context<super::super::Workspace>) {
+            if let Some(view) = self.view.clone() {
+                view.update(cx, |view, cx| view.open_devtools(cx));
             }
         }
 
@@ -221,6 +236,7 @@ mod macos {
                     "active": find_active,
                 },
                 "zoom": view.read(cx).zoom_level(),
+                "address": view.read(cx).address_text(cx),
                 "active_tab": view.read(cx).live_active_tab(),
                 "overlays": {
                     "popup": {
@@ -298,6 +314,26 @@ impl super::Workspace {
         self.load_tab(cx);
         self.focus_main(window, cx);
         cx.notify();
+    }
+
+    /// Opens a browser tab for a page-requested target (Cmd/middle click).
+    pub fn open_browser_url(&mut self, url: &str, foreground: bool, cx: &mut gpui::Context<Self>) {
+        self.active_group_state.stash_active_tab();
+        let mut tab = Tab::empty(super::ViewMode::Browser);
+        let id = self.browser.allocate_id();
+        set_browser_id(&mut tab, id);
+        set_browser_url(&mut tab, url);
+        let index = tft_app::place_new_tab(
+            &mut self.active_group_state.tabs,
+            self.active_group_state.active_tab,
+            tab,
+        );
+        if foreground {
+            self.active_group_state.active_tab = index;
+            self.load_tab(cx);
+        } else {
+            cx.notify();
+        }
     }
 
     /// `browser:toggle`: leave the browser for the previous tab, or open one.
@@ -460,6 +496,13 @@ impl super::Workspace {
             let _ = window;
             let _ = cx;
         }
+    }
+
+    pub fn browser_devtools(&mut self, cx: &mut gpui::Context<Self>) {
+        #[cfg(target_os = "macos")]
+        self.browser.devtools(cx);
+        #[cfg(not(target_os = "macos"))]
+        let _ = cx;
     }
 
     pub fn browser_find_next(&mut self, forward: bool, cx: &mut gpui::Context<Self>) {

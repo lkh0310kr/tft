@@ -354,6 +354,9 @@ pub fn state() -> RuntimeState {
 }
 
 pub fn navigate(url: &str) {
+    if host::handle_external(url) {
+        return;
+    }
     let browser = host::active_browser();
     if let Some(browser) = browser {
         let frame = browser.main_frame();
@@ -379,6 +382,7 @@ pub fn mouse_button(
     modifiers: u32,
     mouse_up: bool,
     right: bool,
+    middle: bool,
     click_count: usize,
 ) {
     let Some(host) = host(target.which()) else {
@@ -399,6 +403,8 @@ pub fn mouse_button(
         Some(&event),
         if right {
             MouseButtonType::RIGHT
+        } else if middle {
+            MouseButtonType::MIDDLE
         } else {
             MouseButtonType::LEFT
         },

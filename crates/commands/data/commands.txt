@@ -171,4 +171,5 @@ browser:find-previous
 browser:zoom-in
 browser:zoom-out
 browser:zoom-reset
+browser:devtools
 browser:open-external

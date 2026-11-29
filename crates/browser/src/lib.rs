@@ -208,6 +208,15 @@ mod tests {
     }
 
     #[test]
+    fn external_schemes_are_kept() {
+        assert_eq!(
+            normalize_input("mailto:test@example.com"),
+            "mailto:test@example.com"
+        );
+        assert_eq!(normalize_input("tel:+1234"), "tel:+1234");
+    }
+
+    #[test]
     fn empty_input_is_a_blank_page() {
         assert_eq!(normalize_input("   "), "about:blank");
     }

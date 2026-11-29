@@ -68,7 +68,6 @@ OVERRIDES: dict[str, tuple[str, str]] = {
     "INPUT-030": (TODO, "휠 정확도/관성/가로/중첩 스크롤 미검증"),
     "INPUT-031": (FAIL, "key repeat의 IS_REPEAT를 만들지 않음(참고 표도 FAIL)"),
     "INPUT-032": (TODO, "수식키 조합/이벤트 순서 미검증"),
-    "INPUT-034": (FAIL, "가운데 클릭·마우스 뒤로/앞으로 버튼을 보내지 않음; Cmd+클릭 새 탭 없음"),
     "INPUT-035": (FAIL, "드래그&드롭 미구현"),
     "INPUT-036": (PARTIAL, "주소창↔웹 포커스 이동은 확인(INPUT-008). 창 비활성/활성 캐럿은 미검증"),
     "INPUT-037": (TODO, "preventDefault wheel/key 충돌 미검증"),
@@ -81,7 +80,6 @@ OVERRIDES: dict[str, tuple[str, str]] = {
     "NAV-017": (PARTIAL, "CEF progress는 호스트가 기록하지만 pane에 표시하지 않음"),
     # UI
     "UI-003": (PASS, "alert/confirm/prompt가 자동 응답됨(confirm=true, prompt=''). UI는 없음"),
-    "UI-009": (FAIL, "DevTools를 두 번째 windowless surface로 띄우는 UI 없음"),
     "UI-010": (PARTIAL, "기본 항목(뒤로/앞으로/새로고침/복사/전체 선택/링크 열기)만 구현"),
     "UI-011": (FAIL, "이미지 저장/복사, 다운로드 진행률·취소 없음"),
     "UI-012": (FAIL, "카메라/마이크/위치/알림 권한 프롬프트 없음"),
@@ -104,7 +102,6 @@ OVERRIDES: dict[str, tuple[str, str]] = {
     "SEC-002": (NA, "스킴 핸들러/로컬 서버를 노출하지 않음"),
     # PERF / STAB / PKG
     "PERF-003": (TODO, "프레임 파이프라인 비용 미측정"),
-    "STAB-002": (TODO, "렌더러 크래시 복구 미검증"),
     "STAB-003": (TODO, "렌더러 무응답 처리 미검증"),
     "STAB-004": (TODO, "장시간 메모리 누수 미검증"),
     "STAB-005": (TODO, "악성/대용량 페이지 응답성 미검증"),

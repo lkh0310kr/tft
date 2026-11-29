@@ -174,8 +174,12 @@ fn main() {
                                 x,
                                 y,
                                 modifiers,
-                                matches!(kind, MouseKind::Up | MouseKind::RightUp),
+                                matches!(
+                                    kind,
+                                    MouseKind::Up | MouseKind::RightUp | MouseKind::MiddleUp
+                                ),
                                 matches!(kind, MouseKind::RightDown | MouseKind::RightUp),
+                                matches!(kind, MouseKind::MiddleDown | MouseKind::MiddleUp),
                                 click_count as usize,
                             ),
                         }
@@ -297,6 +301,7 @@ fn main() {
                 popup_height: runtime.popup_size.1,
                 widget_visible: runtime.widget_visible,
                 widget_bounds: runtime.widget_bounds,
+                debug_port: host::with(|s| s.debug_port),
             };
             if state != last_state {
                 last_state = state.clone();

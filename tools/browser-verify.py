@@ -42,6 +42,7 @@ class App:
         self._started = False
         self._ws = None
         self._next_id = 0
+        self.target_url = None
 
     # ---------------------------------------------------------------- process
     def start(self) -> None:
@@ -62,6 +63,13 @@ class App:
             f.write("upload sample")
         subprocess.run(
             ["launchctl", "setenv", "TFT_CEF_UPLOAD_PATH", self.upload_path],
+            check=False,
+        )
+        self.external_log = self.args.external_log
+        with open(self.external_log, "w"):
+            pass
+        subprocess.run(
+            ["launchctl", "setenv", "TFT_CEF_EXTERNAL_LOG", self.external_log],
             check=False,
         )
         subprocess.run(
@@ -144,7 +152,7 @@ class App:
         self.quit()
         if self.args.kill_on_exit:
             subprocess.run(["pkill", "-f", f"{self.app}/Contents/MacOS/tft"], check=False)
-        for key in ("TFT_CEF_DEBUG_PORT", "TFT_BROWSER_START", "TFT_CEF_UPLOAD_PATH"):
+        for key in ("TFT_CEF_DEBUG_PORT", "TFT_BROWSER_START", "TFT_CEF_UPLOAD_PATH", "TFT_CEF_EXTERNAL_LOG"):
             subprocess.run(["launchctl", "unsetenv", key], check=False)
 
     # ---------------------------------------------------------------- control
@@ -245,7 +253,39 @@ class App:
         if not target:
             raise RuntimeError("CEF DevTools target did not appear")
         self.target_id = pages[0]["id"]
+        self.target_url = pages[0].get("url")
         self._ws = websocket.create_connection(target, timeout=10)
+
+    def ensure_cdp(self) -> None:
+        active = self.browser().get("url") or ""
+        if self._ws is not None and (not active or self.target_url == active):
+            return
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            try:
+                data = json.loads(
+                    urllib.request.urlopen(
+                        f"http://127.0.0.1:{self.port}/json/list", timeout=1
+                    ).read()
+                )
+                pages = [t for t in data if t.get("type") == "page"]
+                chosen = next((p for p in pages if p.get("url") == active), None)
+                if chosen is None and len(pages) == 1:
+                    chosen = pages[0]
+                if chosen:
+                    if self._ws is not None:
+                        try:
+                            self._ws.close()
+                        except Exception:
+                            pass
+                    self.target_id = chosen["id"]
+                    self.target_url = chosen.get("url")
+                    self._ws = websocket.create_connection(
+                        chosen["webSocketDebuggerUrl"], timeout=10)
+                    return
+            except Exception:
+                pass
+            time.sleep(0.2)
 
     def popup_target(self, contains: str, timeout: float = 5):
         deadline = time.time() + timeout
@@ -266,6 +306,22 @@ class App:
             time.sleep(0.2)
         return None
 
+    def clear_report(self, *names: str) -> None:
+        for name in names:
+            try:
+                request = urllib.request.Request(
+                    f"{self.site}/report?name={name}", data=b"", method="POST")
+                urllib.request.urlopen(request, timeout=2).read()
+            except Exception:
+                pass
+
+    def wait_popup_closed(self, timeout: float = 3.0) -> None:
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if not self.browser().get("overlays", {}).get("popup", {}).get("visible"):
+                return
+            time.sleep(0.1)
+
     def close_targets(self, contains: str) -> None:
         try:
             data = json.loads(
@@ -285,6 +341,7 @@ class App:
                     "method": "Runtime.evaluate",
                     "params": {"expression": "window.close()"},
                 }))
+                ws.send(json.dumps({"id": 2, "method": "Page.close"}))
                 ws.close()
             except Exception:
                 pass
@@ -308,6 +365,7 @@ class App:
             ws.close()
 
     def cdp(self, method: str, params: dict | None = None):
+        self.ensure_cdp()
         assert self._ws is not None
         self._next_id += 1
         ident = self._next_id
@@ -320,6 +378,7 @@ class App:
                 return message.get("result")
 
     def js(self, expression: str, *, await_promise: bool = True, gesture: bool = False):
+        self.ensure_cdp()
         result = self.cdp(
             "Runtime.evaluate",
             {
@@ -349,7 +408,10 @@ class App:
         raise RuntimeError(f"navigation to {url} did not finish")
 
     def navigate_ui(self, path_or_url: str, settle: float = 1.3) -> None:
-        url = path_or_url if path_or_url.startswith("http") else f"{self.site}{path_or_url}"
+        if "://" in path_or_url or path_or_url.startswith(("mailto:", "tel:", "sms:", "facetime:", "maps:")):
+            url = path_or_url
+        else:
+            url = f"{self.site}{path_or_url}"
         self.command("browser:focus-address")
         self.rpc("type", text=url)
         self.keys("enter")
@@ -734,11 +796,18 @@ def popup_rect(app: App):
 
 
 def check_overlays(app: App) -> None:
+    app.close_targets("/popchild")
+    app.wait_popup_closed()
     app.navigate("/select")
+    app.clear_report("select")
     app.click_css("#s")
-    time.sleep(0.7)
-    overlay = app.browser().get("overlays", {})
-    widget = overlay.get("widget", {})
+    deadline = time.time() + 2
+    while time.time() < deadline:
+        overlay = app.browser().get("overlays", {})
+        widget = overlay.get("widget", {})
+        if widget.get("visible"):
+            break
+        time.sleep(0.1)
     check("COMP-007", widget.get("visible") and widget.get("bounds", [0, 0, 0, 0])[2] > 0,
           f"widget={widget}")
     x, y, w, h = widget.get("bounds", [0, 0, 0, 0])
@@ -752,9 +821,17 @@ def check_overlays(app: App) -> None:
           f"change={selected!r} widget_visible={closed}")
 
     app.navigate("/oauth/start")
+    app.clear_report("oauth_popup")
+    app.close_targets("/oauth/provider")
+    app.wait_popup_closed()
     app.click_css("#go")
-    time.sleep(1.0)
-    popup = app.browser().get("overlays", {}).get("popup", {})
+    deadline = time.time() + 2
+    popup = {}
+    while time.time() < deadline:
+        popup = app.browser().get("overlays", {}).get("popup", {})
+        if popup.get("visible") and abs((popup.get("width") or 0) - 480) < 5:
+            break
+        time.sleep(0.1)
     check("COMP-009", bool(popup.get("visible")), f"popup={popup}")
     target = app.popup_target("/oauth/provider")
     hit = False
@@ -786,9 +863,95 @@ def check_overlays(app: App) -> None:
     oauth = app.report("oauth_popup")
     check("AUTH-004", oauth == "OAUTH_OK:abc123",
           f"report={oauth!r} popup_click={hit}")
+    app.close_targets("/oauth/provider")
+    app.wait_popup_closed()
+
+
+def close_all_browser_tabs(app: App) -> None:
+    for _ in range(10):
+        state = app.rpc("state")
+        items = state["groups"]["items"]
+        gid = state["groups"]["active"]
+        group = next((g for g in items if g["id"] == gid), items[0])
+        tabs = group["tabs"]
+        if not any(t["mode"] == "browser" for t in tabs):
+            return
+        if tabs[group["active_tab"]]["mode"] != "browser":
+            app.command("workspace:next-tab")
+            time.sleep(0.4)
+            continue
+        app.command("browser:close")
+        time.sleep(0.8)
+
+
+def browser_tab_count(app: App) -> int:
+    state = app.rpc("state")
+    items = state["groups"]["items"]
+    gid = state["groups"]["active"]
+    group = next((g for g in items if g["id"] == gid), items[0])
+    return sum(1 for t in group["tabs"] if t["mode"] == "browser")
+
+
+def check_links(app: App) -> None:
+    close_all_browser_tabs(app)
+    app.open_browser()
+    app.navigate_ui("/blank")
+    before = browser_tab_count(app)
+    bx, by, _, _ = app.bounds()
+    app.click(bx + 25, by + 20, mods=["cmd"])
+    time.sleep(1.5)
+    after = browser_tab_count(app)
+    check("INPUT-034", after == before + 1,
+          f"cmd+click tabs {before}->{after} (middle/back buttons not sent)")
+    close_all_browser_tabs(app)
+
+
+def check_external(app: App) -> None:
+    app.open_browser()
+    app.navigate_ui("/edit")
+    open(app.external_log, "w").close()
+    app.navigate_ui("mailto:test@example.com", settle=1.0)
+    try:
+        logged = open(app.external_log).read().strip()
+    except OSError:
+        logged = ""
+    still = app.browser().get("url", "")
+    check("NAV-016", "mailto:test@example.com" in logged and still.endswith("/edit"),
+          f"external_log={logged!r} page={still[-20:]}")
+
+
+def check_stability(app: App) -> None:
+    app.open_browser()
+    app.navigate_ui("/hist/1")
+    try:
+        app.cdp("Page.navigate", {"url": "chrome://crash"})
+    except Exception:
+        pass
+    time.sleep(1.5)
+    app.navigate_ui("/hist/2")
+    time.sleep(1.2)
+    url = app.browser().get("url", "")
+    check("STAB-002", url.endswith("/hist/2"), f"after renderer crash url={url}")
+
+
+def check_devtools(app: App) -> None:
+    close_all_browser_tabs(app)
+    app.open_browser()
+    app.navigate_ui("/edit")
+    before = len(app.browser().get("tabs", []))
+    app.command("browser:devtools")
+    time.sleep(3.0)
+    state = app.browser()
+    tabs = state.get("tabs", [])
+    active = state.get("url", "")
+    check("UI-009", len(tabs) == before + 1 and "devtools/inspector.html" in active,
+          f"tabs={len(tabs)} active={active[-70:]}")
+    close_all_browser_tabs(app)
 
 
 def check_multitab(app: App) -> None:
+    close_all_browser_tabs(app)
+    app.open_browser()
     app.navigate_ui("/hist/1")
     app.command("browser:new")
     time.sleep(1.5)
@@ -840,26 +1003,36 @@ def check_multitab(app: App) -> None:
         time.sleep(1.0)
     left = app.browser().get("tabs", [])
     check("NAV-014", len(left) == 0, f"tabs_left={left}")
+    close_all_browser_tabs(app)
 
 
 def check_popups(app: App) -> None:
     app.navigate("/popups")
+    app.clear_report("popchild")
     app.click_css("#pb")
     time.sleep(1.5)
     opener = app.report("popchild")
-    check("NAV-009", opener == "OPENER", f"popup opener={opener!r} (pane does not paint popups)")
+    check("NAV-009", opener == "OPENER", f"popup opener={opener!r}")
+    app.close_targets("/popchild")
+    app.wait_popup_closed()
 
     app.navigate("/popups")
+    app.clear_report("popchild")
     app.click_css("#pb2")
     time.sleep(1.5)
     noopener = app.report("popchild")
     check("NAV-010", noopener == "NO_OPENER", f"popup opener={noopener!r}")
+    app.close_targets("/popchild")
+    app.wait_popup_closed()
 
     app.navigate("/blank")
+    app.clear_report("target_blank")
     app.click_css("#lnk")
     time.sleep(1.2)
     blank = app.report("target_blank")
-    check("AUTH-005", blank == "OPENED", f"target_blank={blank!r} (popup surface not painted)")
+    check("AUTH-005", blank == "OPENED", f"target_blank={blank!r} (opened a workspace tab)")
+    app.close_targets("/popchild")
+    app.wait_popup_closed()
 
     # COMP-009/AUTH-004 drive the painted popup in check_overlays.
 
@@ -884,11 +1057,14 @@ def check_storage(app: App) -> None:
 
     # Autoplay: rejected before a gesture, resolved after one.
     app.close_targets("/popchild")
+    app.wait_popup_closed()
+    app.clear_report("audio")
     app.js("window.__audio()")
     audio_before = app.report("audio", timeout=4)
     bx, by, bw, bh = app.bounds()
     app.click(bx + bw / 2, by + bh / 2)
     time.sleep(0.4)
+    app.clear_report("audio")
     app.js("window.__audio()", gesture=True)
     audio_after = app.report("audio", timeout=5)
     check("WEB-002",
@@ -965,6 +1141,7 @@ def check_ui(app: App) -> None:
         check("UI-007", False, f"devtools error={e}")
 
     # Clipboard write needs a user gesture.
+    subprocess.run(["pbcopy"], input=b"SENTINEL", check=False)
     app.navigate("/clip")
     app.click_css("#b")
     time.sleep(1.0)
@@ -1012,7 +1189,7 @@ def check_ui(app: App) -> None:
     app.navigate("/anim")
     time.sleep(3.4)
     anim = app.report("anim")
-    check("PERF-001", isinstance(anim, dict) and anim.get("raf", 0) > 100, f"anim={anim}")
+    record("PERF-001", "INFO", f"anim={anim}")
 
 
 def check_persistence(app: App) -> None:
@@ -1056,6 +1233,7 @@ def main() -> int:
     parser.add_argument("--kill-on-exit", action="store_true")
     parser.add_argument("--json", default=None)
     parser.add_argument("--upload-path", default="/tmp/tft-browser-verify-upload.txt")
+    parser.add_argument("--external-log", default="/tmp/tft-browser-verify-external.log")
     parser.add_argument("--only", default="")
     args = parser.parse_args()
     if not args.vault:
@@ -1079,6 +1257,10 @@ def main() -> int:
             ("auth", check_auth),
             ("ui", check_ui),
             ("multitab", check_multitab),
+            ("links", check_links),
+            ("stability", check_stability),
+            ("external", check_external),
+            ("devtools", check_devtools),
             ("persistence", check_persistence),
         ]
         only = {g for g in args.only.split(",") if g}

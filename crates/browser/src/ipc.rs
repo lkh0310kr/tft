@@ -20,6 +20,8 @@ pub enum Target {
 pub enum MouseKind {
     Down,
     Up,
+    MiddleDown,
+    MiddleUp,
     RightDown,
     RightUp,
     Move,
@@ -190,6 +192,8 @@ pub struct State {
     pub widget_visible: bool,
     #[serde(default)]
     pub widget_bounds: (i32, i32, i32, i32),
+    #[serde(default)]
+    pub debug_port: Option<u16>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -214,6 +218,13 @@ pub enum Event {
         id: u64,
         title: String,
         multiple: bool,
+    },
+    OpenTab {
+        url: String,
+        foreground: bool,
+    },
+    OpenExternal {
+        url: String,
     },
 }
 

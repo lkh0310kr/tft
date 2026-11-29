@@ -1,15 +1,18 @@
 //! The GPUI browser pane: toolbar, the host's off-screen frame, and input.
 
 use std::collections::{HashMap, HashSet};
+use std::io::{Read, Write};
+use std::net::TcpStream;
 use std::ops::Range as StdRange;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{
     canvas, div, img, prelude::*, px, size, App, Bounds, Context, Corners, CursorStyle,
     ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable,
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit,
-    PathPromptOptions, Pixels, Render, RenderImage, ScrollDelta, ScrollWheelEvent, SharedString,
-    Subscription, UTF16Selection, Window,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection,
+    ObjectFit, PathPromptOptions, Pixels, Render, RenderImage, ScrollDelta, ScrollWheelEvent,
+    SharedString, Subscription, UTF16Selection, Window,
 };
 use tft_app::text_input::{InputEvent as TextInputEvent, TextInput};
 use tft_app::theme::Theme;
@@ -22,8 +25,81 @@ use tft_browser::{normalize_input, BrowserState};
 use crate::client::BrowserClient;
 use crate::frame::FrameReader;
 
+/// A loopback request to the host's DevTools endpoint. The endpoint is
+/// unavailable if the port could not be bound.
+fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
+}
+
+fn devtools_target(port: u16, active_url: &str) -> Option<String> {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).ok()?;
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(800)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(800)));
+    stream
+        .write_all(b"GET /json/list HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        .ok()?;
+    let mut response = Vec::new();
+    let mut chunk = [0u8; 8192];
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                response.extend_from_slice(&chunk[..n]);
+                // Content-Length is the end of the response even though the
+                // DevTools server keeps the socket open.
+                if let Some(header_end) = find_bytes(&response, b"\r\n\r\n") {
+                    let headers = String::from_utf8_lossy(&response[..header_end]).to_lowercase();
+                    if let Some(length) = headers
+                        .lines()
+                        .find_map(|line| line.strip_prefix("content-length:"))
+                        .and_then(|value| value.trim().parse::<usize>().ok())
+                    {
+                        if response.len() >= header_end + 4 + length {
+                            break;
+                        }
+                    }
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    let response = String::from_utf8_lossy(&response);
+    let body = response.split_once("\r\n\r\n")?.1;
+    let targets: serde_json::Value = serde_json::from_str(body.trim()).ok()?;
+    let mut fallback = None;
+    for target in targets.as_array()? {
+        if target.get("type").and_then(|v| v.as_str()) != Some("page") {
+            continue;
+        }
+        let url = target
+            .get("url")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        let ws = target
+            .get("webSocketDebuggerUrl")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        let id = ws.rsplit('/').next().unwrap_or_default();
+        if id.is_empty() {
+            continue;
+        }
+        let frontend = format!(
+            "http://127.0.0.1:{port}/devtools/inspector.html?ws=127.0.0.1:{port}/devtools/page/{id}"
+        );
+        if url == active_url {
+            return Some(frontend);
+        }
+        fallback.get_or_insert(frontend);
+    }
+    fallback
+}
+
 pub enum BrowserEvent {
     StateChanged(BrowserState),
+    OpenTab { url: String, foreground: bool },
+    OpenExternal { url: String },
 }
 
 pub struct BrowserView {
@@ -217,6 +293,10 @@ impl BrowserView {
         &self.state
     }
 
+    pub fn address_text(&self, cx: &App) -> String {
+        self.address.read(cx).text().to_owned()
+    }
+
     pub fn find_status(&self) -> (bool, i32, i32) {
         (self.find_open, self.find_count, self.find_active)
     }
@@ -394,6 +474,35 @@ impl BrowserView {
         cx.notify();
     }
 
+    pub fn open_devtools(&mut self, cx: &mut Context<Self>) {
+        let Some(port) = self
+            .client
+            .as_ref()
+            .and_then(|client| client.state().debug_port)
+        else {
+            return;
+        };
+        let active = self.state.url.clone();
+        // The DevTools HTTP endpoint lives in the host; querying it from the
+        // GPUI thread can stall while the host is writing a frame. Do it in
+        // the background and open the resulting tab from an update.
+        cx.spawn(async move |this, cx| {
+            let url = cx
+                .background_executor()
+                .spawn(async move { devtools_target(port, &active) })
+                .await;
+            if let Some(url) = url {
+                let _ = this.update(cx, |_, cx| {
+                    cx.emit(BrowserEvent::OpenTab {
+                        url,
+                        foreground: true,
+                    });
+                });
+            }
+        })
+        .detach();
+    }
+
     pub fn zoom(&mut self, steps: i32, cx: &mut Context<Self>) {
         self.zoom_level = (self.zoom_level + f64::from(steps) * 0.1).clamp(-2.0, 3.0);
         self.send(HostCommand::Zoom {
@@ -483,8 +592,12 @@ impl BrowserView {
             && host.url != self.state.url
             && !(host.url == "about:blank" && self.state.url != "about:blank")
         {
+            let previous = self.state.url.clone();
+            let address_text = self.address.read(cx).text();
+            let editing = self.address.read(cx).focus_handle(cx).is_focused(window)
+                && address_text != previous;
             self.state.url = host.url.clone();
-            if !self.address.read(cx).focus_handle(cx).is_focused(window) {
+            if !editing {
                 self.address
                     .update(cx, |input, cx| input.set_text(host.url.clone(), cx));
             }
@@ -551,6 +664,12 @@ impl BrowserView {
         let changed = self.apply_host_state(host, window, cx);
         for (id, title, multiple) in client.take_file_requests() {
             self.prompt_file(id, title, multiple, cx);
+        }
+        for (url, foreground) in client.take_open_tabs() {
+            cx.emit(BrowserEvent::OpenTab { url, foreground });
+        }
+        for url in client.take_external_urls() {
+            cx.emit(BrowserEvent::OpenExternal { url });
         }
         self.frame.set_path(client.frame_path());
 
@@ -687,15 +806,25 @@ impl BrowserView {
             self.dismiss_menu(cx);
             return;
         }
+        if let MouseButton::Navigate(direction) = event.button {
+            match direction {
+                NavigationDirection::Back => self.go_back(cx),
+                NavigationDirection::Forward => self.go_forward(cx),
+            }
+            return;
+        }
         window.focus(&self.focus, cx);
         let Some((target, x, y)) = self.input_route(event.position) else {
             return;
         };
         let right = event.button == MouseButton::Right;
+        let middle = event.button == MouseButton::Middle;
         self.send(HostCommand::Focus { focused: true });
         self.send(HostCommand::Mouse {
             kind: if right {
                 MouseKind::RightDown
+            } else if middle {
+                MouseKind::MiddleDown
             } else {
                 MouseKind::Down
             },
@@ -712,9 +841,12 @@ impl BrowserView {
             return;
         };
         let right = event.button == MouseButton::Right;
+        let middle = event.button == MouseButton::Middle;
         self.send(HostCommand::Mouse {
             kind: if right {
                 MouseKind::RightUp
+            } else if middle {
+                MouseKind::MiddleUp
             } else {
                 MouseKind::Up
             },
@@ -810,12 +942,16 @@ impl BrowserView {
             "enter" => Some("\n".to_string()),
             _ => None,
         };
+        let mut modifiers = modifiers_bits(&keystroke.modifiers, false);
+        if event.is_held {
+            modifiers |= 8192; // CEF EVENTFLAG_IS_REPEAT
+        }
         self.send(HostCommand::Key {
             key: keystroke.key.clone(),
             platform: keystroke.modifiers.platform,
             shift: keystroke.modifiers.shift,
             control: keystroke.modifiers.control,
-            modifiers: modifiers_bits(&keystroke.modifiers, false),
+            modifiers,
             allow_text: self.marked.is_none(),
             target: self.input_target(),
         });

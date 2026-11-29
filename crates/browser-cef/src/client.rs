@@ -17,6 +17,8 @@ pub struct BrowserClient {
     state: Arc<Mutex<State>>,
     frame_path: Arc<Mutex<PathBuf>>,
     file_requests: Arc<Mutex<Vec<(u64, String, bool)>>>,
+    open_tabs: Arc<Mutex<Vec<(String, bool)>>>,
+    external_urls: Arc<Mutex<Vec<String>>>,
     child: Mutex<Child>,
     socket_path: PathBuf,
     frame_hint: PathBuf,
@@ -81,9 +83,13 @@ impl BrowserClient {
         let state = Arc::new(Mutex::new(State::default()));
         let frame_path = Arc::new(Mutex::new(frame_hint.clone()));
         let file_requests = Arc::new(Mutex::new(Vec::new()));
+        let open_tabs = Arc::new(Mutex::new(Vec::new()));
+        let external_urls = Arc::new(Mutex::new(Vec::new()));
         let reader_state = state.clone();
         let reader_frame = frame_path.clone();
         let reader_files = file_requests.clone();
+        let reader_tabs = open_tabs.clone();
+        let reader_external = external_urls.clone();
         std::thread::spawn(move || {
             let mut reader = BufReader::new(stream);
             let mut line = String::new();
@@ -121,6 +127,16 @@ impl BrowserClient {
                                     requests.push((id, title, multiple));
                                 }
                             }
+                            Event::OpenTab { url, foreground } => {
+                                if let Ok(mut tabs) = reader_tabs.lock() {
+                                    tabs.push((url, foreground));
+                                }
+                            }
+                            Event::OpenExternal { url } => {
+                                if let Ok(mut urls) = reader_external.lock() {
+                                    urls.push(url);
+                                }
+                            }
                         }
                     }
                 }
@@ -132,6 +148,8 @@ impl BrowserClient {
             state,
             frame_path,
             file_requests,
+            open_tabs,
+            external_urls,
             child: Mutex::new(child),
             socket_path,
             frame_hint,
@@ -160,6 +178,20 @@ impl BrowserClient {
 
     pub fn take_file_requests(&self) -> Vec<(u64, String, bool)> {
         self.file_requests
+            .lock()
+            .map(|mut requests| std::mem::take(&mut *requests))
+            .unwrap_or_default()
+    }
+
+    pub fn take_open_tabs(&self) -> Vec<(String, bool)> {
+        self.open_tabs
+            .lock()
+            .map(|mut requests| std::mem::take(&mut *requests))
+            .unwrap_or_default()
+    }
+
+    pub fn take_external_urls(&self) -> Vec<String> {
+        self.external_urls
             .lock()
             .map(|mut requests| std::mem::take(&mut *requests))
             .unwrap_or_default()

@@ -92,6 +92,7 @@ pub struct St {
     pub next_file_dialog: u64,
     pub file_callbacks: Vec<(u64, FileDialogCallback)>,
     pub file_events: Vec<tft_browser::ipc::Event>,
+    pub debug_port: Option<u16>,
 }
 
 impl Default for St {
@@ -150,6 +151,7 @@ impl Default for St {
             next_file_dialog: 1,
             file_callbacks: vec![],
             file_events: vec![],
+            debug_port: None,
         }
     }
 }
@@ -263,10 +265,6 @@ pub fn new_tab(logical: u64, url: &str) {
 }
 
 pub fn close_tab(logical: u64) {
-    eprintln!(
-        "host: close_tab logical={logical} present={}",
-        with(|s| s.logical_browser.contains_key(&logical))
-    );
     let id = with(|s| s.logical_browser.remove(&logical));
     let Some(id) = id else { return };
     let browser = with(|s| s.tabs.iter().find(|b| b.identifier() == id).cloned());
@@ -286,6 +284,36 @@ pub fn close_tab(logical: u64) {
     }
     let active_tab = with(|s| s.active_tab);
     restore_active(active_tab);
+}
+
+/// Routes a non-web scheme to the OS. A harness can point
+/// `TFT_CEF_EXTERNAL_LOG` at a file to observe it without launching an app.
+pub fn handle_external(url: &str) -> bool {
+    let Some((scheme, _)) = url.split_once(':') else {
+        return false;
+    };
+    if !matches!(
+        scheme.to_ascii_lowercase().as_str(),
+        "mailto" | "tel" | "sms" | "facetime" | "maps"
+    ) {
+        return false;
+    }
+    if let Ok(path) = std::env::var("TFT_CEF_EXTERNAL_LOG") {
+        use std::io::Write;
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = writeln!(file, "{url}");
+        }
+    } else {
+        with(|s| {
+            s.file_events
+                .push(tft_browser::ipc::Event::OpenExternal { url: url.into() })
+        });
+    }
+    true
 }
 
 pub fn hide_all() {
@@ -439,7 +467,7 @@ wrap_life_span_handler! {
             _popup_id: ::std::os::raw::c_int,
             target_url: Option<&CefString>,
             _target_frame_name: Option<&CefString>,
-            _disposition: WindowOpenDisposition,
+            disposition: WindowOpenDisposition,
             user_gesture: ::std::os::raw::c_int,
             features: Option<&PopupFeatures>,
             window_info: Option<&mut WindowInfo>,
@@ -449,6 +477,24 @@ wrap_life_span_handler! {
             _no_js_access: Option<&mut ::std::os::raw::c_int>,
         ) -> ::std::os::raw::c_int {
             let url = target_url.map(|u| u.to_string()).unwrap_or_default();
+            // Cmd+click, middle click, and target=_blank open workspace tabs,
+            // not a windowless popup overlay.
+            if matches!(
+                disposition,
+                WindowOpenDisposition::NEW_FOREGROUND_TAB
+                    | WindowOpenDisposition::NEW_BACKGROUND_TAB
+                    | WindowOpenDisposition::SINGLETON_TAB
+                    | WindowOpenDisposition::SWITCH_TO_TAB
+            ) {
+                let foreground = disposition != WindowOpenDisposition::NEW_BACKGROUND_TAB;
+                with(|s| {
+                    s.file_events.push(tft_browser::ipc::Event::OpenTab {
+                        url: url.clone(),
+                        foreground,
+                    })
+                });
+                return 1;
+            }
             let (pw, ph) = features.map(|f| (f.width, f.height)).unwrap_or((0, 0));
             let blocked = with(|s| {
                 s.popup_log.push(format!("popup url={url} gesture={user_gesture} features={pw}x{ph}"));
@@ -761,6 +807,16 @@ wrap_load_handler! {
             });
         }
         fn on_load_start(&self, b: Option<&mut Browser>, frame: Option<&mut Frame>, _t: TransitionType) {
+            // Navigating the page dismisses any popup it opened; OAuth stays
+            // open because its own browser is the one loading.
+            let is_popup = b.as_ref().map(|b| b.is_popup() == 1).unwrap_or(false);
+            if !is_popup {
+                if let Some(popup) = with(|s| s.popup.take()) {
+                    if let Some(host) = popup.host() {
+                        host.close_browser(1);
+                    }
+                }
+            }
             let (Some(frame), Some(logical)) = (frame, b.and_then(|b| logical_of(b))) else { return };
             if frame.is_main() != 1 {
                 return;
@@ -847,6 +903,52 @@ wrap_jsdialog_handler! {
 wrap_request_handler! {
     pub struct RQH {}
     impl RequestHandler {
+        fn on_before_browse(
+            &self,
+            _b: Option<&mut Browser>,
+            _f: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            _user_gesture: ::std::os::raw::c_int,
+            _is_redirect: ::std::os::raw::c_int,
+        ) -> ::std::os::raw::c_int {
+            let Some(request) = request else { return 0 };
+            let url = CefString::from(&request.url()).to_string();
+            if handle_external(&url) {
+                1
+            } else {
+                0
+            }
+        }
+
+        fn on_open_urlfrom_tab(
+            &self,
+            _b: Option<&mut Browser>,
+            _f: Option<&mut Frame>,
+            target_url: Option<&CefString>,
+            disposition: WindowOpenDisposition,
+            _user_gesture: ::std::os::raw::c_int,
+        ) -> ::std::os::raw::c_int {
+            let url = target_url.map(|u| u.to_string()).unwrap_or_default();
+            if matches!(
+                disposition,
+                WindowOpenDisposition::NEW_FOREGROUND_TAB
+                    | WindowOpenDisposition::NEW_BACKGROUND_TAB
+                    | WindowOpenDisposition::SINGLETON_TAB
+                    | WindowOpenDisposition::SWITCH_TO_TAB
+            ) {
+                let foreground = disposition != WindowOpenDisposition::NEW_BACKGROUND_TAB;
+                with(|s| {
+                    s.file_events.push(tft_browser::ipc::Event::OpenTab {
+                        url: url.clone(),
+                        foreground,
+                    })
+                });
+                1
+            } else {
+                0
+            }
+        }
+
         fn auth_credentials(
             &self,
             _b: Option<&mut Browser>,
@@ -962,12 +1064,26 @@ wrap_app! {
             // 개발 중 키체인 프롬프트 방지 (Electron 개발 모드와 동일한 관행)
             cl.append_switch(Some(&"use-mock-keychain".into()));
             cl.append_switch(Some(&"no-startup-window".into()));
-            // Verification harnesses opt in to the DevTools endpoint. Off in
-            // normal runs: it exposes page control on a local port.
-            if let Ok(port) = std::env::var("TFT_CEF_DEBUG_PORT") {
-                let port = CefString::from(port.as_str());
-                cl.append_switch_with_value(Some(&"remote-debugging-port".into()), Some(&port));
-                cl.append_switch_with_value(Some(&"remote-allow-origins".into()), Some(&"*".into()));
+            // DevTools needs its loopback endpoint while the app is running.
+            // The port comes from the harness when set, else a pid-derived
+            // loopback port that is stored for `browser:devtools`.
+            let port = std::env::var("TFT_CEF_DEBUG_PORT")
+                .ok()
+                .and_then(|port| port.parse::<u16>().ok())
+                .or_else(|| {
+                    let candidate = 39000 + (std::process::id() % 1000) as u16;
+                    std::net::TcpListener::bind(("127.0.0.1", candidate))
+                        .ok()
+                        .map(|_| candidate)
+                });
+            if let Some(port) = port {
+                with(|s| s.debug_port = Some(port));
+                let value = CefString::from(port.to_string().as_str());
+                cl.append_switch_with_value(Some(&"remote-debugging-port".into()), Some(&value));
+                // Only the locally served DevTools frontend may attach; a
+                // page loaded in this browser must not be able to drive it.
+                let origin = CefString::from(format!("http://127.0.0.1:{port}").as_str());
+                cl.append_switch_with_value(Some(&"remote-allow-origins".into()), Some(&origin));
             }
             // Google 로그인(비밀번호 단계)에서 passkey/iCloud 키체인 인증이 시작되며 OSR(네이티브 anchor 없음)에서 크래시하는 문제의 가설 검증:
             // iCloud 키체인 passkey 경로를 끈다. 되돌려 재현하려면 SPIKE_ENABLE_ICLOUD_PASSKEY=1

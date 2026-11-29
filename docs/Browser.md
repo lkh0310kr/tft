@@ -139,6 +139,8 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
   - `RAWKEYDOWN` 단독은 두 번 동작, Space는 CHAR 필요.
   - Cmd+←/→는 OSR로 전달되지 않아 Home/End로 매핑.
   - key repeat(`e.repeat`)은 CEF 156에서도 실패(spike `INPUT-031`) — P1에서 우회/업스트림 확인.
+- DevTools는 host가 띄우는 loopback 포트(`127.0.0.1:<pid 기반 포트>`)의
+  `/devtools/inspector.html`을 새 Browser 탭으로 연다. `remote-allow-origins`는 그 origin만 허용한다.
 - 앱 단축키와의 경계: Browser pane이 포커스여도 TFT command(`cmd-p`, `cmd-\`, pane split 등)는 gpui가
   먼저 처리한다(spike `INPUT-008` 통과). Browser 전용 단축키는 `Browser` key context에 둔다:
   `cmd-l` 주소창, `cmd-r` reload, `cmd-[`/`cmd-]` back/forward, `cmd-f` 찾기, `cmd-shift-i` DevTools.
@@ -182,7 +184,7 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
 | `browser:find` | 페이지 내 찾기 bar |
 | `browser:find-next` / `browser:find-previous` | 다음 / 이전 match |
 | `browser:zoom-in` / `browser:zoom-out` / `browser:zoom-reset` | 페이지 줌 (창 줌 아님) |
-| `browser:devtools` | DevTools 패널 (P1) |
+| `browser:devtools` | 활성 탭의 DevTools를 새 Browser 탭에 연다 |
 | `browser:open-external` | 시스템 기본 브라우저로 현재 URL 열기 |
 
 기본 hotkey(TFT 선택, `hotkeys.json`으로 변경 가능):
@@ -196,6 +198,7 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
 | `Mod+F` | `browser:find` (Browser) |
 | `Mod+G` / `Shift+Mod+G` | `browser:find-next` / `browser:find-previous` (Browser) |
 | `Mod+=` / `Mod+-` / `Mod+0` | `browser:zoom-*` (Browser) |
+| `Mod+Alt+I` | `browser:devtools` (Browser) |
 
 Browser 전용 키는 `Browser` key context에 묶어 editor의 같은 단축키를 빼앗지 않는다. Browser pane의
 루트가 `track_focus` + `key_context("Browser")`를 가져야 주소창(TextInput) 포커스에서도 동작한다.
