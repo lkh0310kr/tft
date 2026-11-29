@@ -3,11 +3,11 @@
 - 날짜: 2026-11-29
 - 엔진: CEF 156.0.31 (cef-rs 156.7.0), GPUI client + `tft-cef-host` 프로세스
 - 참고: workspace-rust `docs/verification/results.csv`의 CEF 149 케이스
-- 자동 하네스: `tools/browser-verify.py` (control socket + CEF DevTools, 63 PASS / 4 FAIL)
+- 자동 하네스: `tools/browser-verify.py` (control socket + CEF DevTools, 71 PASS / 2 FAIL)
 
 상태: ✅ 실측 PASS · ❌ 실측 FAIL · 🟡 부분 구현 · ⬜ TODO/미검증 · 🚫 N/A · ℹ️ INFO · 🧑 수동
 
-TFT는 CEF surface 하나를 workspace 탭들이 공유하고, 팝업/`<select>` surface를 아직 그리지 않는다. 따라서 CEF 엔진 자체가 통과하는 팝업 흐름과 달리 화면에 보이는 팝업 UI는 FAIL로 둔다. 페이지↔Rust 브리지가 없으므로 IPC/SEC 케이스는 N/A다.
+TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히스토리/스크롤 독립, 숨김 탭은 `was_hidden`), `<select>` 위젯과 `window.open` 팝업 surface를 GPUI 이미지 레이어로 그린다. 페이지↔Rust 브리지는 없으므로 IPC/SEC 케이스는 N/A다.
 
 
 ## COMP
@@ -16,13 +16,13 @@ TFT는 CEF surface 하나를 workspace 탭들이 공유하고, 팝업/`<select>`
 |---|---|---|---|---|
 | COMP-001 | gpui 오버레이(모달/드롭다운)가 웹 콘텐츠 위에 그려짐 | ✅ PASS | context menu(gpui)가 웹 위에 그려지고 클릭도 gpui가 받음 (UI-001/002와 동일 실측) | PASS (151.3.18) |
 | COMP-002 | 오버레이 영역 클릭이 gpui 로 전달됨(웹뷰가 가로채지 않음) | ✅ PASS | 컨텍스트 메뉴 항목 클릭이 동작 (UI-002) | PASS (151.3.18) |
-| COMP-003 | 레이아웃 변경(사이드바 폭)에 웹뷰 영역이 동기화됨 | ✅ PASS | bounds width 1147.0->900.0 in 102ms | PASS (151.3.18) |
+| COMP-003 | 레이아웃 변경(사이드바 폭)에 웹뷰 영역이 동기화됨 | ✅ PASS | bounds width 1147.0->900.0 in 101ms | PASS (151.3.18) |
 | COMP-004 | 둥근 모서리 클립 | 🚫 N/A | TFT Browser pane은 둥근 모서리를 쓰지 않음 | PASS (151.3.18) |
-| COMP-005 | 웹뷰 숨김/표시(탭 전환) | ❌ FAIL | CEF surface 하나를 공유; 탭 숨김 시 was_hidden을 호출하지 않음 | PASS (151.3.18) |
+| COMP-005 | 웹뷰 숨김/표시(탭 전환) | ✅ PASS | paints {0: 0, 1: 2, 2: 2}->{0: 0, 1: 2, 2: 2} hidden={0: True, 1: True, 2: True} | PASS (151.3.18) |
 | COMP-006 | 배경 미지정 페이지가 불투명 흰색으로 그려짐(OSR 기본은 투명) | ✅ PASS | 모든 스크린샷에서 OSR 배경이 불투명 흰색 | PASS (151.3.18) |
-| COMP-007 | <select> 팝업 위젯 렌더링 | ❌ FAIL | <select> widget surface(surf[2])를 GPUI가 그리지 않음 | PASS (151.3.18) |
-| COMP-008 | <select> 항목 선택 → change 이벤트·팝업 닫힘 | ❌ FAIL | select 팝업이 보이지 않아 항목 선택 불가 | PASS (151.3.18) |
-| COMP-009 | 메인 + 팝업 브라우저 동시 렌더(팝업을 gpui 레이어로 그림) | ❌ FAIL | window.open 팝업 surface(surf[1])를 GPUI가 그리지 않음 | PASS (151.3.18) |
+| COMP-007 | <select> 팝업 위젯 렌더링 | ✅ PASS | widget={'visible': True, 'bounds': [36, 62, 64, 93]} | PASS (151.3.18) |
+| COMP-008 | <select> 항목 선택 → change 이벤트·팝업 닫힘 | ✅ PASS | change='two' widget_visible=False | PASS (151.3.18) |
+| COMP-009 | 메인 + 팝업 브라우저 동시 렌더(팝업을 gpui 레이어로 그림) | ✅ PASS | popup={'visible': True, 'width': 480.0, 'height': 600.0} | PASS (151.3.18) |
 | COMP-010 | 리사이즈/스플리터 드래그 중 깜빡임·잔상 | ⬜ TODO | 리사이즈/스플리터 깜빡임 미검증 | TODO |
 | COMP-011 | gpui 오버레이 위 입력 차단, 웹뷰 영역 밖으로 나가는 드롭다운 | ⬜ TODO | 오버레이 밖으로 나가는 드롭다운 미검증 | TODO |
 | COMP-012 | 고DPI/다중 모니터 DPI 변경, 텍스트 선명도 | ⬜ TODO | 고DPI/다중 모니터 미검증 | TODO |
@@ -35,7 +35,7 @@ TFT는 CEF surface 하나를 workspace 탭들이 공유하고, 팝업/`<select>`
 | AUTH-001 | 폼 로그인 → Set-Cookie 세션 유지 | ✅ PASS | me={'psid': True, 'ssid': True} | PASS (151.3.18) |
 | AUTH-002 | 영속 쿠키가 앱 재시작 후에도 유지 | ✅ PASS | after restart me={'psid': True, 'ssid': True} | PASS (151.3.18) |
 | AUTH-003 | 세션 쿠키 재시작 후 정책(정보) | ℹ️ INFO | session cookie after restart: ssid=True | INFO (151.3.18) |
-| AUTH-004 | OAuth 팝업(window.open + postMessage + close) | ✅ PASS | report='OAUTH_OK:abc123' popup_target=True (surface not painted; clicked hidden popup) | PASS (151.3.18) |
+| AUTH-004 | OAuth 팝업(window.open + postMessage + close) | ✅ PASS | report='OAUTH_OK:abc123' popup_click=True | PASS (151.3.18) |
 | AUTH-005 | target=_blank 링크 처리 | ✅ PASS | target_blank='OPENED' (popup surface not painted) | PASS (151.3.18) |
 | AUTH-006 | 3rd-party 쿠키(SameSite=None, cross-site iframe) | ✅ PASS | tp='TP:SENT' | PASS (151.3.18) |
 | AUTH-007 | UA·자동화 탐지 표면(Chrome UA, window.chrome, userAgentData) | ✅ PASS | ua={'ua': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36', 'webdriver': False, 'chrome': 'object', 'uaData': 'object', 'brands': ['Not:A-Brand', 'Chromium'], 'vendor': 'Google Inc.', 'platform': 'MacIntel', 'lang': 'en-US'} | PASS (151.3.18) |
@@ -110,7 +110,7 @@ TFT는 CEF surface 하나를 workspace 탭들이 공유하고, 팝업/`<select>`
 |---|---|---|---|---|
 | NAV-001 | 뒤로/앞으로 이동 | ✅ PASS | back=/hist/2 fwd=/hist/3 | PASS |
 | NAV-002 | can_go_back / can_go_forward 상태 콜백 | ✅ PASS | back=True fwd=False | PASS |
-| NAV-003 | 새로고침 | ✅ PASS | timeOrigin 1795941824145.3->1795941824435.6 | PASS |
+| NAV-003 | 새로고침 | ✅ PASS | timeOrigin 1795945017409.5->1795945017702.8 | PASS |
 | NAV-004 | SPA pushState 주소 변경 + 뒤로 | ✅ PASS | url=http://127.0.0.1:18080/spa/x title='spa-x' back=/spa | PASS |
 | NAV-005 | 제목·주소·파비콘 이벤트 | ✅ PASS | title='My Titled Page' url=http://127.0.0.1:18080/titled (favicon not exposed) | PASS |
 | NAV-006 | 로드 실패(연결 거부) 오류 콜백 | ✅ PASS | error='Errorcode(ERR_CONNECTION_REFUSED) ERR_CONNECTION_REFUSED http://127.0.0.1:54329/' | PASS |
@@ -119,9 +119,9 @@ TFT는 CEF surface 하나를 workspace 탭들이 공유하고, 팝업/`<select>`
 | NAV-009 | window.open(제스처) features(크기)·opener 유지 | ✅ PASS | popup opener='OPENER' (pane does not paint popups) | PASS |
 | NAV-010 | noopener 팝업은 opener 없음 | ✅ PASS | popup opener='NO_OPENER' | PASS |
 | NAV-011 | 팝업 허용/차단 정책 훅(on_before_popup) | ℹ️ INFO | on_before_popup 정책 훅은 존재(제스처 없는 팝업은 Chromium이 차단) | INFO |
-| NAV-012 | 탭: 다중 브라우저 동시 생성, 탭별 독립 페이지 | ❌ FAIL | 브라우저 surface 하나를 공유; 탭별 독립 페이지 없음 | PASS |
-| NAV-013 | 숨긴 탭은 렌더 중지(was_hidden), 다시 보이면 재개 | ❌ FAIL | 숨긴 탭의 was_hidden/렌더 중지 없음 | PASS |
-| NAV-014 | 탭 닫기 정리(모든 탭 해제, 닫힘 이벤트) | ❌ FAIL | hosts_after_close='39323' | PASS |
+| NAV-012 | 탭: 다중 브라우저 동시 생성, 탭별 독립 페이지 | ✅ PASS | tabs=['http://127.0.0.1:18080/hist/1', 'http://127.0.0.1:18080/hist/2', 'http://127.0.0.1:18080/hist/3'] | PASS |
+| NAV-013 | 숨긴 탭은 렌더 중지(was_hidden), 다시 보이면 재개 | ✅ PASS | paints before={0: 0, 1: 2, 2: 2} after={0: 0, 1: 2, 2: 2} active=2 | PASS |
+| NAV-014 | 탭 닫기 정리(모든 탭 해제, 닫힘 이벤트) | ✅ PASS | tabs_left=[] | PASS |
 | NAV-015 | 탭 복원(세션 복원), 탭별 크기/포커스 전환 | 🟡 부분 | workspace.json에 URL/제목만 복원; 히스토리/스크롤은 복원하지 않음 | TODO |
 | NAV-016 | 외부 프로토콜(mailto:/tel:) → OS 열기 정책 | ❌ FAIL | mailto:/tel: 등 외부 프로토콜 핸드오프 없음 | TODO |
 | NAV-017 | 로딩 진행률(on_loading_progress_change)이 1.0 에 도달 | 🟡 부분 | CEF progress는 호스트가 기록하지만 pane에 표시하지 않음 | PASS |
@@ -135,7 +135,7 @@ TFT는 CEF surface 하나를 workspace 탭들이 공유하고, 팝업/`<select>`
 | UI-003 | JS alert/confirm/prompt 처리 | ✅ PASS | confirm/prompt=[true,""] (auto-answered, no UI) | PASS |
 | UI-004 | beforeunload 다이얼로그 | ✅ PASS | path=/hist/7 | PASS |
 | UI-005 | 다운로드(경로 지정, 완료 콜백, 내용 일치) | ✅ PASS | ~/Downloads/spike.txt='hello download' | PASS (151.3.18) |
-| UI-006 | 파일 선택 <input type=file>(테스트 고정 경로) | ❌ FAIL | upload=None (cancelled by host) | PASS (151.3.18) |
+| UI-006 | 파일 선택 <input type=file>(테스트 고정 경로) | ✅ PASS | upload={'name': 'tft-browser-verify-upload.txt', 'size': 13} | PASS (151.3.18) |
 | UI-007 | 원격 디버깅 엔드포인트(/json/version, /json/list, WS URL) | ✅ PASS | version=Chrome/156.0.8078.100 | PASS |
 | UI-008 | DevTools 프론트엔드가 CEF 번들에서 로컬로 제공됨(/devtools/inspector.html 200) | ✅ PASS | inspector status=200 | PASS |
 | UI-009 | DevTools 를 두 번째 windowless 브라우저로 로드·렌더(gpui 패널 후보). 참고: /json/list 의 frontend URL 은 외부 호스팅 | ❌ FAIL | DevTools를 두 번째 windowless surface로 띄우는 UI 없음 | PASS |
@@ -185,9 +185,9 @@ TFT는 CEF surface 하나를 workspace 탭들이 공유하고, 팝업/`<select>`
 | ID | 케이스 | TFT | 근거/비고 | 참고(156) |
 |---|---|---|---|---|
 | PERF-001 | 애니메이션 프레임레이트(rAF) | ✅ PASS | anim={'raf': 182, 'ms': 3005} | INFO (151.3.18) |
-| PERF-002 | 리사이즈 지연(토글 → 올바른 크기 프레임 도착) | ✅ PASS | resize settled in 102ms | PASS (151.3.18) |
+| PERF-002 | 리사이즈 지연(토글 → 올바른 크기 프레임 도착) | ✅ PASS | resize settled in 101ms | PASS (151.3.18) |
 | PERF-003 | 프레임 파이프라인 비용(CPU 복사 + RenderImage) | ⬜ TODO | 프레임 파이프라인 비용 미측정 | INFO (151.3.18) |
-| PERF-004 | 탭 10개 메모리(프로세스 트리 RSS), 닫은 뒤 회수 | ℹ️ INFO | one surface RSS=1189MB | INFO |
+| PERF-004 | 탭 10개 메모리(프로세스 트리 RSS), 닫은 뒤 회수 | ℹ️ INFO | one surface RSS=659MB | INFO |
 | PERF-005 | 탭 30개 이상, CPU 사용률, 숨긴 탭 CPU | ⬜ TODO | TFT에서 미구현/미검증 | TODO |
 | PERF-006 | 프레임 전달: CPU 복사 vs IOSurface 공유 텍스처, 4K/고주사율 | ⬜ TODO | TFT에서 미구현/미검증 | TODO |
 | PERF-007 | 영상 재생·고해상도 스크롤 프레임 안정성 | ⬜ TODO | TFT에서 미구현/미검증 | TODO |
@@ -214,14 +214,14 @@ TFT는 CEF surface 하나를 workspace 탭들이 공유하고, 팝업/`<select>`
 
 | ID | 케이스 | TFT | 근거/비고 | 참고(156) |
 |---|---|---|---|---|
-| PKG-001 | 번들 크기 | ℹ️ INFO | bundle=403MB | INFO |
+| PKG-001 | 번들 크기 | ℹ️ INFO | bundle=406MB | INFO |
 | PKG-002 | 샌드박스 켜기(현재 no_sandbox) | ⬜ TODO | sandbox는 아직 끔(no_sandbox) | TODO |
 | PKG-003 | 코드서명·공증, 엔타이틀먼트(passkey 포함) | ⬜ TODO | Developer ID 공증/엔타이틀먼트 미적용(ad-hoc) | TODO |
 | PKG-004 | Windows/Linux, Intel Mac | ⬜ TODO | Windows/Linux/Intel Mac 미지원 | TODO |
 
 ## 요약
 
-✅ PASS 67 · ❌ FAIL 23 · ⬜ TODO 23 · 🚫 N/A 18 · ℹ️ INFO 6 · 🧑 수동 6 · 🟡 부분 6
+✅ PASS 75 · ⬜ TODO 23 · 🚫 N/A 18 · ❌ FAIL 15 · ℹ️ INFO 6 · 🧑 수동 6 · 🟡 부분 6
 
 ## 재현
 

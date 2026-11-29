@@ -1,19 +1,21 @@
 //! The GPUI browser pane: toolbar, the host's off-screen frame, and input.
 
+use std::collections::{HashMap, HashSet};
 use std::ops::Range as StdRange;
 use std::sync::Arc;
 
 use gpui::{
-    canvas, div, prelude::*, px, size, App, Bounds, Context, Corners, CursorStyle,
+    canvas, div, img, prelude::*, px, size, App, Bounds, Context, Corners, CursorStyle,
     ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable,
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render,
-    RenderImage, ScrollDelta, ScrollWheelEvent, SharedString, Subscription, UTF16Selection, Window,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit,
+    PathPromptOptions, Pixels, Render, RenderImage, ScrollDelta, ScrollWheelEvent, SharedString,
+    Subscription, UTF16Selection, Window,
 };
 use tft_app::text_input::{InputEvent as TextInputEvent, TextInput};
 use tft_app::theme::Theme;
 use tft_browser::ipc::{
     Command as HostCommand, ContextMenu, CursorKind, EditKind, ImeKind, MouseKind,
-    State as HostState,
+    State as HostState, Target,
 };
 use tft_browser::{normalize_input, BrowserState};
 
@@ -41,8 +43,18 @@ pub struct BrowserView {
     menu: Option<ContextMenu>,
     client: Option<Arc<BrowserClient>>,
     frame: FrameReader,
+    popup_frame: FrameReader,
+    widget_frame: FrameReader,
     last_generation: u64,
+    popup_generation: u64,
+    widget_generation: u64,
     image: Option<Arc<RenderImage>>,
+    popup_image: Option<Arc<RenderImage>>,
+    widget_image: Option<Arc<RenderImage>>,
+    popup_visible: bool,
+    popup_size: (f32, f32),
+    widget_visible: bool,
+    widget_bounds: (i32, i32, i32, i32),
     bounds: Option<Bounds<Pixels>>,
     last_size: (f32, f32),
     scale: f32,
@@ -52,6 +64,12 @@ pub struct BrowserView {
     /// that duplicate commit is dropped here.
     skip_text: Option<String>,
     navigation_attempts: u64,
+    /// Workspace tab id → host logical tab id (0 is the host's first browser).
+    tabs: HashMap<u64, u64>,
+    next_host_tab: u64,
+    active_tab: u64,
+    host_tabs: Vec<tft_browser::ipc::TabInfo>,
+    host_active_tab: u64,
 }
 
 impl EventEmitter<BrowserEvent> for BrowserView {}
@@ -71,7 +89,12 @@ fn modifiers_bits(modifiers: &gpui::Modifiers, left_down: bool) -> u32 {
 }
 
 impl BrowserView {
-    pub fn new(id: u64, initial_url: impl Into<String>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        id: u64,
+        workspace_tab: u64,
+        initial_url: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let initial_url = initial_url.into();
         let initial_url = if initial_url.trim().is_empty() {
             "about:blank".to_string()
@@ -90,6 +113,18 @@ impl BrowserView {
             client
                 .as_ref()
                 .map(|client| client.frame_path())
+                .unwrap_or_default(),
+        );
+        let popup_frame = FrameReader::new(
+            client
+                .as_ref()
+                .map(|client| client.popup_frame_path())
+                .unwrap_or_default(),
+        );
+        let widget_frame = FrameReader::new(
+            client
+                .as_ref()
+                .map(|client| client.widget_frame_path())
                 .unwrap_or_default(),
         );
         let address = cx.new(|cx| {
@@ -152,14 +187,29 @@ impl BrowserView {
             menu: None,
             client,
             frame,
+            popup_frame,
+            widget_frame,
             last_generation: 0,
+            popup_generation: 0,
+            widget_generation: 0,
             image: None,
+            popup_image: None,
+            widget_image: None,
+            popup_visible: false,
+            popup_size: (480., 600.),
+            widget_visible: false,
+            widget_bounds: (0, 0, 0, 0),
             bounds: None,
             last_size: (0., 0.),
             scale: 1.,
             marked: None,
             skip_text: None,
             navigation_attempts: 0,
+            tabs: HashMap::from([(workspace_tab, 0)]),
+            next_host_tab: 1,
+            active_tab: workspace_tab,
+            host_tabs: Vec::new(),
+            host_active_tab: 0,
         }
     }
 
@@ -173,6 +223,87 @@ impl BrowserView {
 
     pub fn zoom_level(&self) -> f64 {
         self.zoom_level
+    }
+
+    pub fn host_tabs(&self) -> &[tft_browser::ipc::TabInfo] {
+        &self.host_tabs
+    }
+
+    /// Reads the host's latest tab list even while the pane is not painted
+    /// (for example after the last browser tab closed and a markdown tab is
+    /// active, so `poll_host` is not running).
+    pub fn live_tabs(&self) -> Vec<tft_browser::ipc::TabInfo> {
+        self.client
+            .as_ref()
+            .map(|client| client.state().tabs)
+            .unwrap_or_default()
+    }
+
+    pub fn live_active_tab(&self) -> u64 {
+        self.client
+            .as_ref()
+            .map(|client| client.state().active_tab)
+            .unwrap_or(0)
+    }
+
+    pub fn host_active_tab(&self) -> u64 {
+        self.host_active_tab
+    }
+
+    pub fn overlays(&self) -> (bool, f32, f32, bool, (i32, i32, i32, i32)) {
+        (
+            self.popup_visible,
+            self.popup_size.0,
+            self.popup_size.1,
+            self.widget_visible,
+            self.widget_bounds,
+        )
+    }
+
+    /// Makes a workspace tab the visible host tab, registering it on first use.
+    pub fn select_workspace_tab(&mut self, workspace_tab: u64, url: &str, cx: &mut Context<Self>) {
+        let host_tab = match self.tabs.get(&workspace_tab) {
+            Some(id) => *id,
+            None => {
+                let id = self.next_host_tab;
+                self.next_host_tab += 1;
+                self.tabs.insert(workspace_tab, id);
+                self.send(HostCommand::NewTab {
+                    id,
+                    url: url.to_string(),
+                });
+                id
+            }
+        };
+        self.active_tab = workspace_tab;
+        self.send(HostCommand::SelectTab { id: host_tab });
+        cx.notify();
+    }
+
+    /// Closes host tabs whose workspace tab disappeared without a direct
+    /// close (bulk closes, layout restore).
+    pub fn retain_tabs(&mut self, keep: &HashSet<u64>, cx: &mut Context<Self>) {
+        let stale: Vec<u64> = self
+            .tabs
+            .keys()
+            .filter(|id| !keep.contains(*id))
+            .copied()
+            .collect();
+        for id in stale {
+            self.close_workspace_tab(id, cx);
+        }
+    }
+
+    pub fn close_workspace_tab(&mut self, workspace_tab: u64, cx: &mut Context<Self>) {
+        if let Some(id) = self.tabs.remove(&workspace_tab) {
+            self.send(HostCommand::CloseTab { id });
+        }
+        cx.notify();
+    }
+
+    /// The pane moved to a non-browser tab: stop painting every host browser.
+    pub fn hide(&mut self) {
+        self.send(HostCommand::HideAll);
     }
 
     pub fn cursor(&self) -> Option<CursorKind> {
@@ -392,6 +523,23 @@ impl BrowserView {
             self.menu = host.context_menu;
             changed = true;
         }
+        if host.tabs != self.host_tabs || host.active_tab != self.host_active_tab {
+            self.host_tabs = host.tabs;
+            self.host_active_tab = host.active_tab;
+            changed = true;
+        }
+        if (host.popup_visible, host.popup_width, host.popup_height)
+            != (self.popup_visible, self.popup_size.0, self.popup_size.1)
+        {
+            self.popup_visible = host.popup_visible;
+            self.popup_size = (host.popup_width, host.popup_height);
+            changed = true;
+        }
+        if (host.widget_visible, host.widget_bounds) != (self.widget_visible, self.widget_bounds) {
+            self.widget_visible = host.widget_visible;
+            self.widget_bounds = host.widget_bounds;
+            changed = true;
+        }
         changed
     }
 
@@ -401,6 +549,9 @@ impl BrowserView {
         };
         let host = client.state();
         let changed = self.apply_host_state(host, window, cx);
+        for (id, title, multiple) in client.take_file_requests() {
+            self.prompt_file(id, title, multiple, cx);
+        }
         self.frame.set_path(client.frame_path());
 
         if self.state.url != "about:blank"
@@ -426,6 +577,26 @@ impl BrowserView {
             }
         }
 
+        self.popup_frame.set_path(client.popup_frame_path());
+        self.widget_frame.set_path(client.widget_frame_path());
+        if let Some(frame) = self.popup_frame.next(self.popup_generation) {
+            if let Some(buffer) = image::RgbaImage::from_raw(frame.width, frame.height, frame.data)
+            {
+                self.popup_generation = frame.generation;
+                self.popup_image = Some(Arc::new(RenderImage::new(smallvec::smallvec![
+                    image::Frame::new(buffer)
+                ])));
+            }
+        }
+        if let Some(frame) = self.widget_frame.next(self.widget_generation) {
+            if let Some(buffer) = image::RgbaImage::from_raw(frame.width, frame.height, frame.data)
+            {
+                self.widget_generation = frame.generation;
+                self.widget_image = Some(Arc::new(RenderImage::new(smallvec::smallvec![
+                    image::Frame::new(buffer)
+                ])));
+            }
+        }
         if changed {
             cx.emit(BrowserEvent::StateChanged(self.state.clone()));
             cx.notify();
@@ -449,13 +620,75 @@ impl BrowserView {
         ))
     }
 
+    fn input_target(&self) -> Target {
+        if self.popup_visible {
+            Target::Popup
+        } else {
+            Target::Main
+        }
+    }
+
+    fn prompt_file(&mut self, id: u64, title: String, multiple: bool, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple,
+            prompt: Some(title.into()),
+        });
+        let client = self.client.clone();
+        cx.spawn(async move |_this, _cx| {
+            let paths = match picked.await {
+                Ok(Ok(Some(paths))) => paths,
+                _ => Vec::new(),
+            };
+            if let Some(client) = client {
+                client.send(HostCommand::FileDialogResult {
+                    id,
+                    paths: paths
+                        .into_iter()
+                        .map(|path| path.to_string_lossy().into_owned())
+                        .collect(),
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn popup_rect(&self) -> Option<(f32, f32, f32, f32)> {
+        let bounds = self.bounds?;
+        let (bw, bh) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        let (pw, ph) = self.popup_size;
+        Some((
+            f32::from(bounds.origin.x) + (bw - pw) / 2.,
+            f32::from(bounds.origin.y) + (bh - ph) / 2.,
+            pw,
+            ph,
+        ))
+    }
+
+    /// Where a pointer event goes: the popup overlay while it is visible, else
+    /// the page. Coordinates are local to that surface.
+    fn input_route(&self, position: gpui::Point<Pixels>) -> Option<(Target, i32, i32)> {
+        if self.popup_visible {
+            if let Some((x, y, w, h)) = self.popup_rect() {
+                let px = f32::from(position.x);
+                let py = f32::from(position.y);
+                if px >= x && px <= x + w && py >= y && py <= y + h {
+                    return Some((Target::Popup, (px - x) as i32, (py - y) as i32));
+                }
+            }
+        }
+        self.mouse_local(position)
+            .map(|(x, y)| (Target::Main, x, y))
+    }
+
     fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.menu.is_some() {
             self.dismiss_menu(cx);
             return;
         }
         window.focus(&self.focus, cx);
-        let Some((x, y)) = self.mouse_local(event.position) else {
+        let Some((target, x, y)) = self.input_route(event.position) else {
             return;
         };
         let right = event.button == MouseButton::Right;
@@ -470,11 +703,12 @@ impl BrowserView {
             y,
             modifiers: modifiers_bits(&event.modifiers, true),
             click_count: event.click_count as u32,
+            target,
         });
     }
 
     fn mouse_up(&mut self, event: &MouseUpEvent) {
-        let Some((x, y)) = self.mouse_local(event.position) else {
+        let Some((target, x, y)) = self.input_route(event.position) else {
             return;
         };
         let right = event.button == MouseButton::Right;
@@ -488,11 +722,12 @@ impl BrowserView {
             y,
             modifiers: modifiers_bits(&event.modifiers, false),
             click_count: event.click_count as u32,
+            target,
         });
     }
 
     fn mouse_move(&mut self, event: &MouseMoveEvent) {
-        let Some((x, y)) = self.mouse_local(event.position) else {
+        let Some((target, x, y)) = self.input_route(event.position) else {
             return;
         };
         self.send(HostCommand::Mouse {
@@ -501,11 +736,12 @@ impl BrowserView {
             y,
             modifiers: modifiers_bits(&event.modifiers, event.pressed_button.is_some()),
             click_count: 1,
+            target,
         });
     }
 
     fn wheel(&mut self, event: &ScrollWheelEvent) {
-        let Some((x, y)) = self.mouse_local(event.position) else {
+        let Some((target, x, y)) = self.input_route(event.position) else {
             return;
         };
         let (dx, dy) = match event.delta {
@@ -518,6 +754,7 @@ impl BrowserView {
             dx,
             dy,
             modifiers: modifiers_bits(&event.modifiers, false),
+            target,
         });
     }
 
@@ -580,6 +817,7 @@ impl BrowserView {
             control: keystroke.modifiers.control,
             modifiers: modifiers_bits(&keystroke.modifiers, false),
             allow_text: self.marked.is_none(),
+            target: self.input_target(),
         });
     }
 
@@ -694,6 +932,7 @@ impl EntityInputHandler for BrowserView {
             kind: ImeKind::Finish,
             text: String::new(),
             selection: None,
+            target: self.input_target(),
         });
     }
 
@@ -714,6 +953,7 @@ impl EntityInputHandler for BrowserView {
             kind: ImeKind::Commit,
             text: text.to_string(),
             selection: None,
+            target: self.input_target(),
         });
     }
 
@@ -732,6 +972,7 @@ impl EntityInputHandler for BrowserView {
             kind: ImeKind::Composition,
             text: text.to_string(),
             selection: selection.map(|selection| (selection.start, selection.end)),
+            target: self.input_target(),
         });
     }
 
@@ -933,6 +1174,33 @@ impl Render for BrowserView {
                         .text_size(px(12.))
                         .child(SharedString::from(error)),
                 )
+            })
+            .when(self.widget_visible, |web| {
+                web.when_some(self.widget_image.clone(), |web, image| {
+                    let (x, y, w, h) = self.widget_bounds;
+                    web.child(
+                        div().absolute().left(px(x as f32)).top(px(y as f32)).child(
+                            img(image)
+                                .w(px(w as f32))
+                                .h(px(h as f32))
+                                .object_fit(ObjectFit::Fill),
+                        ),
+                    )
+                })
+            })
+            .when(self.popup_visible, |web| {
+                web.when_some(self.popup_image.clone(), |web, image| {
+                    let (w, h) = self.popup_size;
+                    web.child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(img(image).w(px(w)).h(px(h)).object_fit(ObjectFit::Fill)),
+                    )
+                })
             })
             .when_some(self.menu.clone(), |web, menu| {
                 web.child(self.context_menu(menu, &theme, cx))

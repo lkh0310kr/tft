@@ -267,6 +267,8 @@ impl Workspace {
         }
         if tab.mode == ViewMode::Browser {
             self.ensure_browser_for_active(cx);
+        } else {
+            self.hide_browser(cx);
         }
         if tab.mode.is_editing() {
             self.active_editor().update(cx, |e, cx| {
@@ -408,6 +410,12 @@ impl Workspace {
         if tab.mode == ViewMode::Terminal {
             self.close_terminal_tabs(std::iter::once(&tab));
         }
+        if tab.mode == ViewMode::Browser {
+            if let Some(id) = super::browser::browser_id(&tab) {
+                self.close_browser_for_tab(id, cx);
+            }
+        }
+        self.prune_browser_tabs(cx);
         self.remember_closed(ix, tab);
         if self.active_group_state.tabs.is_empty() {
             // A group whose last tab closes goes with it, unless it is the main area's
@@ -509,6 +517,13 @@ impl Workspace {
             }
         }
         self.close_terminal_tabs(closed.iter().map(|(_, tab)| tab));
+        for (_, tab) in &closed {
+            if tab.mode == ViewMode::Browser {
+                if let Some(id) = super::browser::browser_id(tab) {
+                    self.close_browser_for_tab(id, cx);
+                }
+            }
+        }
         for (index, tab) in closed.into_iter().rev() {
             self.remember_closed(index, tab);
         }
@@ -517,6 +532,7 @@ impl Workspace {
             kept.push(Tab::empty(self.default_mode()));
         }
         self.active_group_state.tabs = kept;
+        self.prune_browser_tabs(cx);
         let active = preferred.or(was_active).unwrap_or(0);
         self.active_group_state.active_tab = active;
         if was_active == Some(active) {

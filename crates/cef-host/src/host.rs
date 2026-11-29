@@ -3,6 +3,7 @@
 
 use cef::{rc::Rc, *};
 use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
 use std::time::Instant;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -12,12 +13,21 @@ pub enum Which {
     Tab = 2,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Surf {
     pub data: Vec<u8>, // BGRA
     pub w: u32,
     pub h: u32,
     pub generation: u64,
+}
+
+#[derive(Clone, Default)]
+pub struct TabSnap {
+    pub url: String,
+    pub title: String,
+    pub loading: (bool, bool, bool),
+    pub errors: Vec<String>,
+    pub error_url: Option<String>,
 }
 
 pub struct St {
@@ -47,6 +57,16 @@ pub struct St {
     pub auth_credentials: Option<(String, String)>,
     pub tabs: Vec<Browser>,
     pub tab_closed: u32,
+    /// Logical ids are the browser pane's tabs; CEF browsers are mapped to them.
+    pub active_tab: u64,
+    pub next_anon_tab: u64,
+    pub logical_browser: HashMap<u64, i32>,
+    pub tab_logical: HashMap<i32, u64>,
+    pub pending_tab_ids: VecDeque<u64>,
+    pub pending_select: Option<u64>,
+    pub tab_snap: HashMap<u64, TabSnap>,
+    pub tab_surf: HashMap<i32, Surf>,
+    pub tab_hidden: HashMap<u64, bool>,
     pub tab_paints: std::collections::HashMap<i32, u64>,
     pub block_no_gesture: bool,
     pub popup_log: Vec<String>,
@@ -69,6 +89,9 @@ pub struct St {
     pub right_clicks: u64,
     pub downloads: Vec<String>,
     pub upload_path: Option<String>,
+    pub next_file_dialog: u64,
+    pub file_callbacks: Vec<(u64, FileDialogCallback)>,
+    pub file_events: Vec<tft_browser::ipc::Event>,
 }
 
 impl Default for St {
@@ -96,6 +119,15 @@ impl Default for St {
             auth_credentials: None,
             tabs: vec![],
             tab_closed: 0,
+            active_tab: 0,
+            next_anon_tab: 1,
+            logical_browser: Default::default(),
+            tab_logical: Default::default(),
+            pending_tab_ids: Default::default(),
+            pending_select: None,
+            tab_snap: Default::default(),
+            tab_surf: Default::default(),
+            tab_hidden: Default::default(),
             tab_paints: Default::default(),
             block_no_gesture: false,
             popup_log: vec![],
@@ -115,6 +147,9 @@ impl Default for St {
             right_clicks: 0,
             downloads: vec![],
             upload_path: None,
+            next_file_dialog: 1,
+            file_callbacks: vec![],
+            file_events: vec![],
         }
     }
 }
@@ -130,6 +165,163 @@ pub static AUTH_REQUESTS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(
 
 pub fn with<R>(f: impl FnOnce(&mut St) -> R) -> R {
     ST.with(|s| f(&mut s.borrow_mut()))
+}
+
+fn logical_of(browser: &Browser) -> Option<u64> {
+    with(|s| s.tab_logical.get(&browser.identifier()).copied())
+}
+
+pub fn active_browser() -> Option<Browser> {
+    with(|s| {
+        let logical = s.active_tab;
+        s.logical_browser
+            .get(&logical)
+            .and_then(|id| s.tabs.iter().find(|t| t.identifier() == *id).cloned())
+            .or_else(|| if logical == 0 { s.main.clone() } else { None })
+    })
+}
+
+fn browser_of(logical: u64) -> Option<Browser> {
+    with(|s| {
+        s.logical_browser
+            .get(&logical)
+            .and_then(|id| s.tabs.iter().find(|t| t.identifier() == *id).cloned())
+            .or_else(|| s.main.as_ref().filter(|_| logical == 0).cloned())
+    })
+}
+
+fn update_snap(logical: u64, f: impl FnOnce(&mut TabSnap)) {
+    with(|s| f(s.tab_snap.entry(logical).or_default()));
+}
+
+fn active(logical: u64) -> bool {
+    with(|s| s.active_tab == logical)
+}
+
+fn restore_active(logical: u64) {
+    with(|s| {
+        if let Some(snap) = s.tab_snap.get(&logical).cloned() {
+            s.address = snap.url;
+            s.title = snap.title;
+            s.loading = snap.loading;
+            s.load_errors = snap.errors;
+            s.error_url = snap.error_url;
+        }
+        if let Some(id) = s.logical_browser.get(&logical).copied() {
+            if let Some(surface) = s.tab_surf.get(&id).cloned() {
+                let generation = s.surf[0].generation.max(surface.generation).wrapping_add(1);
+                s.surf[0] = surface;
+                s.surf[0].generation = generation;
+            }
+        }
+    });
+}
+
+/// Switches the client to a logical tab, restoring its last URL/title/surface.
+pub fn select_tab(logical: u64) {
+    let old = with(|s| s.active_tab);
+    if old == logical {
+        restore_active(logical);
+        if let Some(browser) = browser_of(logical) {
+            if let Some(host) = browser.host() {
+                host.was_hidden(0);
+            }
+        }
+        return;
+    }
+    if !with(|s| s.logical_browser.contains_key(&logical)) {
+        with(|s| s.pending_select = Some(logical));
+        return;
+    }
+    with(|s| {
+        s.tab_hidden.insert(old, true);
+        s.tab_hidden.insert(logical, false);
+    });
+    if let Some(browser) = browser_of(old) {
+        if let Some(host) = browser.host() {
+            host.was_hidden(1);
+        }
+    }
+    with(|s| s.active_tab = logical);
+    restore_active(logical);
+    if let Some(browser) = browser_of(logical) {
+        if let Some(host) = browser.host() {
+            host.was_hidden(0);
+        }
+    }
+}
+
+pub fn new_tab(logical: u64, url: &str) {
+    if with(|s| s.logical_browser.contains_key(&logical)) {
+        select_tab(logical);
+        return;
+    }
+    with(|s| s.pending_tab_ids.push_back(logical));
+    if create_tab(url, None) != 1 {
+        with(|s| s.pending_tab_ids.retain(|id| *id != logical));
+    }
+}
+
+pub fn close_tab(logical: u64) {
+    eprintln!(
+        "host: close_tab logical={logical} present={}",
+        with(|s| s.logical_browser.contains_key(&logical))
+    );
+    let id = with(|s| s.logical_browser.remove(&logical));
+    let Some(id) = id else { return };
+    let browser = with(|s| s.tabs.iter().find(|b| b.identifier() == id).cloned());
+    with(|s| {
+        s.tab_logical.remove(&id);
+        s.tab_snap.remove(&logical);
+        s.tab_surf.remove(&id);
+        s.tab_closed += 1;
+        if s.active_tab == logical {
+            s.active_tab = s.logical_browser.keys().min().copied().unwrap_or(0);
+        }
+    });
+    if let Some(browser) = browser {
+        if let Some(host) = browser.host() {
+            host.close_browser(1);
+        }
+    }
+    let active_tab = with(|s| s.active_tab);
+    restore_active(active_tab);
+}
+
+pub fn hide_all() {
+    with(|s| {
+        for id in s.logical_browser.keys().copied().collect::<Vec<_>>() {
+            s.tab_hidden.insert(id, true);
+        }
+        for browser in std::iter::once(s.main.clone())
+            .flatten()
+            .chain(s.tabs.iter().cloned())
+        {
+            if let Some(host) = browser.host() {
+                host.was_hidden(1);
+            }
+        }
+    });
+}
+
+pub fn tab_list() -> (u64, Vec<(u64, String, String, u64, bool)>) {
+    with(|s| {
+        let mut tabs: Vec<(u64, String, String, u64, bool)> = s
+            .tab_snap
+            .iter()
+            .map(|(id, snap)| {
+                let paints = s
+                    .logical_browser
+                    .get(id)
+                    .and_then(|browser| s.tab_paints.get(browser).copied())
+                    .unwrap_or(0);
+                let hidden = s.tab_hidden.get(id).copied().unwrap_or(false);
+                (*id, snap.url.clone(), snap.title.clone(), paints, hidden)
+            })
+            .collect();
+        tabs.sort_by_key(|(id, _, _, _, _)| *id);
+        (s.active_tab, tabs)
+    })
 }
 
 // ---------------------------------------------------------------- render handler
@@ -189,7 +381,28 @@ wrap_render_handler! {
             }
             if self.which == Which::Tab {
                 let id = browser.map(|b| b.identifier()).unwrap_or(-1);
-                with(|s| *s.tab_paints.entry(id).or_insert(0) += 1);
+                let len = (width * height * 4) as usize;
+                let src = unsafe { std::slice::from_raw_parts(buffer, len) };
+                with(|s| {
+                    *s.tab_paints.entry(id).or_insert(0) += 1;
+                    let generation = s.tab_surf.get(&id).map_or(1, |s| s.generation + 1);
+                    s.tab_surf.insert(
+                        id,
+                        Surf {
+                            data: src.to_vec(),
+                            w: width as u32,
+                            h: height as u32,
+                            generation,
+                        },
+                    );
+                    if s.tab_logical.get(&id) == Some(&s.active_tab) {
+                        s.surf[0].data.clear();
+                        s.surf[0].data.extend_from_slice(src);
+                        s.surf[0].w = width as u32;
+                        s.surf[0].h = height as u32;
+                        s.surf[0].generation = s.surf[0].generation.wrapping_add(1);
+                    }
+                });
                 return;
             }
             let is_widget = type_ == PaintElementType::POPUP;
@@ -265,15 +478,40 @@ wrap_life_span_handler! {
             let is_popup = b.is_popup() == 1;
             let b = b.clone();
             with(|s| s.log.push(format!("created browser id={} which={:?} popup={is_popup} url={}", b.identifier(), self.which, b.main_frame().map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default())));
+            let id = b.identifier();
+            let mut selected = None;
             with(|s| {
                 if is_popup {
                     s.popup = Some(b);
-                } else if self.which == Which::Tab || s.main.is_some() {
-                    s.tabs.push(b);
+                } else if self.which == Which::Tab {
+                    let logical = s.pending_tab_ids.pop_front().unwrap_or_else(|| {
+                        let id = s.next_anon_tab;
+                        s.next_anon_tab += 1;
+                        id
+                    });
+                    s.logical_browser.insert(logical, id);
+                    s.tab_logical.insert(id, logical);
+                    s.tab_snap.entry(logical).or_default();
+                    s.tab_hidden.insert(logical, true);
+                    s.tabs.push(b.clone());
+                    if let Some(host) = b.host() {
+                        host.was_hidden(1);
+                    }
+                    if s.pending_select == Some(logical) {
+                        s.pending_select = None;
+                        selected = Some(logical);
+                    }
                 } else {
+                    s.logical_browser.insert(0, id);
+                    s.tab_logical.insert(id, 0);
+                    s.tab_snap.entry(0).or_default();
+                    s.tab_hidden.insert(0, false);
                     s.main = Some(b);
                 }
             });
+            if let Some(logical) = selected {
+                select_tab(logical);
+            }
         }
 
         fn on_before_close(&self, browser: Option<&mut Browser>) {
@@ -282,7 +520,17 @@ wrap_life_span_handler! {
                 let id = b.identifier();
                 with(|s| {
                     s.tabs.retain(|t| t.identifier() != id);
-                    s.tab_closed += 1;
+                    if let Some(logical) = s.tab_logical.remove(&id) {
+                        s.logical_browser.remove(&logical);
+                        s.tab_snap.remove(&logical);
+                        s.tab_surf.remove(&id);
+                        s.tab_hidden.remove(&logical);
+                        s.tab_closed += 1;
+                        if s.active_tab == logical {
+                            s.active_tab =
+                                s.logical_browser.keys().min().copied().unwrap_or(0);
+                        }
+                    }
                 });
                 return;
             }
@@ -322,9 +570,13 @@ wrap_display_handler! {
             with(|s| s.progress = progress);
         }
 
-        fn on_address_change(&self, _b: Option<&mut Browser>, _f: Option<&mut Frame>, url: Option<&CefString>) {
+        fn on_address_change(&self, b: Option<&mut Browser>, _f: Option<&mut Frame>, url: Option<&CefString>) {
             let u = url.map(|u| u.to_string()).unwrap_or_default();
-            with(|s| s.address = u);
+            let Some(logical) = b.and_then(|b| logical_of(b)) else { return };
+            update_snap(logical, |snap| snap.url = u.clone());
+            if active(logical) {
+                with(|s| s.address = u);
+            }
         }
 
         fn on_favicon_urlchange(&self, _b: Option<&mut Browser>, icon_urls: Option<&mut CefStringList>) {
@@ -332,9 +584,13 @@ wrap_display_handler! {
             with(|s| s.favicons.push("favicon_urlchange".into()));
         }
 
-        fn on_title_change(&self, _b: Option<&mut Browser>, title: Option<&CefString>) {
+        fn on_title_change(&self, b: Option<&mut Browser>, title: Option<&CefString>) {
             let t = title.map(|t| t.to_string()).unwrap_or_default();
-            with(|s| s.title = t);
+            let Some(logical) = b.and_then(|b| logical_of(b)) else { return };
+            update_snap(logical, |snap| snap.title = t.clone());
+            if active(logical) {
+                with(|s| s.title = t);
+            }
         }
 
         fn on_cursor_change(
@@ -449,27 +705,41 @@ wrap_dialog_handler! {
         fn on_file_dialog(
             &self,
             _b: Option<&mut Browser>,
-            _mode: FileDialogMode,
-            _title: Option<&CefString>,
+            mode: FileDialogMode,
+            title: Option<&CefString>,
             _default: Option<&CefString>,
             _filters: Option<&mut CefStringList>,
             _exts: Option<&mut CefStringList>,
             _descs: Option<&mut CefStringList>,
             callback: Option<&mut FileDialogCallback>,
         ) -> ::std::os::raw::c_int {
-            let path = with(|s| {
+            let Some(cb) = callback else { return 0 };
+            // A harness can pin one path; normal runs ask the GPUI client to
+            // show the platform dialog.
+            let fixed = with(|s| {
                 s.log.push("on_file_dialog".into());
                 s.upload_path.clone()
             });
-            let Some(cb) = callback else { return 0 };
-            match path {
-                Some(p) => {
-                    let mut l = CefStringList::new();
-                    l.append(&p);
-                    cb.cont(Some(&mut l));
-                }
-                None => cb.cancel(), // 실제 앱: 네이티브 열기 대화상자로 대체
+            if let Some(path) = fixed {
+                let mut list = CefStringList::new();
+                list.append(&path);
+                cb.cont(Some(&mut list));
+                return 1;
             }
+            let title = title.map(|t| t.to_string()).unwrap_or_else(|| "Open File".into());
+            let multiple = mode == FileDialogMode::OPEN_MULTIPLE;
+            let id = with(|s| {
+                let id = s.next_file_dialog;
+                s.next_file_dialog += 1;
+                s.file_callbacks.push((id, cb.clone()));
+                s.file_events.push(tft_browser::ipc::Event::FileDialog {
+                    id,
+                    title,
+                    multiple,
+                });
+                id
+            });
+            let _ = id;
             1
         }
     }
@@ -479,14 +749,19 @@ wrap_dialog_handler! {
 wrap_load_handler! {
     pub struct LDH {}
     impl LoadHandler {
-        fn on_loading_state_change(&self, _b: Option<&mut Browser>, is_loading: ::std::os::raw::c_int, back: ::std::os::raw::c_int, fwd: ::std::os::raw::c_int) {
+        fn on_loading_state_change(&self, b: Option<&mut Browser>, is_loading: ::std::os::raw::c_int, back: ::std::os::raw::c_int, fwd: ::std::os::raw::c_int) {
+            let state = (is_loading == 1, back == 1, fwd == 1);
+            let Some(logical) = b.and_then(|b| logical_of(b)) else { return };
+            update_snap(logical, |snap| snap.loading = state);
             with(|s| {
-                s.loading = (is_loading == 1, back == 1, fwd == 1);
                 s.load_events += 1;
+                if s.active_tab == logical {
+                    s.loading = state;
+                }
             });
         }
-        fn on_load_start(&self, _b: Option<&mut Browser>, frame: Option<&mut Frame>, _t: TransitionType) {
-            let Some(frame) = frame else { return };
+        fn on_load_start(&self, b: Option<&mut Browser>, frame: Option<&mut Frame>, _t: TransitionType) {
+            let (Some(frame), Some(logical)) = (frame, b.and_then(|b| logical_of(b))) else { return };
             if frame.is_main() != 1 {
                 return;
             }
@@ -496,12 +771,14 @@ wrap_load_handler! {
             }
             // A new main-frame document supersedes an earlier error, but the
             // error page CEF loads for a failed URL must keep its message.
-            with(|s| {
-                if s.error_url.as_deref() != Some(url.as_str()) {
-                    s.load_errors.clear();
-                    s.error_url = None;
+            let clear = with(|s| s.tab_snap.get(&logical).and_then(|snap| snap.error_url.clone())
+                .as_deref() != Some(url.as_str()));
+            if clear {
+                update_snap(logical, |snap| { snap.errors.clear(); snap.error_url = None; });
+                if active(logical) {
+                    with(|s| { s.load_errors.clear(); s.error_url = None; });
                 }
-            });
+            }
         }
         fn on_load_error(&self, _b: Option<&mut Browser>, _f: Option<&mut Frame>, code: Errorcode, text: Option<&CefString>, url: Option<&CefString>) {
             // CEF follows a failed load with an aborted event for the same
@@ -511,10 +788,17 @@ wrap_load_handler! {
             }
             let t = text.map(|t| t.to_string()).unwrap_or_default();
             let u = url.map(|t| t.to_string()).unwrap_or_default();
-            with(|s| {
-                s.error_url = Some(u.clone());
-                s.load_errors.push(format!("{code:?} {t} {u}"));
+            let Some(logical) = _b.and_then(|b| logical_of(b)) else { return };
+            update_snap(logical, |snap| {
+                snap.error_url = Some(u.clone());
+                snap.errors.push(format!("{code:?} {t} {u}"));
             });
+            if active(logical) {
+                with(|s| {
+                    s.error_url = Some(u.clone());
+                    s.load_errors.push(format!("{code:?} {t} {u}"));
+                });
+            }
         }
     }
 }

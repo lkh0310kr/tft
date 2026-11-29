@@ -1,8 +1,9 @@
 use cef::{
     api_hash, args::Args, cookie_manager_get_global_manager, do_message_loop_work, execute_process,
-    initialize as cef_initialize, shutdown, sys, App, BrowserHost, CefString, CompositionUnderline,
-    CompositionUnderlineStyle, ImplBrowser, ImplBrowserHost, ImplCommandLine, ImplCookieManager,
-    ImplFrame, LogSeverity, MouseButtonType, MouseEvent, PaintElementType, Range, Settings,
+    initialize as cef_initialize, shutdown, sys, App, BrowserHost, CefString, CefStringList,
+    CompositionUnderline, CompositionUnderlineStyle, ImplBrowser, ImplBrowserHost, ImplCommandLine,
+    ImplCookieManager, ImplFileDialogCallback, ImplFrame, LogSeverity, MouseButtonType, MouseEvent,
+    PaintElementType, Range, Settings,
 };
 
 use crate::host::{self, with, Which};
@@ -130,6 +131,9 @@ pub fn initialize(args: &Args, app: &mut App) -> bool {
         log_severity: LogSeverity::INFO,
         ..Default::default()
     };
+    if let Ok(path) = std::env::var("TFT_CEF_UPLOAD_PATH") {
+        with(|s| s.upload_path = Some(path));
+    }
     let initialized = cef_initialize(
         Some(args.as_main_args()),
         Some(&settings),
@@ -194,25 +198,25 @@ pub fn popup_size() -> (f32, f32) {
 }
 
 pub fn go_back() {
-    if let Some(browser) = with(|s| s.main.clone()) {
+    if let Some(browser) = host::active_browser() {
         browser.go_back();
     }
 }
 
 pub fn go_forward() {
-    if let Some(browser) = with(|s| s.main.clone()) {
+    if let Some(browser) = host::active_browser() {
         browser.go_forward();
     }
 }
 
 pub fn reload() {
-    if let Some(browser) = with(|s| s.main.clone()) {
+    if let Some(browser) = host::active_browser() {
         browser.reload();
     }
 }
 
 pub fn stop_loading() {
-    if let Some(browser) = with(|s| s.main.clone()) {
+    if let Some(browser) = host::active_browser() {
         browser.stop_load();
     }
 }
@@ -243,11 +247,9 @@ pub fn zoom(level: f64) {
 
 pub fn edit(kind: tft_browser::ipc::EditKind) {
     use tft_browser::ipc::EditKind;
-    let Some(frame) = with(|s| {
-        s.main
-            .as_ref()
-            .and_then(|browser| browser.focused_frame().or_else(|| browser.main_frame()))
-    }) else {
+    let Some(frame) = host::active_browser()
+        .and_then(|browser| browser.focused_frame().or_else(|| browser.main_frame()))
+    else {
         return;
     };
     match kind {
@@ -264,6 +266,50 @@ pub fn find_result() -> (i32, i32) {
     with(|s| (s.find.0, s.find.1))
 }
 
+pub fn tab_list() -> (u64, Vec<(u64, String, String, u64, bool)>) {
+    host::tab_list()
+}
+
+pub fn new_tab(id: u64, url: &str) {
+    host::new_tab(id, url);
+}
+
+pub fn select_tab(id: u64) {
+    host::select_tab(id);
+}
+
+pub fn close_tab(id: u64) {
+    host::close_tab(id);
+}
+
+pub fn hide_all() {
+    host::hide_all();
+}
+
+pub fn file_events() -> Vec<tft_browser::ipc::Event> {
+    with(|s| std::mem::take(&mut s.file_events))
+}
+
+pub fn file_dialog_result(id: u64, paths: Vec<String>) {
+    let callback = with(|s| {
+        let index = s
+            .file_callbacks
+            .iter()
+            .position(|(cb_id, _)| *cb_id == id)?;
+        Some(s.file_callbacks.remove(index).1)
+    });
+    let Some(callback) = callback else { return };
+    if paths.is_empty() {
+        callback.cancel();
+        return;
+    }
+    let mut list = CefStringList::new();
+    for path in paths {
+        list.append(&path);
+    }
+    callback.cont(Some(&mut list));
+}
+
 pub fn focus(focused: bool) {
     if let Some(host) = host(Which::Main) {
         host.set_focus(focused as _);
@@ -271,12 +317,9 @@ pub fn focus(focused: bool) {
 }
 
 pub fn frame_ready() -> bool {
-    with(|s| {
-        s.main
-            .as_ref()
-            .and_then(|browser| browser.main_frame())
-            .is_some()
-    })
+    host::active_browser()
+        .and_then(|browser| browser.main_frame())
+        .is_some()
 }
 
 pub fn state() -> RuntimeState {
@@ -311,7 +354,7 @@ pub fn state() -> RuntimeState {
 }
 
 pub fn navigate(url: &str) {
-    let browser = with(|s| s.main.clone());
+    let browser = host::active_browser();
     if let Some(browser) = browser {
         let frame = browser.main_frame();
         if let Some(frame) = frame {
@@ -321,11 +364,11 @@ pub fn navigate(url: &str) {
 }
 
 fn host(which: Which) -> Option<BrowserHost> {
-    with(|s| match which {
-        Which::Main => s.main.clone(),
-        Which::Popup => s.popup.clone(),
+    match which {
+        Which::Main => host::active_browser(),
+        Which::Popup => with(|s| s.popup.clone()),
         Which::Tab => None,
-    })
+    }
     .and_then(|browser| browser.host())
 }
 

@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import urllib.request
 
 try:
@@ -56,6 +57,13 @@ class App:
             ["launchctl", "setenv", "TFT_BROWSER_START", f"{self.site}/"],
             check=False,
         )
+        self.upload_path = self.args.upload_path
+        with open(self.upload_path, "w") as f:
+            f.write("upload sample")
+        subprocess.run(
+            ["launchctl", "setenv", "TFT_CEF_UPLOAD_PATH", self.upload_path],
+            check=False,
+        )
         subprocess.run(
             [
                 "open",
@@ -75,21 +83,46 @@ class App:
                 try:
                     self.rpc("ping")
                     self._started = True
-                    return
+                    try:
+                        self.rpc("window", activate=True)
+                    except Exception:
+                        pass
+                    break
                 except OSError:
                     pass
             time.sleep(0.2)
-        raise RuntimeError("TFT did not open its control socket")
+        else:
+            raise RuntimeError("TFT did not open its control socket")
+        # The vault restore can finish a beat after the socket appears.
+        deadline = time.time() + 15
+        while time.time() < deadline:
+            try:
+                state = self.rpc("state")
+                groups = state.get("groups", {})
+                items = groups.get("items") or []
+                if state["vault"].get("loaded") and state["tabs"]["items"] and items:
+                    return
+            except Exception:
+                pass
+            time.sleep(0.2)
+
+    def _hosts(self) -> str:
+        prefix = os.path.realpath(self.app)
+        out = subprocess.run(
+            ["pgrep", "-f", f"{prefix}/Contents/MacOS/tft-cef-host"],
+            capture_output=True, text=True)
+        return out.stdout.strip()
 
     def quit(self) -> None:
         if self._started:
             try:
-                self.rpc("command", id="quit")
+                self.rpc("quit")
             except Exception:
                 pass
-        deadline = time.time() + 8
+        # The next launch must own the CEF profile; wait for this host to die.
+        deadline = time.time() + 10
         while time.time() < deadline:
-            if not os.path.exists(self.control):
+            if not os.path.exists(self.control) and not self._hosts():
                 break
             time.sleep(0.1)
         self._started = False
@@ -111,7 +144,7 @@ class App:
         self.quit()
         if self.args.kill_on_exit:
             subprocess.run(["pkill", "-f", f"{self.app}/Contents/MacOS/tft"], check=False)
-        for key in ("TFT_CEF_DEBUG_PORT", "TFT_BROWSER_START"):
+        for key in ("TFT_CEF_DEBUG_PORT", "TFT_BROWSER_START", "TFT_CEF_UPLOAD_PATH"):
             subprocess.run(["launchctl", "unsetenv", key], check=False)
 
     # ---------------------------------------------------------------- control
@@ -158,11 +191,30 @@ class App:
         return self.rpc("command", id=id)
 
     def open_browser(self) -> None:
-        mode = self.rpc("state")["groups"]["items"][self.rpc("state")["groups"]["active"]]
-        if not any(t["mode"] == "browser" for t in mode["tabs"]):
+        deadline = time.time() + 10
+        while True:
+            state = self.rpc("state")
+            groups = state.get("groups", {})
+            items = groups.get("items") or []
+            if items:
+                break
+            if time.time() >= deadline:
+                raise RuntimeError(f"workspace groups did not restore: {state.get('groups')}")
+            time.sleep(0.2)
+        gid = state["groups"].get("active")
+        group = next((g for g in items if g.get("id") == gid), items[0])
+        tabs = group["tabs"]
+        active = tabs[group["active_tab"]] if 0 <= group["active_tab"] < len(tabs) else {}
+        if not any(t["mode"] == "browser" for t in tabs):
             self.keys("cmd-shift-b")
-        else:
-            self.command("browser:open")
+        elif active.get("mode") != "browser":
+            for _ in range(len(tabs)):
+                self.command("workspace:next-tab")
+                state = self.rpc("state")
+                group = state["groups"]["items"][state["groups"]["active"]]
+                tabs = group["tabs"]
+                if tabs[group["active_tab"]]["mode"] == "browser":
+                    break
         deadline = time.time() + 20
         while time.time() < deadline:
             if self.browser().get("bounds"):
@@ -213,6 +265,29 @@ class App:
                 pass
             time.sleep(0.2)
         return None
+
+    def close_targets(self, contains: str) -> None:
+        try:
+            data = json.loads(
+                urllib.request.urlopen(
+                    f"http://127.0.0.1:{self.port}/json/list", timeout=1
+                ).read()
+            )
+        except Exception:
+            return
+        for target in data:
+            if target.get("type") != "page" or contains not in target.get("url", ""):
+                continue
+            try:
+                ws = websocket.create_connection(target["webSocketDebuggerUrl"], timeout=3)
+                ws.send(json.dumps({
+                    "id": 1,
+                    "method": "Runtime.evaluate",
+                    "params": {"expression": "window.close()"},
+                }))
+                ws.close()
+            except Exception:
+                pass
 
     def click_in_target(self, target, selector: str) -> bool:
         ws = websocket.create_connection(target["webSocketDebuggerUrl"], timeout=5)
@@ -272,6 +347,13 @@ class App:
                 pass
             time.sleep(0.1)
         raise RuntimeError(f"navigation to {url} did not finish")
+
+    def navigate_ui(self, path_or_url: str, settle: float = 1.3) -> None:
+        url = path_or_url if path_or_url.startswith("http") else f"{self.site}{path_or_url}"
+        self.command("browser:focus-address")
+        self.rpc("type", text=url)
+        self.keys("enter")
+        time.sleep(settle)
 
     def rect(self, selector: str) -> dict:
         return self.js(
@@ -643,6 +725,123 @@ def check_zoom(app: App) -> None:
     check("INPUT-029", app.browser().get("zoom") == 0.0, f"zoom={app.browser().get('zoom')}")
 
 
+def popup_rect(app: App):
+    b = app.bounds()
+    popup = app.browser().get("overlays", {}).get("popup", {})
+    w = popup.get("width") or 480
+    h = popup.get("height") or 600
+    return b[0] + (b[2] - w) / 2, b[1] + (b[3] - h) / 2, w, h
+
+
+def check_overlays(app: App) -> None:
+    app.navigate("/select")
+    app.click_css("#s")
+    time.sleep(0.7)
+    overlay = app.browser().get("overlays", {})
+    widget = overlay.get("widget", {})
+    check("COMP-007", widget.get("visible") and widget.get("bounds", [0, 0, 0, 0])[2] > 0,
+          f"widget={widget}")
+    x, y, w, h = widget.get("bounds", [0, 0, 0, 0])
+    bx, by, _, _ = app.bounds()
+    # "two" is the second row of the native-sized dropdown.
+    app.click(bx + x + 20, by + y + 45)
+    time.sleep(0.8)
+    selected = app.report("select")
+    closed = app.browser().get("overlays", {}).get("widget", {}).get("visible")
+    check("COMP-008", selected == "two" and closed is False,
+          f"change={selected!r} widget_visible={closed}")
+
+    app.navigate("/oauth/start")
+    app.click_css("#go")
+    time.sleep(1.0)
+    popup = app.browser().get("overlays", {}).get("popup", {})
+    check("COMP-009", bool(popup.get("visible")), f"popup={popup}")
+    target = app.popup_target("/oauth/provider")
+    hit = False
+    if popup.get("visible") and target:
+        ws = websocket.create_connection(target["webSocketDebuggerUrl"], timeout=5)
+        try:
+            ws.send(json.dumps({
+                "id": 1,
+                "method": "Runtime.evaluate",
+                "params": {
+                    "expression": "(()=>{const e=document.getElementById('ok');"
+                                  "const r=e.getBoundingClientRect();"
+                                  "return {x:r.x+r.width/2,y:r.y+r.height/2}})()",
+                    "returnByValue": True,
+                },
+            }))
+            while True:
+                message = json.loads(ws.recv())
+                if message.get("id") == 1:
+                    point = message["result"]["result"]["value"]
+                    break
+        finally:
+            ws.close()
+        if point:
+            ox, oy, _, _ = popup_rect(app)
+            app.click(ox + point["x"], oy + point["y"])
+            hit = True
+    time.sleep(1.2)
+    oauth = app.report("oauth_popup")
+    check("AUTH-004", oauth == "OAUTH_OK:abc123",
+          f"report={oauth!r} popup_click={hit}")
+
+
+def check_multitab(app: App) -> None:
+    app.navigate_ui("/hist/1")
+    app.command("browser:new")
+    time.sleep(1.5)
+    app.navigate_ui("/hist/2")
+    app.command("browser:new")
+    time.sleep(1.5)
+    app.navigate_ui("/hist/3")
+    time.sleep(0.8)
+    state = app.browser()
+    tabs = state.get("tabs", [])
+    urls = [t["url"] for t in tabs]
+    check("NAV-012", len(tabs) == 3
+          and urls[0].endswith("/hist/1")
+          and urls[1].endswith("/hist/2")
+          and urls[2].endswith("/hist/3"),
+          f"tabs={urls}")
+
+    before = {t["id"]: t["paints"] for t in tabs}
+    active = state.get("active_tab")
+    time.sleep(1.0)
+    after = {t["id"]: t["paints"] for t in app.browser().get("tabs", [])}
+    hidden_quiet = all(after.get(i, 0) == before.get(i, 0) for i in before if i != active)
+    check("NAV-013", hidden_quiet, f"paints before={before} after={after} active={active}")
+
+    paints_before = {t["id"]: t["paints"] for t in app.browser().get("tabs", [])}
+    app.command("workspace:goto-tab-1")
+    time.sleep(1.2)
+    paints_after = {t["id"]: t["paints"] for t in app.browser().get("tabs", [])}
+    hidden = {t["id"]: t["hidden"] for t in app.browser().get("tabs", [])}
+    check("COMP-005", paints_before == paints_after,
+          f"paints {paints_before}->{paints_after} hidden={hidden}")
+    app.command("workspace:goto-tab-4")
+    time.sleep(0.8)
+
+    # Close every browser tab, activating one first if a markdown tab is up.
+    for _ in range(6):
+        state = app.rpc("state")
+        items = state["groups"]["items"]
+        gid = state["groups"]["active"]
+        group = next((g for g in items if g["id"] == gid), items[0])
+        tabs = group["tabs"]
+        if not any(t["mode"] == "browser" for t in tabs):
+            break
+        if tabs[group["active_tab"]]["mode"] != "browser":
+            app.command("workspace:next-tab")
+            time.sleep(0.5)
+            continue
+        app.command("browser:close")
+        time.sleep(1.0)
+    left = app.browser().get("tabs", [])
+    check("NAV-014", len(left) == 0, f"tabs_left={left}")
+
+
 def check_popups(app: App) -> None:
     app.navigate("/popups")
     app.click_css("#pb")
@@ -662,15 +861,7 @@ def check_popups(app: App) -> None:
     blank = app.report("target_blank")
     check("AUTH-005", blank == "OPENED", f"target_blank={blank!r} (popup surface not painted)")
 
-    app.navigate("/oauth/start")
-    app.click_css("#go")
-    popup = app.popup_target("/oauth/provider")
-    if popup:
-        app.click_in_target(popup, "#ok")
-    time.sleep(1.2)
-    oauth = app.report("oauth_popup")
-    check("AUTH-004", oauth == "OAUTH_OK:abc123",
-          f"report={oauth!r} popup_target={bool(popup)} (surface not painted; clicked hidden popup)")
+    # COMP-009/AUTH-004 drive the painted popup in check_overlays.
 
 
 def check_storage(app: App) -> None:
@@ -692,6 +883,7 @@ def check_storage(app: App) -> None:
     check("WEB-006", isinstance(web, dict) and web.get("rtc") == "offer", f"rtc={web.get('rtc')}")
 
     # Autoplay: rejected before a gesture, resolved after one.
+    app.close_targets("/popchild")
     app.js("window.__audio()")
     audio_before = app.report("audio", timeout=4)
     bx, by, bw, bh = app.bounds()
@@ -794,8 +986,9 @@ def check_ui(app: App) -> None:
     app.navigate("/upload")
     app.click_css("#f")
     time.sleep(0.8)
-    upload = app.report("upload", timeout=1)
-    check("UI-006", upload is not None, f"upload={upload!r} (cancelled by host)")
+    upload = app.report("upload", timeout=2)
+    check("UI-006", isinstance(upload, dict) and upload.get("size") == 13,
+          f"upload={upload!r}")
 
     # DevTools frontend resource is in the CEF bundle.
     try:
@@ -862,6 +1055,8 @@ def main() -> int:
     parser.add_argument("--vault", default=None)
     parser.add_argument("--kill-on-exit", action="store_true")
     parser.add_argument("--json", default=None)
+    parser.add_argument("--upload-path", default="/tmp/tft-browser-verify-upload.txt")
+    parser.add_argument("--only", default="")
     args = parser.parse_args()
     if not args.vault:
         args.vault = tempfile.mkdtemp(prefix="tft-browser-verify-")
@@ -879,17 +1074,21 @@ def main() -> int:
             ("resize", check_resize),
             ("zoom", check_zoom),
             ("popups", check_popups),
+            ("overlays", check_overlays),
             ("storage", check_storage),
             ("auth", check_auth),
             ("ui", check_ui),
+            ("multitab", check_multitab),
             ("persistence", check_persistence),
-            ("remaining", check_remaining),
         ]
+        only = {g for g in args.only.split(",") if g}
         for name, group in groups:
+            if only and name not in only:
+                continue
             try:
                 group(app)
             except Exception as error:
-                record(f"harness-{name}", "FAIL", str(error))
+                record(f"harness-{name}", "FAIL", f"{error}\n{traceback.format_exc()}")
     except Exception as error:
         print(f"harness error: {error}", file=sys.stderr)
         RESULTS.append({"id": "harness", "status": "FAIL", "detail": str(error)})

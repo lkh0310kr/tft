@@ -22,7 +22,7 @@ fn main() {
     use std::time::Duration;
 
     use cef::{args::Args, library_loader::LibraryLoader};
-    use tft_browser::ipc::{Command, Event, ImeKind, MouseKind, State, PROTOCOL_VERSION};
+    use tft_browser::ipc::{Command, Event, ImeKind, MouseKind, State, Target, PROTOCOL_VERSION};
 
     let socket_path = std::env::var("TFT_CEF_SOCKET")
         .map(PathBuf::from)
@@ -30,6 +30,12 @@ fn main() {
     let frame_path = std::env::var("TFT_CEF_FRAME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| std::env::temp_dir().join("tft-cef-default.frame"));
+    let popup_frame_path = std::env::var("TFT_CEF_POPUP_FRAME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| frame_path.with_extension("popup"));
+    let widget_frame_path = std::env::var("TFT_CEF_WIDGET_FRAME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| frame_path.with_extension("widget"));
     let initial_url = std::env::var("TFT_CEF_URL").unwrap_or_else(|_| "about:blank".to_string());
 
     // The same binary is copied into the CEF helper apps under
@@ -77,7 +83,11 @@ fn main() {
     let _ = listener.set_nonblocking(true);
 
     let mut frames = frame::FrameWriter::new(frame_path.clone());
+    let mut popup_frames = frame::FrameWriter::new(popup_frame_path.clone());
+    let mut widget_frames = frame::FrameWriter::new(widget_frame_path.clone());
     let mut client: Option<UnixStream> = None;
+    let mut last_popup_generation = 0u64;
+    let mut last_widget_generation = 0u64;
     let mut pending = Vec::new();
     let mut last_state = State::default();
     let mut last_generation = 0u64;
@@ -133,6 +143,13 @@ fn main() {
                     Command::Zoom { level } => adapter::zoom(level),
                     Command::Edit { kind } => adapter::edit(kind),
                     Command::DismissContextMenu => adapter::dismiss_context_menu(),
+                    Command::NewTab { id, url } => adapter::new_tab(id, &url),
+                    Command::SelectTab { id } => adapter::select_tab(id),
+                    Command::CloseTab { id } => adapter::close_tab(id),
+                    Command::HideAll => adapter::hide_all(),
+                    Command::FileDialogResult { id, paths } => {
+                        adapter::file_dialog_result(id, paths)
+                    }
                     Command::Resize {
                         width,
                         height,
@@ -144,27 +161,43 @@ fn main() {
                         y,
                         modifiers,
                         click_count,
-                    } => match kind {
-                        MouseKind::Move => {
-                            adapter::mouse_move(types::BrowserTarget::Main, x, y, modifiers)
+                        target,
+                    } => {
+                        let target = match target {
+                            Target::Main => types::BrowserTarget::Main,
+                            Target::Popup => types::BrowserTarget::Popup,
+                        };
+                        match kind {
+                            MouseKind::Move => adapter::mouse_move(target, x, y, modifiers),
+                            kind => adapter::mouse_button(
+                                target,
+                                x,
+                                y,
+                                modifiers,
+                                matches!(kind, MouseKind::Up | MouseKind::RightUp),
+                                matches!(kind, MouseKind::RightDown | MouseKind::RightUp),
+                                click_count as usize,
+                            ),
                         }
-                        kind => adapter::mouse_button(
-                            types::BrowserTarget::Main,
-                            x,
-                            y,
-                            modifiers,
-                            matches!(kind, MouseKind::Up | MouseKind::RightUp),
-                            matches!(kind, MouseKind::RightDown | MouseKind::RightUp),
-                            click_count as usize,
-                        ),
-                    },
+                    }
                     Command::Wheel {
                         x,
                         y,
                         dx,
                         dy,
                         modifiers,
-                    } => adapter::mouse_wheel(types::BrowserTarget::Main, x, y, modifiers, dx, dy),
+                        target,
+                    } => adapter::mouse_wheel(
+                        match target {
+                            Target::Main => types::BrowserTarget::Main,
+                            Target::Popup => types::BrowserTarget::Popup,
+                        },
+                        x,
+                        y,
+                        modifiers,
+                        dx,
+                        dy,
+                    ),
                     Command::Key {
                         key,
                         platform,
@@ -172,8 +205,12 @@ fn main() {
                         control,
                         modifiers,
                         allow_text,
+                        target,
                     } => adapter::key_down(
-                        types::BrowserTarget::Main,
+                        match target {
+                            Target::Main => types::BrowserTarget::Main,
+                            Target::Popup => types::BrowserTarget::Popup,
+                        },
                         &key,
                         platform,
                         shift,
@@ -185,15 +222,20 @@ fn main() {
                         kind,
                         text,
                         selection,
-                    } => match kind {
-                        ImeKind::Commit => adapter::ime_commit(types::BrowserTarget::Main, &text),
-                        ImeKind::Composition => adapter::ime_set_composition(
-                            types::BrowserTarget::Main,
-                            &text,
-                            selection,
-                        ),
-                        ImeKind::Finish => adapter::ime_finish(),
-                    },
+                        target,
+                    } => {
+                        let target = match target {
+                            Target::Main => types::BrowserTarget::Main,
+                            Target::Popup => types::BrowserTarget::Popup,
+                        };
+                        match kind {
+                            ImeKind::Commit => adapter::ime_commit(target, &text),
+                            ImeKind::Composition => {
+                                adapter::ime_set_composition(target, &text, selection)
+                            }
+                            ImeKind::Finish => adapter::ime_finish(),
+                        }
+                    }
                     Command::Focus { focused } => adapter::focus(focused),
                     Command::Shutdown => {
                         adapter::flush_cookies();
@@ -213,8 +255,12 @@ fn main() {
                 hello = false;
             }
 
+            for event in adapter::file_events() {
+                let _ = send(stream, &event);
+            }
             let runtime = adapter::state();
             let (find_count, find_active) = adapter::find_result();
+            let (active_tab, tabs) = adapter::tab_list();
             let state = State {
                 url: runtime.url,
                 title: runtime.title,
@@ -233,6 +279,24 @@ fn main() {
                 context_menu: runtime
                     .context_menu
                     .map(|(x, y, link_url)| tft_browser::ipc::ContextMenu { x, y, link_url }),
+                active_tab,
+                tabs: tabs
+                    .into_iter()
+                    .map(
+                        |(id, url, title, paints, hidden)| tft_browser::ipc::TabInfo {
+                            id,
+                            url,
+                            title,
+                            paints,
+                            hidden,
+                        },
+                    )
+                    .collect(),
+                popup_visible: runtime.popup_visible,
+                popup_width: runtime.popup_size.0,
+                popup_height: runtime.popup_size.1,
+                widget_visible: runtime.widget_visible,
+                widget_bounds: runtime.widget_bounds,
             };
             if state != last_state {
                 last_state = state.clone();
@@ -253,6 +317,28 @@ fn main() {
                                 height: snapshot.height,
                             },
                         );
+                    }
+                }
+            }
+
+            for (writer, target, last) in [
+                (
+                    &mut popup_frames,
+                    types::SurfaceTarget::Popup,
+                    &mut last_popup_generation,
+                ),
+                (
+                    &mut widget_frames,
+                    types::SurfaceTarget::Widget,
+                    &mut last_widget_generation,
+                ),
+            ] {
+                if let Some(snapshot) = adapter::surface_snapshot(target, Some(*last)) {
+                    if let Some(data) = snapshot.data {
+                        if writer.write(snapshot.width, snapshot.height, snapshot.generation, &data)
+                        {
+                            *last = snapshot.generation;
+                        }
                     }
                 }
             }

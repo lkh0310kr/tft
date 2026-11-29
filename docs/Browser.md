@@ -72,14 +72,16 @@ apps/web                Browser 없음 (Desktop only)
 
 ```rust
 struct BrowserPaneState {
-    view: Option<Entity<BrowserView>>,      // P0: 하나의 공유 surface
+    view: Option<Entity<BrowserView>>,      // 한 window의 host 연결
     subscription: Option<Subscription>,
 }
 ```
 
-- P0는 CEF browser surface 하나를 모든 Browser tab이 공유한다. tab마다 `viewState`에 URL/제목을
-  저장하고, tab을 바꾸면 그 URL로 `set_restored_url`한다. tab별 히스토리/스크롤 분리는 P1에서
-  `HashMap<tab id, BrowserView>`로 올린다.
+- host는 workspace Browser tab마다 CEF `Browser`를 하나씩 만들고, tab id ↔ CEF browser id를 매핑한다.
+  tab을 바꾸면 host의 active browser만 `was_hidden(false)`, 나머지는 `was_hidden(true)`다. 각 browser는
+  자기 히스토리/스크롤/폼 상태를 유지하고, 닫으면 `close_browser`로 정리한다.
+- `viewState`에는 안정적인 workspace tab id(`browser`)와 URL/제목을 저장한다. layout 복원 시 id가
+  없으면 새로 발급한다.
 - `browser:open` / `browser:new`는 `Tab::empty(ViewMode::Browser)`를 `place_new_tab`으로 넣고,
   `load_tab`이 view를 없으면 만든다. `browser:close`는 view를 drop해 CEF browser를 닫는다.
 - `workspace.json` leaf type은 `"browser"`:
@@ -110,20 +112,22 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
 
 ### 4.2 화면
 
-- host는 OSR surface(BGRA)를 `target/…/tft-cef-<pid>.frame` 공유 파일에 쓴다. header에는
-  magic/version/seq/width/height/generation이 있고, `seq`는 seqlock(홀수=쓰는 중)이다.
+- host는 OSR surface(BGRA)를 공유 파일에 쓴다. 메인은 `tft-cef-<pid>.frame`, popup은 `.popup`,
+  `<select>` widget은 `.widget` 파일이다. header에는 magic/version/seq/width/height/generation이 있고,
+  `seq`는 seqlock(홀수=쓰는 중)이다. 활성 tab의 paint는 메인 surface로 복사된다.
 - BrowserView는 `memmap2`로 frame을 읽어 `RenderImage`로 올리고 `window.paint_image(bounds, …)`로
   그린다. generation이 바뀔 때만 복사한다.
-- surface는 view별 1개 + popup(`window.open`) 1개 + widget(`<select>`) 1개. popup/widget은 gpui 레이어로
-  같은 BrowserView 안에 배치한다.
+- surface는 활성 tab 1개 + popup(`window.open`) 1개 + widget(`<select>`) 1개. popup은 중앙 레이어,
+  widget은 페이지 좌표에 gpui 이미지로 그리고, 입력은 popup이면 popup browser로, 아니면 page로 보낸다.
 - 배경이 없는 페이지는 OSR 기본이 투명이므로 흰색으로 명시한다(spike `COMP-006`).
 - 크기/scale factor 변경 시 CEF `was_resized`; DIP와 physical pixel을 분리한다.
 - 숨겨진 tab은 `was_hidden(true)`로 렌더를 멈추고, 보일 때 재개한다(spike `NAV-013`).
 
 ### 4.3 IPC
 
-- Unix socket에 newline-delimited JSON. client→host: Navigate/Back/Forward/Reload/Stop/Resize/Mouse/
-  Wheel/Key/Ime/Focus/Shutdown. host→client: Ready(frame path)/State(url,title,loading,history)/Frame.
+- Unix socket에 newline-delimited JSON. client→host: Navigate/Back/Forward/Reload/Stop/Find/Zoom/
+  Resize/Mouse/Wheel/Key/Ime/Edit/Focus/NewTab/SelectTab/CloseTab/HideAll/FileDialogResult/Shutdown.
+  host→client: Ready/State(url,title,loading,history,tabs,overlays)/Frame/FileDialog.
 - 상태와 frame은 독립적이다: state는 작은 이벤트로 즉시, frame은 shared memory generation으로 전달한다.
 
 ### 4.4 입력/포커스
@@ -143,13 +147,15 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
 
 ### 4.5 팝업/다이얼로그/메뉴/다운로드
 
-- `window.open`은 `on_before_popup`에서 허용하고, popup browser를 OSR로 만들어 gpui 중앙 레이어에 그린다.
-  opener 관계는 CEF가 유지한다(spike `COMP-009`, `NAV-009~011`).
-- `<select>`는 CEF widget surface를 페이지 좌표에 얹는다(`COMP-007/008`).
+- `window.open`은 `on_before_popup`에서 허용하고, popup browser의 OSR surface를 gpui 중앙 레이어에 그린다.
+  popup 클릭/키는 popup browser로 라우팅하고 opener 관계는 CEF가 유지한다(`COMP-009`, `NAV-009~011`).
+- `<select>`는 CEF widget surface를 페이지 좌표에 얹고, 항목 클릭은 page 좌표로 전달한다(`COMP-007/008`).
 - 컨텍스트 메뉴는 네이티브 메뉴를 끄고 gpui로 그린다. P0 항목은 뒤로/앞으로/새로고침/복사/전체 선택/
   링크를 기본 브라우저로 열기다. 링크/이미지 저장 등 전체 항목은 P1.
 - CEF `on_cursor_change`를 state로 받아 링크는 손가락, 입력칸은 I-beam, 나머지는 화살표로 그린다.
-- JS alert/confirm/prompt, beforeunload는 TFT `Prompt`로 처리한다(spike `UI-003/004`).
+- JS alert/confirm/prompt는 현재 호스트가 자동 응답한다(confirm=true, prompt=''). TFT 모달은 P1.
+- `<input type=file>`은 `Event::FileDialog` → GPUI `prompt_for_paths` → `FileDialogResult`로 네이티브
+  대화상자를 띄운다.
 - 다운로드는 `~/Downloads`에 저장하고 이름 충돌 시 ` (1)`을 붙인다. 진행률/취소/저장 위치 UI는 P1.
 - 외부 프로토콜(`mailto:`, `tel:`)은 `cx.open_url`로 OS에 넘긴다.
 

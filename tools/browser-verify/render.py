@@ -38,11 +38,7 @@ OVERRIDES: dict[str, tuple[str, str]] = {
     "COMP-001": (PASS, "context menu(gpui)가 웹 위에 그려지고 클릭도 gpui가 받음 (UI-001/002와 동일 실측)"),
     "COMP-002": (PASS, "컨텍스트 메뉴 항목 클릭이 동작 (UI-002)"),
     "COMP-004": (NA, "TFT Browser pane은 둥근 모서리를 쓰지 않음"),
-    "COMP-005": (FAIL, "CEF surface 하나를 공유; 탭 숨김 시 was_hidden을 호출하지 않음"),
     "COMP-006": (PASS, "모든 스크린샷에서 OSR 배경이 불투명 흰색"),
-    "COMP-007": (FAIL, "<select> widget surface(surf[2])를 GPUI가 그리지 않음"),
-    "COMP-008": (FAIL, "select 팝업이 보이지 않아 항목 선택 불가"),
-    "COMP-009": (FAIL, "window.open 팝업 surface(surf[1])를 GPUI가 그리지 않음"),
     "COMP-010": (TODO, "리사이즈/스플리터 깜빡임 미검증"),
     "COMP-011": (TODO, "오버레이 밖으로 나가는 드롭다운 미검증"),
     "COMP-012": (TODO, "고DPI/다중 모니터 미검증"),
@@ -80,14 +76,11 @@ OVERRIDES: dict[str, tuple[str, str]] = {
     # NAV
     "NAV-005": (PASS, "title/address 실측. favicon은 CEF 이벤트만 받고 UI에 노출하지 않음"),
     "NAV-011": (INFO, "on_before_popup 정책 훅은 존재(제스처 없는 팝업은 Chromium이 차단)"),
-    "NAV-012": (FAIL, "브라우저 surface 하나를 공유; 탭별 독립 페이지 없음"),
-    "NAV-013": (FAIL, "숨긴 탭의 was_hidden/렌더 중지 없음"),
     "NAV-015": (PARTIAL, "workspace.json에 URL/제목만 복원; 히스토리/스크롤은 복원하지 않음"),
     "NAV-016": (FAIL, "mailto:/tel: 등 외부 프로토콜 핸드오프 없음"),
     "NAV-017": (PARTIAL, "CEF progress는 호스트가 기록하지만 pane에 표시하지 않음"),
     # UI
     "UI-003": (PASS, "alert/confirm/prompt가 자동 응답됨(confirm=true, prompt=''). UI는 없음"),
-    "UI-006": (FAIL, "파일 선택 대화상자 없이 항상 취소됨"),
     "UI-009": (FAIL, "DevTools를 두 번째 windowless surface로 띄우는 UI 없음"),
     "UI-010": (PARTIAL, "기본 항목(뒤로/앞으로/새로고침/복사/전체 선택/링크 열기)만 구현"),
     "UI-011": (FAIL, "이미지 저장/복사, 다운로드 진행률·취소 없음"),
@@ -176,9 +169,9 @@ def main() -> int:
         "",
         "상태: ✅ 실측 PASS · ❌ 실측 FAIL · 🟡 부분 구현 · ⬜ TODO/미검증 · 🚫 N/A · ℹ️ INFO · 🧑 수동",
         "",
-        "TFT는 CEF surface 하나를 workspace 탭들이 공유하고, 팝업/`<select>` surface를 아직 그리지 않는다. "
-        "따라서 CEF 엔진 자체가 통과하는 팝업 흐름과 달리 화면에 보이는 팝업 UI는 FAIL로 둔다. "
-        "페이지↔Rust 브리지가 없으므로 IPC/SEC 케이스는 N/A다.",
+        "TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히스토리/스크롤 독립, 숨김 탭은 "
+        "`was_hidden`), `<select>` 위젯과 `window.open` 팝업 surface를 GPUI 이미지 레이어로 그린다. "
+        "페이지↔Rust 브리지는 없으므로 IPC/SEC 케이스는 N/A다.",
         "",
     ]
 

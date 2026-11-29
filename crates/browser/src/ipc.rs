@@ -7,6 +7,14 @@ pub const PROTOCOL_VERSION: u32 = 1;
 pub const FRAME_MAGIC: u32 = 0x5446_5446; // "TFTF"
 pub const FRAME_VERSION: u32 = 1;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Target {
+    #[default]
+    Main,
+    Popup,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MouseKind {
@@ -89,6 +97,8 @@ pub enum Command {
         y: i32,
         modifiers: u32,
         click_count: u32,
+        #[serde(default)]
+        target: Target,
     },
     Wheel {
         x: i32,
@@ -96,6 +106,8 @@ pub enum Command {
         dx: i32,
         dy: i32,
         modifiers: u32,
+        #[serde(default)]
+        target: Target,
     },
     Key {
         key: String,
@@ -104,16 +116,46 @@ pub enum Command {
         control: bool,
         modifiers: u32,
         allow_text: bool,
+        #[serde(default)]
+        target: Target,
     },
     Ime {
         kind: ImeKind,
         text: String,
         selection: Option<(usize, usize)>,
+        #[serde(default)]
+        target: Target,
     },
     Focus {
         focused: bool,
     },
+    NewTab {
+        id: u64,
+        url: String,
+    },
+    SelectTab {
+        id: u64,
+    },
+    CloseTab {
+        id: u64,
+    },
+    HideAll,
+    FileDialogResult {
+        id: u64,
+        paths: Vec<String>,
+    },
     Shutdown,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TabInfo {
+    pub id: u64,
+    pub url: String,
+    pub title: String,
+    #[serde(default)]
+    pub paints: u64,
+    #[serde(default)]
+    pub hidden: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -134,15 +176,45 @@ pub struct State {
     pub find_active: i32,
     #[serde(default)]
     pub context_menu: Option<ContextMenu>,
+    #[serde(default)]
+    pub active_tab: u64,
+    #[serde(default)]
+    pub tabs: Vec<TabInfo>,
+    #[serde(default)]
+    pub popup_visible: bool,
+    #[serde(default)]
+    pub popup_width: f32,
+    #[serde(default)]
+    pub popup_height: f32,
+    #[serde(default)]
+    pub widget_visible: bool,
+    #[serde(default)]
+    pub widget_bounds: (i32, i32, i32, i32),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Event {
-    Ready { frame_path: String, version: u32 },
-    State { state: State },
-    Frame { seq: u64, width: u32, height: u32 },
-    Error { message: String },
+    Ready {
+        frame_path: String,
+        version: u32,
+    },
+    State {
+        state: State,
+    },
+    Frame {
+        seq: u64,
+        width: u32,
+        height: u32,
+    },
+    Error {
+        message: String,
+    },
+    FileDialog {
+        id: u64,
+        title: String,
+        multiple: bool,
+    },
 }
 
 /// Fixed header at the start of the shared frame file. Pixels follow it as

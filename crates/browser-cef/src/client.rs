@@ -16,6 +16,7 @@ pub struct BrowserClient {
     stream: Arc<Mutex<UnixStream>>,
     state: Arc<Mutex<State>>,
     frame_path: Arc<Mutex<PathBuf>>,
+    file_requests: Arc<Mutex<Vec<(u64, String, bool)>>>,
     child: Mutex<Child>,
     socket_path: PathBuf,
     frame_hint: PathBuf,
@@ -30,6 +31,8 @@ impl BrowserClient {
         let base = std::env::temp_dir().join(format!("tft-cef-{}-{id}", std::process::id()));
         let socket_path = base.with_extension("sock");
         let frame_hint = base.with_extension("frame");
+        let popup_frame = base.with_extension("popup");
+        let widget_frame = base.with_extension("widget");
         let log_path = base.with_extension("log");
         let _ = std::fs::remove_file(&socket_path);
         let _ = std::fs::remove_file(&frame_hint);
@@ -38,6 +41,8 @@ impl BrowserClient {
         let mut child = Command::new(&host)
             .env("TFT_CEF_SOCKET", &socket_path)
             .env("TFT_CEF_FRAME", &frame_hint)
+            .env("TFT_CEF_POPUP_FRAME", &popup_frame)
+            .env("TFT_CEF_WIDGET_FRAME", &widget_frame)
             .env("TFT_CEF_URL", initial_url)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -75,8 +80,10 @@ impl BrowserClient {
 
         let state = Arc::new(Mutex::new(State::default()));
         let frame_path = Arc::new(Mutex::new(frame_hint.clone()));
+        let file_requests = Arc::new(Mutex::new(Vec::new()));
         let reader_state = state.clone();
         let reader_frame = frame_path.clone();
+        let reader_files = file_requests.clone();
         std::thread::spawn(move || {
             let mut reader = BufReader::new(stream);
             let mut line = String::new();
@@ -105,6 +112,15 @@ impl BrowserClient {
                                 }
                             }
                             Event::Frame { .. } => {}
+                            Event::FileDialog {
+                                id,
+                                title,
+                                multiple,
+                            } => {
+                                if let Ok(mut requests) = reader_files.lock() {
+                                    requests.push((id, title, multiple));
+                                }
+                            }
                         }
                     }
                 }
@@ -115,6 +131,7 @@ impl BrowserClient {
             stream: Arc::new(Mutex::new(writer)),
             state,
             frame_path,
+            file_requests,
             child: Mutex::new(child),
             socket_path,
             frame_hint,
@@ -139,6 +156,21 @@ impl BrowserClient {
             .lock()
             .map(|path| path.clone())
             .unwrap_or_else(|_| self.frame_hint.clone())
+    }
+
+    pub fn take_file_requests(&self) -> Vec<(u64, String, bool)> {
+        self.file_requests
+            .lock()
+            .map(|mut requests| std::mem::take(&mut *requests))
+            .unwrap_or_default()
+    }
+
+    pub fn popup_frame_path(&self) -> PathBuf {
+        self.frame_hint.with_extension("popup")
+    }
+
+    pub fn widget_frame_path(&self) -> PathBuf {
+        self.frame_hint.with_extension("widget")
     }
 }
 

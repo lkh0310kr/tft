@@ -30,6 +30,23 @@ pub(super) fn set_browser_url(tab: &mut Tab, url: &str) {
     tab.view_state = Some(Value::Object(state));
 }
 
+pub(super) fn browser_id(tab: &Tab) -> Option<u64> {
+    tab.view_state
+        .as_ref()
+        .and_then(|state| state.get("browser"))
+        .and_then(Value::as_u64)
+}
+
+pub(super) fn set_browser_id(tab: &mut Tab, id: u64) {
+    let mut state = tab
+        .view_state
+        .take()
+        .and_then(|value| value.as_object().cloned())
+        .unwrap_or_default();
+    state.insert("browser".into(), Value::from(id));
+    tab.view_state = Some(Value::Object(state));
+}
+
 pub(super) fn set_browser_state(tab: &mut Tab, url: &str, title: &str) {
     let mut state = tab
         .view_state
@@ -58,6 +75,7 @@ mod macos {
     pub(crate) struct BrowserPaneState {
         pub(crate) view: Option<Entity<BrowserView>>,
         pub(crate) subscription: Option<Subscription>,
+        pub(crate) next_id: u64,
     }
 
     impl BrowserPaneState {
@@ -71,22 +89,58 @@ mod macos {
                 .map(|view| view.read(cx).focus_handle(cx))
         }
 
-        pub(crate) fn create(&mut self, url: String, cx: &mut Context<super::super::Workspace>) {
-            let view = cx.new(|cx| BrowserView::new(1, url, cx));
-            let subscription = cx.subscribe(&view, |this, _, event: &BrowserEvent, cx| {
+        pub(crate) fn allocate_id(&mut self) -> u64 {
+            if self.next_id == 0 {
+                self.next_id = 1;
+            }
+            let id = self.next_id;
+            self.next_id += 1;
+            id
+        }
+
+        pub(crate) fn note_id(&mut self, id: u64) {
+            self.next_id = self.next_id.max(id + 1);
+        }
+
+        pub(crate) fn create(
+            &mut self,
+            workspace_tab: u64,
+            url: String,
+            cx: &mut Context<super::super::Workspace>,
+        ) {
+            let view = cx.new(|cx| BrowserView::new(1, workspace_tab, url, cx));
+            let subscription = cx.subscribe(&view, move |this, _, event: &BrowserEvent, cx| {
                 let BrowserEvent::StateChanged(state) = event;
-                this.store_browser_state(state.clone(), cx);
+                this.store_browser_state(workspace_tab, state.clone(), cx);
             });
             self.view = Some(view);
             self.subscription = Some(subscription);
         }
 
-        pub(crate) fn restore(&self, url: &str, cx: &mut Context<super::super::Workspace>) {
+        pub(crate) fn select(
+            &self,
+            workspace_tab: u64,
+            url: &str,
+            cx: &mut Context<super::super::Workspace>,
+        ) {
             let Some(view) = self.view.clone() else {
                 return;
             };
-            if view.read(cx).state().url != url {
-                view.update(cx, |view, cx| view.set_restored_url(url, cx));
+            view.update(cx, |view, cx| {
+                view.select_workspace_tab(workspace_tab, url, cx)
+            });
+        }
+
+        pub(crate) fn close(&self, workspace_tab: u64, cx: &mut Context<super::super::Workspace>) {
+            let Some(view) = self.view.clone() else {
+                return;
+            };
+            view.update(cx, |view, cx| view.close_workspace_tab(workspace_tab, cx));
+        }
+
+        pub(crate) fn hide(&self, cx: &mut Context<super::super::Workspace>) {
+            if let Some(view) = self.view.clone() {
+                view.update(cx, |view, _| view.hide());
             }
         }
 
@@ -167,6 +221,27 @@ mod macos {
                     "active": find_active,
                 },
                 "zoom": view.read(cx).zoom_level(),
+                "active_tab": view.read(cx).live_active_tab(),
+                "overlays": {
+                    "popup": {
+                        "visible": view.read(cx).overlays().0,
+                        "width": view.read(cx).overlays().1,
+                        "height": view.read(cx).overlays().2,
+                    },
+                    "widget": {
+                        "visible": view.read(cx).overlays().3,
+                        "bounds": view.read(cx).overlays().4,
+                    },
+                },
+                "tabs": view.read(cx).live_tabs().iter().map(|tab| {
+                    serde_json::json!({
+                        "id": tab.id,
+                        "url": tab.url,
+                        "title": tab.title,
+                        "paints": tab.paints,
+                        "hidden": tab.hidden,
+                    })
+                }).collect::<Vec<_>>(),
                 "cursor": view.read(cx).cursor().map(|cursor| match cursor {
                     tft_browser::ipc::CursorKind::Hand => "hand",
                     tft_browser::ipc::CursorKind::Text => "text",
@@ -211,6 +286,8 @@ impl super::Workspace {
         self.active_group_state.stash_active_tab();
         let mut tab = Tab::empty(super::ViewMode::Browser);
         let start = start_url();
+        let id = self.browser.allocate_id();
+        set_browser_id(&mut tab, id);
         set_browser_url(&mut tab, &start);
         let index = tft_app::place_new_tab(
             &mut self.active_group_state.tabs,
@@ -251,19 +328,34 @@ impl super::Workspace {
 
     #[cfg(target_os = "macos")]
     pub(super) fn ensure_browser_for_active(&mut self, cx: &mut gpui::Context<Self>) {
-        let Some(url) = self
+        let index = self.active_group_state.active_tab;
+        let Some((url, id)) = self
             .active_group_state
             .tabs
-            .get(self.active_group_state.active_tab)
+            .get(index)
             .filter(|tab| tab.mode == super::ViewMode::Browser)
-            .map(browser_url)
+            .map(|tab| (browser_url(tab), browser_id(tab)))
         else {
+            self.browser.hide(cx);
             return;
         };
+        let id = match id {
+            Some(id) => {
+                self.browser.note_id(id);
+                id
+            }
+            None => {
+                let id = self.browser.allocate_id();
+                if let Some(tab) = self.active_group_state.tabs.get_mut(index) {
+                    set_browser_id(tab, id);
+                }
+                id
+            }
+        };
         if self.browser.view().is_none() {
-            self.browser.create(url, cx);
+            self.browser.create(id, url, cx);
         } else {
-            self.browser.restore(&url, cx);
+            self.browser.select(id, &url, cx);
         }
     }
 
@@ -273,11 +365,16 @@ impl super::Workspace {
     #[cfg(target_os = "macos")]
     fn store_browser_state(
         &mut self,
+        workspace_tab: u64,
         state: tft_browser::BrowserState,
         cx: &mut gpui::Context<Self>,
     ) {
-        let index = self.active_group_state.active_tab;
-        let Some(tab) = self.active_group_state.tabs.get_mut(index) else {
+        let Some(tab) = self
+            .active_group_state
+            .tabs
+            .iter_mut()
+            .find(|tab| browser_id(tab) == Some(workspace_tab))
+        else {
             return;
         };
         if tab.mode != super::ViewMode::Browser {
@@ -320,6 +417,39 @@ impl super::Workspace {
             let _ = window;
             let _ = cx;
         }
+    }
+
+    pub(super) fn close_browser_for_tab(&mut self, id: u64, cx: &mut gpui::Context<Self>) {
+        #[cfg(target_os = "macos")]
+        self.browser.close(id, cx);
+        #[cfg(not(target_os = "macos"))]
+        let _ = (id, cx);
+    }
+
+    pub(super) fn prune_browser_tabs(&mut self, cx: &mut gpui::Context<Self>) {
+        #[cfg(target_os = "macos")]
+        {
+            use std::collections::HashSet;
+            let keep: HashSet<u64> = self
+                .active_group_state
+                .tabs
+                .iter()
+                .filter(|tab| tab.mode == super::ViewMode::Browser)
+                .filter_map(browser_id)
+                .collect();
+            if let Some(view) = self.browser.view() {
+                view.update(cx, |view, cx| view.retain_tabs(&keep, cx));
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = cx;
+    }
+
+    pub(super) fn hide_browser(&mut self, cx: &mut gpui::Context<Self>) {
+        #[cfg(target_os = "macos")]
+        self.browser.hide(cx);
+        #[cfg(not(target_os = "macos"))]
+        let _ = cx;
     }
 
     pub fn browser_find(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
