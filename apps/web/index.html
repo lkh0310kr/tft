@@ -14,6 +14,12 @@
       canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
     </style>
     <script>
+      // TFT renders its own context menus on the canvas. Suppress the native
+      // browser menu so right-clicking a tree row does not show both.
+      document.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+      }, true);
+
       // GPUI's invisible <input> owns keyboard events. A pointer press on the
       // canvas can take DOM focus away from it; give it back so shortcuts keep
       // working from every view, including a reading view with no text caret.
