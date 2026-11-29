@@ -281,6 +281,11 @@ pub const RUNNABLE: &[&str] = &[
     "browser:reload",
     "browser:focus-address",
     "browser:find",
+    "browser:find-next",
+    "browser:find-previous",
+    "browser:zoom-in",
+    "browser:zoom-out",
+    "browser:zoom-reset",
     "browser:open-external",
 ];
 
@@ -293,7 +298,9 @@ pub fn bind_keys(cx: &mut App, registry: &CommandRegistry) {
         .filter_map(|id| registry.get(id))
         .flat_map(|c| {
             // Browser navigation keys only apply while the Browser pane owns
-            // the keyboard; `browser:open`/`new` stay workspace-wide.
+            // the keyboard; `browser:open`/`new` stay workspace-wide. `Browser`
+            // sits above `Workspace` in the focus stack, so its depth wins over
+            // the window-zoom bindings below.
             let ctx = match c.id.as_str() {
                 "browser:open" | "browser:new" => workspace,
                 id if id.starts_with("browser:") => Some("Browser"),
@@ -844,6 +851,11 @@ impl Workspace {
             "browser:reload" => self.browser_reload(cx),
             "browser:focus-address" => self.browser_focus_address(window, cx),
             "browser:find" => self.browser_find(window, cx),
+            "browser:find-next" => self.browser_find_next(true, cx),
+            "browser:find-previous" => self.browser_find_next(false, cx),
+            "browser:zoom-in" => self.browser_zoom(1, cx),
+            "browser:zoom-out" => self.browser_zoom(-1, cx),
+            "browser:zoom-reset" => self.browser_zoom_reset(cx),
             "browser:open-external" => self.browser_open_external(cx),
             "window:zoom-in" => self.zoom_main(zoom::stepped(self.main_window.zoom_level(), 1), cx),
             "window:zoom-out" => {

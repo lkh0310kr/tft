@@ -398,12 +398,32 @@ wrap_download_handler! {
             callback: Option<&mut BeforeDownloadCallback>,
         ) -> ::std::os::raw::c_int {
             let name = suggested_name.map(|n| n.to_string()).unwrap_or_else(|| "download".into());
-            let dir = std::env::current_dir().unwrap().join("target/downloads");
+            // Save where a browser normally does; collisions get " (1)".
+            let dir = std::env::var_os("HOME")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| std::path::PathBuf::from("."))
+                .join("Downloads");
             let _ = std::fs::create_dir_all(&dir);
-            let path = dir.join(&name);
+            let mut path = dir.join(&name);
+            if path.exists() {
+                let path_name = std::path::Path::new(&name);
+                let stem = path_name
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| name.clone());
+                let ext = path_name
+                    .extension()
+                    .map(|e| format!(".{}", e.to_string_lossy()))
+                    .unwrap_or_default();
+                let mut n = 1;
+                while path.exists() {
+                    path = dir.join(format!("{stem} ({n}){ext}"));
+                    n += 1;
+                }
+            }
             with(|s| s.downloads.push(format!("start {name}")));
             if let Some(cb) = callback {
-                // show_dialog=0: 앱이 경로를 정한다 (실제 앱에서는 저장 대화상자로 대체)
+                // show_dialog=0: the app chooses the path (a save dialog is P1).
                 cb.cont(Some(&CefString::from(path.to_string_lossy().as_ref())), 0);
             }
             1

@@ -12,6 +12,29 @@ Tags: [Workspace], [TreeView], [Markdown], [Terminal], [Browser], [Canvas], [Gra
 
 ---
 
+## Browser
+
+1. [x] `Cmd+A/C/X/V/Z` 페이지 전달 (포커스 루트에 키 리스너)
+2. [x] 키바인딩: `Cmd+Shift+B`, `Cmd+L`, `Cmd+R`, `Cmd+[`/`Cmd+]`
+3. [x] 찾기: `Cmd+F`, `Cmd+G`/`Shift+Cmd+G`, 결과 개수, Escape 닫기
+4. [x] 페이지 줌: `Cmd+=`/`Cmd+-`/`Cmd+0` (창 줌과 분리)
+5. [x] 커서 모양: 링크/텍스트/기본 커서를 CEF에서 따라가기
+6. [x] 우클릭 컨텍스트 메뉴: 뒤로/앞으로/새로고침/복사/전체 선택/링크 열기
+7. [ ] `<select>` 드롭다운 surface 표시
+8. [ ] `window.open`/`target=_blank` 팝업 surface 표시 (OAuth 팝업)
+9. [x] 다운로드: `~/Downloads` 저장
+10. [ ] 다운로드 진행/완료 표시
+11. [ ] 파일 업로드 `<input type=file>` 네이티브 대화상자
+12. [ ] JS alert/confirm/prompt UI
+13. [ ] HTTP 인증 프롬프트
+14. [ ] 탭별 히스토리/스크롤 (현재 CEF surface 하나 공유)
+15. [ ] DevTools, 인쇄/PDF, 페이지 저장
+16. [ ] HTML5 전체화면, 권한 요청, `mailto:`/`tel:` 외부 앱 연결
+17. [ ] 파비콘, 로딩 진행률, 보안 표시, 주소창 자동완성/방문기록
+18. [ ] 드래그 앤 드롭, 가운데 클릭/마우스 뒤로·앞으로 버튼, `Cmd+클릭` 새 탭
+
+---
+
 ## Web
 
 1. [Markdown] Table 렌더링 구현 및 실제 브라우저 스크린샷 검증

@@ -123,6 +123,16 @@ fn main() {
                     Command::Forward => adapter::go_forward(),
                     Command::Reload => adapter::reload(),
                     Command::Stop => adapter::stop_loading(),
+                    Command::Find {
+                        query,
+                        forward,
+                        match_case,
+                        find_next,
+                    } => adapter::find(&query, forward, match_case, find_next),
+                    Command::StopFind => adapter::stop_find(),
+                    Command::Zoom { level } => adapter::zoom(level),
+                    Command::Edit { kind } => adapter::edit(kind),
+                    Command::DismissContextMenu => adapter::dismiss_context_menu(),
                     Command::Resize {
                         width,
                         height,
@@ -203,6 +213,7 @@ fn main() {
             }
 
             let runtime = adapter::state();
+            let (find_count, find_active) = adapter::find_result();
             let state = State {
                 url: runtime.url,
                 title: runtime.title,
@@ -210,6 +221,17 @@ fn main() {
                 can_go_back: runtime.can_go_back,
                 can_go_forward: runtime.can_go_forward,
                 error: runtime.error,
+                cursor: runtime.cursor.and_then(|cursor| match cursor {
+                    types::CursorIcon::Hand => Some(tft_browser::ipc::CursorKind::Hand),
+                    types::CursorIcon::Text => Some(tft_browser::ipc::CursorKind::Text),
+                    types::CursorIcon::Crosshair => Some(tft_browser::ipc::CursorKind::Crosshair),
+                    types::CursorIcon::Arrow => None,
+                }),
+                find_count,
+                find_active,
+                context_menu: runtime
+                    .context_menu
+                    .map(|(x, y, link_url)| tft_browser::ipc::ContextMenu { x, y, link_url }),
             };
             if state != last_state {
                 last_state = state.clone();

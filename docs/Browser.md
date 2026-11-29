@@ -146,9 +146,11 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
 - `window.open`은 `on_before_popup`에서 허용하고, popup browser를 OSR로 만들어 gpui 중앙 레이어에 그린다.
   opener 관계는 CEF가 유지한다(spike `COMP-009`, `NAV-009~011`).
 - `<select>`는 CEF widget surface를 페이지 좌표에 얹는다(`COMP-007/008`).
-- 컨텍스트 메뉴는 네이티브 메뉴를 끄고 gpui `menu`로 그린다. 링크/이미지/선택 텍스트/입력칸 항목은 P1.
+- 컨텍스트 메뉴는 네이티브 메뉴를 끄고 gpui로 그린다. P0 항목은 뒤로/앞으로/새로고침/복사/전체 선택/
+  링크를 기본 브라우저로 열기다. 링크/이미지 저장 등 전체 항목은 P1.
+- CEF `on_cursor_change`를 state로 받아 링크는 손가락, 입력칸은 I-beam, 나머지는 화살표로 그린다.
 - JS alert/confirm/prompt, beforeunload는 TFT `Prompt`로 처리한다(spike `UI-003/004`).
-- 다운로드는 `~/Downloads`를 기본으로 하고, 저장 위치/진행률/취소 UI는 P1.
+- 다운로드는 `~/Downloads`에 저장하고 이름 충돌 시 ` (1)`을 붙인다. 진행률/취소/저장 위치 UI는 P1.
 - 외부 프로토콜(`mailto:`, `tel:`)은 `cx.open_url`로 OS에 넘긴다.
 
 ## 5. 프로필/저장소
@@ -172,6 +174,8 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
 | `browser:back` / `browser:forward` / `browser:reload` | CEF navigation |
 | `browser:focus-address` | 주소창 편집 |
 | `browser:find` | 페이지 내 찾기 bar |
+| `browser:find-next` / `browser:find-previous` | 다음 / 이전 match |
+| `browser:zoom-in` / `browser:zoom-out` / `browser:zoom-reset` | 페이지 줌 (창 줌 아님) |
 | `browser:devtools` | DevTools 패널 (P1) |
 | `browser:open-external` | 시스템 기본 브라우저로 현재 URL 열기 |
 
@@ -183,10 +187,14 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
 | `Mod+L` | `browser:focus-address` (Browser) |
 | `Mod+R` | `browser:reload` (Browser) |
 | `Mod+[` / `Mod+]` | `browser:back` / `browser:forward` (Browser) |
+| `Mod+F` | `browser:find` (Browser) |
+| `Mod+G` / `Shift+Mod+G` | `browser:find-next` / `browser:find-previous` (Browser) |
+| `Mod+=` / `Mod+-` / `Mod+0` | `browser:zoom-*` (Browser) |
 
 Browser 전용 키는 `Browser` key context에 묶어 editor의 같은 단축키를 빼앗지 않는다. Browser pane의
 루트가 `track_focus` + `key_context("Browser")`를 가져야 주소창(TextInput) 포커스에서도 동작한다.
-찾기(`Mod+F`)는 find UI가 생길 때 P1에서 바인딩한다.
+찾기 bar는 toolbar 아래에 뜨고, 입력할 때마다 새 검색, Enter/↓는 다음, ↑는 이전, Escape는 닫고 web
+포커스로 돌아간다. 매치 개수는 CEF `on_find_result`를 state로 받아 표시한다.
 
 ## 7. 구현 단계
 
@@ -213,7 +221,7 @@ Acceptance
 
 ### P1 — 일상 품질
 
-- 컨텍스트 메뉴 전체 항목, 찾기 UI, zoom(Cmd+/−/0, 핀치), 다운로드/저장 대화상자, 권한 프롬프트.
+- 컨텍스트 메뉴 전체 항목(이미지 저장 등), 핀치 줌, 다운로드 진행/저장 대화상자, 권한 프롬프트.
 - DPI/다중 모니터, 창 비활성/활성 포커스, IME 후보 창 위치, key repeat 우회.
 - 외부 로그인(GitHub/Apple/Microsoft/네이버/카카오)과 2단계 인증 수동 검증.
 - DevTools 패널(두 번째 windowless browser) 또는 외부 DevTools.

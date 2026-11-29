@@ -19,10 +19,38 @@ pub enum MouseKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum CursorKind {
+    Hand,
+    Text,
+    Crosshair,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ImeKind {
     Commit,
     Composition,
     Finish,
+}
+
+/// A right-click the host saw. `x`/`y` are in page pixels from the top-left
+/// of the web view; `link_url` is empty when the click was not on a link.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContextMenu {
+    pub x: i32,
+    pub y: i32,
+    pub link_url: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EditKind {
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -36,6 +64,20 @@ pub enum Command {
     Forward,
     Reload,
     Stop,
+    Find {
+        query: String,
+        forward: bool,
+        match_case: bool,
+        find_next: bool,
+    },
+    StopFind,
+    Zoom {
+        level: f64,
+    },
+    Edit {
+        kind: EditKind,
+    },
+    DismissContextMenu,
     Resize {
         width: f32,
         height: f32,
@@ -82,6 +124,16 @@ pub struct State {
     pub can_go_back: bool,
     pub can_go_forward: bool,
     pub error: Option<String>,
+    #[serde(default)]
+    pub cursor: Option<CursorKind>,
+    /// `-1` when no find session is active, otherwise the match count.
+    #[serde(default)]
+    pub find_count: i32,
+    /// The 1-based index of the active match, `0` when unknown.
+    #[serde(default)]
+    pub find_active: i32,
+    #[serde(default)]
+    pub context_menu: Option<ContextMenu>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -88,6 +88,13 @@ pub fn default_hotkeys() -> BTreeMap<&'static str, Vec<Hotkey>> {
     bind(&mut m, "browser:forward", &["Mod"], "]");
     bind(&mut m, "browser:reload", &["Mod"], "R");
     bind(&mut m, "browser:focus-address", &["Mod"], "L");
+    bind(&mut m, "browser:find", &["Mod"], "F");
+    bind(&mut m, "browser:find-next", &["Mod"], "G");
+    bind(&mut m, "browser:find-previous", &["Mod", "Shift"], "G");
+    bind(&mut m, "browser:zoom-in", &["Mod"], "=");
+    bind(&mut m, "browser:zoom-in", &["Mod", "Shift"], "=");
+    bind(&mut m, "browser:zoom-out", &["Mod"], "-");
+    bind(&mut m, "browser:zoom-reset", &["Mod"], "0");
     m
 }
 

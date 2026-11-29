@@ -90,6 +90,34 @@ mod macos {
             }
         }
 
+        pub(crate) fn find(
+            &self,
+            window: &mut gpui::Window,
+            cx: &mut Context<super::super::Workspace>,
+        ) {
+            if let Some(view) = self.view.clone() {
+                view.update(cx, |view, cx| view.open_find(window, cx));
+            }
+        }
+
+        pub(crate) fn find_next(&self, forward: bool, cx: &mut Context<super::super::Workspace>) {
+            if let Some(view) = self.view.clone() {
+                view.update(cx, |view, cx| view.find_next(forward, cx));
+            }
+        }
+
+        pub(crate) fn zoom(&self, steps: i32, cx: &mut Context<super::super::Workspace>) {
+            if let Some(view) = self.view.clone() {
+                view.update(cx, |view, cx| view.zoom(steps, cx));
+            }
+        }
+
+        pub(crate) fn zoom_reset(&self, cx: &mut Context<super::super::Workspace>) {
+            if let Some(view) = self.view.clone() {
+                view.update(cx, |view, cx| view.zoom_reset(cx));
+            }
+        }
+
         pub(crate) fn back(&self, cx: &mut Context<super::super::Workspace>) {
             if let Some(view) = self.view.clone() {
                 view.update(cx, |view, cx| view.go_back(cx));
@@ -123,16 +151,28 @@ mod macos {
         }
 
         pub(crate) fn state_json(&self, cx: &gpui::App) -> Option<serde_json::Value> {
-            self.browser_state(cx).map(|state| {
-                serde_json::json!({
-                    "url": state.url,
-                    "title": state.title,
-                    "loading": state.loading,
-                    "can_go_back": state.can_go_back,
-                    "can_go_forward": state.can_go_forward,
-                    "error": state.error,
-                })
-            })
+            let view = self.view.as_ref()?;
+            let state = view.read(cx).state().clone();
+            let (find_open, find_count, find_active) = view.read(cx).find_status();
+            Some(serde_json::json!({
+                "url": state.url,
+                "title": state.title,
+                "loading": state.loading,
+                "can_go_back": state.can_go_back,
+                "can_go_forward": state.can_go_forward,
+                "error": state.error,
+                "find": {
+                    "open": find_open,
+                    "count": find_count,
+                    "active": find_active,
+                },
+                "zoom": view.read(cx).zoom_level(),
+                "cursor": view.read(cx).cursor().map(|cursor| match cursor {
+                    tft_browser::ipc::CursorKind::Hand => "hand",
+                    tft_browser::ipc::CursorKind::Text => "text",
+                    tft_browser::ipc::CursorKind::Crosshair => "crosshair",
+                }),
+            }))
         }
     }
 }
@@ -267,8 +307,35 @@ impl super::Workspace {
         }
     }
 
-    pub fn browser_find(&mut self, _window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
-        self.report("Find in page is not available yet", cx);
+    pub fn browser_find(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
+        #[cfg(target_os = "macos")]
+        self.browser.find(window, cx);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = window;
+            let _ = cx;
+        }
+    }
+
+    pub fn browser_find_next(&mut self, forward: bool, cx: &mut gpui::Context<Self>) {
+        #[cfg(target_os = "macos")]
+        self.browser.find_next(forward, cx);
+        #[cfg(not(target_os = "macos"))]
+        let _ = (forward, cx);
+    }
+
+    pub fn browser_zoom(&mut self, steps: i32, cx: &mut gpui::Context<Self>) {
+        #[cfg(target_os = "macos")]
+        self.browser.zoom(steps, cx);
+        #[cfg(not(target_os = "macos"))]
+        let _ = (steps, cx);
+    }
+
+    pub fn browser_zoom_reset(&mut self, cx: &mut gpui::Context<Self>) {
+        #[cfg(target_os = "macos")]
+        self.browser.zoom_reset(cx);
+        #[cfg(not(target_os = "macos"))]
+        let _ = cx;
     }
 
     pub fn browser_open_external(&mut self, cx: &mut gpui::Context<Self>) {

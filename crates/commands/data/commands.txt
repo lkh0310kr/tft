@@ -166,4 +166,9 @@ browser:forward
 browser:reload
 browser:focus-address
 browser:find
+browser:find-next
+browser:find-previous
+browser:zoom-in
+browser:zoom-out
+browser:zoom-reset
 browser:open-external

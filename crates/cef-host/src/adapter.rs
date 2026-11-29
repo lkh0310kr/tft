@@ -217,6 +217,53 @@ pub fn stop_loading() {
     }
 }
 
+/// Starts a new find session (`find_next == false`) or advances it.
+pub fn find(query: &str, forward: bool, match_case: bool, find_next: bool) {
+    if let Some(host) = host(Which::Main) {
+        host.find(
+            Some(&CefString::from(query)),
+            forward as _,
+            match_case as _,
+            find_next as _,
+        );
+    }
+}
+
+pub fn stop_find() {
+    if let Some(host) = host(Which::Main) {
+        host.stop_finding(1);
+    }
+}
+
+pub fn zoom(level: f64) {
+    if let Some(host) = host(Which::Main) {
+        host.set_zoom_level(level.clamp(-4.0, 4.0));
+    }
+}
+
+pub fn edit(kind: tft_browser::ipc::EditKind) {
+    use tft_browser::ipc::EditKind;
+    let Some(frame) = with(|s| {
+        s.main
+            .as_ref()
+            .and_then(|browser| browser.focused_frame().or_else(|| browser.main_frame()))
+    }) else {
+        return;
+    };
+    match kind {
+        EditKind::Undo => frame.undo(),
+        EditKind::Redo => frame.redo(),
+        EditKind::Cut => frame.cut(),
+        EditKind::Copy => frame.copy(),
+        EditKind::Paste => frame.paste(),
+        EditKind::SelectAll => frame.select_all(),
+    }
+}
+
+pub fn find_result() -> (i32, i32) {
+    with(|s| (s.find.0, s.find.1))
+}
+
 pub fn focus(focused: bool) {
     if let Some(host) = host(Which::Main) {
         host.set_focus(focused as _);

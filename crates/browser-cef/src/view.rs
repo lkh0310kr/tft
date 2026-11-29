@@ -4,14 +4,17 @@ use std::ops::Range as StdRange;
 use std::sync::Arc;
 
 use gpui::{
-    canvas, div, prelude::*, px, size, App, Bounds, Context, Corners, ElementInputHandler, Entity,
-    EntityInputHandler, EventEmitter, FocusHandle, Focusable, KeyDownEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, RenderImage, ScrollDelta,
-    ScrollWheelEvent, SharedString, Subscription, UTF16Selection, Window,
+    canvas, div, prelude::*, px, size, App, Bounds, Context, Corners, CursorStyle,
+    ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render,
+    RenderImage, ScrollDelta, ScrollWheelEvent, SharedString, Subscription, UTF16Selection, Window,
 };
 use tft_app::text_input::{InputEvent as TextInputEvent, TextInput};
 use tft_app::theme::Theme;
-use tft_browser::ipc::{Command as HostCommand, ImeKind, MouseKind, State as HostState};
+use tft_browser::ipc::{
+    Command as HostCommand, ContextMenu, CursorKind, EditKind, ImeKind, MouseKind,
+    State as HostState,
+};
 use tft_browser::{normalize_input, BrowserState};
 
 use crate::client::BrowserClient;
@@ -27,6 +30,15 @@ pub struct BrowserView {
     focus: FocusHandle,
     address: Entity<TextInput>,
     _address_subscription: Subscription,
+    find: Entity<TextInput>,
+    _find_subscription: Subscription,
+    find_open: bool,
+    find_count: i32,
+    find_active: i32,
+    refocus_web: bool,
+    zoom_level: f64,
+    cursor: Option<CursorKind>,
+    menu: Option<ContextMenu>,
     client: Option<Arc<BrowserClient>>,
     frame: FrameReader,
     last_generation: u64,
@@ -102,6 +114,14 @@ impl BrowserView {
             },
         );
         let focus = cx.focus_handle();
+        let find = cx.new(|cx| TextInput::new("Find in page", cx));
+        let find_subscription =
+            cx.subscribe(&find, |view, _, event: &TextInputEvent, cx| match event {
+                TextInputEvent::Changed => view.run_find(true, false, cx),
+                TextInputEvent::Submit | TextInputEvent::Down => view.run_find(true, true, cx),
+                TextInputEvent::Up => view.run_find(false, true, cx),
+                TextInputEvent::Cancel => view.close_find(cx),
+            });
         cx.spawn(async move |this, cx| loop {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(33))
@@ -117,6 +137,15 @@ impl BrowserView {
             focus,
             address,
             _address_subscription: subscription,
+            find,
+            _find_subscription: find_subscription,
+            find_open: false,
+            find_count: 0,
+            find_active: 0,
+            refocus_web: false,
+            zoom_level: 0.,
+            cursor: None,
+            menu: None,
             client,
             frame,
             last_generation: 0,
@@ -131,6 +160,18 @@ impl BrowserView {
 
     pub fn state(&self) -> &BrowserState {
         &self.state
+    }
+
+    pub fn find_status(&self) -> (bool, i32, i32) {
+        (self.find_open, self.find_count, self.find_active)
+    }
+
+    pub fn zoom_level(&self) -> f64 {
+        self.zoom_level
+    }
+
+    pub fn cursor(&self) -> Option<CursorKind> {
+        self.cursor
     }
 
     pub fn set_restored_url(&mut self, url: impl Into<String>, cx: &mut Context<Self>) {
@@ -155,6 +196,94 @@ impl BrowserView {
             let focus = input.focus_handle(cx);
             window.focus(&focus, cx);
         });
+    }
+
+    /// Opens the find bar and searches for whatever it already holds.
+    pub fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.find_open = true;
+        self.run_find(true, false, cx);
+        self.find.update(cx, |input, cx| {
+            input.select_all(cx);
+            let focus = input.focus_handle(cx);
+            window.focus(&focus, cx);
+        });
+        cx.notify();
+    }
+
+    pub fn find_next(&mut self, forward: bool, cx: &mut Context<Self>) {
+        if self.find_open {
+            self.run_find(forward, true, cx);
+        }
+    }
+
+    pub fn close_find(&mut self, cx: &mut Context<Self>) {
+        self.find_open = false;
+        self.find_count = 0;
+        self.find_active = 0;
+        self.refocus_web = true;
+        self.send(HostCommand::StopFind);
+        cx.notify();
+    }
+
+    fn run_find(&mut self, forward: bool, find_next: bool, cx: &mut Context<Self>) {
+        let query = self.find.read(cx).text().trim().to_owned();
+        if query.is_empty() {
+            self.find_count = 0;
+            self.find_active = 0;
+            self.send(HostCommand::StopFind);
+        } else {
+            self.send(HostCommand::Find {
+                query,
+                forward,
+                match_case: false,
+                find_next,
+            });
+        }
+        cx.notify();
+    }
+
+    pub fn zoom(&mut self, steps: i32, cx: &mut Context<Self>) {
+        self.zoom_level = (self.zoom_level + f64::from(steps) * 0.1).clamp(-2.0, 3.0);
+        self.send(HostCommand::Zoom {
+            level: self.zoom_level,
+        });
+        cx.notify();
+    }
+
+    pub fn zoom_reset(&mut self, cx: &mut Context<Self>) {
+        self.zoom_level = 0.;
+        self.send(HostCommand::Zoom { level: 0. });
+        cx.notify();
+    }
+
+    fn dismiss_menu(&mut self, cx: &mut Context<Self>) {
+        if self.menu.take().is_some() {
+            self.send(HostCommand::DismissContextMenu);
+            cx.notify();
+        }
+    }
+
+    fn menu_action(&mut self, action: &str, cx: &mut Context<Self>) {
+        match action {
+            "back" => self.go_back(cx),
+            "forward" => self.go_forward(cx),
+            "reload" => self.reload(cx),
+            "copy" => self.send(HostCommand::Edit {
+                kind: EditKind::Copy,
+            }),
+            "select-all" => self.send(HostCommand::Edit {
+                kind: EditKind::SelectAll,
+            }),
+            "open-link" => {
+                if let Some(menu) = &self.menu {
+                    if !menu.link_url.is_empty() {
+                        cx.open_url(&menu.link_url);
+                    }
+                }
+            }
+            _ => {}
+        }
+        self.dismiss_menu(cx);
     }
 
     pub fn go_back(&mut self, cx: &mut Context<Self>) {
@@ -229,6 +358,19 @@ impl BrowserView {
             self.state.error = host.error;
             changed = true;
         }
+        if host.cursor != self.cursor {
+            self.cursor = host.cursor;
+            changed = true;
+        }
+        if (host.find_count, host.find_active) != (self.find_count, self.find_active) {
+            self.find_count = host.find_count;
+            self.find_active = host.find_active;
+            changed = true;
+        }
+        if host.context_menu != self.menu {
+            self.menu = host.context_menu;
+            changed = true;
+        }
         changed
     }
 
@@ -287,6 +429,10 @@ impl BrowserView {
     }
 
     fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.menu.is_some() {
+            self.dismiss_menu(cx);
+            return;
+        }
         window.focus(&self.focus, cx);
         let Some((x, y)) = self.mouse_local(event.position) else {
             return;
@@ -356,6 +502,10 @@ impl BrowserView {
 
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
+        if keystroke.key == "escape" && self.find_open {
+            self.close_find(cx);
+            return;
+        }
         if keystroke.modifiers.platform || keystroke.modifiers.control {
             match keystroke.key.as_str() {
                 "l" => {
@@ -374,6 +524,26 @@ impl BrowserView {
                     self.go_forward(cx);
                     return;
                 }
+                "f" => {
+                    self.open_find(window, cx);
+                    return;
+                }
+                "g" => {
+                    self.run_find(!keystroke.modifiers.shift, true, cx);
+                    return;
+                }
+                "=" | "+" => {
+                    self.zoom(1, cx);
+                    return;
+                }
+                "-" => {
+                    self.zoom(-1, cx);
+                    return;
+                }
+                "0" => {
+                    self.zoom_reset(cx);
+                    return;
+                }
                 _ => {}
             }
         }
@@ -385,6 +555,57 @@ impl BrowserView {
             modifiers: modifiers_bits(&keystroke.modifiers, false),
             allow_text: self.marked.is_none(),
         });
+    }
+
+    fn menu_row(
+        &self,
+        label: &'static str,
+        action: &'static str,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        div()
+            .id(SharedString::from(format!(
+                "browser-menu-{}-{action}",
+                self.id
+            )))
+            .px_3()
+            .py_1()
+            .text_sm()
+            .cursor_pointer()
+            .hover(|style| style.bg(theme.tokens.background_modifier_hover))
+            .on_click(cx.listener(move |view, _, _, cx| view.menu_action(action, cx)))
+            .child(SharedString::from(label))
+    }
+
+    fn context_menu(&self, menu: ContextMenu, theme: &Theme, cx: &mut Context<Self>) -> gpui::Div {
+        let tokens = &theme.tokens;
+        div()
+            .absolute()
+            .left(px(menu.x as f32))
+            .top(px(menu.y as f32))
+            .min_w(px(190.))
+            .flex()
+            .flex_col()
+            .py_1()
+            .rounded_md()
+            .bg(tokens.background_secondary)
+            .border_1()
+            .border_color(tokens.background_modifier_border)
+            .text_color(tokens.text_normal)
+            .child(self.menu_row("Back", "back", theme, cx))
+            .child(self.menu_row("Forward", "forward", theme, cx))
+            .child(self.menu_row("Reload", "reload", theme, cx))
+            .child(self.menu_row("Copy", "copy", theme, cx))
+            .child(self.menu_row("Select All", "select-all", theme, cx))
+            .when(!menu.link_url.is_empty(), |menu_div| {
+                menu_div.child(self.menu_row(
+                    "Open Link in Default Browser",
+                    "open-link",
+                    theme,
+                    cx,
+                ))
+            })
     }
 
     fn toolbar_button(
@@ -506,11 +727,29 @@ impl EntityInputHandler for BrowserView {
 impl Render for BrowserView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.poll_host(window, cx);
+        if self.refocus_web {
+            self.refocus_web = false;
+            window.focus(&self.focus, cx);
+        }
         let theme = cx.global::<Theme>().clone();
         let tokens = &theme.tokens;
         let address = self.address.clone();
         let error = self.state.error.clone();
         let focus = self.focus.clone();
+        let cursor = match self.cursor {
+            Some(CursorKind::Hand) => CursorStyle::PointingHand,
+            Some(CursorKind::Text) => CursorStyle::IBeam,
+            Some(CursorKind::Crosshair) => CursorStyle::Crosshair,
+            None => CursorStyle::Arrow,
+        };
+        let find_query = self.find.read(cx).text().trim().to_owned();
+        let find_count = if find_query.is_empty() {
+            String::new()
+        } else if self.find_count > 0 {
+            format!("{}/{}", self.find_active.max(1), self.find_count)
+        } else {
+            "0/0".to_string()
+        };
         let entity = cx.entity();
         let toolbar = div()
             .h(px(38.))
@@ -549,12 +788,48 @@ impl Render for BrowserView {
                 })),
             )
             .child(div().flex_1().min_w_0().overflow_hidden().child(address));
+        let find_bar = self.find_open.then(|| {
+            div()
+                .h(px(34.))
+                .flex()
+                .items_center()
+                .gap_1()
+                .px_2()
+                .bg(tokens.background_secondary)
+                .border_b_1()
+                .border_color(tokens.background_modifier_border)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .child(self.find.clone()),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(tokens.text_muted)
+                        .child(SharedString::from(find_count)),
+                )
+                .child(
+                    self.toolbar_button("find-prev", "arrow-up", &theme, false)
+                        .on_click(cx.listener(|view, _, _, cx| view.run_find(false, true, cx))),
+                )
+                .child(
+                    self.toolbar_button("find-next", "arrow-down", &theme, false)
+                        .on_click(cx.listener(|view, _, _, cx| view.run_find(true, true, cx))),
+                )
+                .child(
+                    self.toolbar_button("find-close", "x", &theme, false)
+                        .on_click(cx.listener(|view, _, _, cx| view.close_find(cx))),
+                )
+        });
         let web = div()
             .id(SharedString::from(format!("browser-web-{}", self.id)))
             .flex_1()
             .min_h_0()
             .relative()
-            .cursor_pointer()
+            .cursor(cursor)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|view, event: &MouseDownEvent, window, cx| {
@@ -624,8 +899,11 @@ impl Render for BrowserView {
                         .text_size(px(12.))
                         .child(SharedString::from(error)),
                 )
+            })
+            .when_some(self.menu.clone(), |web, menu| {
+                web.child(self.context_menu(menu, &theme, cx))
             });
-        div()
+        let root = div()
             .size_full()
             .flex()
             .flex_col()
@@ -636,7 +914,12 @@ impl Render for BrowserView {
             }))
             .bg(tokens.background_primary)
             .text_color(tokens.text_normal)
-            .child(toolbar)
-            .child(web)
+            .child(toolbar);
+        let root = if let Some(find_bar) = find_bar {
+            root.child(find_bar)
+        } else {
+            root
+        };
+        root.child(web)
     }
 }

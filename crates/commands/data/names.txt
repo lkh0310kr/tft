@@ -149,4 +149,9 @@ browser:forward	Browser: Forward
 browser:reload	Browser: Reload
 browser:focus-address	Browser: Focus address bar
 browser:find	Browser: Find in page
+browser:find-next	Browser: Find next
+browser:find-previous	Browser: Find previous
+browser:zoom-in	Browser: Zoom in
+browser:zoom-out	Browser: Zoom out
+browser:zoom-reset	Browser: Reset zoom
 browser:open-external	Browser: Open in default browser
