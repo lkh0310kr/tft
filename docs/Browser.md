@@ -271,6 +271,8 @@ Acceptance
 
 - Browser는 임의의 웹 콘텐츠를 실행한다. CEF 샌드박스를 P1에서 켠다. 그 전까지는 내부/테스트 용도로만
   쓰고, 배포 기본값으로 Browser를 켜지 않는다.
+- DevTools는 `127.0.0.1`의 pid 기반 포트에 열리고 `remote-allow-origins`를 로컬 frontend origin으로
+  제한한다. 페이지에 노출되는 브리지는 없다.
 - 다운로드/파일 선택/카메라/마이크/알림/위치는 기본 거부 + 명시적 허용.
 - 프로필 쿠키는 vault와 분리하고, clear-data를 제공한다.
 - Browser 페이지 내용은 vault나 검색 인덱스에 들어가지 않는다.

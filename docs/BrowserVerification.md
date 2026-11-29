@@ -16,7 +16,7 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 |---|---|---|---|---|
 | COMP-001 | gpui 오버레이(모달/드롭다운)가 웹 콘텐츠 위에 그려짐 | ✅ PASS | context menu(gpui)가 웹 위에 그려지고 클릭도 gpui가 받음 (UI-001/002와 동일 실측) | PASS (151.3.18) |
 | COMP-002 | 오버레이 영역 클릭이 gpui 로 전달됨(웹뷰가 가로채지 않음) | ✅ PASS | 컨텍스트 메뉴 항목 클릭이 동작 (UI-002) | PASS (151.3.18) |
-| COMP-003 | 레이아웃 변경(사이드바 폭)에 웹뷰 영역이 동기화됨 | ✅ PASS | bounds width 1147.0->900.0 in 108ms | PASS (151.3.18) |
+| COMP-003 | 레이아웃 변경(사이드바 폭)에 웹뷰 영역이 동기화됨 | ✅ PASS | bounds width 1147.0->900.0 in 103ms | PASS (151.3.18) |
 | COMP-004 | 둥근 모서리 클립 | 🚫 N/A | TFT Browser pane은 둥근 모서리를 쓰지 않음 | PASS (151.3.18) |
 | COMP-005 | 웹뷰 숨김/표시(탭 전환) | ✅ PASS | paints {2: 2, 3: 2, 4: 2}->{2: 2, 3: 2, 4: 2} hidden={2: True, 3: True, 4: True} | PASS (151.3.18) |
 | COMP-006 | 배경 미지정 페이지가 불투명 흰색으로 그려짐(OSR 기본은 투명) | ✅ PASS | 모든 스크린샷에서 OSR 배경이 불투명 흰색 | PASS (151.3.18) |
@@ -110,7 +110,7 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 |---|---|---|---|---|
 | NAV-001 | 뒤로/앞으로 이동 | ✅ PASS | back=/hist/2 fwd=/hist/3 | PASS |
 | NAV-002 | can_go_back / can_go_forward 상태 콜백 | ✅ PASS | back=True fwd=False | PASS |
-| NAV-003 | 새로고침 | ✅ PASS | timeOrigin 1795962974139.5->1795962974338.5 | PASS |
+| NAV-003 | 새로고침 | ✅ PASS | timeOrigin 1795963513536.6->1795963513743.4 | PASS |
 | NAV-004 | SPA pushState 주소 변경 + 뒤로 | ✅ PASS | url=http://127.0.0.1:18080/spa/x title='spa-x' back=/spa | PASS |
 | NAV-005 | 제목·주소·파비콘 이벤트 | ✅ PASS | title='My Titled Page' url=http://127.0.0.1:18080/titled (favicon not exposed) | PASS |
 | NAV-006 | 로드 실패(연결 거부) 오류 콜백 | ✅ PASS | error='Errorcode(ERR_CONNECTION_REFUSED) ERR_CONNECTION_REFUSED http://127.0.0.1:54329/' | PASS |
@@ -138,7 +138,7 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 | UI-006 | 파일 선택 <input type=file>(테스트 고정 경로) | ✅ PASS | upload={'name': 'tft-browser-verify-upload.txt', 'size': 13} | PASS (151.3.18) |
 | UI-007 | 원격 디버깅 엔드포인트(/json/version, /json/list, WS URL) | ✅ PASS | version=Chrome/156.0.8078.100 | PASS |
 | UI-008 | DevTools 프론트엔드가 CEF 번들에서 로컬로 제공됨(/devtools/inspector.html 200) | ✅ PASS | inspector status=200 | PASS |
-| UI-009 | DevTools 를 두 번째 windowless 브라우저로 로드·렌더(gpui 패널 후보). 참고: /json/list 의 frontend URL 은 외부 호스팅 | ✅ PASS | tabs=2 active=.html?ws=127.0.0.1:9222/devtools/page/7A808C219797691E50D19B8202E93AA1 | PASS |
+| UI-009 | DevTools 를 두 번째 windowless 브라우저로 로드·렌더(gpui 패널 후보). 참고: /json/list 의 frontend URL 은 외부 호스팅 | ✅ PASS | tabs=2 active=.html?ws=127.0.0.1:9222/devtools/page/D13913A1D7BEA61EF87524E18FAD395C | PASS |
 | UI-010 | 컨텍스트 메뉴 완성(링크/이미지/선택 텍스트/입력칸/페이지 항목별 동작) | 🟡 부분 | 기본 항목(뒤로/앞으로/새로고침/복사/전체 선택/링크 열기)만 구현 | TODO |
 | UI-011 | 이미지 저장/복사, download_image, 진행률·취소·재시도 | 🟡 부분 | image menu='data:image/png;base64,iVBORw0KGgoAAAANSU'; Save Image/저장 대화상자, 진행 UI 없음 | TODO |
 | UI-012 | 권한 프롬프트(카메라/마이크/위치/알림/화면 공유) | ❌ FAIL | 카메라/마이크/위치/알림 권한 프롬프트 없음 | TODO |
@@ -185,9 +185,9 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 | ID | 케이스 | TFT | 근거/비고 | 참고(156) |
 |---|---|---|---|---|
 | PERF-001 | 애니메이션 프레임레이트(rAF) | ℹ️ INFO | anim={'raf': 93, 'ms': 3022} | INFO (151.3.18) |
-| PERF-002 | 리사이즈 지연(토글 → 올바른 크기 프레임 도착) | ✅ PASS | resize settled in 108ms | PASS (151.3.18) |
+| PERF-002 | 리사이즈 지연(토글 → 올바른 크기 프레임 도착) | ✅ PASS | resize settled in 103ms | PASS (151.3.18) |
 | PERF-003 | 프레임 파이프라인 비용(CPU 복사 + RenderImage) | ⬜ TODO | 프레임 파이프라인 비용 미측정 | INFO (151.3.18) |
-| PERF-004 | 탭 10개 메모리(프로세스 트리 RSS), 닫은 뒤 회수 | ℹ️ INFO | one surface RSS=639MB | INFO |
+| PERF-004 | 탭 10개 메모리(프로세스 트리 RSS), 닫은 뒤 회수 | ℹ️ INFO | one surface RSS=642MB | INFO |
 | PERF-005 | 탭 30개 이상, CPU 사용률, 숨긴 탭 CPU | ⬜ TODO | TFT에서 미구현/미검증 | TODO |
 | PERF-006 | 프레임 전달: CPU 복사 vs IOSurface 공유 텍스처, 4K/고주사율 | ⬜ TODO | TFT에서 미구현/미검증 | TODO |
 | PERF-007 | 영상 재생·고해상도 스크롤 프레임 안정성 | ⬜ TODO | TFT에서 미구현/미검증 | TODO |
@@ -232,5 +232,5 @@ python3 tools/browser-verify.py --app /Applications/TFT.app \
 python3 tools/browser-verify/render.py /tmp/browser-verify.json
 ```
 
-`TFT_CEF_DEBUG_PORT`는 하네스가 켤 때만 DevTools 포트를 연다(기본 꺼짐).
-결과 JSON은 체크인하지 않는다.
+DevTools는 앱이 항상 loopback(pid 기반 포트)에 열고, 그 frontend origin만 WebSocket을 허용한다.
+`TFT_CEF_DEBUG_PORT`는 하네스가 포트를 고정할 때만 쓴다. 결과 JSON은 체크인하지 않는다.

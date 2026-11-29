@@ -211,8 +211,8 @@ def main() -> int:
         "python3 tools/browser-verify/render.py /tmp/browser-verify.json",
         "```",
         "",
-        "`TFT_CEF_DEBUG_PORT`는 하네스가 켤 때만 DevTools 포트를 연다(기본 꺼짐).",
-        "결과 JSON은 체크인하지 않는다.",
+        "DevTools는 앱이 항상 loopback(pid 기반 포트)에 열고, 그 frontend origin만 WebSocket을 허용한다.",
+        "`TFT_CEF_DEBUG_PORT`는 하네스가 포트를 고정할 때만 쓴다. 결과 JSON은 체크인하지 않는다.",
         "",
     ]
     OUT.write_text("\n".join(lines))
