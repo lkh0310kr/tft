@@ -147,6 +147,7 @@ fn main() {
                     Command::SelectTab { id } => adapter::select_tab(id),
                     Command::CloseTab { id } => adapter::close_tab(id),
                     Command::HideAll => adapter::hide_all(),
+                    Command::Download { url } => adapter::download(&url),
                     Command::FileDialogResult { id, paths } => {
                         adapter::file_dialog_result(id, paths)
                     }
@@ -280,9 +281,14 @@ fn main() {
                 }),
                 find_count,
                 find_active,
-                context_menu: runtime
-                    .context_menu
-                    .map(|(x, y, link_url)| tft_browser::ipc::ContextMenu { x, y, link_url }),
+                context_menu: runtime.context_menu.map(|(x, y, link_url, image_url)| {
+                    tft_browser::ipc::ContextMenu {
+                        x,
+                        y,
+                        link_url,
+                        image_url,
+                    }
+                }),
                 active_tab,
                 tabs: tabs
                     .into_iter()

@@ -16,7 +16,7 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 |---|---|---|---|---|
 | COMP-001 | gpui 오버레이(모달/드롭다운)가 웹 콘텐츠 위에 그려짐 | ✅ PASS | context menu(gpui)가 웹 위에 그려지고 클릭도 gpui가 받음 (UI-001/002와 동일 실측) | PASS (151.3.18) |
 | COMP-002 | 오버레이 영역 클릭이 gpui 로 전달됨(웹뷰가 가로채지 않음) | ✅ PASS | 컨텍스트 메뉴 항목 클릭이 동작 (UI-002) | PASS (151.3.18) |
-| COMP-003 | 레이아웃 변경(사이드바 폭)에 웹뷰 영역이 동기화됨 | ✅ PASS | bounds width 1147.0->900.0 in 102ms | PASS (151.3.18) |
+| COMP-003 | 레이아웃 변경(사이드바 폭)에 웹뷰 영역이 동기화됨 | ✅ PASS | bounds width 1147.0->900.0 in 108ms | PASS (151.3.18) |
 | COMP-004 | 둥근 모서리 클립 | 🚫 N/A | TFT Browser pane은 둥근 모서리를 쓰지 않음 | PASS (151.3.18) |
 | COMP-005 | 웹뷰 숨김/표시(탭 전환) | ✅ PASS | paints {2: 2, 3: 2, 4: 2}->{2: 2, 3: 2, 4: 2} hidden={2: True, 3: True, 4: True} | PASS (151.3.18) |
 | COMP-006 | 배경 미지정 페이지가 불투명 흰색으로 그려짐(OSR 기본은 투명) | ✅ PASS | 모든 스크린샷에서 OSR 배경이 불투명 흰색 | PASS (151.3.18) |
@@ -85,7 +85,7 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 | INPUT-019 | Escape keydown 전달 | ✅ PASS | esc=1 | PASS |
 | INPUT-020 | 더블클릭 단어 선택 | ✅ PASS | selection='beta' | PASS |
 | INPUT-021 | 트리플클릭 문단 선택 | ✅ PASS | selection='alpha beta gamma delta' | PASS |
-| INPUT-022 | Shift+클릭 범위 선택 | ✅ PASS | selection='alpha beta gamma delta' | PASS |
+| INPUT-022 | Shift+클릭 범위 선택 | ✅ PASS | selection='pha beta gam' | PASS |
 | INPUT-023 | 줌 레벨 변경 시 레이아웃 반영 | ✅ PASS | innerWidth 1147->1106 zoom=0.2 | PASS |
 | INPUT-024 | 줌 상태에서 클릭 좌표 정확도(앱이 줌 배율로 변환해야 함) | ✅ PASS | factor=1.0371 hit=1 | PASS |
 | INPUT-025 | 줌 레벨이 같은 오리진에서 유지 | ✅ PASS | innerWidth after nav=1106 (was 1106) | PASS |
@@ -110,7 +110,7 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 |---|---|---|---|---|
 | NAV-001 | 뒤로/앞으로 이동 | ✅ PASS | back=/hist/2 fwd=/hist/3 | PASS |
 | NAV-002 | can_go_back / can_go_forward 상태 콜백 | ✅ PASS | back=True fwd=False | PASS |
-| NAV-003 | 새로고침 | ✅ PASS | timeOrigin 1795950903685.7->1795950903876.1 | PASS |
+| NAV-003 | 새로고침 | ✅ PASS | timeOrigin 1795962974139.5->1795962974338.5 | PASS |
 | NAV-004 | SPA pushState 주소 변경 + 뒤로 | ✅ PASS | url=http://127.0.0.1:18080/spa/x title='spa-x' back=/spa | PASS |
 | NAV-005 | 제목·주소·파비콘 이벤트 | ✅ PASS | title='My Titled Page' url=http://127.0.0.1:18080/titled (favicon not exposed) | PASS |
 | NAV-006 | 로드 실패(연결 거부) 오류 콜백 | ✅ PASS | error='Errorcode(ERR_CONNECTION_REFUSED) ERR_CONNECTION_REFUSED http://127.0.0.1:54329/' | PASS |
@@ -130,7 +130,7 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 
 | ID | 케이스 | TFT | 근거/비고 | 참고(156) |
 |---|---|---|---|---|
-| UI-001 | 우클릭 컨텍스트 메뉴를 gpui 가 그림(기본 메뉴 제거) | ✅ PASS | menu={'x': 240, 'y': 56, 'link_url': ''} | PASS (151.3.18) |
+| UI-001 | 우클릭 컨텍스트 메뉴를 gpui 가 그림(기본 메뉴 제거) | ✅ PASS | menu={'x': 240, 'y': 56, 'link_url': '', 'image_url': ''} | PASS (151.3.18) |
 | UI-002 | gpui 메뉴 항목('Select all') 동작·메뉴 닫힘 | ✅ PASS | selection='select me with context menu' | PASS (151.3.18) |
 | UI-003 | JS alert/confirm/prompt 처리 | ✅ PASS | confirm/prompt=[true,""] (auto-answered, no UI) | PASS |
 | UI-004 | beforeunload 다이얼로그 | ✅ PASS | path=/hist/7 | PASS |
@@ -138,9 +138,9 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 | UI-006 | 파일 선택 <input type=file>(테스트 고정 경로) | ✅ PASS | upload={'name': 'tft-browser-verify-upload.txt', 'size': 13} | PASS (151.3.18) |
 | UI-007 | 원격 디버깅 엔드포인트(/json/version, /json/list, WS URL) | ✅ PASS | version=Chrome/156.0.8078.100 | PASS |
 | UI-008 | DevTools 프론트엔드가 CEF 번들에서 로컬로 제공됨(/devtools/inspector.html 200) | ✅ PASS | inspector status=200 | PASS |
-| UI-009 | DevTools 를 두 번째 windowless 브라우저로 로드·렌더(gpui 패널 후보). 참고: /json/list 의 frontend URL 은 외부 호스팅 | ✅ PASS | tabs=2 active=.html?ws=127.0.0.1:9222/devtools/page/32F49803E52AE9541C9727C6F32EE7D2 | PASS |
+| UI-009 | DevTools 를 두 번째 windowless 브라우저로 로드·렌더(gpui 패널 후보). 참고: /json/list 의 frontend URL 은 외부 호스팅 | ✅ PASS | tabs=2 active=.html?ws=127.0.0.1:9222/devtools/page/7A808C219797691E50D19B8202E93AA1 | PASS |
 | UI-010 | 컨텍스트 메뉴 완성(링크/이미지/선택 텍스트/입력칸/페이지 항목별 동작) | 🟡 부분 | 기본 항목(뒤로/앞으로/새로고침/복사/전체 선택/링크 열기)만 구현 | TODO |
-| UI-011 | 이미지 저장/복사, download_image, 진행률·취소·재시도 | ❌ FAIL | 이미지 저장/복사, 다운로드 진행률·취소 없음 | TODO |
+| UI-011 | 이미지 저장/복사, download_image, 진행률·취소·재시도 | 🟡 부분 | image menu='data:image/png;base64,iVBORw0KGgoAAAANSU'; Save Image/저장 대화상자, 진행 UI 없음 | TODO |
 | UI-012 | 권한 프롬프트(카메라/마이크/위치/알림/화면 공유) | ❌ FAIL | 카메라/마이크/위치/알림 권한 프롬프트 없음 | TODO |
 | UI-013 | HTTP 인증 콜백이 호출되지 않는 원인 조사(401 → ERR_INVALID_AUTH_CREDENTIALS) | ❌ FAIL | HTTP 인증 콜백 원인 조사/프롬프트 없음 | TODO |
 | UI-014 | HTTP Basic 인증: RequestHandler.auth_credentials 로 자격 증명 제공 | ❌ FAIL | auth_ok=None (401 shown, no prompt) | FAIL |
@@ -149,7 +149,7 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 | UI-017 | navigator.clipboard.writeText → 시스템 클립보드 | ✅ PASS | clipboard=b'spike-clip-ok' | PASS |
 | UI-018 | navigator.clipboard.readText/이미지 붙여넣기, 권한 처리 | ❌ FAIL | clipboard 읽기/이미지 붙여넣기 권한 처리 없음 | TODO |
 | UI-019 | 전체화면 API(비디오/페이지), Esc 해제와 gpui 레이아웃 연동 | ❌ FAIL | fullscreen resolved=False (no fullscreen handler) | TODO |
-| UI-020 | 네이티브 파일 열기/저장 대화상자 연동(현재는 테스트용 고정 경로) | ❌ FAIL | 네이티브 파일 열기/저장 대화상자 없음 | TODO |
+| UI-020 | 네이티브 파일 열기/저장 대화상자 연동(현재는 테스트용 고정 경로) | ✅ PASS | 다운로드 저장 시 macOS 네이티브 Save 패널 확인 | TODO |
 | UI-021 | 인쇄/PDF 저장, 내장 PDF 뷰어 | ❌ FAIL | 인쇄/PDF 저장/내장 PDF 뷰어 없음 | TODO |
 | UI-022 | 접근성(스크린 리더)·키보드만으로 조작 | ⬜ TODO | 접근성/스크린 리더 미검증 | TODO |
 
@@ -184,10 +184,10 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 
 | ID | 케이스 | TFT | 근거/비고 | 참고(156) |
 |---|---|---|---|---|
-| PERF-001 | 애니메이션 프레임레이트(rAF) | ℹ️ INFO | anim={'raf': 93, 'ms': 3020} | INFO (151.3.18) |
-| PERF-002 | 리사이즈 지연(토글 → 올바른 크기 프레임 도착) | ✅ PASS | resize settled in 102ms | PASS (151.3.18) |
+| PERF-001 | 애니메이션 프레임레이트(rAF) | ℹ️ INFO | anim={'raf': 93, 'ms': 3022} | INFO (151.3.18) |
+| PERF-002 | 리사이즈 지연(토글 → 올바른 크기 프레임 도착) | ✅ PASS | resize settled in 108ms | PASS (151.3.18) |
 | PERF-003 | 프레임 파이프라인 비용(CPU 복사 + RenderImage) | ⬜ TODO | 프레임 파이프라인 비용 미측정 | INFO (151.3.18) |
-| PERF-004 | 탭 10개 메모리(프로세스 트리 RSS), 닫은 뒤 회수 | ℹ️ INFO | one surface RSS=655MB | INFO |
+| PERF-004 | 탭 10개 메모리(프로세스 트리 RSS), 닫은 뒤 회수 | ℹ️ INFO | one surface RSS=639MB | INFO |
 | PERF-005 | 탭 30개 이상, CPU 사용률, 숨긴 탭 CPU | ⬜ TODO | TFT에서 미구현/미검증 | TODO |
 | PERF-006 | 프레임 전달: CPU 복사 vs IOSurface 공유 텍스처, 4K/고주사율 | ⬜ TODO | TFT에서 미구현/미검증 | TODO |
 | PERF-007 | 영상 재생·고해상도 스크롤 프레임 안정성 | ⬜ TODO | TFT에서 미구현/미검증 | TODO |
@@ -221,7 +221,7 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 
 ## 요약
 
-✅ PASS 78 · ⬜ TODO 22 · 🚫 N/A 18 · ❌ FAIL 12 · ℹ️ INFO 7 · 🧑 수동 6 · 🟡 부분 6
+✅ PASS 79 · ⬜ TODO 22 · 🚫 N/A 18 · ❌ FAIL 10 · ℹ️ INFO 7 · 🟡 부분 7 · 🧑 수동 6
 
 ## 재현
 

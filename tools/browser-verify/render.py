@@ -81,13 +81,13 @@ OVERRIDES: dict[str, tuple[str, str]] = {
     # UI
     "UI-003": (PASS, "alert/confirm/prompt가 자동 응답됨(confirm=true, prompt=''). UI는 없음"),
     "UI-010": (PARTIAL, "기본 항목(뒤로/앞으로/새로고침/복사/전체 선택/링크 열기)만 구현"),
-    "UI-011": (FAIL, "이미지 저장/복사, 다운로드 진행률·취소 없음"),
+    "UI-011": (PARTIAL, "이미지 우클릭 → Save Image와 네이티브 저장 대화상자. 진행/취소/재시도 UI 없음"),
     "UI-012": (FAIL, "카메라/마이크/위치/알림 권한 프롬프트 없음"),
     "UI-013": (FAIL, "HTTP 인증 콜백 원인 조사/프롬프트 없음"),
     "UI-015": (FAIL, "URL 자격 증명 인증 실패(참고 표와 동일)"),
     "UI-016": (TODO, "인증서 오류/혼합 콘텐츠 미검증"),
     "UI-018": (FAIL, "clipboard 읽기/이미지 붙여넣기 권한 처리 없음"),
-    "UI-020": (FAIL, "네이티브 파일 열기/저장 대화상자 없음"),
+    "UI-020": (PASS, "다운로드 저장 시 macOS 네이티브 Save 패널 확인"),
     "UI-021": (FAIL, "인쇄/PDF 저장/내장 PDF 뷰어 없음"),
     "UI-022": (TODO, "접근성/스크린 리더 미검증"),
     # WEB
@@ -129,7 +129,12 @@ def load_results(path: Path) -> dict[str, dict]:
 def status_for(case_id: str, reference: dict, results: dict) -> tuple[str, str]:
     if case_id in results:
         row = results[case_id]
-        status = { "PASS": PASS, "FAIL": FAIL, "INFO": INFO }.get(row["status"], row["status"])
+        status = {
+            "PASS": PASS,
+            "FAIL": FAIL,
+            "INFO": INFO,
+            "PARTIAL": PARTIAL,
+        }.get(row["status"], row["status"])
         return status, row.get("detail", "")
     if case_id in OVERRIDES:
         return OVERRIDES[case_id]

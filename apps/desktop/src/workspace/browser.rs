@@ -276,6 +276,7 @@ mod macos {
                         "x": menu.x,
                         "y": menu.y,
                         "link_url": menu.link_url,
+                        "image_url": menu.image_url,
                     })
                 }),
             }))

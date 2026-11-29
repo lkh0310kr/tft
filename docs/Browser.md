@@ -152,13 +152,14 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
 - `window.open`은 `on_before_popup`에서 허용하고, popup browser의 OSR surface를 gpui 중앙 레이어에 그린다.
   popup 클릭/키는 popup browser로 라우팅하고 opener 관계는 CEF가 유지한다(`COMP-009`, `NAV-009~011`).
 - `<select>`는 CEF widget surface를 페이지 좌표에 얹고, 항목 클릭은 page 좌표로 전달한다(`COMP-007/008`).
-- 컨텍스트 메뉴는 네이티브 메뉴를 끄고 gpui로 그린다. P0 항목은 뒤로/앞으로/새로고침/복사/전체 선택/
-  링크를 기본 브라우저로 열기다. 링크/이미지 저장 등 전체 항목은 P1.
+- 컨텍스트 메뉴는 네이티브 메뉴를 끄고 gpui로 그린다. 뒤로/앞으로/새로고침/복사/전체 선택에 더해
+  링크 새 탭 열기·링크 복사·기본 브라우저 열기, 이미지 `Save Image`를 제공한다.
 - CEF `on_cursor_change`를 state로 받아 링크는 손가락, 입력칸은 I-beam, 나머지는 화살표로 그린다.
 - JS alert/confirm/prompt는 현재 호스트가 자동 응답한다(confirm=true, prompt=''). TFT 모달은 P1.
 - `<input type=file>`은 `Event::FileDialog` → GPUI `prompt_for_paths` → `FileDialogResult`로 네이티브
   대화상자를 띄운다.
-- 다운로드는 `~/Downloads`에 저장하고 이름 충돌 시 ` (1)`을 붙인다. 진행률/취소/저장 위치 UI는 P1.
+- 다운로드와 이미지 저장은 macOS 네이티브 저장 대화상자를 띄운다. 하네스는
+  `TFT_CEF_DOWNLOAD_AUTO=1`로 `~/Downloads` 자동 저장을 쓴다(이름 충돌 시 ` (1)`). 진행률/취소 UI는 P1.
 - 외부 프로토콜(`mailto:`, `tel:`)은 `cx.open_url`로 OS에 넘긴다.
 
 ## 5. 프로필/저장소

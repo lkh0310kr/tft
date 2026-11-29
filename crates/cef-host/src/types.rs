@@ -47,7 +47,7 @@ pub struct RuntimeState {
     pub cursor: Option<CursorIcon>,
     pub popup_visible: bool,
     pub popup_size: (f32, f32),
-    pub context_menu: Option<(i32, i32, String)>,
+    pub context_menu: Option<(i32, i32, String, String)>,
     pub widget_visible: bool,
     pub widget_bounds: (i32, i32, i32, i32),
     pub revision: u64,

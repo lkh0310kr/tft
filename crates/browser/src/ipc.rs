@@ -50,6 +50,8 @@ pub struct ContextMenu {
     pub x: i32,
     pub y: i32,
     pub link_url: String,
+    #[serde(default)]
+    pub image_url: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,6 +144,9 @@ pub enum Command {
         id: u64,
     },
     HideAll,
+    Download {
+        url: String,
+    },
     FileDialogResult {
         id: u64,
         paths: Vec<String>,
@@ -218,6 +223,10 @@ pub enum Event {
         id: u64,
         title: String,
         multiple: bool,
+        #[serde(default)]
+        save: bool,
+        #[serde(default)]
+        suggested: String,
     },
     OpenTab {
         url: String,

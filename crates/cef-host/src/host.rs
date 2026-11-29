@@ -50,7 +50,7 @@ pub struct St {
     /// 0=arrow 1=hand 2=ibeam 3=cross (CEF cursor type → gpui CursorStyle)
     pub cursor: u8,
     /// 컨텍스트 메뉴 요청(논리 좌표, 메인 뷰 기준) + 링크 URL
-    pub ctx: Option<(i32, i32, String)>,
+    pub ctx: Option<(i32, i32, String, String)>,
     pub ui_gen: u64,
     pub progress: f64,
     pub auth_requests: Vec<String>,
@@ -675,9 +675,14 @@ wrap_context_menu_handler! {
             }
             if let Some(p) = params {
                 let link = CefString::from(&p.link_url()).to_string();
+                let image = if p.media_type() == ContextMenuMediaType::IMAGE {
+                    CefString::from(&p.source_url()).to_string()
+                } else {
+                    String::new()
+                };
                 let (x, y) = (p.xcoord(), p.ycoord());
                 with(|s| {
-                    s.ctx = Some((x, y, link));
+                    s.ctx = Some((x, y, link, image));
                     s.ui_gen += 1;
                     s.log.push(format!("context_menu at {x},{y}"));
                 });
@@ -702,6 +707,15 @@ wrap_download_handler! {
             callback: Option<&mut BeforeDownloadCallback>,
         ) -> ::std::os::raw::c_int {
             let name = suggested_name.map(|n| n.to_string()).unwrap_or_else(|| "download".into());
+            // By default Chromium shows the platform save dialog. Harnesses
+            // set TFT_CEF_DOWNLOAD_AUTO=1 to keep the fixed download path.
+            if std::env::var("TFT_CEF_DOWNLOAD_AUTO").ok().as_deref() != Some("1") {
+                if let Some(cb) = callback {
+                    cb.cont(None, 1);
+                }
+                with(|s| s.downloads.push(format!("dialog {name}")));
+                return 1;
+            }
             // Save where a browser normally does; collisions get " (1)".
             let dir = std::env::var_os("HOME")
                 .map(std::path::PathBuf::from)
@@ -753,7 +767,7 @@ wrap_dialog_handler! {
             _b: Option<&mut Browser>,
             mode: FileDialogMode,
             title: Option<&CefString>,
-            _default: Option<&CefString>,
+            default: Option<&CefString>,
             _filters: Option<&mut CefStringList>,
             _exts: Option<&mut CefStringList>,
             _descs: Option<&mut CefStringList>,
@@ -774,6 +788,8 @@ wrap_dialog_handler! {
             }
             let title = title.map(|t| t.to_string()).unwrap_or_else(|| "Open File".into());
             let multiple = mode == FileDialogMode::OPEN_MULTIPLE;
+            let save = mode == FileDialogMode::SAVE;
+            let suggested = default.map(|d| d.to_string()).unwrap_or_default();
             let id = with(|s| {
                 let id = s.next_file_dialog;
                 s.next_file_dialog += 1;
@@ -782,6 +798,8 @@ wrap_dialog_handler! {
                     id,
                     title,
                     multiple,
+                    save,
+                    suggested,
                 });
                 id
             });

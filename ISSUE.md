@@ -2,6 +2,7 @@
 
 Tags: [Workspace], [TreeView], [Markdown], [Terminal], [Browser], [Canvas], [Graph], [ETC], [Code]
 
+1. [Workspace] 초반에 Indexing 화면 없애고 Intellij, Vscode 처럼 Background에서 Indexing하도록. 즉각적 로딩을 위해.
 2. [Markdown] Properties 안정화
 3. [Markdown] Table 안정화
 4. [Graph] Graph View
@@ -29,13 +30,14 @@ Tags: [Workspace], [TreeView], [Markdown], [Terminal], [Browser], [Canvas], [Gra
 13. [ ] HTTP 인증 프롬프트
 14. [x] 탭별 히스토리/스크롤 (host CEF browser per workspace tab)
 15. [x] DevTools panel (`browser:devtools`)
-16. [ ] 인쇄/PDF 저장, 페이지 저장
-17. [x] `mailto:`/`tel:` 외부 앱 연결
-18. [ ] HTML5 전체화면, 권한 요청
-19. [ ] 파비콘, 로딩 진행률, 보안 표시, 주소창 자동완성/방문기록
-20. [x] `Cmd+클릭` 새 탭
-21. [ ] 드래그 앤 드롭, 가운데 클릭, 마우스 뒤로·앞으로 버튼
-22. [x] workspace-rust CEF 검증표 149케이스 대조 (`docs/BrowserVerification.md`, `tools/browser-verify.py`)
+16. [x] 저장 대화상자 (다운로드/이미지)
+17. [ ] 인쇄/PDF 저장, 페이지 저장
+18. [x] `mailto:`/`tel:` 외부 앱 연결
+19. [ ] HTML5 전체화면, 권한 요청
+20. [ ] 파비콘, 로딩 진행률, 보안 표시, 주소창 자동완성/방문기록
+21. [x] `Cmd+클릭` 새 탭
+22. [ ] 드래그 앤 드롭, 가운데 클릭, 마우스 뒤로·앞으로 버튼
+23. [x] workspace-rust CEF 검증표 149케이스 대조 (`docs/BrowserVerification.md`, `tools/browser-verify.py`)
 
 ---
 

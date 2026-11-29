@@ -16,7 +16,7 @@ pub struct BrowserClient {
     stream: Arc<Mutex<UnixStream>>,
     state: Arc<Mutex<State>>,
     frame_path: Arc<Mutex<PathBuf>>,
-    file_requests: Arc<Mutex<Vec<(u64, String, bool)>>>,
+    file_requests: Arc<Mutex<Vec<(u64, String, bool, bool, String)>>>,
     open_tabs: Arc<Mutex<Vec<(String, bool)>>>,
     external_urls: Arc<Mutex<Vec<String>>>,
     child: Mutex<Child>,
@@ -122,9 +122,11 @@ impl BrowserClient {
                                 id,
                                 title,
                                 multiple,
+                                save,
+                                suggested,
                             } => {
                                 if let Ok(mut requests) = reader_files.lock() {
-                                    requests.push((id, title, multiple));
+                                    requests.push((id, title, multiple, save, suggested));
                                 }
                             }
                             Event::OpenTab { url, foreground } => {
@@ -176,7 +178,7 @@ impl BrowserClient {
             .unwrap_or_else(|_| self.frame_hint.clone())
     }
 
-    pub fn take_file_requests(&self) -> Vec<(u64, String, bool)> {
+    pub fn take_file_requests(&self) -> Vec<(u64, String, bool, bool, String)> {
         self.file_requests
             .lock()
             .map(|mut requests| std::mem::take(&mut *requests))

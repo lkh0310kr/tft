@@ -542,6 +542,34 @@ impl BrowserView {
                     }
                 }
             }
+            "open-link-tab" => {
+                if let Some(menu) = &self.menu {
+                    if !menu.link_url.is_empty() {
+                        cx.emit(BrowserEvent::OpenTab {
+                            url: menu.link_url.clone(),
+                            foreground: true,
+                        });
+                    }
+                }
+            }
+            "copy-link" => {
+                if let Some(menu) = &self.menu {
+                    if !menu.link_url.is_empty() {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                            menu.link_url.clone(),
+                        ));
+                    }
+                }
+            }
+            "save-image" => {
+                if let Some(menu) = &self.menu {
+                    if !menu.image_url.is_empty() {
+                        self.send(HostCommand::Download {
+                            url: menu.image_url.clone(),
+                        });
+                    }
+                }
+            }
             _ => {}
         }
         self.dismiss_menu(cx);
@@ -662,8 +690,8 @@ impl BrowserView {
         };
         let host = client.state();
         let changed = self.apply_host_state(host, window, cx);
-        for (id, title, multiple) in client.take_file_requests() {
-            self.prompt_file(id, title, multiple, cx);
+        for (id, title, multiple, save, suggested) in client.take_file_requests() {
+            self.prompt_file(id, title, multiple, save, suggested, cx);
         }
         for (url, foreground) in client.take_open_tabs() {
             cx.emit(BrowserEvent::OpenTab { url, foreground });
@@ -747,7 +775,46 @@ impl BrowserView {
         }
     }
 
-    fn prompt_file(&mut self, id: u64, title: String, multiple: bool, cx: &mut Context<Self>) {
+    fn prompt_file(
+        &mut self,
+        id: u64,
+        title: String,
+        multiple: bool,
+        save: bool,
+        suggested: String,
+        cx: &mut Context<Self>,
+    ) {
+        if save {
+            let directory = std::env::var_os("HOME")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| std::path::PathBuf::from("."))
+                .join("Downloads");
+            let name = (!suggested.is_empty()).then(|| {
+                std::path::Path::new(&suggested)
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or(suggested)
+            });
+            let picked = cx.prompt_for_new_path(&directory, name.as_deref());
+            let client = self.client.clone();
+            cx.spawn(async move |_this, _cx| {
+                let paths = match picked.await {
+                    Ok(Ok(Some(path))) => vec![path],
+                    _ => Vec::new(),
+                };
+                if let Some(client) = client {
+                    client.send(HostCommand::FileDialogResult {
+                        id,
+                        paths: paths
+                            .into_iter()
+                            .map(|path| path.to_string_lossy().into_owned())
+                            .collect(),
+                    });
+                }
+            })
+            .detach();
+            return;
+        }
         let picked = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,

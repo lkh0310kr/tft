@@ -286,6 +286,12 @@ pub fn hide_all() {
     host::hide_all();
 }
 
+pub fn download(url: &str) {
+    if let Some(host) = host(Which::Main) {
+        host.start_download(Some(&CefString::from(url)));
+    }
+}
+
 pub fn file_events() -> Vec<tft_browser::ipc::Event> {
     with(|s| std::mem::take(&mut s.file_events))
 }
@@ -340,7 +346,10 @@ pub fn state() -> RuntimeState {
             cursor,
             popup_visible: s.popup.is_some(),
             popup_size: s.size[1],
-            context_menu: s.ctx.clone(),
+            context_menu: s
+                .ctx
+                .as_ref()
+                .map(|(x, y, link, image)| (*x, *y, link.clone(), image.clone())),
             widget_visible: s.widget_visible,
             widget_bounds: s.widget,
             revision: s.surf[0].generation

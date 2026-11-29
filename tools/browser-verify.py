@@ -72,6 +72,7 @@ class App:
             ["launchctl", "setenv", "TFT_CEF_EXTERNAL_LOG", self.external_log],
             check=False,
         )
+        subprocess.run(["launchctl", "setenv", "TFT_CEF_DOWNLOAD_AUTO", "1"], check=False)
         subprocess.run(
             [
                 "open",
@@ -152,7 +153,7 @@ class App:
         self.quit()
         if self.args.kill_on_exit:
             subprocess.run(["pkill", "-f", f"{self.app}/Contents/MacOS/tft"], check=False)
-        for key in ("TFT_CEF_DEBUG_PORT", "TFT_BROWSER_START", "TFT_CEF_UPLOAD_PATH", "TFT_CEF_EXTERNAL_LOG"):
+        for key in ("TFT_CEF_DEBUG_PORT", "TFT_BROWSER_START", "TFT_CEF_UPLOAD_PATH", "TFT_CEF_EXTERNAL_LOG", "TFT_CEF_DOWNLOAD_AUTO"):
             subprocess.run(["launchctl", "unsetenv", key], check=False)
 
     # ---------------------------------------------------------------- control
@@ -450,7 +451,7 @@ class App:
             try:
                 data = json.loads(urllib.request.urlopen(f"{self.site}/reports", timeout=2).read())
                 body = data.get(name)
-                if body is not None:
+                if body:
                     if raw:
                         return body
                     try:
@@ -550,10 +551,17 @@ def check_input(app: App) -> None:
     check("INPUT-021", (triple or "").startswith("alpha"), f"selection={triple!r}")
     app.js("var p=document.getElementById('para');var r=p.getBoundingClientRect();"
            "document.getElementById('w').scrollIntoView()")
-    app.click_css("#w")
-    app.click_css("#para", mods=["shift"])
-    check("INPUT-022", len(app.js("getSelection().toString()") or "") > 3,
-          f"selection={app.js('getSelection().toString()')!r}")
+    app.navigate("/edit")
+    para = app.rect("#para")
+    bx, by, _, _ = app.bounds()
+    start_x = bx + para["x"] + 20
+    mid_y = by + para["y"] + para["h"] / 2
+    app.click(start_x, mid_y)
+    time.sleep(0.3)
+    app.click(start_x + 180, mid_y, mods=["shift"])
+    time.sleep(0.6)
+    selected = app.js("getSelection().toString()") or ""
+    check("INPUT-022", len(selected) > 3, f"selection={selected!r}")
 
     app.navigate("/ime")
     bx, by, bw, bh = app.bounds()
@@ -1109,6 +1117,26 @@ def check_ui(app: App) -> None:
         time.sleep(0.5)
         selection = app.js("getSelection().toString()")
         check("UI-002", "select me" in (selection or ""), f"selection={selection!r}")
+
+    # Image context menu: right-click exposes the image URL and Save Image.
+    app.navigate("/edit")
+    rect = app.js(
+        "(()=>{const i=document.createElement('img');"
+        "i.src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';"
+        "i.style.cssText='position:absolute;left:20px;top:80px;width:200px;height:150px';"
+        "document.body.appendChild(i);const r=i.getBoundingClientRect();"
+        "return {x:r.x,y:r.y,w:r.width,h:r.height};})()")
+    bx, by, _, _ = app.bounds()
+    app.click(bx + rect["x"] + rect["w"] / 2, by + rect["y"] + rect["h"] / 2,
+              button="right")
+    time.sleep(0.5)
+    menu = app.browser().get("menu") or {}
+    if "data:image" in (menu.get("image_url") or ""):
+        record("UI-011", "PARTIAL",
+               f"image menu={menu.get('image_url', '')[:40]!r}; Save Image/저장 대화상자, 진행 UI 없음")
+    else:
+        record("UI-011", "FAIL", f"image menu={menu.get('image_url', '')!r}")
+    app.click(bx + 10, by + 10)
 
     # JS dialog behavior: the host answers without a UI.
     app.navigate("/dialogs")
