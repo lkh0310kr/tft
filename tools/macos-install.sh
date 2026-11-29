@@ -91,28 +91,6 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources"
 cp "$BIN" "$STAGE/Contents/MacOS/$BIN_NAME"
 
-# Icon: render the repository logo into a square 1024 canvas and let iconutil
-# emit the .icns. Missing image tools only cost the Dock icon.
-if [ -f "$ROOT/assets/logo.svg" ] \
-  && command -v rsvg-convert >/dev/null 2>&1 \
-  && command -v sips >/dev/null 2>&1 \
-  && command -v iconutil >/dev/null 2>&1; then
-  ICONSET="$ROOT/target/macos/AppIcon.iconset"
-  MASTER="$ROOT/target/macos/AppIcon-1024.png"
-  rm -rf "$ICONSET"
-  mkdir -p "$ICONSET"
-  # viewBox is 603.3 x 430.9; 860 px wide leaves a 82 px side margin and a
-  # 614 px high image centered in the 1024 square.
-  rsvg-convert -w 860 --page-width 1024 --page-height 1024 --left 82 --top 205 \
-    -o "$MASTER" "$ROOT/assets/logo.svg"
-  for size in 16 32 64 128 256 512; do
-    sips -z "$size" "$size" "$MASTER" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
-    double=$((size * 2))
-    sips -z "$double" "$double" "$MASTER" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
-  done
-  iconutil -c icns "$ICONSET" -o "$STAGE/Contents/Resources/AppIcon.icns"
-fi
-
 cat >"$STAGE/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -126,7 +104,6 @@ cat >"$STAGE/Contents/Info.plist" <<PLIST
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD_NUMBER</string>
-  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
