@@ -369,7 +369,7 @@ pub fn bind_keys(cx: &mut App, registry: &CommandRegistry) {
             Some("Workspace"),
         ),
     ]);
-    let into_tree = Some("Workspace && !Editor && !TextInput && !Explorer && !Menu");
+    let into_tree = Some("Workspace && !Browser && !Editor && !TextInput && !Explorer && !Menu");
     cx.bind_keys([
         KeyBinding::new("tab", FocusExplorer, into_tree),
         KeyBinding::new("shift-tab", FocusExplorer, into_tree),

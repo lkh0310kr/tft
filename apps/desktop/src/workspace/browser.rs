@@ -172,6 +172,21 @@ mod macos {
                     tft_browser::ipc::CursorKind::Text => "text",
                     tft_browser::ipc::CursorKind::Crosshair => "crosshair",
                 }),
+                "bounds": view.read(cx).bounds().map(|(x, y, width, height)| {
+                    serde_json::json!({
+                        "x": x,
+                        "y": y,
+                        "width": width,
+                        "height": height,
+                    })
+                }),
+                "menu": view.read(cx).menu().map(|menu| {
+                    serde_json::json!({
+                        "x": menu.x,
+                        "y": menu.y,
+                        "link_url": menu.link_url,
+                    })
+                }),
             }))
         }
     }

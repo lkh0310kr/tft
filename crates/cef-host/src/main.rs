@@ -196,6 +196,7 @@ fn main() {
                     },
                     Command::Focus { focused } => adapter::focus(focused),
                     Command::Shutdown => {
+                        adapter::flush_cookies();
                         adapter::shutdown_runtime();
                         let _ = std::fs::remove_file(&socket_path);
                         return;
@@ -259,6 +260,7 @@ fn main() {
         if disconnected {
             // The app is gone (SIGTERM, crash, or a missing Shutdown). Nobody
             // can attach to this host again, so do not leave Chromium behind.
+            adapter::flush_cookies();
             adapter::shutdown_runtime();
             let _ = std::fs::remove_file(&socket_path);
             return;

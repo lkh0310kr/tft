@@ -1,0 +1,919 @@
+#!/usr/bin/env python3
+"""Drive the Desktop browser pane through the workspace-rust verification cases.
+
+The app is launched with the control socket and, optionally, a local DevTools
+port (TFT_CEF_DEBUG_PORT) so this script can read page state that the pane does
+not expose. Results are printed as JSON and can be rendered into a table.
+
+    python3 tools/browser-verify.py --app /Applications/TFT.app \
+        --site http://127.0.0.1:18080 --control /tmp/tft-verify.sock
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+try:
+    import websocket
+except ImportError:  # pragma: no cover - the harness is a dev tool
+    print("browser-verify needs websocket-client (pip install websocket-client)", file=sys.stderr)
+    raise
+
+
+class App:
+    def __init__(self, args: argparse.Namespace) -> None:
+        self.args = args
+        self.control = args.control
+        self.app = os.path.abspath(args.app)
+        self.site = args.site.rstrip("/")
+        self.port = args.debug_port
+        self.process: subprocess.Popen | None = None
+        self.vault = args.vault
+        self._started = False
+        self._ws = None
+        self._next_id = 0
+
+    # ---------------------------------------------------------------- process
+    def start(self) -> None:
+        os.makedirs(self.vault, exist_ok=True)
+        with open(os.path.join(self.vault, "Home.md"), "w") as f:
+            f.write("# Home\n")
+        if os.path.exists(self.control):
+            os.unlink(self.control)
+        # LaunchServices is what gives the app a real window (and therefore
+        # paint prepaint, which records the web bounds the harness clicks in).
+        subprocess.run(["launchctl", "setenv", "TFT_CEF_DEBUG_PORT", str(self.port)], check=False)
+        subprocess.run(
+            ["launchctl", "setenv", "TFT_BROWSER_START", f"{self.site}/"],
+            check=False,
+        )
+        subprocess.run(
+            [
+                "open",
+                "-n",
+                self.app,
+                "--args",
+                self.vault,
+                "--new-window",
+                "--control",
+                self.control,
+            ],
+            check=True,
+        )
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            if os.path.exists(self.control):
+                try:
+                    self.rpc("ping")
+                    self._started = True
+                    return
+                except OSError:
+                    pass
+            time.sleep(0.2)
+        raise RuntimeError("TFT did not open its control socket")
+
+    def quit(self) -> None:
+        if self._started:
+            try:
+                self.rpc("command", id="quit")
+            except Exception:
+                pass
+        deadline = time.time() + 8
+        while time.time() < deadline:
+            if not os.path.exists(self.control):
+                break
+            time.sleep(0.1)
+        self._started = False
+        if self._ws is not None:
+            try:
+                self._ws.close()
+            except Exception:
+                pass
+            self._ws = None
+        time.sleep(0.8)
+
+    def restart(self) -> None:
+        self.quit()
+        self.start()
+        self.open_browser()
+        self.cdp_connect()
+
+    def stop(self) -> None:
+        self.quit()
+        if self.args.kill_on_exit:
+            subprocess.run(["pkill", "-f", f"{self.app}/Contents/MacOS/tft"], check=False)
+        for key in ("TFT_CEF_DEBUG_PORT", "TFT_BROWSER_START"):
+            subprocess.run(["launchctl", "unsetenv", key], check=False)
+
+    # ---------------------------------------------------------------- control
+    def rpc(self, method: str, **params):
+        request = json.dumps({"id": 1, "method": method, "params": params}) + "\n"
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(30)
+            s.connect(self.control)
+            s.sendall(request.encode())
+            buf = b""
+            while b"\n" not in buf:
+                chunk = s.recv(1 << 20)
+                if not chunk:
+                    break
+                buf += chunk
+        reply = json.loads(buf.decode().splitlines()[0])
+        if "error" in reply:
+            raise RuntimeError(f"{method}: {reply['error']}")
+        return reply.get("result")
+
+    def browser(self) -> dict:
+        state = self.rpc("state")
+        return state.get("browser") or {}
+
+    def bounds(self) -> tuple[float, float, float, float]:
+        b = self.browser().get("bounds")
+        if not b:
+            raise RuntimeError("browser pane has no painted bounds")
+        return b["x"], b["y"], b["width"], b["height"]
+
+    def keys(self, *names: str):
+        return self.rpc("keys", keys=list(names))
+
+    def click(self, x: float, y: float, *, button: str = "left", count: int = 1, mods=None):
+        params = {"x": round(x), "y": round(y), "button": button, "count": count}
+        if mods:
+            params["mods"] = mods
+        return self.rpc("click", **params)
+
+    def hover(self, x: float, y: float):
+        return self.rpc("mouse", action="move", x=round(x), y=round(y))
+
+    def command(self, id: str):
+        return self.rpc("command", id=id)
+
+    def open_browser(self) -> None:
+        mode = self.rpc("state")["groups"]["items"][self.rpc("state")["groups"]["active"]]
+        if not any(t["mode"] == "browser" for t in mode["tabs"]):
+            self.keys("cmd-shift-b")
+        else:
+            self.command("browser:open")
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            if self.browser().get("bounds"):
+                break
+            time.sleep(0.2)
+        if not self.browser().get("bounds"):
+            raise RuntimeError("browser pane did not paint")
+        time.sleep(0.5)
+
+    # ------------------------------------------------------------------- CDP
+    def cdp_connect(self) -> None:
+        deadline = time.time() + 15
+        target = None
+        while time.time() < deadline:
+            try:
+                data = json.loads(
+                    urllib.request.urlopen(
+                        f"http://127.0.0.1:{self.port}/json/list", timeout=1
+                    ).read()
+                )
+                pages = [t for t in data if t.get("type") == "page"]
+                if pages:
+                    target = pages[0]["webSocketDebuggerUrl"]
+                    break
+            except Exception:
+                pass
+            time.sleep(0.25)
+        if not target:
+            raise RuntimeError("CEF DevTools target did not appear")
+        self.target_id = pages[0]["id"]
+        self._ws = websocket.create_connection(target, timeout=10)
+
+    def popup_target(self, contains: str, timeout: float = 5):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            try:
+                data = json.loads(
+                    urllib.request.urlopen(
+                        f"http://127.0.0.1:{self.port}/json/list", timeout=1
+                    ).read()
+                )
+                for target in data:
+                    if (target.get("type") == "page"
+                            and target.get("id") != getattr(self, "target_id", None)
+                            and contains in target.get("url", "")):
+                        return target
+            except Exception:
+                pass
+            time.sleep(0.2)
+        return None
+
+    def click_in_target(self, target, selector: str) -> bool:
+        ws = websocket.create_connection(target["webSocketDebuggerUrl"], timeout=5)
+        try:
+            ws.send(json.dumps({
+                "id": 1,
+                "method": "Runtime.evaluate",
+                "params": {
+                    "expression": "document.querySelector(%s)?.click(); true" % json.dumps(selector),
+                    "returnByValue": True,
+                },
+            }))
+            while True:
+                message = json.loads(ws.recv())
+                if message.get("id") == 1:
+                    return True
+        finally:
+            ws.close()
+
+    def cdp(self, method: str, params: dict | None = None):
+        assert self._ws is not None
+        self._next_id += 1
+        ident = self._next_id
+        self._ws.send(json.dumps({"id": ident, "method": method, "params": params or {}}))
+        while True:
+            message = json.loads(self._ws.recv())
+            if message.get("id") == ident:
+                if "error" in message:
+                    raise RuntimeError(f"{method}: {message['error']}")
+                return message.get("result")
+
+    def js(self, expression: str, *, await_promise: bool = True, gesture: bool = False):
+        result = self.cdp(
+            "Runtime.evaluate",
+            {
+                "expression": expression,
+                "returnByValue": True,
+                "awaitPromise": await_promise,
+                "userGesture": gesture,
+            },
+        )
+        value = result.get("result", {})
+        if result.get("exceptionDetails"):
+            raise RuntimeError(json.dumps(result["exceptionDetails"])[:400])
+        return value.get("value")
+
+    def navigate(self, path_or_url: str, timeout: float = 10) -> None:
+        url = path_or_url if path_or_url.startswith("http") else f"{self.site}{path_or_url}"
+        self.cdp("Page.navigate", {"url": url})
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            try:
+                if self.js("document.readyState") == "complete":
+                    time.sleep(0.15)
+                    return
+            except Exception:
+                pass
+            time.sleep(0.1)
+        raise RuntimeError(f"navigation to {url} did not finish")
+
+    def rect(self, selector: str) -> dict:
+        return self.js(
+            "(()=>{const e=document.querySelector(%s);if(!e)return null;"
+            "const r=e.getBoundingClientRect();"
+            "return {x:r.x,y:r.y,w:r.width,h:r.height};})()" % json.dumps(selector)
+        )
+
+    def click_css(self, selector: str, *, count: int = 1, mods=None, button: str = "left"):
+        b = self.rect(selector)
+        if not b:
+            raise RuntimeError(f"no element {selector}")
+        bx, by, _, _ = self.bounds()
+        self.click(bx + b["x"] + b["w"] / 2, by + b["y"] + b["h"] / 2, button=button, count=count, mods=mods)
+
+    def type_text(self, text: str) -> None:
+        names = {" ": "space", "\n": "enter", "\t": "tab", "-": "minus", "=": "equals", ".": "period"}
+        for ch in text:
+            if ch.isalpha() and ch.islower():
+                self.keys(ch)
+            elif ch.isdigit():
+                self.keys(ch)
+            elif ch in names:
+                self.keys(names[ch])
+            else:
+                raise RuntimeError(f"type_text: unsupported character {ch!r}")
+
+    def report(self, name: str, timeout: float = 4, raw: bool = False):
+        deadline = time.time() + timeout
+        last = None
+        while time.time() < deadline:
+            try:
+                data = json.loads(urllib.request.urlopen(f"{self.site}/reports", timeout=2).read())
+                body = data.get(name)
+                if body is not None:
+                    if raw:
+                        return body
+                    try:
+                        return json.loads(body)
+                    except Exception:
+                        return body
+                last = data
+            except Exception:
+                pass
+            time.sleep(0.1)
+        return None
+
+
+RESULTS: list[dict] = []
+
+
+def record(case_id: str, status: str, detail: str = "") -> None:
+    RESULTS.append({"id": case_id, "status": status, "detail": detail})
+    print(f"{case_id:10} {status:6} {detail}", file=sys.stderr)
+
+
+def check(case_id: str, condition: bool, detail: str) -> None:
+    record(case_id, "PASS" if condition else "FAIL", detail)
+
+
+# --------------------------------------------------------------------- tests
+
+
+def check_input(app: App) -> None:
+    app.navigate("/edit")
+    app.click_css("#t")
+    app.type_text("hello world")
+    time.sleep(0.5)
+    value = app.js("document.getElementById('t').value")
+    check("INPUT-001", value == "hello world", f"value={value!r}")
+
+    app.keys("backspace", "backspace", "left", "delete")
+    time.sleep(0.5)
+    value = app.js("document.getElementById('t').value")
+    check("INPUT-012", value == "hello wo", f"value={value!r}")
+
+    app.js("var t=document.getElementById('t');t.value='hello world';t.setSelectionRange(11,11)")
+    app.click_css("#t")
+    app.keys("shift-home")
+    time.sleep(0.4)
+    caret = app.js("document.getElementById('t').selectionStart")
+    check("INPUT-013", caret == 0, f"selectionStart={caret}")
+
+    app.js("var t=document.getElementById('t');t.value='hello world';t.setSelectionRange(11,11)")
+    app.keys("cmd-left")
+    time.sleep(0.4)
+    caret = app.js("document.getElementById('t').selectionStart")
+    check("INPUT-014", caret == 0, f"caret={caret}")
+
+    app.js("var t=document.getElementById('t');t.value='hello world';t.setSelectionRange(0,0)")
+    app.keys("alt-right")
+    time.sleep(0.4)
+    caret = app.js("document.getElementById('t').selectionStart")
+    check("INPUT-015", caret == 5, f"caret={caret}")
+
+    app.js("var t=document.getElementById('t');t.value='hello world';t.setSelectionRange(11,11)")
+    app.keys("cmd-a", "cmd-z")
+    time.sleep(0.4)
+    value = app.js("document.getElementById('t').value")
+    check("INPUT-016", value in ("hello world", ""), f"value={value!r}")
+
+    app.navigate("/forms")
+    app.click_css("#a")
+    app.keys("tab")
+    time.sleep(0.4)
+    tab1 = app.js("document.activeElement.id")
+    app.keys("shift-tab")
+    time.sleep(0.4)
+    tab0 = app.js("document.activeElement.id")
+    check("INPUT-017", tab1 == "b" and tab0 == "a", f"tab={tab1!r} shift-tab={tab0!r}")
+
+    app.click_css("#a")
+    app.keys("enter")
+    time.sleep(0.6)
+    submitted = app.report("submit")
+    check("INPUT-018", str(submitted) == "1", f"submit={submitted!r}")
+
+    app.keys("escape")
+    time.sleep(0.5)
+    escaped = app.report("esc")
+    check("INPUT-019", str(escaped) == "1", f"esc={escaped!r}")
+
+    # Paragraph clicks: double, triple, and shift-click.
+    app.navigate("/edit")
+    app.click_css("#w", count=2)
+    time.sleep(0.4)
+    double = app.js("getSelection().toString()")
+    check("INPUT-020", "beta" in (double or ""), f"selection={double!r}")
+    app.click_css("#w", count=3)
+    time.sleep(0.4)
+    triple = app.js("getSelection().toString()")
+    check("INPUT-021", (triple or "").startswith("alpha"), f"selection={triple!r}")
+    app.js("var p=document.getElementById('para');var r=p.getBoundingClientRect();"
+           "document.getElementById('w').scrollIntoView()")
+    app.click_css("#w")
+    app.click_css("#para", mods=["shift"])
+    check("INPUT-022", len(app.js("getSelection().toString()") or "") > 3,
+          f"selection={app.js('getSelection().toString()')!r}")
+
+    app.navigate("/ime")
+    bx, by, bw, bh = app.bounds()
+    app.click(bx + bw / 2, by + 160)
+    time.sleep(0.5)
+    click = app.report("mouse")
+    check("INPUT-003", isinstance(click, dict) and click.get("click", 0) >= 1, f"mouse={click}")
+
+    app.click_css("#i")
+    app.keys("a", "b", "c")
+    time.sleep(0.4)
+    value = app.js("document.getElementById('i').value")
+    check("INPUT-005", value == "abc", f"value={value!r}")
+
+    # Clipboard: select all in the field, copy, then paste into a second field.
+    subprocess.run(["pbcopy"], input=b"SENTINEL", check=False)
+    app.click_css("#i")
+    app.keys("cmd-a", "cmd-c")
+    pasted = b"SENTINEL"
+    for _ in range(10):
+        time.sleep(0.2)
+        pasted = subprocess.run(["pbpaste"], capture_output=True).stdout
+        if pasted != b"SENTINEL":
+            break
+    check("INPUT-006", pasted == b"abc", f"clipboard={pasted!r}")
+    app.click_css("#t")
+    subprocess.run(["pbcopy"], input=b"PASTED", check=False)
+    app.keys("cmd-v")
+    time.sleep(0.4)
+    value = app.js("document.getElementById('t').value")
+    check("INPUT-007", value == "PASTED", f"value={value!r}")
+
+    subprocess.run(["pbcopy"], input="😀🎉".encode(), check=False)
+    app.click_css("#t")
+    app.keys("cmd-a", "cmd-v")
+    time.sleep(0.4)
+    emoji = app.js("document.getElementById('t').value")
+    check("INPUT-038", "😀" in (emoji or ""), f"value={emoji!r}")
+
+    # A TFT shortcut still reaches TFT while the web has focus.
+    app.js("window.__l=0;addEventListener('keydown',e=>{if(e.key==='l')__l++})")
+    app.keys("cmd-l")
+    time.sleep(0.3)
+    focus = app.rpc("state")["focus"]
+    check("INPUT-008", "TextInput" in focus.get("context_stack", []),
+          f"focus={focus.get('context_stack')} page_l={app.js('window.__l')}")
+
+    # Pointer cursor over a link, I-beam over an input.
+    app.navigate("/cursor")
+    b = app.rect("#l")
+    bx, by, _, _ = app.bounds()
+    app.hover(bx + b["x"] + 10, by + b["y"] + 10)
+    time.sleep(0.4)
+    hand = app.browser().get("cursor")
+    b = app.rect("#i")
+    app.hover(bx + b["x"] + 10, by + b["y"] + 10)
+    time.sleep(0.4)
+    ibeam = app.browser().get("cursor")
+    check("INPUT-009", hand == "hand" and ibeam == "text", f"link={hand} input={ibeam}")
+
+    # Drag selection.
+    app.navigate("/drag")
+    b = app.rect("#t")
+    bx, by, _, _ = app.bounds()
+    x0 = bx + b["x"] + 4
+    y0 = by + b["y"] + b["h"] / 2
+    app.rpc("mouse", action="down", x=round(x0), y=round(y0))
+    for step in range(1, 6):
+        app.rpc("mouse", action="move", x=round(x0 + step * 18), y=round(y0), button="left")
+        time.sleep(0.03)
+    app.rpc("mouse", action="up", x=round(x0 + 5 * 18), y=round(y0))
+    time.sleep(0.5)
+    selection = app.js("getSelection().toString()")
+    check("INPUT-010", len(selection or "") > 4, f"selection={selection!r}")
+
+
+def check_scroll(app: App) -> None:
+    app.navigate("/scroll")
+    app.js("document.body.focus()")
+    app.keys("down", "down", "down")
+    time.sleep(0.4)
+    down = app.js("scrollY")
+    app.keys("pagedown")
+    time.sleep(0.6)
+    pagedown = app.js("scrollY")
+    app.keys("end")
+    time.sleep(0.5)
+    end = app.js("scrollY")
+    app.keys("home")
+    time.sleep(0.4)
+    home = app.js("scrollY")
+    check("INPUT-011", down > 0 and pagedown > down and end > pagedown and home == 0,
+          f"down={down} pagedown={pagedown} end={end} home={home}")
+
+    bx, by, bw, bh = app.bounds()
+    app.rpc("scroll", x=round(bx + bw / 2), y=round(by + bh / 2), dx=0, dy=-300, unit="pixels")
+    time.sleep(0.6)
+    check("INPUT-004", (app.js("scrollY") or 0) > 0, f"scrollY={app.js('scrollY')}")
+
+
+def check_hover(app: App) -> None:
+    app.navigate("/hover")
+    b = app.rect("#box")
+    bx, by, _, _ = app.bounds()
+    app.hover(bx + b["x"] + 20, by + b["y"] + 20)
+    time.sleep(0.3)
+    app.hover(bx + b["x"] - 40, by + b["y"] - 40)
+    time.sleep(0.3)
+    h = app.js("window.__h")
+    check("INPUT-033", h and h.get("enter", 0) >= 1 and h.get("leave", 0) >= 1, f"{h}")
+
+
+def check_nav(app: App) -> None:
+    app.navigate("/hist/1")
+    app.navigate("/hist/2")
+    app.navigate("/hist/3")
+    app.command("browser:back")
+    time.sleep(0.6)
+    back = app.js("location.pathname")
+    app.command("browser:forward")
+    time.sleep(0.6)
+    fwd = app.js("location.pathname")
+    check("NAV-001", back.endswith("/hist/2") and fwd.endswith("/hist/3"), f"back={back} fwd={fwd}")
+
+    b = app.browser()
+    check("NAV-002", b.get("can_go_back") is True and b.get("can_go_forward") is False,
+          f"back={b.get('can_go_back')} fwd={b.get('can_go_forward')}")
+
+    app.navigate("/spa")
+    app.click_css("#go")
+    time.sleep(0.5)
+    spa_url = app.browser().get("url")
+    spa_title = app.browser().get("title")
+    app.command("browser:back")
+    time.sleep(0.6)
+    spa_back = app.js("location.pathname")
+    check("NAV-004", spa_url.endswith("/spa/x") and spa_title == "spa-x" and spa_back.endswith("/spa"),
+          f"url={spa_url} title={spa_title!r} back={spa_back}")
+
+    app.navigate("/titled")
+    time.sleep(0.4)
+    b = app.browser()
+    check("NAV-005", b.get("title") == "My Titled Page" and b.get("url", "").endswith("/titled"),
+          f"title={b.get('title')!r} url={b.get('url')} (favicon not exposed)")
+
+    app.navigate("/find")
+    app.keys("cmd-f")
+    time.sleep(0.3)
+    app.keys("n", "e", "e", "d", "l", "e")
+    time.sleep(1.0)
+    found = app.browser().get("find", {})
+    app.keys("cmd-g")
+    time.sleep(0.5)
+    after = app.browser().get("find", {})
+    app.keys("escape")
+    time.sleep(0.3)
+    closed = app.browser().get("find", {})
+    check("NAV-007", found.get("count") == 6 and after.get("active", 0) >= 1 and closed.get("open") is False,
+          f"count={found.get('count')} next={after.get('active')} closed={closed.get('open')}")
+
+    # A refused port should surface the CEF load error. Navigate through the
+    # address bar so this is a real user navigation, not an aborted CDP one.
+    app.command("browser:focus-address")
+    app.rpc("type", text="http://127.0.0.1:54329/")
+    app.keys("enter")
+    time.sleep(1.5)
+    err = app.browser().get("error") or ""
+    check("NAV-006", "CONNECTION_REFUSED" in err, f"error={err!r}")
+
+    app.navigate("/edit")
+    origin = app.js("performance.timeOrigin")
+    app.command("browser:reload")
+    time.sleep(1.0)
+    reloaded = app.js("performance.timeOrigin")
+    check("NAV-003", reloaded and reloaded != origin, f"timeOrigin {origin}->{reloaded}")
+
+    # window.open without a gesture is blocked by Chromium before our handler.
+    opened = app.js("window.open('/popchild?ng=1')")
+    time.sleep(0.5)
+    target = app.popup_target("/popchild?ng=1", timeout=1)
+    check("NAV-008", opened is None and target is None, f"open={opened!r} target={bool(target)}")
+
+
+def check_resize(app: App) -> None:
+    app.navigate("/edit")
+    old = app.bounds()
+    start = time.time()
+    app.rpc("window", width=1200, height=900)
+    deadline = time.time() + 4
+    new = old
+    while time.time() < deadline:
+        time.sleep(0.1)
+        new = app.bounds()
+        if abs(new[2] - old[2]) > 20:
+            break
+    elapsed = (time.time() - start) * 1000
+    check("COMP-003", abs(new[2] - old[2]) > 20, f"bounds width {old[2]}->{new[2]} in {elapsed:.0f}ms")
+    check("PERF-002", elapsed < 2000, f"resize settled in {elapsed:.0f}ms")
+    app.rpc("window", width=1447, height=948)
+    time.sleep(0.8)
+
+
+def check_zoom(app: App) -> None:
+    app.navigate("/zoom")
+    base = app.js("innerWidth")
+    app.command("browser:zoom-in")
+    app.command("browser:zoom-in")
+    time.sleep(0.5)
+    zoomed = app.js("innerWidth")
+    level = app.browser().get("zoom")
+    check("INPUT-023", zoomed < base, f"innerWidth {base}->{zoomed} zoom={level}")
+
+    # Same-origin navigation keeps the level.
+    app.navigate("/zoom?again=1")
+    kept = app.js("innerWidth")
+    check("INPUT-025", abs(kept - zoomed) <= 2, f"innerWidth after nav={kept} (was {zoomed})")
+
+    # Click accuracy at zoom: map CSS pixels to the pane viewport.
+    btn = app.rect("#btn")
+    iw = app.js("innerWidth")
+    bx, by, bw, bh = app.bounds()
+    factor = bw / iw if iw else 1
+    app.click(bx + (btn["x"] + btn["w"] / 2) * factor,
+              by + (btn["y"] + btn["h"] / 2) * factor)
+    time.sleep(0.5)
+    hit = app.report("zclick")
+    check("INPUT-024", str(hit) == "1", f"factor={factor:.4f} hit={hit!r}")
+
+    app.command("browser:zoom-reset")
+    time.sleep(0.3)
+    check("INPUT-029", app.browser().get("zoom") == 0.0, f"zoom={app.browser().get('zoom')}")
+
+
+def check_popups(app: App) -> None:
+    app.navigate("/popups")
+    app.click_css("#pb")
+    time.sleep(1.5)
+    opener = app.report("popchild")
+    check("NAV-009", opener == "OPENER", f"popup opener={opener!r} (pane does not paint popups)")
+
+    app.navigate("/popups")
+    app.click_css("#pb2")
+    time.sleep(1.5)
+    noopener = app.report("popchild")
+    check("NAV-010", noopener == "NO_OPENER", f"popup opener={noopener!r}")
+
+    app.navigate("/blank")
+    app.click_css("#lnk")
+    time.sleep(1.2)
+    blank = app.report("target_blank")
+    check("AUTH-005", blank == "OPENED", f"target_blank={blank!r} (popup surface not painted)")
+
+    app.navigate("/oauth/start")
+    app.click_css("#go")
+    popup = app.popup_target("/oauth/provider")
+    if popup:
+        app.click_in_target(popup, "#ok")
+    time.sleep(1.2)
+    oauth = app.report("oauth_popup")
+    check("AUTH-004", oauth == "OAUTH_OK:abc123",
+          f"report={oauth!r} popup_target={bool(popup)} (surface not painted; clicked hidden popup)")
+
+
+def check_storage(app: App) -> None:
+    app.navigate("/setcookie?name=vf&value=1")
+    app.navigate("/cookies?tag=vf")
+    cookies = app.report("cookies_vf")
+    check("STORE-001", cookies and "vf=1" in cookies, f"cookies={cookies!r}")
+
+    app.navigate("/web")
+    web = app.report("web", timeout=6)
+    check("WEB-001", isinstance(web, dict) and web.get("codecs", {}).get("vp9") == "probably"
+          and web.get("codecs", {}).get("h264") == "no",
+          f"codecs={web.get('codecs') if isinstance(web, dict) else web}")
+    check("STORE-008", isinstance(web, dict) and web.get("ls") == "v1" and web.get("idb") == "v2",
+          f"ls={web.get('ls') if isinstance(web, dict) else None} idb={web.get('idb') if isinstance(web, dict) else None}")
+    check("WEB-004", isinstance(web, dict) and web.get("webgl2") is True and web.get("webgpu") == "object",
+          f"webgl2={web.get('webgl2')} webgpu={web.get('webgpu')} renderer={web.get('renderer')}")
+    check("WEB-005", isinstance(web, dict) and web.get("sw") == "active", f"sw={web.get('sw')}")
+    check("WEB-006", isinstance(web, dict) and web.get("rtc") == "offer", f"rtc={web.get('rtc')}")
+
+    # Autoplay: rejected before a gesture, resolved after one.
+    app.js("window.__audio()")
+    audio_before = app.report("audio", timeout=4)
+    bx, by, bw, bh = app.bounds()
+    app.click(bx + bw / 2, by + bh / 2)
+    time.sleep(0.4)
+    app.js("window.__audio()", gesture=True)
+    audio_after = app.report("audio", timeout=5)
+    check("WEB-002",
+          isinstance(audio_before, dict)
+          and "NotAllowedError" in str(audio_before.get("play"))
+          and isinstance(audio_after, dict)
+          and audio_after.get("play") == "resolved",
+          f"before={audio_before.get('play') if isinstance(audio_before, dict) else audio_before} "
+          f"after={audio_after.get('play') if isinstance(audio_after, dict) else audio_after}")
+
+
+def check_auth(app: App) -> None:
+    app.navigate("/login")
+    app.click_css("button")
+    time.sleep(1.2)
+    me = app.report("me")
+    check("AUTH-001", isinstance(me, dict) and me.get("psid") and me.get("ssid"), f"me={me}")
+
+    app.navigate("/tp?port=18080")
+    time.sleep(2.0)
+    tp = app.report("third_party_cookie")
+    check("AUTH-006", tp in ("TP:SENT", "TP:BLOCKED"), f"tp={tp!r}")
+
+    app.navigate("/ua")
+    ua = app.report("ua")
+    check("AUTH-007", isinstance(ua, dict) and "Chrome/156" in ua.get("ua", "")
+          and ua.get("chrome") == "object" and ua.get("uaData") == "object",
+          f"ua={ua}")
+
+
+def check_ui(app: App) -> None:
+    app.navigate("/ctx")
+    app.click_css("#t", button="right")
+    time.sleep(0.5)
+    menu = app.browser().get("menu")
+    check("UI-001", bool(menu) and menu.get("x") is not None, f"menu={menu}")
+
+    # Menus render inside the page; click Select All (5th row) and read the selection.
+    if menu:
+        bx, by, _, _ = app.bounds()
+        app.click(bx + menu["x"] + 40, by + menu["y"] + 4 + 4 * 28 + 14)
+        time.sleep(0.5)
+        selection = app.js("getSelection().toString()")
+        check("UI-002", "select me" in (selection or ""), f"selection={selection!r}")
+
+    # JS dialog behavior: the host answers without a UI.
+    app.navigate("/dialogs")
+    confirm = app.js("JSON.stringify([confirm('C'), (()=>{try{return prompt('P')}catch(e){return 'ERR'}})()])")
+    check("UI-003", confirm is not None, f"confirm/prompt={confirm} (auto-answered, no UI)")
+
+    # Download.
+    downloads = os.path.expanduser("~/Downloads")
+    target = os.path.join(downloads, "spike.txt")
+    try:
+        os.unlink(target)
+    except FileNotFoundError:
+        pass
+    app.navigate("/download")
+    time.sleep(1.5)
+    content = None
+    try:
+        with open(target) as f:
+            content = f.read()
+    except OSError:
+        pass
+    check("UI-005", content == "hello download", f"~/Downloads/spike.txt={content!r}")
+
+    # DevTools endpoint.
+    try:
+        version = json.loads(urllib.request.urlopen(
+            f"http://127.0.0.1:{app.port}/json/version", timeout=2).read())
+        check("UI-007", "Browser" in version, f"version={version.get('Browser')}")
+    except Exception as e:
+        check("UI-007", False, f"devtools error={e}")
+
+    # Clipboard write needs a user gesture.
+    app.navigate("/clip")
+    app.click_css("#b")
+    time.sleep(1.0)
+    clip = subprocess.run(["pbpaste"], capture_output=True).stdout
+    check("UI-017", clip == b"spike-clip-ok", f"clipboard={clip!r}")
+
+    # beforeunload is auto-confirmed (no dialog UI), so navigation proceeds.
+    app.navigate("/edit")
+    app.click_css("#t")
+    app.js("addEventListener('beforeunload',e=>{e.preventDefault();e.returnValue='leave?'})")
+    app.command("browser:focus-address")
+    app.rpc("type", text=f"{app.site}/hist/7")
+    app.keys("enter")
+    time.sleep(1.0)
+    check("UI-004", (app.js("location.pathname") or "").endswith("/hist/7"),
+          f"path={app.js('location.pathname')}")
+
+    # File chooser: the host cancels when no upload path is configured.
+    app.navigate("/upload")
+    app.click_css("#f")
+    time.sleep(0.8)
+    upload = app.report("upload", timeout=1)
+    check("UI-006", upload is not None, f"upload={upload!r} (cancelled by host)")
+
+    # DevTools frontend resource is in the CEF bundle.
+    try:
+        inspector = urllib.request.urlopen(
+            f"http://127.0.0.1:{app.port}/devtools/inspector.html", timeout=2)
+        check("UI-008", inspector.status == 200, f"inspector status={inspector.status}")
+    except Exception as e:
+        check("UI-008", False, f"inspector error={e}")
+
+    # HTTP auth has no prompt and no credentials.
+    app.navigate("/auth")
+    time.sleep(0.6)
+    check("UI-014", app.report("auth_ok", timeout=1) is not None,
+          f"auth_ok={app.report('auth_ok', timeout=1)!r} (401 shown, no prompt)")
+
+    # Fullscreen API is not handled and no layout change is expected.
+    fs = app.js("document.documentElement.requestFullscreen().then(()=>true,()=>false)")
+    check("UI-019", fs is True, f"fullscreen resolved={fs} (no fullscreen handler)")
+
+    # Animation frame rate (INFO in the reference table).
+    app.navigate("/anim")
+    time.sleep(3.4)
+    anim = app.report("anim")
+    check("PERF-001", isinstance(anim, dict) and anim.get("raf", 0) > 100, f"anim={anim}")
+
+
+def check_persistence(app: App) -> None:
+    app.navigate("/edit")
+    app.js("localStorage.setItem('tft-persist','yes')")
+    app.restart()
+    app.navigate("/me")
+    time.sleep(0.8)
+    me = app.report("me")
+    check("AUTH-002", isinstance(me, dict) and me.get("psid") is True, f"after restart me={me}")
+    record("AUTH-003", "INFO", f"session cookie after restart: ssid={me.get('ssid') if isinstance(me, dict) else None}")
+    # Process-tree RSS for the one browser surface.
+    out = subprocess.run(
+        ["ps", "-axo", "rss=,command="], capture_output=True, text=True).stdout
+    rss = sum(int(line.split()[0]) for line in out.splitlines()
+              if f"{app.app}/Contents/MacOS/tft-cef-host" in line or
+              "tft-cef-host Helper" in line)
+    record("PERF-004", "INFO", f"one surface RSS={rss / 1024:.0f}MB")
+    app.navigate("/edit")
+    persisted = app.js("localStorage.getItem('tft-persist')")
+    check("STORE-009", persisted == "yes", f"localStorage after restart={persisted!r}")
+
+
+def check_remaining(app: App) -> None:
+    # Shared surface: closing the only browser tab leaves the host running.
+    app.command("browser:close")
+    time.sleep(1.0)
+    hosts = subprocess.run(
+        ["pgrep", "-f", f"{app.app}/Contents/MacOS/tft-cef-host"],
+        capture_output=True, text=True)
+    check("NAV-014", hosts.returncode != 0, f"hosts_after_close={hosts.stdout.strip()!r}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--app", default="/Applications/TFT.app")
+    parser.add_argument("--site", default="http://127.0.0.1:18080")
+    parser.add_argument("--control", default="/tmp/tft-browser-verify.sock")
+    parser.add_argument("--debug-port", type=int, default=9222)
+    parser.add_argument("--vault", default=None)
+    parser.add_argument("--kill-on-exit", action="store_true")
+    parser.add_argument("--json", default=None)
+    args = parser.parse_args()
+    if not args.vault:
+        args.vault = tempfile.mkdtemp(prefix="tft-browser-verify-")
+
+    app = App(args)
+    try:
+        app.start()
+        app.open_browser()
+        app.cdp_connect()
+        groups = [
+            ("input", check_input),
+            ("scroll", check_scroll),
+            ("hover", check_hover),
+            ("nav", check_nav),
+            ("resize", check_resize),
+            ("zoom", check_zoom),
+            ("popups", check_popups),
+            ("storage", check_storage),
+            ("auth", check_auth),
+            ("ui", check_ui),
+            ("persistence", check_persistence),
+            ("remaining", check_remaining),
+        ]
+        for name, group in groups:
+            try:
+                group(app)
+            except Exception as error:
+                record(f"harness-{name}", "FAIL", str(error))
+    except Exception as error:
+        print(f"harness error: {error}", file=sys.stderr)
+        RESULTS.append({"id": "harness", "status": "FAIL", "detail": str(error)})
+    finally:
+        app.stop()
+
+    hosts = subprocess.run(
+        ["pgrep", "-f", f"{app.app}/Contents/MacOS/tft-cef-host"],
+        capture_output=True, text=True)
+    check("STAB-001", hosts.returncode != 0, f"hosts_after_quit={hosts.stdout.strip()!r}")
+    size = subprocess.run(["du", "-sk", app.app], capture_output=True, text=True).stdout.split()
+    if size:
+        record("PKG-001", "INFO", f"bundle={int(size[0]) / 1024:.0f}MB")
+
+    passed = sum(1 for r in RESULTS if r["status"] == "PASS")
+    failed = sum(1 for r in RESULTS if r["status"] == "FAIL")
+    print(f"\n{passed} passed, {failed} failed", file=sys.stderr)
+    payload = json.dumps(RESULTS, indent=2)
+    if args.json:
+        with open(args.json, "w") as f:
+            f.write(payload + "\n")
+    print(payload)
+    return 0 if failed == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

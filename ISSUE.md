@@ -32,6 +32,7 @@ Tags: [Workspace], [TreeView], [Markdown], [Terminal], [Browser], [Canvas], [Gra
 16. [ ] HTML5 전체화면, 권한 요청, `mailto:`/`tel:` 외부 앱 연결
 17. [ ] 파비콘, 로딩 진행률, 보안 표시, 주소창 자동완성/방문기록
 18. [ ] 드래그 앤 드롭, 가운데 클릭/마우스 뒤로·앞으로 버튼, `Cmd+클릭` 새 탭
+19. [x] workspace-rust CEF 검증표 149케이스 대조 (`docs/BrowserVerification.md`, `tools/browser-verify.py`)
 
 ---
 

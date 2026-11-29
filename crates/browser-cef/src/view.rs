@@ -47,6 +47,10 @@ pub struct BrowserView {
     last_size: (f32, f32),
     scale: f32,
     marked: Option<StdRange<usize>>,
+    /// Space/Enter are sent to CEF with a CHAR so the page scrolls/submits;
+    /// GPUI also commits the same character through the input handler, so
+    /// that duplicate commit is dropped here.
+    skip_text: Option<String>,
     navigation_attempts: u64,
 }
 
@@ -154,6 +158,7 @@ impl BrowserView {
             last_size: (0., 0.),
             scale: 1.,
             marked: None,
+            skip_text: None,
             navigation_attempts: 0,
         }
     }
@@ -172,6 +177,22 @@ impl BrowserView {
 
     pub fn cursor(&self) -> Option<CursorKind> {
         self.cursor
+    }
+
+    pub fn menu(&self) -> Option<ContextMenu> {
+        self.menu.clone()
+    }
+
+    /// The page rect in window coordinates, for control-socket automation.
+    pub fn bounds(&self) -> Option<(f32, f32, f32, f32)> {
+        self.bounds.map(|bounds| {
+            (
+                f32::from(bounds.origin.x),
+                f32::from(bounds.origin.y),
+                f32::from(bounds.size.width),
+                f32::from(bounds.size.height),
+            )
+        })
     }
 
     pub fn set_restored_url(&mut self, url: impl Into<String>, cx: &mut Context<Self>) {
@@ -354,7 +375,7 @@ impl BrowserView {
             self.state.can_go_forward = host.can_go_forward;
             changed = true;
         }
-        if host.error != self.state.error && host.error.is_some() {
+        if host.error != self.state.error {
             self.state.error = host.error;
             changed = true;
         }
@@ -547,6 +568,11 @@ impl BrowserView {
                 _ => {}
             }
         }
+        self.skip_text = match keystroke.key.as_str() {
+            "space" => Some(" ".to_string()),
+            "enter" => Some("\n".to_string()),
+            _ => None,
+        };
         self.send(HostCommand::Key {
             key: keystroke.key.clone(),
             platform: keystroke.modifiers.platform,
@@ -570,7 +596,9 @@ impl BrowserView {
                 self.id
             )))
             .px_3()
-            .py_1()
+            .h(px(28.))
+            .flex()
+            .items_center()
             .text_sm()
             .cursor_pointer()
             .hover(|style| style.bg(theme.tokens.background_modifier_hover))
@@ -677,6 +705,11 @@ impl EntityInputHandler for BrowserView {
         _cx: &mut Context<Self>,
     ) {
         self.marked = None;
+        if let Some(skip) = self.skip_text.take() {
+            if skip == text {
+                return;
+            }
+        }
         self.send(HostCommand::Ime {
             kind: ImeKind::Commit,
             text: text.to_string(),
@@ -694,6 +727,7 @@ impl EntityInputHandler for BrowserView {
     ) {
         let len = text.encode_utf16().count();
         self.marked = Some(0..len);
+        self.skip_text = None;
         self.send(HostCommand::Ime {
             kind: ImeKind::Composition,
             text: text.to_string(),

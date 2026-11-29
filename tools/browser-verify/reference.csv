@@ -1,0 +1,150 @@
+id,category,case,engine_version,reference_result,reference_method,reference_detail,priority
+COMP-001,COMP,gpui 오버레이(모달/드롭다운)가 웹 콘텐츠 위에 그려짐,151.3.18,PASS,auto-gui,"pixel at overlay center (over web content)=[0, 0, 245]; blue=gpui on top, red=webview on top",
+COMP-002,COMP,오버레이 영역 클릭이 gpui 로 전달됨(웹뷰가 가로채지 않음),151.3.18,PASS,auto-gui,"gpui overlay_clicks=1, webview_clicks=Some(""1"") (gpui=1 & webview stays 1 expected)",
+COMP-003,COMP,레이아웃 변경(사이드바 폭)에 웹뷰 영역이 동기화됨,151.3.18,PASS,auto-gui,"webview left edge x=Some(408), expected≈408; browser logical size now 784x744 (canvas 784.0x744.0)",
+COMP-004,COMP,둥근 모서리 클립,151.3.18,PASS,auto-gui,"corner pixel=[76, 167, 48] (not red = clipped by gpui rounded mask)",
+COMP-005,COMP,웹뷰 숨김/표시(탭 전환),151.3.18,PASS,auto-gui,"hidden px=[76, 167, 48], shown px=[234, 51, 35]",
+COMP-006,COMP,배경 미지정 페이지가 불투명 흰색으로 그려짐(OSR 기본은 투명),151.3.18,PASS,auto-gui,"page without CSS background pixel=[255, 255, 255] (white expected; green = transparent OSR bg leaks gpui)",
+COMP-007,COMP,<select> 팝업 위젯 렌더링,151.3.18,PASS,auto-gui,"widget_visible=true rect=(36, 62, 68, 93)",
+COMP-008,COMP,<select> 항목 선택 → change 이벤트·팝업 닫힘,151.3.18,PASS,auto-gui,"change report=Some(""two"") popup_closed=true",
+COMP-009,COMP,메인 + 팝업 브라우저 동시 렌더(팝업을 gpui 레이어로 그림),151.3.18,PASS,auto-gui,"OAuth 팝업이 gpui 중앙 레이어로 렌더, opener 유지, 닫힘 처리",
+COMP-010,COMP,리사이즈/스플리터 드래그 중 깜빡임·잔상,,TODO,plan:gui,,P1
+COMP-011,COMP,"gpui 오버레이 위 입력 차단, 웹뷰 영역 밖으로 나가는 드롭다운",,TODO,plan:gui,,P1
+COMP-012,COMP,"고DPI/다중 모니터 DPI 변경, 텍스트 선명도",,TODO,plan:gui,,P1
+COMP-013,COMP,다크모드(prefers-color-scheme) 연동,,TODO,plan:headless,,P2
+AUTH-001,AUTH,폼 로그인 → Set-Cookie 세션 유지,151.3.18,PASS,auto-gui,"/me={""psid"":true,""ssid"":true}",
+AUTH-002,AUTH,영속 쿠키가 앱 재시작 후에도 유지,151.3.18,PASS,auto-gui,"after restart /me={""psid"":true,""ssid"":true}",
+AUTH-003,AUTH,세션 쿠키 재시작 후 정책(정보),151.3.18,INFO,auto-gui,ssid kept after restart: true,
+AUTH-004,AUTH,OAuth 팝업(window.open + postMessage + close),151.3.18,PASS,auto-gui,"clicked=true popup_shown=true popup_clicked=true report=Some(""OAUTH_OK:abc123"") popup_closed_count=1",
+AUTH-005,AUTH,target=_blank 링크 처리,151.3.18,PASS,auto-gui,"clicked=true report=Some(""OPENED"")",
+AUTH-006,AUTH,"3rd-party 쿠키(SameSite=None, cross-site iframe)",151.3.18,PASS,auto-gui,"report=Some(""TP:SENT"")",
+AUTH-007,AUTH,"UA·자동화 탐지 표면(Chrome UA, window.chrome, userAgentData)",151.3.18,PASS,auto-gui,"{""ua"":""Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36"",""webdriver"":false,""chrome"":""object"",""uaData"":""object"",""brands"":[""Chromium"",""Not=A?Brand""],""vendor"":""Google Inc."",""platform"":""MacIntel"",""lang"":""en-US""}",
+AUTH-009,AUTH,Google 로그인: 아이디 입력 → Next 에서 크래시 없음(passkey 단계 도달),156.0.31,PASS,auto-headless,"0/13 크래시, 모두 'Complete sign-in using your passkey' 화면 도달(PNG 확인) → 151 버그, 156에서 해결",
+AUTH-010,AUTH,Google 비밀번호 로그인 완주(passkey 화면에서 'Try another way'),156.0.31,PASS,manual,사용자가 수동으로 로그인 성공,
+AUTH-011,AUTH,앱 재시작 후 로그인 상태 유지(주기적 쿠키 flush),156.0.31,PASS,manual,사용자가 수동 확인,
+AUTH-012,AUTH,passkey(Touch ID/Bluetooth) 인증 완료,156.0.31,UNSUPPORTED,auto-headless,keychain-access-groups 엔타이틀먼트·Bluetooth Info.plist 권한 없이는 불가. 비밀번호 폴백으로 충분(요구사항 아님). BACKLOG,
+AUTH-013,AUTH,종료 직전 쿠키 flush 필요(없으면 CEF 영속 쿠키 유실),151.3.18,INFO,auto-gui,flush 없이 종료 시 psid 유실을 실측 → 주기 flush/종료 시 flush 필수,
+AUTH-014,AUTH,"Google 외 서드파티 로그인(GitHub/Apple/Microsoft/네이버/카카오), 2단계 인증",,TODO,plan:manual,,P0
+STORE-001,STORE,"쿠키: JS 가시성 vs 서버 수신(HttpOnly), 세션/영속",156.0.31,PASS,auto-headless,"document.cookie=""pers=1; sess=2"" server saw=""pers=1; sess=2; hon=3"" (HttpOnly hidden from JS, visible to server)",
+STORE-002,STORE,Rust(cookie manager)에서 쿠키 설정 → 서버가 수신,156.0.31,PASS,auto-headless,"set_cookie->1 server saw=""pers=1; sess=2; hon=3; mgr=fromrust""",
+STORE-003,STORE,쿠키 개별 삭제,156.0.31,PASS,auto-headless,"after delete mgr: ""pers=1; sess=2; hon=3""",
+STORE-004,STORE,쿠키 전체 삭제,156.0.31,PASS,auto-headless,"after delete all: """"",
+STORE-005,STORE,프로필 격리: RequestContext 별 캐시 경로로 쿠키 분리(Electron partition 대응),156.0.31,PASS,auto-headless,"ctxA sees ""iso=A""; ctxB sees """"; default context sees """"",
+STORE-006,STORE,디스크 프로필은 컨텍스트를 다시 만들어도 쿠키 유지,156.0.31,PASS,auto-headless,"recreated ctxA sees ""iso=A""",
+STORE-007,STORE,시크릿(메모리 전용) 컨텍스트는 재생성 시 쿠키 없음,156.0.31,PASS,auto-headless,"in-memory ctx sees ""iso=M"" while alive; recreated in-memory ctx sees """"",
+STORE-008,STORE,localStorage / IndexedDB 읽기·쓰기,156.0.31,PASS,auto-headless,"localStorage=""v1"" indexedDB=""v2""",
+STORE-009,STORE,"localStorage/IndexedDB 앱 재시작 후 유지, 쿠키 SameSite 정책별 전송",,TODO,plan:headless,,P1
+INPUT-001,INPUT,영문 텍스트 입력,151.3.18,PASS,auto-gui,"value=""abc한""",
+INPUT-002,INPUT,한글 IME 조합 이벤트(NSTextInputClient 호출 모사),151.3.18,PASS,auto-gui,"responder=GPUIView value=""abc한"" log=[""input:abc"",""compositionstart:"",""compositionupdate:ㅎ"",""input:ㅎ"",""compositionupdate:하"",""input:하"",""compositionupdate:한"",""input:한"",""compositionupdate:한"",""input:한"",""compositionend:한""]",
+INPUT-003,INPUT,마우스 클릭,151.3.18,PASS,auto-gui,"mouse report={""click"":1,""wheel"":0,""move"":0}",
+INPUT-004,INPUT,휠 스크롤(gpui 경로),151.3.18,PASS,auto-gui,"after 6x(-60px) scrollY=Some(""360""); after 3x(+60px) scrollY=Some(""180"")",
+INPUT-005,INPUT,일반 문자 JS keydown + 텍스트 삽입,151.3.18,PASS,auto-gui,"value=""hi"" log=[""keydown:h"",""keydown:Unidentified"",""input:h"",""keydown:i"",""keydown:Unidentified"",""input:i""] handler_calls=[""key_down handler key=\""h\"" vk=72"", ""key_down handler key=\""i\"" vk=73""]",
+INPUT-006,INPUT,Cmd+A / Cmd+C(클립보드),151.3.18,PASS,auto-gui,"clipboard after Cmd+A,Cmd+C=""hi"" (sentinel was SENTINEL)",
+INPUT-007,INPUT,Cmd+V 붙여넣기,151.3.18,PASS,auto-gui,"input value after Cmd+V=""PASTED""",
+INPUT-008,INPUT,gpui 단축키가 웹뷰 포커스 중에도 gpui 로 감,151.3.18,PASS,auto-gui,gpui action count 0->1; page saw k keydown: false,
+INPUT-009,INPUT,커서 모양(링크 hand / 입력칸 ibeam),151.3.18,PASS,auto-gui,"(element, got, want)=[(""hand"", 1, 1), (""ibeam"", 2, 2)] (0=arrow 1=hand 2=ibeam)",
+INPUT-010,INPUT,드래그 텍스트 선택,151.3.18,PASS,auto-gui,"selection after drag=""drag select this sentence ple""",
+INPUT-011,INPUT,키보드 스크롤(↓/PageDown/End/Home/Space),156.0.31,PASS,auto-headless,start=0 down×3=120 pagedown=880 end=4200 home=0 space=760,
+INPUT-012,INPUT,편집 키: 입력/Backspace/Delete/←,156.0.31,PASS,auto-headless,"typed=""hello world"" backspace=""hello worl"" left×2+delete=""hello wol""",
+INPUT-013,INPUT,Shift+Home 선택,156.0.31,PASS,auto-headless,"selection after Shift+Home=""hello wo""",
+INPUT-014,INPUT,Cmd+← 줄 처음(OSR 미전달 → Home 으로 매핑),156.0.31,PASS,auto-headless,"caret after End, Cmd+←=0 (0 expected)",
+INPUT-015,INPUT,Opt+→ 단어 이동,156.0.31,PASS,auto-headless,caret after Opt+→=5 (5 expected: end of 'hello'),
+INPUT-016,INPUT,전체 선택·실행 취소(frame API),156.0.31,PASS,auto-headless,"select_all=""hello wol"" after undo=""hello worl""",
+INPUT-017,INPUT,Tab / Shift+Tab 포커스 순서,156.0.31,PASS,auto-headless,"a→b→c, shift+tab→b (start a)",
+INPUT-018,INPUT,Enter 로 폼 제출,156.0.31,PASS,auto-headless,submit events=1,
+INPUT-019,INPUT,Escape keydown 전달,156.0.31,PASS,auto-headless,Escape keydown events=1,
+INPUT-020,INPUT,더블클릭 단어 선택,156.0.31,PASS,auto-headless,"double-click selection=""beta""",
+INPUT-021,INPUT,트리플클릭 문단 선택,156.0.31,PASS,auto-headless,"triple-click selection=""alpha beta gamma delta""",
+INPUT-022,INPUT,Shift+클릭 범위 선택,156.0.31,PASS,auto-headless,"selection after click + shift-click=""lpha beta gamma""",
+INPUT-023,INPUT,줌 레벨 변경 시 레이아웃 반영,156.0.31,PASS,auto-headless,"level=3.80 innerWidth 1100→550 (ratio 2.00, ≈2 expected)",
+INPUT-024,INPUT,줌 상태에서 클릭 좌표 정확도(앱이 줌 배율로 변환해야 함),156.0.31,PASS,auto-headless,"css center=(90,90), factor 2.00: click at css×factor hits=true, at raw css coords hits=false → 앱이 줌 배율로 좌표를 변환해야 함",
+INPUT-025,INPUT,줌 레벨이 같은 오리진에서 유지,156.0.31,PASS,auto-headless,level after navigating same-origin page=3.80,
+INPUT-026,INPUT,"키 입력 인코딩 규칙(RAWKEYDOWN 단독은 2회 동작 → 기능 문자 필요, Cmd+방향키 미전달)",156.0.31,INFO,auto-headless,"실험(keyexp): RAWKEYDOWN 단독=편집키 2회 동작, +macOS 기능 문자=1회, Space는 +CHAR 필요, Cmd+←/→ 는 어떤 인코딩도 무효 → keys.rs 에 규칙·매핑 반영",
+INPUT-027,INPUT,"실제 한글 키보드 입력(자모 조합), ime 페이지",156.0.31,PASS,manual,"사용자가 앱에서 직접 한글을 입력해 정상 동작 확인(""잘됨""). 이전의 NSTextInputClient 호출 모사(INPUT-002)와 별개로 실제 키보드로 확인",
+INPUT-028,INPUT,"핀치 줌(트랙패드 magnify → ctrl+wheel 또는 zoom level), 한계값, 중심점",,TODO,plan:gui,,P0
+INPUT-029,INPUT,"키보드 줌(Cmd +/−/0), 도메인별 기억 연동",,TODO,plan:headless,,P0
+INPUT-030,INPUT,"휠 스크롤 정확도(픽셀/라인, 관성, 가로, 중첩 스크롤), 부드러운 스크롤",,TODO,plan:gui,,P0
+INPUT-031,INPUT,키 반복 시 e.repeat 플래그(IS_REPEAT 수식키 전달),156.0.31,FAIL,auto-headless,"keydown sequence (d=first, R=e.repeat) = [""d"",""d"",""d""]",
+INPUT-032,INPUT,수식키 조합·keydown/up 순서 정확성,,TODO,plan:headless,,P1
+INPUT-033,INPUT,"호버 enter/leave, 패널 밖으로 나갈 때 mouseleave",156.0.31,PASS,auto-headless,"after enter={""enter"":1,""leave"":0,""docleave"":0} after move-out={""enter"":1,""leave"":1,""docleave"":0} after panel-leave={""enter"":2,""leave"":2,""docleave"":1}",
+INPUT-034,INPUT,"중간 버튼/Cmd+클릭(새 탭), 마우스 뒤로/앞으로 버튼",,TODO,plan:gui,,P1
+INPUT-035,INPUT,"드래그&드롭(페이지 내, 링크/이미지, 외부 파일 드롭)",,TODO,plan:gui,,P1
+INPUT-036,INPUT,"웹뷰↔gpui 입력칸 간 포커스 이동, 창 비활성/활성 시 캐럿·:focus",,TODO,plan:gui,,P0
+INPUT-037,INPUT,preventDefault 한 wheel/키가 gpui 단축키와 충돌하지 않음,,TODO,plan:gui,,P1
+INPUT-038,INPUT,"이모지/특수문자 입력, 서식 붙여넣기",,TODO,plan:manual,,P2
+INPUT-039,INPUT,"일본어/중국어 IME, 후보 창 위치가 입력칸을 따라감(현재는 패널 좌상단 기준 고정)",,TODO,plan:manual,,P1
+NAV-001,NAV,뒤로/앞으로 이동,156.0.31,PASS,auto-headless,back→http://127.0.0.1:18080/hist/2 back→http://127.0.0.1:18080/hist/1 fwd×2→http://127.0.0.1:18080/hist/3,
+NAV-002,NAV,can_go_back / can_go_forward 상태 콜백,156.0.31,PASS,auto-headless,at /hist/3 back=true fwd=false; at /hist/1 back=true (이전 항목 존재) fwd=true,
+NAV-003,NAV,새로고침,156.0.31,PASS,auto-headless,loading events 44→46,
+NAV-004,NAV,SPA pushState 주소 변경 + 뒤로,156.0.31,PASS,auto-headless,"pushState→http://127.0.0.1:18080/spa/x (title ""spa-x"") back→http://127.0.0.1:18080/spa",
+NAV-005,NAV,제목·주소·파비콘 이벤트,156.0.31,PASS,auto-headless,"title=""My Titled Page"" address=http://127.0.0.1:18080/titled favicon events=1",
+NAV-006,NAV,로드 실패(연결 거부) 오류 콜백,156.0.31,PASS,auto-headless,"load errors=[""Errorcode(ERR_CONNECTION_REFUSED) ERR_CONNECTION_REFUSED http://127.0.0.1:54329/""]",
+NAV-007,NAV,"페이지 내 찾기(개수, 다음, 대소문자 구분)",156.0.31,PASS,auto-headless,case-insensitive count=6 initial active ordinal=0 (CEF 는 첫 검색에서 0); find-next → 1; case-sensitive count=4 (6 / +1 / 4 expected),
+NAV-008,NAV,사용자 제스처 없는 window.open 은 Chromium 이 기본 차단,156.0.31,PASS,auto-headless,popup opened=false on_before_popup calls=0 (Chromium 이 기본 차단하므로 핸들러까지 오지 않음),
+NAV-009,NAV,window.open(제스처) features(크기)·opener 유지,156.0.31,PASS,auto-headless,"log=[""popup url=http://127.0.0.1:18080/popchild gesture=1 features=400x300""] child saw=Some(""OPENER"")",
+NAV-010,NAV,noopener 팝업은 opener 없음,156.0.31,PASS,auto-headless,"child saw=Some(""NO_OPENER"")",
+NAV-011,NAV,팝업 허용/차단 정책 훅(on_before_popup),156.0.31,INFO,auto-headless,"on_before_popup 에서 user_gesture/features/URL 로 허용·차단을 결정할 수 있음(차단 시 1 반환) — 코드 경로 존재, 제스처 있는 차단 시나리오는 미검증",
+NAV-012,NAV,"탭: 다중 브라우저 동시 생성, 탭별 독립 페이지",156.0.31,PASS,auto-headless,"tabs=3 reported urls=[""http://127.0.0.1:18080/tabpage?name=t1"", ""http://127.0.0.1:18080/tabpage?name=t2"", ""http://127.0.0.1:18080/tabpage?name=t3""]",
+NAV-013,NAV,"숨긴 탭은 렌더 중지(was_hidden), 다시 보이면 재개",156.0.31,PASS,auto-headless,"2s paint counts — all visible=[60, 60, 60]; tab0 visible & tab1,2 hidden=[61, 0, 0]; after show=[60, 60, 60]",
+NAV-014,NAV,"탭 닫기 정리(모든 탭 해제, 닫힘 이벤트)",156.0.31,PASS,auto-headless,tabs left=0 closed events=10,
+NAV-015,NAV,"탭 복원(세션 복원), 탭별 크기/포커스 전환",,TODO,plan:headless,,P1
+NAV-016,NAV,외부 프로토콜(mailto:/tel:) → OS 열기 정책,,TODO,plan:headless,,P2
+NAV-017,NAV,로딩 진행률(on_loading_progress_change)이 1.0 에 도달,156.0.31,PASS,auto-headless,final on_loading_progress_change=1,
+UI-001,UI,우클릭 컨텍스트 메뉴를 gpui 가 그림(기본 메뉴 제거),151.3.18,PASS,auto-gui,"ctx=Some((120, 60, """"))",
+UI-002,UI,gpui 메뉴 항목('Select all') 동작·메뉴 닫힘,151.3.18,PASS,auto-gui,"selection after gpui menu 'Select all'=""select me with context menu"" menu_closed=true",
+UI-003,UI,JS alert/confirm/prompt 처리,156.0.31,PASS,auto-headless,"page result={""a"":""ok"",""c"":true,""p"":""spike-input""} handler log=[""JsdialogType(JSDIALOGTYPE_ALERT):A"", ""JsdialogType(JSDIALOGTYPE_CONFIRM):C"", ""JsdialogType(JSDIALOGTYPE_PROMPT):P""]",
+UI-004,UI,beforeunload 다이얼로그,156.0.31,PASS,auto-headless,"handler log after navigating away=[""beforeunload:Is it OK to leave/reload this page?""]",
+UI-005,UI,"다운로드(경로 지정, 완료 콜백, 내용 일치)",151.3.18,PASS,auto-gui,"file content=""hello download"" log=[""start spike.txt"", ""complete 14 bytes""]",
+UI-006,UI,파일 선택 <input type=file>(테스트 고정 경로),151.3.18,PASS,auto-gui,"clicked=true report={""name"":""upload-sample.txt"",""size"":10}",
+UI-007,UI,"원격 디버깅 엔드포인트(/json/version, /json/list, WS URL)",156.0.31,PASS,auto-headless,"version ok=true list has page target=true (port 9222); version head=""HTTP/1.1 200 OK\r\nContent-Security-Policy:frame-ancestors 'none'\r\nContent-Length:451\r\nContent-Type:application/json; charset=UTF-8\r\n\r\n{\n   \""Browser\"": \""Chrome/156""",
+UI-008,UI,DevTools 프론트엔드가 CEF 번들에서 로컬로 제공됨(/devtools/inspector.html 200),156.0.31,PASS,auto-headless,"GET /devtools/inspector.html → ""HTTP/1.1 200 OK"" (404 면 최소 CEF 번들에 DevTools UI 리소스가 없음)",
+UI-009,UI,DevTools 를 두 번째 windowless 브라우저로 로드·렌더(gpui 패널 후보). 참고: /json/list 의 frontend URL 은 외부 호스팅,156.0.31,PASS,auto-headless,"frontend status=""HTTP/1.1 200 OK"" tab paints=9 load errors=[]",
+UI-010,UI,컨텍스트 메뉴 완성(링크/이미지/선택 텍스트/입력칸/페이지 항목별 동작),,TODO,plan:gui,,P1
+UI-011,UI,"이미지 저장/복사, download_image, 진행률·취소·재시도",,TODO,plan:headless,,P1
+UI-012,UI,권한 프롬프트(카메라/마이크/위치/알림/화면 공유),,TODO,plan:gui,,P1
+UI-013,UI,HTTP 인증 콜백이 호출되지 않는 원인 조사(401 → ERR_INVALID_AUTH_CREDENTIALS),,TODO,plan:headless,,P1
+UI-014,UI,HTTP Basic 인증: RequestHandler.auth_credentials 로 자격 증명 제공,156.0.31,FAIL,auto-headless,"auth requests without credentials=0; with credentials server saw """" (dTpw = base64 'u:p'); requests=[]; page text without credentials="""" load errors=[""Errorcode(ERR_INVALID_AUTH_CREDENTIALS) ERR_INVALID_AUTH_CREDENTIALS http://127.0.0.1:18080/auth""]",
+UI-015,UI,HTTP 인증: URL 자격 증명(http://u:p@host/),156.0.31,FAIL,auto-headless,"http://u:p@host/ → server saw Authorization """"",
+UI-016,UI,"인증서 오류 경고/예외, 혼합 콘텐츠",,TODO,plan:headless,,P1
+UI-017,UI,navigator.clipboard.writeText → 시스템 클립보드,156.0.31,PASS,auto-headless,"navigator.clipboard.writeText → ""OK""; system clipboard=""spike-clip-ok"" (사용자 클립보드는 복원함)",
+UI-018,UI,"navigator.clipboard.readText/이미지 붙여넣기, 권한 처리",,TODO,plan:headless,,P1
+UI-019,UI,"전체화면 API(비디오/페이지), Esc 해제와 gpui 레이아웃 연동",,TODO,plan:gui,,P1
+UI-020,UI,네이티브 파일 열기/저장 대화상자 연동(현재는 테스트용 고정 경로),,TODO,plan:gui,,P1
+UI-021,UI,"인쇄/PDF 저장, 내장 PDF 뷰어",,TODO,plan:headless,,P2
+UI-022,UI,접근성(스크린 리더)·키보드만으로 조작,,TODO,plan:manual,,P2
+WEB-001,WEB,코덱 지원 여부(canPlayType: H.264/AAC/VP9/AV1/MP3/Opus),156.0.31,INFO,auto-headless,"canPlayType {""h264"":""no"",""vp9"":""probably"",""av1"":""probably"",""aac"":""no"",""mp3"":""probably"",""opus"":""probably""}",
+WEB-002,WEB,"오디오 재생 파이프라인(자동재생 정책: 제스처 전 거절, 클릭 후 재생)",156.0.31,PASS,auto-headless,"muted <audio> without user gesture → {""play"":""rejected NotAllowedError"",""paused"":true,""readyState"":4,""audio_time"":0,""err"":null}; after user click → {""play"":""resolved"",""paused"":false,""readyState"":4,""audio_time"":0.33609,""err"":null} (play: resolved|rejected|pending)",
+WEB-003,WEB,"비디오 재생, PiP, 전체 화면 비디오",,TODO,plan:gui,,P0
+WEB-004,WEB,WebGL2 / WebGPU 사용 가능,156.0.31,PASS,auto-headless,"webgl2=true renderer=""WebKit WebGL"" navigator.gpu=""object""",
+WEB-005,WEB,Service Worker 등록·활성화,156.0.31,PASS,auto-headless,"service worker=""active""",
+WEB-006,WEB,WebRTC RTCPeerConnection.createOffer,156.0.31,PASS,auto-headless,"RTCPeerConnection.createOffer=""offer""",
+WEB-007,WEB,"WebSocket 연결, 웹폰트 로딩",,TODO,plan:headless,,P1
+WEB-008,WEB,"한글/이모지 폰트 폴백, 텍스트 렌더링 품질",,TODO,plan:gui,,P1
+WEB-009,WEB,"User-Agent/언어/프록시 설정, 다운로드 폴더 정책",,TODO,plan:headless,,P2
+IPC-001,IPC,프로세스 메시지 브리지(window.workspace.invoke) 왕복 지연,156.0.31,INFO,auto-headless,"64B 평균 0.79ms, 1MB 평균 7.0ms(p99 39.8ms). debug 빌드, 순차 요청",
+IPC-002,IPC,커스텀 스킴(workspace://) 핸들러 왕복 지연,156.0.31,INFO,auto-headless,"64B 평균 0.21ms, 1MB 평균 1.55ms",
+IPC-003,IPC,로컬 HTTP 왕복 지연,156.0.31,INFO,auto-headless,"64B 평균 0.71ms, 1MB 평균 1.55ms",
+IPC-004,IPC,Rust → 페이지 푸시(execute_java_script),156.0.31,INFO,auto-headless,"2000회 큐잉 2.7ms, 전부 반영 115ms(호출당 약 58µs)",
+IPC-005,IPC,브리지는 신뢰 오리진에만 노출(비신뢰 오리진에서는 undefined),156.0.31,PASS,auto-headless,"127.0.0.1: window.workspace=object, localhost: undefined",
+IPC-006,IPC,커스텀 스킴/HTTP 는 비신뢰 오리진에서도 접근 가능(오리진 검사 없음) → 핸들러 검사 필요,156.0.31,FAIL,auto-headless,의도적으로 검사 없이 구현한 상태에서 비신뢰 오리진 fetch 성공을 확인(위험 확인용),
+IPC-007,IPC,"업로드 방향/SharedMemoryRegion/ArrayBuffer/동시성, release 빌드 재측정",,TODO,plan:headless,,P1
+IPC-008,IPC,브라우저 프로세스 쪽 프레임/오리진 검증 및 우회 시도 테스트,,TODO,plan:headless,,P0
+PERF-001,PERF,애니메이션 프레임레이트(rAF),151.3.18,INFO,auto-gui,"page rAF={""raf"":182,""ms"":3011}; CEF on_paint=181 in 3.0s (60.2/s); gpui paints=181 (60.2/s)",
+PERF-002,PERF,리사이즈 지연(토글 → 올바른 크기 프레임 도착),151.3.18,PASS,auto-gui,"toggle→correctly-sized frame: avg=32ms max=67ms samples=[22.036584, 23.698666, 55.897458, 16.855666, 16.730999999999998, 66.711958, 16.449917000000003, 16.896125, 66.552209, 17.185916] (측정 실패=-1)",
+PERF-003,PERF,프레임 파이프라인 비용(CPU 복사 + RenderImage),151.3.18,INFO,auto-gui,on_paint callbacks=292 avg copy=1.00ms; gpui paint closures=335 avg RenderImage+paint_image build=2.22ms (GPU upload excluded),
+PERF-004,PERF,"탭 10개 메모리(프로세스 트리 RSS), 닫은 뒤 회수",156.0.31,INFO,auto-headless,"process-tree RSS: 1 tab 516MB → 10 tabs 1402MB (+886MB, 탭당 약 98MB) → 닫은 뒤 432MB",
+PERF-005,PERF,"탭 30개 이상, CPU 사용률, 숨긴 탭 CPU",,TODO,plan:headless,,P1
+PERF-006,PERF,"프레임 전달: CPU 복사 vs IOSurface 공유 텍스처, 4K/고주사율",,TODO,plan:gui,,P1
+PERF-007,PERF,영상 재생·고해상도 스크롤 프레임 안정성,,TODO,plan:gui,,P1
+STAB-001,STAB,종료 후 헬퍼 프로세스가 남지 않음,156.0.31,PASS,auto-headless,스위트 종료 2초 뒤 spike-cef 프로세스 0개,
+STAB-002,STAB,렌더러 크래시 복구(on_render_process_terminated → 다시 이동하면 정상),156.0.31,PASS,auto-headless,"crash via chrome://crash: on_render_process_terminated x1; after navigating again title=""hist 2""; log=[""render_process_terminated TerminationStatus(TS_PROCESS_CRASHED) code=11 11""]",
+STAB-003,STAB,렌더러 응답 없음(행) 처리,,TODO,plan:headless,,P1
+STAB-004,STAB,"장시간 구동 메모리 누수, 프레임 버퍼 해제",,TODO,plan:headless,,P1
+STAB-005,STAB,"악성/대용량 페이지(무한 루프, 거대 이미지)에서 UI 응답성",,TODO,plan:headless,,P1
+STAB-006,STAB,번들 덮어쓰기 시 코드서명 캐시 불일치(SIGKILL Code Signature Invalid) 주의,156.0.31,INFO,auto-headless,번들 삭제 후 재생성 + ad-hoc 재서명으로 해결(스크립트 반영),
+SEC-001,SEC,IPC 브리지 오리진 통제(비신뢰 오리진/iframe 호출 불가),,TODO,plan:headless,,P0
+SEC-002,SEC,스킴 핸들러·로컬 서버 오리진/토큰 검사,,TODO,plan:headless,,P0
+PKG-001,PKG,번들 크기,156.0.31,INFO,auto-headless,381MB,
+PKG-002,PKG,샌드박스 켜기(현재 no_sandbox),,TODO,plan:backlog,,P2
+PKG-003,PKG,"코드서명·공증, 엔타이틀먼트(passkey 포함)",,TODO,plan:backlog,,P2
+PKG-004,PKG,"Windows/Linux, Intel Mac",,TODO,plan:backlog,,P2

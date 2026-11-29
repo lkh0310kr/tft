@@ -54,6 +54,7 @@ pub struct St {
     pub loading: (bool, bool, bool), // (is_loading, can_go_back, can_go_forward)
     pub load_events: u64,
     pub load_errors: Vec<String>,
+    pub error_url: Option<String>,
     pub find: (i32, i32, bool), // (count, active_ordinal, final)
     pub dialogs: Vec<String>,
     pub favicons: Vec<String>,
@@ -101,6 +102,7 @@ impl Default for St {
             loading: (false, false, false),
             load_events: 0,
             load_errors: vec![],
+            error_url: None,
             find: (0, 0, false),
             dialogs: vec![],
             favicons: vec![],
@@ -483,10 +485,36 @@ wrap_load_handler! {
                 s.load_events += 1;
             });
         }
+        fn on_load_start(&self, _b: Option<&mut Browser>, frame: Option<&mut Frame>, _t: TransitionType) {
+            let Some(frame) = frame else { return };
+            if frame.is_main() != 1 {
+                return;
+            }
+            let url = CefString::from(&frame.url()).to_string();
+            if url.starts_with("chrome-error") {
+                return;
+            }
+            // A new main-frame document supersedes an earlier error, but the
+            // error page CEF loads for a failed URL must keep its message.
+            with(|s| {
+                if s.error_url.as_deref() != Some(url.as_str()) {
+                    s.load_errors.clear();
+                    s.error_url = None;
+                }
+            });
+        }
         fn on_load_error(&self, _b: Option<&mut Browser>, _f: Option<&mut Frame>, code: Errorcode, text: Option<&CefString>, url: Option<&CefString>) {
+            // CEF follows a failed load with an aborted event for the same
+            // URL; keeping it would replace the useful error.
+            if code == Errorcode::ABORTED {
+                return;
+            }
             let t = text.map(|t| t.to_string()).unwrap_or_default();
             let u = url.map(|t| t.to_string()).unwrap_or_default();
-            with(|s| s.load_errors.push(format!("{code:?} {t} {u}")));
+            with(|s| {
+                s.error_url = Some(u.clone());
+                s.load_errors.push(format!("{code:?} {t} {u}"));
+            });
         }
     }
 }
@@ -650,6 +678,13 @@ wrap_app! {
             // 개발 중 키체인 프롬프트 방지 (Electron 개발 모드와 동일한 관행)
             cl.append_switch(Some(&"use-mock-keychain".into()));
             cl.append_switch(Some(&"no-startup-window".into()));
+            // Verification harnesses opt in to the DevTools endpoint. Off in
+            // normal runs: it exposes page control on a local port.
+            if let Ok(port) = std::env::var("TFT_CEF_DEBUG_PORT") {
+                let port = CefString::from(port.as_str());
+                cl.append_switch_with_value(Some(&"remote-debugging-port".into()), Some(&port));
+                cl.append_switch_with_value(Some(&"remote-allow-origins".into()), Some(&"*".into()));
+            }
             // Google 로그인(비밀번호 단계)에서 passkey/iCloud 키체인 인증이 시작되며 OSR(네이티브 anchor 없음)에서 크래시하는 문제의 가설 검증:
             // iCloud 키체인 passkey 경로를 끈다. 되돌려 재현하려면 SPIKE_ENABLE_ICLOUD_PASSKEY=1
             cl.append_switch_with_value(
