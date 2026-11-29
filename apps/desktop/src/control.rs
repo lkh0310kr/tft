@@ -946,6 +946,8 @@ fn button(name: Option<&str>) -> Result<MouseButton, String> {
         "left" => Ok(MouseButton::Left),
         "right" => Ok(MouseButton::Right),
         "middle" => Ok(MouseButton::Middle),
+        "back" => Ok(MouseButton::Navigate(gpui::NavigationDirection::Back)),
+        "forward" => Ok(MouseButton::Navigate(gpui::NavigationDirection::Forward)),
         other => Err(format!("unknown mouse button: {other}")),
     }
 }

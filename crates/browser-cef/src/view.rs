@@ -96,6 +96,40 @@ fn devtools_target(port: u16, active_url: &str) -> Option<String> {
     fallback
 }
 
+enum BrowserDialog {
+    Js {
+        id: u64,
+        kind: String,
+        message: String,
+        prompt: Option<(Entity<TextInput>, Vec<Subscription>)>,
+    },
+    Auth {
+        id: u64,
+        origin: String,
+        realm: String,
+        user: Entity<TextInput>,
+        pass: Entity<TextInput>,
+        _subs: Vec<Subscription>,
+    },
+    Permission {
+        id: u64,
+        origin: String,
+        label: String,
+        media: bool,
+    },
+}
+
+#[derive(Clone)]
+pub struct DownloadStatus {
+    pub id: u32,
+    pub name: String,
+    pub path: String,
+    pub received: i64,
+    pub total: i64,
+    pub complete: bool,
+    pub canceled: bool,
+}
+
 pub enum BrowserEvent {
     StateChanged(BrowserState),
     OpenTab { url: String, foreground: bool },
@@ -115,6 +149,13 @@ pub struct BrowserView {
     find_active: i32,
     refocus_web: bool,
     zoom_level: f64,
+    progress: f64,
+    history: Vec<String>,
+    suggestions: Vec<String>,
+    suggestion_ix: Option<usize>,
+    downloads: Vec<DownloadStatus>,
+    dialog: Option<BrowserDialog>,
+    notice: Option<String>,
     cursor: Option<CursorKind>,
     menu: Option<ContextMenu>,
     client: Option<Arc<BrowserClient>>,
@@ -162,6 +203,37 @@ fn modifiers_bits(modifiers: &gpui::Modifiers, left_down: bool) -> u32 {
         | (if modifiers.alt { 8 } else { 0 })
         | (if modifiers.platform { 128 } else { 0 })
         | (if left_down { 16 } else { 0 })
+}
+
+fn permission_label(mask: u32) -> String {
+    let names = [
+        (1, "AR session"),
+        (4, "Camera"),
+        (16, "Clipboard"),
+        (256, "Location"),
+        (4096, "Microphone"),
+        (32768, "Notifications"),
+        (262144, "Protected media"),
+        (16777216, "File system"),
+    ];
+    let mut labels: Vec<&str> = names
+        .iter()
+        .filter(|(bit, _)| mask & bit != 0)
+        .map(|(_, name)| *name)
+        .collect();
+    if labels.is_empty() {
+        labels.push("Permission");
+    }
+    labels.join(", ")
+}
+
+fn button_bits(button: MouseButton) -> u32 {
+    match button {
+        MouseButton::Left => 16,   // EVENTFLAG_LEFT_MOUSE_BUTTON
+        MouseButton::Middle => 32, // EVENTFLAG_MIDDLE_MOUSE_BUTTON
+        MouseButton::Right => 64,  // EVENTFLAG_RIGHT_MOUSE_BUTTON
+        MouseButton::Navigate(_) => 0,
+    }
 }
 
 impl BrowserView {
@@ -212,20 +284,30 @@ impl BrowserView {
             &address,
             |view, _, event: &TextInputEvent, cx| match event {
                 TextInputEvent::Submit => {
-                    let input = view.address.read(cx).text().trim().to_owned();
+                    let selected = view
+                        .suggestion_ix
+                        .and_then(|ix| view.suggestions.get(ix).cloned());
+                    let input =
+                        selected.unwrap_or_else(|| view.address.read(cx).text().trim().to_owned());
                     let url = normalize_input(&input);
+                    view.suggestions.clear();
+                    view.suggestion_ix = None;
                     view.state.begin_navigation(url.clone());
                     view.send(HostCommand::Navigate { url: url.clone() });
                     view.address.update(cx, |input, cx| input.set_text(url, cx));
                     cx.emit(BrowserEvent::StateChanged(view.state.clone()));
                     cx.notify();
                 }
+                TextInputEvent::Changed => view.update_suggestions(cx),
+                TextInputEvent::Up => view.move_suggestion(-1, cx),
+                TextInputEvent::Down => view.move_suggestion(1, cx),
                 TextInputEvent::Cancel => {
                     let url = view.state.url.clone();
+                    view.suggestions.clear();
+                    view.suggestion_ix = None;
                     view.address.update(cx, |input, cx| input.set_text(url, cx));
                     cx.notify();
                 }
-                _ => {}
             },
         );
         let focus = cx.focus_handle();
@@ -259,6 +341,13 @@ impl BrowserView {
             find_active: 0,
             refocus_web: false,
             zoom_level: 0.,
+            progress: 0.,
+            history: Vec::new(),
+            suggestions: Vec::new(),
+            suggestion_ix: None,
+            downloads: Vec::new(),
+            dialog: None,
+            notice: None,
             cursor: None,
             menu: None,
             client,
@@ -328,6 +417,38 @@ impl BrowserView {
 
     pub fn host_active_tab(&self) -> u64 {
         self.host_active_tab
+    }
+
+    pub fn notice(&self) -> Option<&str> {
+        self.notice.as_deref()
+    }
+
+    pub fn dialog_info(&self) -> Option<(String, String)> {
+        self.dialog.as_ref().map(|dialog| match dialog {
+            BrowserDialog::Js { kind, message, .. } => (kind.clone(), message.clone()),
+            BrowserDialog::Auth { origin, realm, .. } => {
+                ("auth".to_string(), format!("{origin} {realm}"))
+            }
+            BrowserDialog::Permission { origin, label, .. } => {
+                ("permission".to_string(), format!("{label} {origin}"))
+            }
+        })
+    }
+
+    pub fn history(&self) -> &[String] {
+        &self.history
+    }
+
+    pub fn suggestions(&self) -> &[String] {
+        &self.suggestions
+    }
+
+    pub fn progress(&self) -> f64 {
+        self.progress
+    }
+
+    pub fn downloads(&self) -> &[DownloadStatus] {
+        &self.downloads
     }
 
     pub fn overlays(&self) -> (bool, f32, f32, bool, (i32, i32, i32, i32)) {
@@ -422,6 +543,106 @@ impl BrowserView {
         window.focus(&self.focus, cx);
     }
 
+    fn accept_dialog(&mut self, cx: &mut Context<Self>) {
+        let Some(dialog) = self.dialog.take() else {
+            return;
+        };
+        match dialog {
+            BrowserDialog::Js {
+                id, kind, prompt, ..
+            } => {
+                let text = prompt
+                    .as_ref()
+                    .map(|(input, _)| input.read(cx).text().to_owned())
+                    .unwrap_or_default();
+                let _ = kind;
+                self.send(HostCommand::JsDialogResult {
+                    id,
+                    accept: true,
+                    prompt: text,
+                });
+            }
+            BrowserDialog::Auth { id, user, pass, .. } => {
+                let username = user.read(cx).text().to_owned();
+                let password = pass.read(cx).text().to_owned();
+                self.send(HostCommand::AuthResult {
+                    id,
+                    username,
+                    password,
+                });
+            }
+            BrowserDialog::Permission { id, media, .. } => {
+                let _ = media;
+                self.send(HostCommand::PermissionResult { id, accept: true });
+            }
+        }
+        self.refocus_web = true;
+        cx.notify();
+    }
+
+    fn cancel_dialog(&mut self, cx: &mut Context<Self>) {
+        let Some(dialog) = self.dialog.take() else {
+            return;
+        };
+        match dialog {
+            BrowserDialog::Js { id, .. } => self.send(HostCommand::JsDialogResult {
+                id,
+                accept: false,
+                prompt: String::new(),
+            }),
+            BrowserDialog::Auth { id, .. } => self.send(HostCommand::AuthResult {
+                id,
+                username: String::new(),
+                password: String::new(),
+            }),
+            BrowserDialog::Permission { id, .. } => {
+                self.send(HostCommand::PermissionResult { id, accept: false })
+            }
+        }
+        self.refocus_web = true;
+        cx.notify();
+    }
+
+    fn update_suggestions(&mut self, cx: &mut Context<Self>) {
+        let query = self.address.read(cx).text().trim().to_lowercase();
+        self.suggestion_ix = None;
+        self.suggestions = if query.is_empty() {
+            Vec::new()
+        } else {
+            self.history
+                .iter()
+                .filter(|url| url.to_lowercase().contains(&query))
+                .take(8)
+                .cloned()
+                .collect()
+        };
+        cx.notify();
+    }
+
+    fn move_suggestion(&mut self, delta: isize, cx: &mut Context<Self>) {
+        if self.suggestions.is_empty() {
+            return;
+        }
+        let len = self.suggestions.len() as isize;
+        let next = match self.suggestion_ix {
+            Some(ix) => (ix as isize + delta).rem_euclid(len) as usize,
+            None if delta < 0 => self.suggestions.len() - 1,
+            None => 0,
+        };
+        self.suggestion_ix = Some(next);
+        let url = self.suggestions[next].clone();
+        self.address.update(cx, |input, cx| input.set_text(url, cx));
+        cx.notify();
+    }
+
+    fn choose_suggestion(&mut self, url: String, cx: &mut Context<Self>) {
+        self.suggestions.clear();
+        self.suggestion_ix = None;
+        self.address
+            .update(cx, |input, cx| input.set_text(url.clone(), cx));
+        self.navigate(&url, cx);
+    }
+
     pub fn focus_address(&self, window: &mut Window, cx: &mut Context<Self>) {
         self.address.update(cx, |input, cx| {
             input.select_all(cx);
@@ -472,6 +693,30 @@ impl BrowserView {
             });
         }
         cx.notify();
+    }
+
+    pub fn save_pdf(&mut self, cx: &mut Context<Self>) {
+        if let Ok(path) = std::env::var("TFT_BROWSER_PDF_PATH") {
+            self.send(HostCommand::SavePdf { path });
+            return;
+        }
+        let directory = std::env::var_os("HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from("."))
+            .join("Downloads");
+        let picked = cx.prompt_for_new_path(&directory, Some("page.pdf"));
+        let client = self.client.clone();
+        cx.spawn(async move |_this, _cx| {
+            let Ok(Ok(Some(path))) = picked.await else {
+                return;
+            };
+            if let Some(client) = client {
+                client.send(HostCommand::SavePdf {
+                    path: path.to_string_lossy().into_owned(),
+                });
+            }
+        })
+        .detach();
     }
 
     pub fn print(&mut self) {
@@ -685,10 +930,21 @@ impl BrowserView {
             self.widget_bounds = host.widget_bounds;
             changed = true;
         }
+        if host.progress != self.progress {
+            self.progress = host.progress;
+            changed = true;
+        }
+        if !host.url.is_empty() && host.url != "about:blank" && self.state.url == host.url {
+            if self.history.first() != Some(&host.url) {
+                self.history.retain(|url| url != &host.url);
+                self.history.insert(0, host.url.clone());
+                self.history.truncate(50);
+            }
+        }
         changed
     }
 
-    fn poll_host(&mut self, window: &Window, cx: &mut Context<Self>) {
+    fn poll_host(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(client) = self.client.clone() else {
             return;
         };
@@ -702,6 +958,120 @@ impl BrowserView {
         }
         for url in client.take_external_urls() {
             cx.emit(BrowserEvent::OpenExternal { url });
+        }
+        let ui_events = client.take_ui_events();
+        for event in ui_events {
+            match event {
+                tft_browser::ipc::Event::JsDialog {
+                    id,
+                    kind,
+                    message,
+                    default_prompt,
+                } => {
+                    let prompt = if kind == "prompt" {
+                        let input = cx.new(|cx| {
+                            let mut input = TextInput::new("Value", cx);
+                            input.set_text(default_prompt, cx);
+                            input
+                        });
+                        let subs =
+                            vec![cx.subscribe(&input, |view, _, event: &TextInputEvent, cx| {
+                                match event {
+                                    TextInputEvent::Submit => view.accept_dialog(cx),
+                                    TextInputEvent::Cancel => view.cancel_dialog(cx),
+                                    _ => {}
+                                }
+                            })];
+                        window.focus(&input.read(cx).focus_handle(cx), cx);
+                        Some((input, subs))
+                    } else {
+                        window.focus(&self.focus, cx);
+                        None
+                    };
+                    self.dialog = Some(BrowserDialog::Js {
+                        id,
+                        kind,
+                        message,
+                        prompt,
+                    });
+                }
+                tft_browser::ipc::Event::AuthRequest {
+                    id,
+                    origin,
+                    realm,
+                    is_proxy,
+                } => {
+                    let user = cx.new(|cx| TextInput::new("Username", cx));
+                    let pass = cx.new(|cx| TextInput::new("Password", cx));
+                    let mut subs = Vec::new();
+                    for input in [&user, &pass] {
+                        subs.push(cx.subscribe(input, |view, _, event: &TextInputEvent, cx| {
+                            match event {
+                                TextInputEvent::Submit => view.accept_dialog(cx),
+                                TextInputEvent::Cancel => view.cancel_dialog(cx),
+                                _ => {}
+                            }
+                        }));
+                    }
+                    window.focus(&user.read(cx).focus_handle(cx), cx);
+                    self.dialog = Some(BrowserDialog::Auth {
+                        id,
+                        origin: if is_proxy {
+                            format!("proxy {origin}")
+                        } else {
+                            origin
+                        },
+                        realm,
+                        user,
+                        pass,
+                        _subs: subs,
+                    });
+                }
+                tft_browser::ipc::Event::PdfSaved { path, ok } => {
+                    self.notice = Some(if ok {
+                        format!("Saved PDF {path}")
+                    } else {
+                        format!("Could not save PDF {path}")
+                    });
+                }
+                tft_browser::ipc::Event::PermissionRequest {
+                    id,
+                    origin,
+                    permissions,
+                    media,
+                } => {
+                    window.focus(&self.focus, cx);
+                    self.dialog = Some(BrowserDialog::Permission {
+                        id,
+                        origin,
+                        label: permission_label(permissions),
+                        media,
+                    });
+                }
+                _ => {}
+            }
+            cx.notify();
+        }
+        for (id, name, path, received, total, complete, canceled) in client.take_downloads() {
+            if let Some(existing) = self.downloads.iter_mut().find(|item| item.id == id) {
+                existing.name = name;
+                existing.path = path;
+                existing.received = received;
+                existing.total = total;
+                existing.complete = complete;
+                existing.canceled = canceled;
+            } else {
+                self.downloads.push(DownloadStatus {
+                    id,
+                    name,
+                    path,
+                    received,
+                    total,
+                    complete,
+                    canceled,
+                });
+            }
+            cx.notify();
         }
         self.frame.set_path(client.frame_path());
 
@@ -901,7 +1271,7 @@ impl BrowserView {
             },
             x,
             y,
-            modifiers: modifiers_bits(&event.modifiers, true),
+            modifiers: modifiers_bits(&event.modifiers, false) | button_bits(event.button),
             click_count: event.click_count as u32,
             target,
         });
@@ -923,7 +1293,7 @@ impl BrowserView {
             },
             x,
             y,
-            modifiers: modifiers_bits(&event.modifiers, false),
+            modifiers: modifiers_bits(&event.modifiers, false) | button_bits(event.button),
             click_count: event.click_count as u32,
             target,
         });
@@ -937,10 +1307,38 @@ impl BrowserView {
             kind: MouseKind::Move,
             x,
             y,
-            modifiers: modifiers_bits(&event.modifiers, event.pressed_button.is_some()),
+            modifiers: modifiers_bits(&event.modifiers, false)
+                | event.pressed_button.map(button_bits).unwrap_or(0),
             click_count: 1,
             target,
         });
+    }
+
+    fn drop_files(
+        &mut self,
+        paths: &gpui::ExternalPaths,
+        window: &Window,
+        _cx: &mut Context<Self>,
+    ) {
+        let position = window.mouse_position();
+        let Some((Target::Main, x, y)) = self.input_route(position) else {
+            return;
+        };
+        let paths: Vec<String> = paths
+            .paths()
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        if paths.is_empty() {
+            return;
+        }
+        self.send(HostCommand::DragEnter {
+            x,
+            y,
+            paths,
+            modifiers: 0,
+        });
+        self.send(HostCommand::Drop { x, y, modifiers: 0 });
     }
 
     fn wheel(&mut self, event: &ScrollWheelEvent) {
@@ -963,6 +1361,14 @@ impl BrowserView {
 
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
+        if self.dialog.is_some() {
+            match keystroke.key.as_str() {
+                "escape" => self.cancel_dialog(cx),
+                "enter" => self.accept_dialog(cx),
+                _ => {}
+            }
+            return;
+        }
         if keystroke.key == "escape" && self.find_open {
             self.close_find(cx);
             return;
@@ -1269,6 +1675,27 @@ impl Render for BrowserView {
                     }
                 })),
             )
+            .child(
+                div()
+                    .w(px(18.))
+                    .flex()
+                    .justify_center()
+                    .text_size(px(11.))
+                    .text_color(if self.state.url.starts_with("http://") {
+                        tokens.text_accent
+                    } else {
+                        tokens.text_muted
+                    })
+                    .child(SharedString::from(
+                        if self.state.url.starts_with("https://") {
+                            "🔒"
+                        } else if self.state.url.starts_with("http://") {
+                            "⚠"
+                        } else {
+                            "🌐"
+                        },
+                    )),
+            )
             .child(div().flex_1().min_w_0().overflow_hidden().child(address));
         let find_bar = self.find_open.then(|| {
             div()
@@ -1306,6 +1733,140 @@ impl Render for BrowserView {
                         .on_click(cx.listener(|view, _, _, cx| view.close_find(cx))),
                 )
         });
+        let suggestion_rows = if self.suggestions.is_empty() {
+            None
+        } else {
+            let browser_id = self.id;
+            let selected = self.suggestion_ix;
+            Some(
+                self.suggestions
+                    .iter()
+                    .enumerate()
+                    .map(|(ix, url)| {
+                        let url = url.clone();
+                        div()
+                            .id(SharedString::from(format!(
+                                "browser-suggestion-{browser_id}-{ix}"
+                            )))
+                            .px_3()
+                            .py_1()
+                            .text_sm()
+                            .cursor_pointer()
+                            .when(selected == Some(ix), |row| {
+                                row.bg(tokens.background_modifier_hover)
+                            })
+                            .hover(|style| style.bg(tokens.background_modifier_hover))
+                            .on_click(cx.listener({
+                                let click_url = url.clone();
+                                move |view, _, _, cx| view.choose_suggestion(click_url.clone(), cx)
+                            }))
+                            .child(SharedString::from(url))
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let dialog_panel = self.dialog.as_ref().map(|dialog| {
+            let (title, body, input, accept_label, cancel_label) = match dialog {
+                BrowserDialog::Js {
+                    kind,
+                    message,
+                    prompt,
+                    ..
+                } => {
+                    let title = match kind.as_str() {
+                        "alert" => "Alert",
+                        "confirm" => "Confirm",
+                        "prompt" => "Prompt",
+                        "beforeunload" => "Leave site?",
+                        _ => "Dialog",
+                    };
+                    (
+                        title.to_string(),
+                        message.clone(),
+                        prompt.as_ref().map(|(input, _)| vec![input.clone()]),
+                        if kind == "beforeunload" {
+                            "Leave"
+                        } else {
+                            "OK"
+                        },
+                        "Cancel",
+                    )
+                }
+                BrowserDialog::Auth {
+                    origin,
+                    realm,
+                    user,
+                    pass,
+                    ..
+                } => (
+                    "Sign in".to_string(),
+                    format!("{origin}\n{realm}"),
+                    Some(vec![user.clone(), pass.clone()]),
+                    "Sign in",
+                    "Cancel",
+                ),
+                BrowserDialog::Permission { origin, label, .. } => (
+                    "Allow permission?".to_string(),
+                    format!("{label}\n{origin}"),
+                    None,
+                    "Allow",
+                    "Deny",
+                ),
+            };
+            let mut panel = div()
+                .w(px(420.))
+                .p_4()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .rounded_lg()
+                .bg(tokens.background_secondary)
+                .border_1()
+                .border_color(tokens.background_modifier_border)
+                .text_color(tokens.text_normal)
+                .child(div().text_lg().child(SharedString::from(title)))
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(tokens.text_muted)
+                        .child(SharedString::from(body)),
+                );
+            if let Some(inputs) = input {
+                for field in inputs {
+                    panel = panel.child(div().child(field));
+                }
+            }
+            panel.child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap_2()
+                    .mt_2()
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("dialog-cancel-{}", self.id)))
+                            .px_3()
+                            .py_1()
+                            .rounded_md()
+                            .cursor_pointer()
+                            .hover(|style| style.bg(tokens.background_modifier_hover))
+                            .on_click(cx.listener(|view, _, _, cx| view.cancel_dialog(cx)))
+                            .child(SharedString::from(cancel_label)),
+                    )
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("dialog-accept-{}", self.id)))
+                            .px_3()
+                            .py_1()
+                            .rounded_md()
+                            .bg(tokens.text_accent)
+                            .text_color(tokens.text_on_accent)
+                            .cursor_pointer()
+                            .on_click(cx.listener(|view, _, _, cx| view.accept_dialog(cx)))
+                            .child(SharedString::from(accept_label)),
+                    ),
+            )
+        });
         let web = div()
             .id(SharedString::from(format!("browser-web-{}", self.id)))
             .flex_1()
@@ -1334,6 +1895,11 @@ impl Render for BrowserView {
             )
             .on_mouse_move(cx.listener(|view, event: &MouseMoveEvent, _, _| view.mouse_move(event)))
             .on_scroll_wheel(cx.listener(|view, event: &ScrollWheelEvent, _, _| view.wheel(event)))
+            .on_drop(
+                cx.listener(|view, paths: &gpui::ExternalPaths, window, cx| {
+                    view.drop_files(paths, window, cx)
+                }),
+            )
             .child(
                 canvas(
                     {
@@ -1382,6 +1948,24 @@ impl Render for BrowserView {
                         .child(SharedString::from(error)),
                 )
             })
+            .when_some(suggestion_rows, |web, rows| {
+                web.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left(px(36.))
+                        .w(px(620.))
+                        .flex()
+                        .flex_col()
+                        .py_1()
+                        .rounded_md()
+                        .bg(tokens.background_secondary)
+                        .border_1()
+                        .border_color(tokens.background_modifier_border)
+                        .text_color(tokens.text_normal)
+                        .children(rows),
+                )
+            })
             .when(self.widget_visible, |web| {
                 web.when_some(self.widget_image.clone(), |web, image| {
                     let (x, y, w, h) = self.widget_bounds;
@@ -1409,9 +1993,120 @@ impl Render for BrowserView {
                     )
                 })
             })
+            .when_some(self.downloads.last().cloned(), |web, download| {
+                let label = if download.canceled {
+                    format!("Download canceled: {}", download.name)
+                } else if download.complete {
+                    format!(
+                        "Saved {}",
+                        if download.path.is_empty() {
+                            download.name.clone()
+                        } else {
+                            download.path.clone()
+                        }
+                    )
+                } else if download.total > 0 {
+                    format!(
+                        "Downloading {}… {}%",
+                        download.name,
+                        download.received.saturating_mul(100) / download.total
+                    )
+                } else {
+                    format!("Downloading {}…", download.name)
+                };
+                web.child(
+                    div()
+                        .absolute()
+                        .bottom_0()
+                        .left_0()
+                        .right_0()
+                        .h(px(30.))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px_3()
+                        .bg(tokens.background_secondary)
+                        .border_t_1()
+                        .border_color(tokens.background_modifier_border)
+                        .text_sm()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap()
+                                .child(SharedString::from(label)),
+                        )
+                        .when(!download.complete && !download.canceled, |bar| {
+                            bar.child(
+                                self.toolbar_button("download-cancel", "x", &theme, false)
+                                    .on_click(cx.listener(move |view, _, _, cx| {
+                                        view.send(HostCommand::CancelDownload { id: download.id });
+                                        cx.notify();
+                                    })),
+                            )
+                        })
+                        .when(download.complete || download.canceled, |bar| {
+                            bar.child(
+                                self.toolbar_button("download-close", "x", &theme, false)
+                                    .on_click(cx.listener(|view, _, _, cx| {
+                                        view.downloads.clear();
+                                        cx.notify();
+                                    })),
+                            )
+                        }),
+                )
+            })
+            .when_some(self.notice.clone(), |web, notice| {
+                web.child(
+                    div()
+                        .absolute()
+                        .bottom_0()
+                        .left_0()
+                        .right_0()
+                        .h(px(28.))
+                        .flex()
+                        .items_center()
+                        .px_3()
+                        .bg(tokens.background_secondary)
+                        .border_t_1()
+                        .border_color(tokens.background_modifier_border)
+                        .text_sm()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap()
+                                .child(SharedString::from(notice)),
+                        )
+                        .child(
+                            self.toolbar_button("notice-close", "x", &theme, false)
+                                .on_click(cx.listener(|view, _, _, cx| {
+                                    view.notice = None;
+                                    cx.notify();
+                                })),
+                        ),
+                )
+            })
             .when_some(self.menu.clone(), |web, menu| {
                 web.child(self.context_menu(menu, &theme, cx))
             });
+        let web = web.when_some(dialog_panel, |web, panel| {
+            web.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(gpui::hsla(0., 0., 0., 0.45))
+                    .on_mouse_down(MouseButton::Left, |_, _, _| {})
+                    .child(panel),
+            )
+        });
         let root = div()
             .size_full()
             .flex()
@@ -1424,6 +2119,23 @@ impl Render for BrowserView {
             .bg(tokens.background_primary)
             .text_color(tokens.text_normal)
             .child(toolbar);
+        let root = root.when(
+            self.state.loading && self.progress > 0.0 && self.progress < 1.0,
+            |root| {
+                root.child(
+                    div()
+                        .h(px(2.))
+                        .w_full()
+                        .bg(tokens.background_modifier_hover)
+                        .child(
+                            div()
+                                .h_full()
+                                .w(gpui::relative(self.progress.clamp(0.0, 1.0) as f32))
+                                .bg(tokens.text_accent),
+                        ),
+                )
+            },
+        );
         let root = if let Some(find_bar) = find_bar {
             root.child(find_bar)
         } else {

@@ -51,4 +51,5 @@ pub struct RuntimeState {
     pub widget_visible: bool,
     pub widget_bounds: (i32, i32, i32, i32),
     pub revision: u64,
+    pub progress: f64,
 }

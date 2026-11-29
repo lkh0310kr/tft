@@ -163,6 +163,12 @@ mod macos {
             }
         }
 
+        pub(crate) fn save_pdf(&self, cx: &mut Context<super::super::Workspace>) {
+            if let Some(view) = self.view.clone() {
+                view.update(cx, |view, cx| view.save_pdf(cx));
+            }
+        }
+
         pub(crate) fn print(&self, cx: &mut Context<super::super::Workspace>) {
             if let Some(view) = self.view.clone() {
                 view.update(cx, |view, _| view.print());
@@ -242,6 +248,23 @@ mod macos {
                     "active": find_active,
                 },
                 "zoom": view.read(cx).zoom_level(),
+                "progress": view.read(cx).progress(),
+                "history": view.read(cx).history(),
+                "suggestions": view.read(cx).suggestions(),
+                "dialog": view.read(cx).dialog_info().map(|(kind, message)| {
+                    serde_json::json!({"kind": kind, "message": message})
+                }),
+                "downloads": view.read(cx).downloads().iter().map(|download| {
+                    serde_json::json!({
+                        "id": download.id,
+                        "name": download.name,
+                        "path": download.path,
+                        "received": download.received,
+                        "total": download.total,
+                        "complete": download.complete,
+                        "canceled": download.canceled,
+                    })
+                }).collect::<Vec<_>>(),
                 "address": view.read(cx).address_text(cx),
                 "active_tab": view.read(cx).live_active_tab(),
                 "overlays": {
@@ -503,6 +526,13 @@ impl super::Workspace {
             let _ = window;
             let _ = cx;
         }
+    }
+
+    pub fn browser_save_pdf(&mut self, cx: &mut gpui::Context<Self>) {
+        #[cfg(target_os = "macos")]
+        self.browser.save_pdf(cx);
+        #[cfg(not(target_os = "macos"))]
+        let _ = cx;
     }
 
     pub fn browser_print(&mut self, cx: &mut gpui::Context<Self>) {

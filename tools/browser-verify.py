@@ -928,6 +928,18 @@ def check_external(app: App) -> None:
           f"external_log={logged!r} page={still[-20:]}")
 
 
+def check_dnd(app: App) -> None:
+    app.open_browser()
+    app.navigate_ui("/edit")
+    app.js("window.__drop=0;addEventListener('drop',e=>{__drop++});addEventListener('dragover',e=>e.preventDefault());")
+    bx, by, bw, bh = app.bounds()
+    app.rpc("drop", paths=["/tmp/tft-harness-vault/Home.md"],
+            x=round(bx + bw / 2), y=round(by + bh / 2))
+    time.sleep(0.8)
+    drops = app.js("window.__drop")
+    check("INPUT-035", drops and drops >= 1, f"drop events={drops}")
+
+
 def check_stability(app: App) -> None:
     app.open_browser()
     app.navigate_ui("/hist/1")
@@ -940,6 +952,28 @@ def check_stability(app: App) -> None:
     time.sleep(1.2)
     url = app.browser().get("url", "")
     check("STAB-002", url.endswith("/hist/2"), f"after renderer crash url={url}")
+
+
+def check_http_auth(app: App) -> None:
+    app.open_browser()
+    app.clear_report("auth_ok")
+    app.navigate_ui("/auth", settle=1.5)
+    deadline = time.time() + 4
+    while time.time() < deadline:
+        if (app.browser().get("dialog") or {}).get("kind") == "auth":
+            break
+        time.sleep(0.1)
+    dialog = app.browser().get("dialog")
+    if not dialog:
+        check("UI-014", False, "no auth prompt")
+        return
+    app.rpc("type", text="u")
+    app.keys("tab")
+    app.rpc("type", text="p")
+    app.keys("enter")
+    time.sleep(1.5)
+    auth_ok = app.report("auth_ok", timeout=3)
+    check("UI-014", auth_ok is not None, f"auth_ok={auth_ok!r}")
 
 
 def check_devtools(app: App) -> None:
@@ -1138,10 +1172,31 @@ def check_ui(app: App) -> None:
         record("UI-011", "FAIL", f"image menu={menu.get('image_url', '')!r}")
     app.click(bx + 10, by + 10)
 
-    # JS dialog behavior: the host answers without a UI.
-    app.navigate("/dialogs")
-    confirm = app.js("JSON.stringify([confirm('C'), (()=>{try{return prompt('P')}catch(e){return 'ERR'}})()])")
-    check("UI-003", confirm is not None, f"confirm/prompt={confirm} (auto-answered, no UI)")
+    # JS dialogs: GPUI modal, accepted with Enter; prompt text comes from the
+    # focused text field.
+    app.navigate("/edit")
+    app.js("window.__js={};setTimeout(()=>{__js.c=confirm('C?')},80);true", await_promise=False)
+    deadline = time.time() + 4
+    while time.time() < deadline:
+        if (app.browser().get("dialog") or {}).get("kind") == "confirm":
+            break
+        time.sleep(0.1)
+    app.keys("enter")
+    time.sleep(0.5)
+    confirm = app.js("window.__js.c")
+    app.js("setTimeout(()=>{__js.p=prompt('P?','DEF')},80);true", await_promise=False)
+    deadline = time.time() + 4
+    while time.time() < deadline:
+        if (app.browser().get("dialog") or {}).get("kind") == "prompt":
+            break
+        time.sleep(0.1)
+    app.keys("cmd-a")
+    app.rpc("type", text="hello")
+    app.keys("enter")
+    time.sleep(0.5)
+    prompt = app.js("window.__js.p")
+    check("UI-003", confirm is True and prompt == "hello",
+          f"confirm={confirm} prompt={prompt!r}")
 
     # Download.
     downloads = os.path.expanduser("~/Downloads")
@@ -1182,6 +1237,12 @@ def check_ui(app: App) -> None:
     app.js("addEventListener('beforeunload',e=>{e.preventDefault();e.returnValue='leave?'})")
     app.command("browser:focus-address")
     app.rpc("type", text=f"{app.site}/hist/7")
+    app.keys("enter")
+    deadline = time.time() + 4
+    while time.time() < deadline:
+        if (app.browser().get("dialog") or {}).get("kind") == "beforeunload":
+            break
+        time.sleep(0.1)
     app.keys("enter")
     time.sleep(1.0)
     check("UI-004", (app.js("location.pathname") or "").endswith("/hist/7"),
@@ -1286,6 +1347,8 @@ def main() -> int:
             ("ui", check_ui),
             ("multitab", check_multitab),
             ("links", check_links),
+            ("dnd", check_dnd),
+            ("http-auth", check_http_auth),
             ("stability", check_stability),
             ("external", check_external),
             ("devtools", check_devtools),

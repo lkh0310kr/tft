@@ -288,6 +288,7 @@ pub const RUNNABLE: &[&str] = &[
     "browser:zoom-reset",
     "browser:devtools",
     "browser:print",
+    "browser:save-pdf",
     "browser:open-external",
 ];
 
@@ -860,6 +861,7 @@ impl Workspace {
             "browser:zoom-reset" => self.browser_zoom_reset(cx),
             "browser:devtools" => self.browser_devtools(cx),
             "browser:print" => self.browser_print(cx),
+            "browser:save-pdf" => self.browser_save_pdf(cx),
             "browser:open-external" => self.browser_open_external(cx),
             "window:zoom-in" => self.zoom_main(zoom::stepped(self.main_window.zoom_level(), 1), cx),
             "window:zoom-out" => {

@@ -97,6 +97,7 @@ pub fn default_hotkeys() -> BTreeMap<&'static str, Vec<Hotkey>> {
     bind(&mut m, "browser:zoom-reset", &["Mod"], "0");
     bind(&mut m, "browser:devtools", &["Mod", "Alt"], "I");
     bind(&mut m, "browser:print", &["Mod"], "P");
+    bind(&mut m, "browser:save-pdf", &["Mod", "Shift"], "S");
     m
 }
 

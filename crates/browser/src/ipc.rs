@@ -145,6 +145,43 @@ pub enum Command {
     },
     HideAll,
     Print,
+    SavePdf {
+        path: String,
+    },
+    DragEnter {
+        x: i32,
+        y: i32,
+        paths: Vec<String>,
+        modifiers: u32,
+    },
+    DragOver {
+        x: i32,
+        y: i32,
+        modifiers: u32,
+    },
+    DragLeave,
+    Drop {
+        x: i32,
+        y: i32,
+        modifiers: u32,
+    },
+    CancelDownload {
+        id: u32,
+    },
+    JsDialogResult {
+        id: u64,
+        accept: bool,
+        prompt: String,
+    },
+    AuthResult {
+        id: u64,
+        username: String,
+        password: String,
+    },
+    PermissionResult {
+        id: u64,
+        accept: bool,
+    },
     Download {
         url: String,
     },
@@ -200,6 +237,8 @@ pub struct State {
     pub widget_bounds: (i32, i32, i32, i32),
     #[serde(default)]
     pub debug_port: Option<u16>,
+    #[serde(default)]
+    pub progress: f64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -236,6 +275,37 @@ pub enum Event {
     OpenExternal {
         url: String,
     },
+    JsDialog {
+        id: u64,
+        kind: String,
+        message: String,
+        default_prompt: String,
+    },
+    AuthRequest {
+        id: u64,
+        origin: String,
+        realm: String,
+        is_proxy: bool,
+    },
+    PermissionRequest {
+        id: u64,
+        origin: String,
+        permissions: u32,
+        media: bool,
+    },
+    PdfSaved {
+        path: String,
+        ok: bool,
+    },
+    Download {
+        id: u32,
+        name: String,
+        path: String,
+        received: i64,
+        total: i64,
+        complete: bool,
+        canceled: bool,
+    },
 }
 
 /// Fixed header at the start of the shared frame file. Pixels follow it as
@@ -271,4 +341,22 @@ pub fn header_from_bytes(bytes: &[u8]) -> Option<FrameHeader> {
         return None;
     }
     Some(unsafe { std::ptr::read_unaligned(bytes.as_ptr() as *const FrameHeader) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn auth_request_round_trips() {
+        let event = Event::AuthRequest {
+            id: 7,
+            origin: "example.com".into(),
+            realm: "HTTP authentication".into(),
+            is_proxy: false,
+        };
+        let line = serde_json::to_string(&event).unwrap();
+        let back: Event = serde_json::from_str(&line).unwrap();
+        assert!(matches!(back, Event::AuthRequest { id: 7, .. }));
+    }
 }

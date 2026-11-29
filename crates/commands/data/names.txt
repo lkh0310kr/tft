@@ -156,4 +156,5 @@ browser:zoom-out	Browser: Zoom out
 browser:zoom-reset	Browser: Reset zoom
 browser:devtools	Browser: Developer tools
 browser:print	Browser: Print
+browser:save-pdf	Browser: Save page as PDF
 browser:open-external	Browser: Open in default browser

@@ -14,19 +14,23 @@ Tags: [Workspace], [TreeView], [Markdown], [Terminal], [Browser], [Canvas], [Gra
 
 ## Browser
 
-1. [ ] 다운로드 진행/완료 표시
-2. [ ] JS alert/confirm/prompt UI
-3. [ ] HTTP 인증 프롬프트
-4. [ ] PDF 저장, 페이지 저장
-5. [ ] HTML5 전체화면, 권한 요청
-6. [ ] 파비콘, 로딩 진행률, 보안 표시, 주소창 자동완성/방문기록
-7. [ ] 드래그 앤 드롭, 가운데 클릭, 마우스 뒤로·앞으로 버튼
+1. [x] 다운로드 진행/완료 표시 (취소/닫기 포함)
+2. [x] JS alert/confirm/prompt GPUI 모달
+3. [x] HTTP 인증 프롬프트 (401 fallback 재시도)
+4. [x] PDF 저장 (`browser:save-pdf`, `Mod+Shift+S`)
+5. [ ] 페이지 HTML 저장
+6. [ ] HTML5 전체화면 (CEF OSR이 fullscreen 콜백을 주지 않음)
+7. [ ] 권한 프롬프트 엔진 연동 (GPUI 모달은 구현, CEF 요청 발생 확인 필요)
+8. [x] 로딩 진행률, 보안 표시, 주소창 자동완성/방문기록
+9. [ ] 파비콘
+10. [x] 외부 파일 드래그&드롭
+11. [x] 마우스 뒤로/앞으로 버튼
+12. [ ] 가운데 클릭 새 탭
 
 ---
 
 ## Web
 
-1. [Markdown] Table 렌더링 구현 및 실제 브라우저 스크린샷 검증
 2. [Workspace] Splited pane일때 Split, X icon button 삭제. X버튼 눌러서 pane 닫으면 닫히도록 따로 x버튼이 중복적으로 있는게아니라.
 3. [x] [TreeView] item 우클릭 시 Native Browser Menu Context도 뜨는 문제 해결
 4. [TreeView] 질문. Release in Navigation 기능이 뭐지? 눌러도 작동을 안 하는데

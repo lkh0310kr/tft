@@ -19,6 +19,8 @@ pub struct BrowserClient {
     file_requests: Arc<Mutex<Vec<(u64, String, bool, bool, String)>>>,
     open_tabs: Arc<Mutex<Vec<(String, bool)>>>,
     external_urls: Arc<Mutex<Vec<String>>>,
+    downloads: Arc<Mutex<Vec<(u32, String, String, i64, i64, bool, bool)>>>,
+    ui_events: Arc<Mutex<Vec<Event>>>,
     child: Mutex<Child>,
     socket_path: PathBuf,
     frame_hint: PathBuf,
@@ -85,11 +87,15 @@ impl BrowserClient {
         let file_requests = Arc::new(Mutex::new(Vec::new()));
         let open_tabs = Arc::new(Mutex::new(Vec::new()));
         let external_urls = Arc::new(Mutex::new(Vec::new()));
+        let downloads = Arc::new(Mutex::new(Vec::new()));
+        let ui_events = Arc::new(Mutex::new(Vec::new()));
         let reader_state = state.clone();
         let reader_frame = frame_path.clone();
         let reader_files = file_requests.clone();
         let reader_tabs = open_tabs.clone();
         let reader_external = external_urls.clone();
+        let reader_downloads = downloads.clone();
+        let reader_ui = ui_events.clone();
         std::thread::spawn(move || {
             let mut reader = BufReader::new(stream);
             let mut line = String::new();
@@ -139,6 +145,37 @@ impl BrowserClient {
                                     urls.push(url);
                                 }
                             }
+                            Event::JsDialog { .. }
+                            | Event::AuthRequest { .. }
+                            | Event::PermissionRequest { .. }
+                            | Event::PdfSaved { .. } => {
+                                if let Ok(mut events) = reader_ui.lock() {
+                                    use std::io::Write as _;
+                                    if let Ok(mut file) = std::fs::OpenOptions::new()
+                                        .create(true)
+                                        .append(true)
+                                        .open("/tmp/tft-ui-push.log")
+                                    {
+                                        let _ = writeln!(file, "push");
+                                    }
+                                    events.push(event);
+                                }
+                            }
+                            Event::Download {
+                                id,
+                                name,
+                                path,
+                                received,
+                                total,
+                                complete,
+                                canceled,
+                            } => {
+                                if let Ok(mut items) = reader_downloads.lock() {
+                                    items.push((
+                                        id, name, path, received, total, complete, canceled,
+                                    ));
+                                }
+                            }
                         }
                     }
                 }
@@ -152,6 +189,8 @@ impl BrowserClient {
             file_requests,
             open_tabs,
             external_urls,
+            downloads,
+            ui_events,
             child: Mutex::new(child),
             socket_path,
             frame_hint,
@@ -189,6 +228,32 @@ impl BrowserClient {
         self.open_tabs
             .lock()
             .map(|mut requests| std::mem::take(&mut *requests))
+            .unwrap_or_default()
+    }
+
+    pub fn take_ui_events(&self) -> Vec<Event> {
+        self.ui_events
+            .lock()
+            .map(|mut events| {
+                if !events.is_empty() {
+                    use std::io::Write as _;
+                    if let Ok(mut file) = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open("/tmp/tft-ui-take.log")
+                    {
+                        let _ = writeln!(file, "take {}", events.len());
+                    }
+                }
+                std::mem::take(&mut *events)
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn take_downloads(&self) -> Vec<(u32, String, String, i64, i64, bool, bool)> {
+        self.downloads
+            .lock()
+            .map(|mut items| std::mem::take(&mut *items))
             .unwrap_or_default()
     }
 

@@ -93,6 +93,14 @@ pub struct St {
     pub file_callbacks: Vec<(u64, FileDialogCallback)>,
     pub file_events: Vec<tft_browser::ipc::Event>,
     pub debug_port: Option<u16>,
+    pub download_callbacks: HashMap<u32, DownloadItemCallback>,
+    pub next_dialog: u64,
+    pub js_callbacks: HashMap<u64, (JsdialogCallback, bool)>,
+    pub auth_callbacks: HashMap<u64, (AuthCallback, String)>,
+    pub auth_cache: HashMap<String, (String, String)>,
+    pub permission_callbacks: HashMap<u64, PermissionPromptCallback>,
+    pub media_callbacks: HashMap<u64, (MediaAccessCallback, u32)>,
+    pub auth_retries: HashMap<u64, (String, String)>,
 }
 
 impl Default for St {
@@ -152,6 +160,14 @@ impl Default for St {
             file_callbacks: vec![],
             file_events: vec![],
             debug_port: None,
+            download_callbacks: Default::default(),
+            next_dialog: 1,
+            js_callbacks: Default::default(),
+            auth_callbacks: Default::default(),
+            auth_cache: Default::default(),
+            permission_callbacks: Default::default(),
+            media_callbacks: Default::default(),
+            auth_retries: Default::default(),
         }
     }
 }
@@ -747,13 +763,42 @@ wrap_download_handler! {
             1
         }
 
-        fn on_download_updated(&self, _b: Option<&mut Browser>, item: Option<&mut DownloadItem>, _cb: Option<&mut DownloadItemCallback>) {
-            if let Some(i) = item {
-                if i.is_complete() == 1 {
-                    let n = i.received_bytes();
-                    with(|s| s.downloads.push(format!("complete {n} bytes")));
-                }
+        fn on_download_updated(&self, _b: Option<&mut Browser>, item: Option<&mut DownloadItem>, cb: Option<&mut DownloadItemCallback>) {
+            let Some(item) = item else { return };
+            let id = item.id();
+            let path = CefString::from(&item.full_path()).to_string();
+            let mut name = CefString::from(&item.suggested_file_name()).to_string();
+            if name.is_empty() {
+                name = std::path::Path::new(&path)
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "download".into());
             }
+            let received = item.received_bytes();
+            let total = item.total_bytes();
+            let complete = item.is_complete() == 1;
+            let canceled = item.is_canceled() == 1;
+            with(|s| {
+                if let Some(cb) = cb {
+                    if !complete && !canceled {
+                        s.download_callbacks.insert(id, cb.clone());
+                    } else {
+                        s.download_callbacks.remove(&id);
+                    }
+                }
+                if complete {
+                    s.downloads.push(format!("complete {received} bytes"));
+                }
+                s.file_events.push(tft_browser::ipc::Event::Download {
+                    id,
+                    name,
+                    path,
+                    received,
+                    total,
+                    complete,
+                    canceled,
+                });
+            });
         }
     }
 }
@@ -862,6 +907,26 @@ wrap_load_handler! {
             }
             let t = text.map(|t| t.to_string()).unwrap_or_default();
             let u = url.map(|t| t.to_string()).unwrap_or_default();
+            if code == Errorcode::INVALID_AUTH_CREDENTIALS && !u.is_empty() {
+                let origin = u
+                    .split_once("://")
+                    .map(|(_, rest)| rest.split('/').next().unwrap_or(rest))
+                    .unwrap_or(&u)
+                    .to_string();
+                let id = with(|s| {
+                    let id = s.next_dialog;
+                    s.next_dialog += 1;
+                    s.auth_retries.insert(id, (u.clone(), origin.clone()));
+                    s.file_events.push(tft_browser::ipc::Event::AuthRequest {
+                        id,
+                        origin,
+                        realm: "HTTP authentication".into(),
+                        is_proxy: false,
+                    });
+                    id
+                });
+                let _ = id;
+            }
             let Some(logical) = _b.and_then(|b| logical_of(b)) else { return };
             update_snap(logical, |snap| {
                 snap.error_url = Some(u.clone());
@@ -900,10 +965,29 @@ wrap_jsdialog_handler! {
             _suppress: Option<&mut ::std::os::raw::c_int>,
         ) -> ::std::os::raw::c_int {
             let m = message.map(|m| m.to_string()).unwrap_or_default();
-            with(|s| s.dialogs.push(format!("{dialog_type:?}:{m}")));
+            let kind = match dialog_type {
+                JsdialogType::ALERT => "alert",
+                JsdialogType::CONFIRM => "confirm",
+                JsdialogType::PROMPT => "prompt",
+                _ => "dialog",
+            }
+            .to_string();
+            let default_prompt = _default_prompt.map(|p| p.to_string()).unwrap_or_default();
+            with(|s| s.dialogs.push(format!("{kind}:{m}")));
             if let Some(cb) = callback {
-                // 앱이 직접 응답(실제 앱: gpui 모달로 대체). confirm=확인, prompt="spike-input"
-                cb.cont(1, Some(&CefString::from("")));
+                let id = with(|s| {
+                    let id = s.next_dialog;
+                    s.next_dialog += 1;
+                    s.js_callbacks.insert(id, (cb.clone(), false));
+                    s.file_events.push(tft_browser::ipc::Event::JsDialog {
+                        id,
+                        kind,
+                        message: m,
+                        default_prompt,
+                    });
+                    id
+                });
+                let _ = id;
             }
             1
         }
@@ -911,7 +995,17 @@ wrap_jsdialog_handler! {
             let m = message.map(|m| m.to_string()).unwrap_or_default();
             with(|s| s.dialogs.push(format!("beforeunload:{m}")));
             if let Some(cb) = callback {
-                cb.cont(1, None);
+                with(|s| {
+                    let id = s.next_dialog;
+                    s.next_dialog += 1;
+                    s.js_callbacks.insert(id, (cb.clone(), true));
+                    s.file_events.push(tft_browser::ipc::Event::JsDialog {
+                        id,
+                        kind: "beforeunload".into(),
+                        message: m,
+                        default_prompt: String::new(),
+                    });
+                });
             }
             1
         }
@@ -983,13 +1077,30 @@ wrap_request_handler! {
             let r = realm.map(|s| s.to_string()).unwrap_or_default();
             AUTH_REQUESTS.lock().unwrap().push(format!("auth origin={o} host={h}:{port} realm={r} proxy={is_proxy} thread={:?}", std::thread::current().name()));
             let creds = AUTH_CREDENTIALS.lock().unwrap().clone();
-            match (callback, creds) {
-                (Some(cb), Some((u, p))) => {
-                    cb.cont(Some(&CefString::from(u.as_str())), Some(&CefString::from(p.as_str())));
-                    1
-                }
-                _ => 0, // 자격 증명이 없으면 기본 처리(취소)
+            if let (Some(cb), Some((u, p))) = (callback.as_ref(), creds) {
+                cb.cont(Some(&CefString::from(u.as_str())), Some(&CefString::from(p.as_str())));
+                return 1;
             }
+            let key = format!("{o}|{r}");
+            if let Some((u, p)) = with(|s| s.auth_cache.get(&key).cloned()) {
+                if let Some(cb) = callback {
+                    cb.cont(Some(&CefString::from(u.as_str())), Some(&CefString::from(p.as_str())));
+                }
+                return 1;
+            }
+            let Some(cb) = callback else { return 0 };
+            with(|s| {
+                let id = s.next_dialog;
+                s.next_dialog += 1;
+                s.auth_callbacks.insert(id, (cb.clone(), key.clone()));
+                s.file_events.push(tft_browser::ipc::Event::AuthRequest {
+                    id,
+                    origin: o,
+                    realm: r,
+                    is_proxy: is_proxy != 0,
+                });
+            });
+            1
         }
 
         fn on_render_process_terminated(&self, _b: Option<&mut Browser>, status: TerminationStatus, code: ::std::os::raw::c_int, text: Option<&CefString>) {
@@ -998,6 +1109,74 @@ wrap_request_handler! {
                 s.terminated += 1;
                 s.log.push(format!("render_process_terminated {status:?} code={code} {t}"));
             });
+        }
+    }
+}
+
+wrap_pdf_print_callback! {
+    pub struct PDFCB {}
+    impl PdfPrintCallback {
+        fn on_pdf_print_finished(&self, path: Option<&CefString>, ok: ::std::os::raw::c_int) {
+            let path = path.map(|p| p.to_string()).unwrap_or_default();
+            with(|s| {
+                s.file_events.push(tft_browser::ipc::Event::PdfSaved {
+                    path,
+                    ok: ok == 1,
+                })
+            });
+        }
+    }
+}
+
+wrap_permission_handler! {
+    pub struct PH {}
+    impl PermissionHandler {
+        fn on_show_permission_prompt(
+            &self,
+            _b: Option<&mut Browser>,
+            _prompt_id: u64,
+            requesting_origin: Option<&CefString>,
+            requested_permissions: u32,
+            callback: Option<&mut PermissionPromptCallback>,
+        ) -> ::std::os::raw::c_int {
+            let Some(cb) = callback else { return 0 };
+            let origin = requesting_origin.map(|o| o.to_string()).unwrap_or_default();
+            with(|s| {
+                let id = s.next_dialog;
+                s.next_dialog += 1;
+                s.permission_callbacks.insert(id, cb.clone());
+                s.file_events.push(tft_browser::ipc::Event::PermissionRequest {
+                    id,
+                    origin,
+                    permissions: requested_permissions,
+                    media: false,
+                });
+            });
+            1
+        }
+
+        fn on_request_media_access_permission(
+            &self,
+            _b: Option<&mut Browser>,
+            _f: Option<&mut Frame>,
+            requesting_origin: Option<&CefString>,
+            requested_permissions: u32,
+            callback: Option<&mut MediaAccessCallback>,
+        ) -> ::std::os::raw::c_int {
+            let Some(cb) = callback else { return 0 };
+            let origin = requesting_origin.map(|o| o.to_string()).unwrap_or_default();
+            with(|s| {
+                let id = s.next_dialog;
+                s.next_dialog += 1;
+                s.media_callbacks.insert(id, (cb.clone(), requested_permissions));
+                s.file_events.push(tft_browser::ipc::Event::PermissionRequest {
+                    id,
+                    origin,
+                    permissions: requested_permissions,
+                    media: true,
+                });
+            });
+            1
         }
     }
 }
@@ -1018,6 +1197,9 @@ wrap_client! {
         }
         fn load_handler(&self) -> Option<LoadHandler> {
             Some(LDH::new())
+        }
+        fn permission_handler(&self) -> Option<PermissionHandler> {
+            Some(PH::new())
         }
         fn find_handler(&self) -> Option<FindHandler> {
             Some(FDH::new())

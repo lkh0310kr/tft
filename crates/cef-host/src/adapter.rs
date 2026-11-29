@@ -1,9 +1,12 @@
 use cef::{
-    api_hash, args::Args, cookie_manager_get_global_manager, do_message_loop_work, execute_process,
-    initialize as cef_initialize, shutdown, sys, App, BrowserHost, CefString, CefStringList,
-    CompositionUnderline, CompositionUnderlineStyle, ImplBrowser, ImplBrowserHost, ImplCommandLine,
-    ImplCookieManager, ImplFileDialogCallback, ImplFrame, LogSeverity, MouseButtonType, MouseEvent,
-    PaintElementType, Range, Settings,
+    api_hash, args::Args, cookie_manager_get_global_manager, do_message_loop_work,
+    drag_data_create, execute_process, initialize as cef_initialize, request_create, shutdown, sys,
+    App, BrowserHost, CefString, CefStringList, CompositionUnderline, CompositionUnderlineStyle,
+    DragOperationsMask, ImplAuthCallback, ImplBrowser, ImplBrowserHost, ImplCommandLine,
+    ImplCookieManager, ImplDownloadItemCallback, ImplDragData, ImplFileDialogCallback, ImplFrame,
+    ImplJsdialogCallback, ImplMediaAccessCallback, ImplPermissionPromptCallback, ImplRequest,
+    LogSeverity, MouseButtonType, MouseEvent, PaintElementType, PdfPrintSettings,
+    PermissionRequestResult, Range, Settings,
 };
 
 use crate::host::{self, with, Which};
@@ -286,6 +289,161 @@ pub fn hide_all() {
     host::hide_all();
 }
 
+pub fn js_dialog_result(id: u64, accept: bool, prompt: &str) {
+    let cb = with(|s| s.js_callbacks.remove(&id));
+    if let Some((cb, before_unload)) = cb {
+        let prompt = CefString::from(prompt);
+        cb.cont(
+            accept as _,
+            if before_unload { None } else { Some(&prompt) },
+        );
+    }
+}
+
+fn base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in input.chunks(3) {
+        let b = [
+            chunk[0],
+            chunk.get(1).copied().unwrap_or(0),
+            chunk.get(2).copied().unwrap_or(0),
+        ];
+        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 63) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+pub fn auth_result(id: u64, username: &str, password: &str) {
+    let retry = with(|s| s.auth_retries.remove(&id));
+    if let Some((url, origin)) = retry {
+        if username.is_empty() && password.is_empty() {
+            return;
+        }
+        if let Some(frame) = host::active_browser().and_then(|browser| browser.main_frame()) {
+            if let Some(mut request) = request_create() {
+                request.set_url(Some(&CefString::from(url.as_str())));
+                request.set_method(Some(&CefString::from("GET")));
+                let token = base64(format!("{username}:{password}").as_bytes());
+                request.set_header_by_name(
+                    Some(&CefString::from("Authorization")),
+                    Some(&CefString::from(format!("Basic {token}").as_str())),
+                    1,
+                );
+                frame.load_request(Some(&mut request));
+            }
+        }
+        with(|s| {
+            s.auth_cache.insert(
+                format!("{origin}|HTTP authentication"),
+                (username.into(), password.into()),
+            );
+        });
+        return;
+    }
+    let cb = with(|s| s.auth_callbacks.remove(&id));
+    let Some((cb, key)) = cb else { return };
+    if username.is_empty() && password.is_empty() {
+        cb.cancel();
+        return;
+    }
+    with(|s| {
+        s.auth_cache
+            .insert(key, (username.to_string(), password.to_string()));
+    });
+    cb.cont(
+        Some(&CefString::from(username)),
+        Some(&CefString::from(password)),
+    );
+}
+
+pub fn permission_result(id: u64, accept: bool) {
+    let prompt = with(|s| s.permission_callbacks.remove(&id));
+    if let Some(cb) = prompt {
+        cb.cont(if accept {
+            PermissionRequestResult::ACCEPT
+        } else {
+            PermissionRequestResult::DENY
+        });
+    }
+    let media = with(|s| s.media_callbacks.remove(&id));
+    if let Some((cb, permissions)) = media {
+        cb.cont(if accept { permissions } else { 0 });
+    }
+}
+
+pub fn cancel_download(id: u32) {
+    let cb = with(|s| s.download_callbacks.remove(&id));
+    if let Some(cb) = cb {
+        cb.cancel();
+    }
+}
+
+pub fn drag_enter(x: i32, y: i32, modifiers: u32, paths: &[String]) {
+    let Some(host) = host(Which::Main) else {
+        return;
+    };
+    let Some(mut data) = drag_data_create() else {
+        return;
+    };
+    for path in paths {
+        data.add_file(Some(&CefString::from(path.as_str())), None);
+    }
+    let event = MouseEvent { x, y, modifiers };
+    host.drag_target_drag_enter(
+        Some(&mut data),
+        Some(&event),
+        DragOperationsMask::from(sys::cef_drag_operations_mask_t(1)),
+    );
+}
+
+pub fn drag_over(x: i32, y: i32, modifiers: u32) {
+    if let Some(host) = host(Which::Main) {
+        let event = MouseEvent { x, y, modifiers };
+        host.drag_target_drag_over(
+            Some(&event),
+            DragOperationsMask::from(sys::cef_drag_operations_mask_t(1)),
+        );
+    }
+}
+
+pub fn drag_leave() {
+    if let Some(host) = host(Which::Main) {
+        host.drag_target_drag_leave();
+    }
+}
+
+pub fn drop_at(x: i32, y: i32, modifiers: u32) {
+    if let Some(host) = host(Which::Main) {
+        let event = MouseEvent { x, y, modifiers };
+        host.drag_target_drop(Some(&event));
+    }
+}
+
+pub fn save_pdf(path: &str) {
+    if let Some(host) = host(Which::Main) {
+        let settings = PdfPrintSettings::default();
+        let mut callback = crate::host::PDFCB::new();
+        host.print_to_pdf(
+            Some(&CefString::from(path)),
+            Some(&settings),
+            Some(&mut callback),
+        );
+    }
+}
+
 pub fn print_page() {
     if let Some(host) = host(Which::Main) {
         host.print();
@@ -358,6 +516,7 @@ pub fn state() -> RuntimeState {
                 .map(|(x, y, link, image)| (*x, *y, link.clone(), image.clone())),
             widget_visible: s.widget_visible,
             widget_bounds: s.widget,
+            progress: s.progress,
             revision: s.surf[0].generation
                 + s.surf[1].generation
                 + s.surf[2].generation

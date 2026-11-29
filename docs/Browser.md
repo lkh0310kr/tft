@@ -152,7 +152,12 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
 - `window.open`은 `on_before_popup`에서 허용하고, popup browser의 OSR surface를 gpui 중앙 레이어에 그린다.
   popup 클릭/키는 popup browser로 라우팅하고 opener 관계는 CEF가 유지한다(`COMP-009`, `NAV-009~011`).
 - `<select>`는 CEF widget surface를 페이지 좌표에 얹고, 항목 클릭은 page 좌표로 전달한다(`COMP-007/008`).
-- 인쇄는 `browser:print`가 CEF `print()`를 호출해 네이티브 인쇄 대화상자를 연다.
+- 인쇄는 `browser:print`가 CEF `print()`를 호출해 네이티브 인쇄 대화상자를 연다. PDF 저장은
+  `browser:save-pdf`가 저장 경로를 받은 뒤 `print_to_pdf`를 호출한다.
+- 다운로드는 진행률/완료 bar를 pane 아래에 표시하고, 진행 중 취소할 수 있다.
+- JS alert/confirm/prompt와 HTTP Basic 인증(401)은 GPUI 모달로 처리한다. HTTP 인증은 실패한 요청을
+  Authorization 헤더로 다시 보낸다.
+- 파일 드래그&드롭은 GPUI의 외부 경로 drop을 CEF drag target으로 전달한다.
 - 컨텍스트 메뉴는 네이티브 메뉴를 끄고 gpui로 그린다. 뒤로/앞으로/새로고침/복사/전체 선택에 더해
   링크 새 탭 열기·링크 복사·기본 브라우저 열기, 이미지 `Save Image`를 제공한다.
 - CEF `on_cursor_change`를 state로 받아 링크는 손가락, 입력칸은 I-beam, 나머지는 화살표로 그린다.
@@ -188,6 +193,7 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
 | `browser:zoom-in` / `browser:zoom-out` / `browser:zoom-reset` | 페이지 줌 (창 줌 아님) |
 | `browser:devtools` | 활성 탭의 DevTools를 새 Browser 탭에 연다 |
 | `browser:print` | CEF 인쇄 대화상자 |
+| `browser:save-pdf` | 현재 페이지를 PDF로 저장 |
 | `browser:open-external` | 시스템 기본 브라우저로 현재 URL 열기 |
 
 기본 hotkey(TFT 선택, `hotkeys.json`으로 변경 가능):
@@ -203,6 +209,7 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
 | `Mod+=` / `Mod+-` / `Mod+0` | `browser:zoom-*` (Browser) |
 | `Mod+Alt+I` | `browser:devtools` (Browser) |
 | `Mod+P` | `browser:print` (Browser) |
+| `Mod+Shift+S` | `browser:save-pdf` (Browser) |
 
 Browser 전용 키는 `Browser` key context에 묶어 editor의 같은 단축키를 빼앗지 않는다. Browser pane의
 루트가 `track_focus` + `key_context("Browser")`를 가져야 주소창(TextInput) 포커스에서도 동작한다.

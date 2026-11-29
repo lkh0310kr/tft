@@ -148,6 +148,28 @@ fn main() {
                     Command::CloseTab { id } => adapter::close_tab(id),
                     Command::HideAll => adapter::hide_all(),
                     Command::Print => adapter::print_page(),
+                    Command::SavePdf { path } => adapter::save_pdf(&path),
+                    Command::DragEnter {
+                        x,
+                        y,
+                        paths,
+                        modifiers,
+                    } => adapter::drag_enter(x, y, modifiers, &paths),
+                    Command::DragOver { x, y, modifiers } => adapter::drag_over(x, y, modifiers),
+                    Command::DragLeave => adapter::drag_leave(),
+                    Command::Drop { x, y, modifiers } => adapter::drop_at(x, y, modifiers),
+                    Command::CancelDownload { id } => adapter::cancel_download(id),
+                    Command::JsDialogResult { id, accept, prompt } => {
+                        adapter::js_dialog_result(id, accept, &prompt)
+                    }
+                    Command::AuthResult {
+                        id,
+                        username,
+                        password,
+                    } => adapter::auth_result(id, &username, &password),
+                    Command::PermissionResult { id, accept } => {
+                        adapter::permission_result(id, accept)
+                    }
                     Command::Download { url } => adapter::download(&url),
                     Command::FileDialogResult { id, paths } => {
                         adapter::file_dialog_result(id, paths)
@@ -309,6 +331,7 @@ fn main() {
                 widget_visible: runtime.widget_visible,
                 widget_bounds: runtime.widget_bounds,
                 debug_port: host::with(|s| s.debug_port),
+                progress: runtime.progress,
             };
             if state != last_state {
                 last_state = state.clone();

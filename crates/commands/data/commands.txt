@@ -173,4 +173,5 @@ browser:zoom-out
 browser:zoom-reset
 browser:devtools
 browser:print
+browser:save-pdf
 browser:open-external
