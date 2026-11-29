@@ -175,7 +175,18 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
 | `browser:devtools` | DevTools 패널 (P1) |
 | `browser:open-external` | 시스템 기본 브라우저로 현재 URL 열기 |
 
-기본 hotkey는 `terminal:open` 계열과 겹치지 않게 정한다. 사용자가 `hotkeys.json`으로 바꿀 수 있어야 한다.
+기본 hotkey(TFT 선택, `hotkeys.json`으로 변경 가능):
+
+| keys | command |
+|---|---|
+| `Mod+Shift+B` | `browser:open` (Workspace) |
+| `Mod+L` | `browser:focus-address` (Browser) |
+| `Mod+R` | `browser:reload` (Browser) |
+| `Mod+[` / `Mod+]` | `browser:back` / `browser:forward` (Browser) |
+
+Browser 전용 키는 `Browser` key context에 묶어 editor의 같은 단축키를 빼앗지 않는다. Browser pane의
+루트가 `track_focus` + `key_context("Browser")`를 가져야 주소창(TextInput) 포커스에서도 동작한다.
+찾기(`Mod+F`)는 find UI가 생길 때 P1에서 바인딩한다.
 
 ## 7. 구현 단계
 
@@ -222,6 +233,11 @@ Acceptance
   `TFT.app/Contents/MacOS`에 둔다. helper 이름이 host 실행 파일 이름과 일치해야 한다.
 - `tools/macos-install.sh`는 `CEF_PATH`와 `bundle-cef-app`이 있으면 이 단계를 수행한다.
   없으면 browser host 없이 앱을 만들고, Browser pane은 오류를 보여준다.
+- `cargo run`처럼 bundle 밖에서 실행하면 같은 `target/`의 마지막 staged
+  `target/macos/TFT.app/Contents/MacOS/tft-cef-host`를 쓴다(framework/helper가 그 bundle 안에 있으므로).
+  다른 위치를 쓰려면 `TFT_CEF_HOST`로 host 실행 파일을 지정한다.
+- host가 socket을 열기 전에 죽으면 pane 오류에 host stderr 마지막 줄과 로그 경로
+  (`$TMPDIR/tft-cef-<pid>-<n>.log`)가 함께 표시된다.
 - 서명은 ad-hoc이다. 먼저 bundle 전체를 `--deep`으로(런타임 플래그 없이) 서명하고, 마지막에
   바깥 `TFT.app`만 `--options runtime`으로 다시 서명한다. CEF framework/host/helper에 hardened
   runtime을 주면 host의 library validation이 ad-hoc framework를 "different Team IDs"로 거부하고,

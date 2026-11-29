@@ -81,6 +81,13 @@ pub fn default_hotkeys() -> BTreeMap<&'static str, Vec<Hotkey>> {
     bind(&mut m, "workspace:edit-file-title", &[], "F2");
     bind(&mut m, "app:go-back", &["Mod", "Alt"], "ArrowLeft");
     bind(&mut m, "app:go-forward", &["Mod", "Alt"], "ArrowRight");
+    // TFT's browser pane. `Mod+L`/`Mod+R`/`Mod+[`/`Mod+]` are bound in the
+    // Browser key context so they do not take editor shortcuts.
+    bind(&mut m, "browser:open", &["Mod", "Shift"], "B");
+    bind(&mut m, "browser:back", &["Mod"], "[");
+    bind(&mut m, "browser:forward", &["Mod"], "]");
+    bind(&mut m, "browser:reload", &["Mod"], "R");
+    bind(&mut m, "browser:focus-address", &["Mod"], "L");
     m
 }
 

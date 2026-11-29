@@ -2,7 +2,7 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -30,16 +30,18 @@ impl BrowserClient {
         let base = std::env::temp_dir().join(format!("tft-cef-{}-{id}", std::process::id()));
         let socket_path = base.with_extension("sock");
         let frame_hint = base.with_extension("frame");
+        let log_path = base.with_extension("log");
         let _ = std::fs::remove_file(&socket_path);
         let _ = std::fs::remove_file(&frame_hint);
+        let _ = std::fs::remove_file(&log_path);
 
         let mut child = Command::new(&host)
             .env("TFT_CEF_SOCKET", &socket_path)
             .env("TFT_CEF_FRAME", &frame_hint)
             .env("TFT_CEF_URL", initial_url)
             .stdin(Stdio::null())
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit())
+            .stdout(Stdio::null())
+            .stderr(host_stderr(&log_path))
             .spawn()
             .map_err(|error| format!("could not start {}: {error}", host.display()))?;
 
@@ -48,11 +50,17 @@ impl BrowserClient {
             match UnixStream::connect(&socket_path) {
                 Ok(stream) => break stream,
                 Err(error) => {
-                    if Instant::now() >= deadline {
+                    let exited = child.try_wait().ok().flatten();
+                    if exited.is_some() || Instant::now() >= deadline {
                         let _ = child.kill();
+                        let reason = match exited {
+                            Some(status) => format!("CEF host exited ({status})"),
+                            None => "CEF host did not answer".to_string(),
+                        };
                         return Err(format!(
-                            "CEF host did not answer on {}: {error}",
-                            socket_path.display()
+                            "{reason}: {}: {error}{}",
+                            socket_path.display(),
+                            log_tail(&log_path)
                         ));
                     }
                     std::thread::sleep(Duration::from_millis(20));
@@ -155,12 +163,60 @@ fn write_command(mut stream: &UnixStream, command: &HostCommand) -> std::io::Res
     stream.write_all(line.as_bytes())
 }
 
+fn host_stderr(path: &Path) -> Stdio {
+    match std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        Ok(file) => Stdio::from(file),
+        Err(_) => Stdio::inherit(),
+    }
+}
+
+/// The last few host stderr lines, for the error the pane shows when the host
+/// never binds its socket (usually a packaging or signing problem).
+fn log_tail(path: &Path) -> String {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return String::new();
+    };
+    let text = text.trim();
+    if text.is_empty() {
+        return format!("\n(host log {} is empty)", path.display());
+    }
+    let tail: Vec<&str> = text.lines().rev().take(6).collect();
+    let tail = tail.into_iter().rev().collect::<Vec<_>>().join("\n");
+    format!("\nhost log {}:\n{tail}", path.display())
+}
+
 fn host_path() -> Result<PathBuf, String> {
+    if let Ok(path) = std::env::var("TFT_CEF_HOST") {
+        let path = PathBuf::from(path);
+        if path.is_file() {
+            return Ok(path);
+        }
+    }
     let exe = std::env::current_exe().map_err(|error| error.to_string())?;
     let dir = exe
         .parent()
         .ok_or_else(|| "the executable has no parent directory".to_string())?;
     let sibling = dir.join("tft-cef-host");
+    // A packaged TFT has the framework next to `Contents/MacOS`. An
+    // unbundled `cargo run` sibling has no framework, so use the host from
+    // the last `tools/macos-install.sh` bundle when there is one.
+    let framework = dir
+        .parent()
+        .map(|contents| contents.join("Frameworks/Chromium Embedded Framework.framework"));
+    if sibling.is_file() && framework.is_some_and(|framework| framework.is_dir()) {
+        return Ok(sibling);
+    }
+    if let Some(staged) = dir
+        .parent()
+        .map(|target| target.join("macos/TFT.app/Contents/MacOS/tft-cef-host"))
+        .filter(|staged| staged.is_file())
+    {
+        return Ok(staged);
+    }
     if sibling.is_file() {
         return Ok(sibling);
     }

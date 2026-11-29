@@ -632,6 +632,8 @@ impl Render for BrowserView {
             .size_full()
             .flex()
             .flex_col()
+            .track_focus(&self.focus)
+            .key_context("Browser")
             .bg(tokens.background_primary)
             .text_color(tokens.text_normal)
             .child(toolbar)

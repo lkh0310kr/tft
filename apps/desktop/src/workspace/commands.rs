@@ -287,18 +287,26 @@ pub const RUNNABLE: &[&str] = &[
 /// Binds every runnable command's hotkeys in the Workspace context and the reading
 /// view's scroll keys; call once at startup with `hotkeys.json` applied.
 pub fn bind_keys(cx: &mut App, registry: &CommandRegistry) {
-    let ctx = Some("Workspace");
+    let workspace = Some("Workspace");
     let bindings: Vec<KeyBinding> = RUNNABLE
         .iter()
         .filter_map(|id| registry.get(id))
         .flat_map(|c| {
-            c.hotkeys.iter().filter_map(|h| {
+            // Browser navigation keys only apply while the Browser pane owns
+            // the keyboard; `browser:open`/`new` stay workspace-wide.
+            let ctx = match c.id.as_str() {
+                "browser:open" | "browser:new" => workspace,
+                id if id.starts_with("browser:") => Some("Browser"),
+                _ => workspace,
+            };
+            c.hotkeys.iter().filter_map(move |h| {
                 let keys = keystroke(h)?;
                 Some(KeyBinding::new(&keys, RunCommand { id: c.id.clone() }, ctx))
             })
         })
         .collect();
     cx.bind_keys(bindings);
+    let ctx = Some("Workspace");
     // The view zoom keys are Obsidian's View-menu accelerators (Ctrl+=/-/0),
     // not command hotkeys; bound here so the registry shows them unbound, and
     // a canvas or graph keeps these keys for its own zoom.
@@ -350,20 +358,6 @@ pub fn bind_keys(cx: &mut App, registry: &CommandRegistry) {
             "ctrl-shift-`",
             RunCommand {
                 id: "terminal:new".into(),
-            },
-            Some("Workspace"),
-        ),
-        KeyBinding::new(
-            "secondary-shift-b",
-            RunCommand {
-                id: "browser:open".into(),
-            },
-            Some("Workspace"),
-        ),
-        KeyBinding::new(
-            "secondary-l",
-            RunCommand {
-                id: "browser:focus-address".into(),
             },
             Some("Workspace"),
         ),
