@@ -94,14 +94,15 @@ impl Workspace {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default()
             .into();
-        self.vault_session.loading = Some(format!("Indexing {}…", root.display()).into());
-        self.feedback.set_status("Indexing vault");
+        self.vault_session.loading = Some(format!("Opening {}…", root.display()).into());
+        self.feedback.set_status("Opening vault");
         // Restoring may make tab groups, and a group's editor needs the window, so the
-        // vault comes back in it.
+        // vault comes back in it. Only the folder walk happens here; note text is
+        // indexed in the background once the window is usable.
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { VaultState::load(&root) })
+                .spawn(async move { VaultState::load_shell(&root) })
                 .await;
             this.update_in(cx, |ws, window, cx| match result {
                 Ok(state) => ws.set_state(state, record, window, cx),
@@ -261,12 +262,17 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.vault_session.loading = None;
-        self.feedback.set_status(format!(
-            "{} files, {} notes indexed in {:.0} ms",
-            state.vault().files().len(),
-            state.cache().len(),
-            state.index_ms
-        ));
+        if state.is_indexing() {
+            self.feedback
+                .set_status(format!("Indexing {} notes…", state.index_total()));
+        } else {
+            self.feedback.set_status(format!(
+                "{} files, {} notes indexed in {:.0} ms",
+                state.vault().files().len(),
+                state.cache().len(),
+                state.index_ms()
+            ));
+        }
         // A config that would not parse is being stood in for by its
         // defaults, and Settings will refuse to write it. Say so once, on
         // the way in, rather than leaving a tab that looks merely wrong.
@@ -308,6 +314,82 @@ impl Workspace {
         } else {
             self.restore_layout(&state, window, cx);
         }
+        self.start_background_index(state.clone(), cx);
+        cx.notify();
+    }
+
+    /// Indexes the shell's notes in chunks off the UI thread, reporting
+    /// progress in the status text and the sidebar. Every step checks that
+    /// this is still the open vault, so a switch cannot have an old index
+    /// write over the new one or refresh its views.
+    fn start_background_index(&mut self, state: Arc<VaultState>, cx: &mut Context<Self>) {
+        if !state.is_indexing() {
+            return;
+        }
+        let paths = state.markdown_paths();
+        cx.spawn(async move |this, cx| {
+            const CHUNK: usize = 256;
+            for chunk in paths.chunks(CHUNK) {
+                let batch = chunk.to_vec();
+                let task_state = state.clone();
+                cx.background_executor()
+                    .spawn(async move { task_state.index_batch(&batch) })
+                    .await;
+                let current = this
+                    .update(cx, |ws, cx| {
+                        if !ws.index_is_current(&state) {
+                            return false;
+                        }
+                        let (done, total) = state.index_progress().unwrap_or((0, 0));
+                        ws.feedback
+                            .set_status(format!("Indexing notes… {done}/{total}"));
+                        cx.notify();
+                        true
+                    })
+                    .unwrap_or(false);
+                if !current {
+                    return;
+                }
+            }
+            state.complete_index(state.load_started.elapsed());
+            this.update(cx, |ws, cx| ws.finish_indexing(&state, cx))
+                .ok();
+        })
+        .detach();
+    }
+
+    /// Whether `state` is still the vault this window has open.
+    fn index_is_current(&self, state: &Arc<VaultState>) -> bool {
+        self.vault_session
+            .state
+            .as_ref()
+            .is_some_and(|current| Arc::ptr_eq(current, state))
+    }
+
+    /// The background index reached its last note: refresh everything that
+    /// was reading a partial cache, and rebuild the open note so its links
+    /// resolve now.
+    fn finish_indexing(&mut self, state: &Arc<VaultState>, cx: &mut Context<Self>) {
+        if !self.index_is_current(state) {
+            return;
+        }
+        self.refresh_vault_views(cx);
+        if let Some(current) = self.active_group_state.current.clone() {
+            // A dirty buffer is not the file: rebuilding would read the disk
+            // over it (or report an external change that did not happen).
+            // Its links catch up on the next save and watcher pass.
+            let dirty = self.active_editor().read(cx).is_dirty();
+            if !dirty && FileKind::from_path(&current) == FileKind::Markdown {
+                self.show_file(&current, state, cx);
+            }
+        }
+        // `show_file` reports the path; the index result is the more useful line.
+        self.feedback.set_status(format!(
+            "{} files, {} notes indexed in {:.0} ms",
+            state.vault().files().len(),
+            state.cache().len(),
+            state.index_ms()
+        ));
         cx.notify();
     }
 
@@ -363,6 +445,9 @@ impl Workspace {
             }
         };
         self.vault_session.watcher = Some(watcher);
+        // The loop belongs to this vault: events that were queued when
+        // another vault opened must not be applied to the new session.
+        let watched = state.clone();
         cx.spawn(async move |this, cx| loop {
             cx.background_executor()
                 .timer(Duration::from_millis(300))
@@ -379,10 +464,14 @@ impl Workspace {
             }
             paths.sort();
             paths.dedup();
-            if this
-                .update(cx, |ws, cx| ws.files_changed(paths, cx))
-                .is_err()
-            {
+            let applied = this.update(cx, |ws, cx| {
+                if !ws.index_is_current(&watched) {
+                    return false;
+                }
+                ws.files_changed(paths, cx);
+                true
+            });
+            if !matches!(applied, Ok(true)) {
                 break;
             }
         })
@@ -584,5 +673,15 @@ impl Workspace {
 
     pub fn is_loaded(&self) -> bool {
         self.vault_session.state.is_some()
+    }
+
+    /// Whether the vault's notes have finished indexing. `is_loaded` turns
+    /// true as soon as the shell is open; control clients that need search
+    /// and the graph to be complete wait for this too.
+    pub fn is_indexed(&self) -> bool {
+        self.vault_session
+            .state
+            .as_ref()
+            .is_some_and(|state| !state.is_indexing())
     }
 }

@@ -488,7 +488,8 @@ pub fn run() {
             .expect("window update");
         cx.activate(true);
 
-        // The vault indexes in the background; open the requested note once it lands.
+        // The vault shell opens first and notes index behind it, so the
+        // requested note can open as soon as the tree is known.
         if synthetic.is_none() {
             cx.spawn(async move |cx| loop {
                 cx.background_executor()

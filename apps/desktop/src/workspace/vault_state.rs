@@ -2,9 +2,10 @@ use crate::reading;
 use crate::settings::SettingChange;
 use rayon::prelude::*;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock, RwLockReadGuard};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tft_cache::{index_markdown, CachedMetadata, LinkFormat, MetadataCache};
 use tft_formats::config::{
     AppConfig, AppearanceConfig, PagePreviewConfig, PropertyTypes, SwitcherConfig,
@@ -36,7 +37,35 @@ pub struct VaultState {
     /// Config files that would not parse; the app runs on defaults for them
     /// and refuses to write over what the user had.
     pub unreadable_configs: Vec<String>,
-    pub index_ms: f64,
+    /// How far the background note index has got, for the inline progress
+    /// label. The shell is usable while this is still counting up.
+    index_progress: IndexProgress,
+    /// Milliseconds from opening the folder to the last note indexed.
+    index_ms: AtomicU64,
+    /// When the folder was opened; the completion message measures from here.
+    pub(super) load_started: Instant,
+}
+
+/// Atomically readable progress for the background note index.
+#[derive(Default)]
+struct IndexProgress {
+    total: AtomicUsize,
+    done: AtomicUsize,
+    active: AtomicBool,
+}
+
+/// One note read off the UI thread: its path, record, text, and the mtime
+/// the bytes were read at.
+type ReadNote = (String, CachedMetadata, Arc<String>, u64);
+
+/// Milliseconds since the Unix epoch, matching `VaultFile::mtime`.
+fn file_mtime_ms(path: &Path) -> u64 {
+    std::fs::metadata(path)
+        .ok()
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 /// One re-read note: its path and, for markdown, the new record and text.
@@ -70,7 +99,11 @@ pub struct RenameOutcome {
 }
 
 impl VaultState {
-    pub fn load(root: &PathBuf) -> Result<VaultState, String> {
+    /// Opens the vault shell: the folder walk, the config files, and the
+    /// node graph. Note text and metadata are indexed afterwards by
+    /// [`Self::index_batch`], so a window can open on the tree and a note
+    /// while that still runs.
+    pub fn load_shell(root: &PathBuf) -> Result<VaultState, String> {
         let started = Instant::now();
         let vault = Vault::open(root).map_err(|e| e.to_string())?;
         // A config that will not parse falls back to defaults so one broken
@@ -97,24 +130,13 @@ impl VaultState {
         let property_types = vault.property_types();
         note("types.json", property_types.as_ref().err());
         let property_types = property_types.unwrap_or_default();
-        let notes: Vec<String> = vault.markdown_files().map(|f| f.path.clone()).collect();
-        let loaded: Vec<(String, CachedMetadata, Arc<String>)> = notes
-            .par_iter()
-            .map(|path| {
-                let text = std::fs::read_to_string(vault.absolute(path)).unwrap_or_default();
-                let meta = index_markdown(&text);
-                (path.clone(), meta, Arc::new(text))
-            })
-            .collect();
-        let mut texts = HashMap::with_capacity(loaded.len());
-        let metas: Vec<(String, CachedMetadata)> = loaded
-            .into_iter()
-            .map(|(path, meta, text)| {
-                texts.insert(path.clone(), text);
-                (path, meta)
-            })
-            .collect();
-        let cache = MetadataCache::new(vault.link_resolver(), metas);
+        let note_count = vault.markdown_files().count();
+        // The resolver already knows every path in the folder, including
+        // attachments, so a partial cache resolves the notes it has.
+        let cache = MetadataCache::new(
+            vault.link_resolver(),
+            std::iter::empty::<(String, CachedMetadata)>(),
+        );
         let mut data = tft_app::VaultData::new(vault.root().to_string_lossy());
         vault.apply_snapshot(&mut data);
         let state = VaultState {
@@ -122,7 +144,7 @@ impl VaultState {
             vault: RwLock::new(vault),
             data: RwLock::new(data),
             cache: RwLock::new(cache),
-            texts: RwLock::new(texts),
+            texts: RwLock::new(HashMap::new()),
             excluded: RwLock::new(ExcludeFilters::new(&[] as &[String])),
             app: RwLock::new(app),
             appearance: RwLock::new(appearance),
@@ -130,10 +152,128 @@ impl VaultState {
             page_preview: RwLock::new(page_preview),
             property_types: RwLock::new(property_types),
             unreadable_configs: unreadable,
-            index_ms: started.elapsed().as_secs_f64() * 1000.0,
+            index_progress: IndexProgress::default(),
+            index_ms: AtomicU64::new(0),
+            load_started: started,
         };
+        state.begin_index(note_count);
         state.verify_data()?;
+        if note_count == 0 {
+            state.complete_index(started.elapsed());
+        }
         Ok(state)
+    }
+
+    /// Opens a vault and indexes every note before returning. The Desktop
+    /// window opens the shell and indexes in the background instead; tests
+    /// want the finished state in one call.
+    #[cfg(test)]
+    pub fn load(root: &PathBuf) -> Result<VaultState, String> {
+        let state = VaultState::load_shell(root)?;
+        if state.is_indexing() {
+            let paths = state.markdown_paths();
+            state.index_batch(&paths);
+            state.complete_index(state.load_started.elapsed());
+        }
+        Ok(state)
+    }
+
+    /// The markdown paths the initial index walks, in vault order.
+    pub fn markdown_paths(&self) -> Vec<String> {
+        self.vault()
+            .markdown_files()
+            .map(|f| f.path.clone())
+            .collect()
+    }
+
+    /// Whether the background index is still running.
+    pub fn is_indexing(&self) -> bool {
+        self.index_progress.active.load(Ordering::Acquire)
+    }
+
+    /// Notes still to index, for the pre-index status line.
+    pub fn index_total(&self) -> usize {
+        self.index_progress.total.load(Ordering::Relaxed)
+    }
+
+    /// `(indexed, total)` while the background index runs; `None` once it
+    /// has finished.
+    pub fn index_progress(&self) -> Option<(usize, usize)> {
+        self.is_indexing().then(|| {
+            (
+                self.index_progress.done.load(Ordering::Relaxed),
+                self.index_progress.total.load(Ordering::Relaxed),
+            )
+        })
+    }
+
+    /// Milliseconds from opening the folder to the last note indexed.
+    pub fn index_ms(&self) -> f64 {
+        self.index_ms.load(Ordering::Relaxed) as f64
+    }
+
+    fn begin_index(&self, total: usize) {
+        self.index_progress.total.store(total, Ordering::Relaxed);
+        self.index_progress.done.store(0, Ordering::Relaxed);
+        self.index_progress
+            .active
+            .store(total > 0, Ordering::Release);
+    }
+
+    pub(super) fn complete_index(&self, elapsed: Duration) {
+        self.index_ms
+            .store(elapsed.as_millis() as u64, Ordering::Relaxed);
+        self.index_progress.active.store(false, Ordering::Release);
+    }
+
+    /// Reads and indexes one batch of notes off the UI thread. A note whose
+    /// file changed after the batch read it is left to the watcher, which
+    /// has the newer bytes; a note that is gone is not put back.
+    pub fn index_batch(&self, paths: &[String]) -> usize {
+        let loaded: Vec<ReadNote> = paths
+            .par_iter()
+            .map(|path| {
+                let absolute = self.root.join(path);
+                let before = file_mtime_ms(&absolute);
+                let text = std::fs::read_to_string(&absolute).unwrap_or_default();
+                let after = file_mtime_ms(&absolute);
+                (
+                    path.clone(),
+                    index_markdown(&text),
+                    Arc::new(text),
+                    before.max(after),
+                )
+            })
+            .collect();
+        // The vault's file records are sorted and carry the mtime of the
+        // bytes the watcher last saw. Anything newer than what this batch
+        // read (or gone entirely) is already somebody else's to index.
+        let current: Vec<Option<u64>> = {
+            let vault = self.vault();
+            paths
+                .iter()
+                .map(|path| {
+                    vault
+                        .files()
+                        .binary_search_by(|f| f.path.as_str().cmp(path.as_str()))
+                        .ok()
+                        .map(|ix| vault.files()[ix].mtime)
+                })
+                .collect()
+        };
+        let mut cache = self.cache.write().unwrap_or_else(|e| e.into_inner());
+        let mut texts = self.texts.write().unwrap_or_else(|e| e.into_inner());
+        for ((path, meta, text, read_mtime), disk_mtime) in loaded.into_iter().zip(current) {
+            if !matches!(disk_mtime, Some(m) if m <= read_mtime) {
+                continue;
+            }
+            cache.insert_file(path.clone(), meta);
+            texts.insert(path, text);
+        }
+        self.index_progress
+            .done
+            .fetch_add(paths.len(), Ordering::Relaxed);
+        paths.len()
     }
 
     pub fn property_types(&self) -> RwLockReadGuard<'_, PropertyTypes> {
@@ -663,5 +803,59 @@ impl reading::EmbedSource for VaultState {
 
     fn absolute(&self, path: &str) -> PathBuf {
         self.vault().absolute(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A two-note vault, with the shell opened but nothing indexed yet.
+    fn shell() -> (tempfile::TempDir, VaultState) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".tft")).unwrap();
+        std::fs::write(dir.path().join("A.md"), "# A\n\nSee [[B]].\n").unwrap();
+        std::fs::write(dir.path().join("B.md"), "# B\n").unwrap();
+        let state = VaultState::load_shell(&dir.path().to_path_buf()).unwrap();
+        (dir, state)
+    }
+
+    /// The window gets the file list and a usable note before any note is
+    /// parsed; the cache fills in batch by batch.
+    #[test]
+    fn the_shell_opens_before_notes_are_indexed() {
+        let (_dir, state) = shell();
+        assert!(state.is_indexing());
+        assert_eq!(state.index_progress(), Some((0, 2)));
+        assert_eq!(state.vault().files().len(), 2, "the tree is already known");
+        assert!(state.cache().is_empty());
+        assert!(state.texts().is_empty());
+
+        let paths = state.markdown_paths();
+        state.index_batch(&paths);
+        assert_eq!(state.index_progress(), Some((2, 2)));
+        assert_eq!(state.cache().len(), 2);
+        assert_eq!(state.texts().len(), 2);
+        assert_eq!(state.cache().resolve("B", "A.md"), Some("B.md"));
+
+        state.complete_index(state.load_started.elapsed());
+        assert!(!state.is_indexing());
+        assert_eq!(state.index_progress(), None);
+    }
+
+    /// A note deleted while its batch was queued stays deleted: the batch
+    /// does not put a stale record back into the cache.
+    #[test]
+    fn a_note_removed_while_indexing_is_not_put_back() {
+        let (dir, state) = shell();
+        let paths = state.markdown_paths();
+        std::fs::remove_file(dir.path().join("B.md")).unwrap();
+        state.apply(&[dir.path().join("B.md")]);
+
+        state.index_batch(&paths);
+        assert!(state.cache().file("B.md").is_none());
+        assert!(!state.texts().contains_key("B.md"));
+        assert!(state.cache().file("A.md").is_some());
+        assert_eq!(state.index_progress(), Some((2, 2)));
     }
 }

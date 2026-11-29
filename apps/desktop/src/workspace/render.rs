@@ -687,13 +687,10 @@ impl Render for Workspace {
         // (`New tab - <vault> - Obsidian 1.14.5`).
         let title = self.window_leaf_title(&self.layout_tree);
 
-        let main_body: gpui::AnyElement = if let Some(loading) = &self.vault_session.loading {
-            div()
-                .p_4()
-                .text_color(theme.tokens.text_muted)
-                .child(loading.clone())
-                .into_any_element()
-        } else {
+        // The shell draws at once: the folder walk installs the vault, and
+        // notes fill in behind it with progress in the sidebar rather than a
+        // splash that hides the workspace.
+        let main_body: gpui::AnyElement = {
             let tree = self.layout_tree.clone();
             self.render_layout(&tree, &mut Vec::new(), None, frame, &theme, cx)
         };
@@ -718,6 +715,11 @@ impl Render for Workspace {
         // A pane whose plugin is off has no tab, so it cannot be the one
         // showing.
         let left_body: gpui::AnyElement = self.explorer.clone().into_any_element();
+        let index_progress = self
+            .vault_session
+            .state
+            .as_ref()
+            .and_then(|state| state.index_progress());
         let dock_width = tft_app::ui::workspace_dock_width_for_viewport(
             self.left_dock.width as f32,
             f32::from(window.bounds().size.width),
@@ -734,6 +736,21 @@ impl Render for Workspace {
                     div().id("left-dock-space").flex_1().h_full(),
                     frameless,
                 ))
+                // The background index is not a splash: it reports here,
+                // beside the Files header, while the tree and notes work.
+                .when_some(index_progress, |d, (done, total)| {
+                    d.child(
+                        div()
+                            .flex_shrink_0()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .whitespace_nowrap()
+                            .text_size(px(crate::theme::FONT_UI_SMALL))
+                            .text_color(theme.tokens.text_muted)
+                            .child(format!("Indexing {done}/{total}")),
+                    )
+                })
                 // The toggle sits at the right end, against the dock's edge.
                 .child(self.sidebar_toggle(&theme, cx)),
             left_body,

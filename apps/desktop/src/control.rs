@@ -843,12 +843,14 @@ fn wait_loaded(ctl: &mut Ctl, id: u64, timeout_ms: u64, reply: mpsc::Sender<Stri
         .spawn(async move |cx| {
             let deadline = wait_deadline(timeout_ms);
             loop {
-                // "Loaded" has to mean "finished opening": the vault indexes
-                // on a background thread and the startup flags only run once
-                // it lands, so a client that answered to `is_loaded` alone
-                // would read the window mid-arrangement and see no open note.
+                // "Loaded" has to mean "finished opening": the window opens on
+                // the folder walk, then indexes notes in the background, so a
+                // client that answered to `is_loaded` alone would read it with
+                // search and the graph still filling in.
                 let ready = win
-                    .update(cx, |ws, _, _| ws.is_loaded() && ws.is_started())
+                    .update(cx, |ws, _, _| {
+                        ws.is_loaded() && ws.is_started() && ws.is_indexed()
+                    })
                     .unwrap_or(false);
                 let timed_out = !ready && Instant::now() >= deadline;
                 if ready || timed_out {
