@@ -200,6 +200,7 @@ impl Workspace {
         match mode {
             ViewMode::Search => MainView::Search,
             ViewMode::Terminal => MainView::Terminal,
+            ViewMode::Browser => MainView::Browser,
             ViewMode::Graph => MainView::Graph,
             _ if canvas => MainView::Canvas,
             _ if pdf => MainView::Pdf,
@@ -510,6 +511,20 @@ impl Workspace {
                         .justify_center()
                         .text_color(theme.tokens.text_muted)
                         .child("The terminal is not running")
+                        .into_any_element()
+                }),
+            MainView::Browser => self
+                .browser
+                .view()
+                .map(|view| view.into_any_element())
+                .unwrap_or_else(|| {
+                    div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_color(theme.tokens.text_muted)
+                        .child("The browser is starting")
                         .into_any_element()
                 }),
             MainView::Canvas => view.canvas.clone().into_any_element(),

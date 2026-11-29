@@ -1,0 +1,15 @@
+[package]
+name = "browser"
+description = "Browser pane state and address-bar input, independent of the embedded engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "tft_browser"
+
+[dependencies]
+serde.workspace = true

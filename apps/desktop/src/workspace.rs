@@ -104,6 +104,8 @@ mod settings_window;
 use settings_window::SettingsWindowState;
 mod terminal;
 use terminal::TerminalPaneState;
+mod browser;
+use browser::BrowserPaneState;
 mod subscriptions;
 mod tab_strip;
 mod uri_handler;
@@ -174,6 +176,7 @@ enum MainView {
     Graph,
     Search,
     Terminal,
+    Browser,
     Canvas,
     Pdf,
     /// A `release-notes` leaf: this build's notes in a reading view of their own.
@@ -190,6 +193,7 @@ impl MainView {
             MainView::Graph => "graph",
             MainView::Search => "search",
             MainView::Terminal => "terminal",
+            MainView::Browser => "browser",
             MainView::Canvas => "canvas",
             MainView::Pdf => "pdf",
             MainView::ReleaseNotes => "release-notes",
@@ -222,6 +226,8 @@ pub struct Workspace {
     command_palette: Entity<CommandPalette>,
     /// The shell pane and its PTY session, spawned by `terminal:open`.
     terminal: TerminalPaneState,
+    /// The Chromium surface shared by `browser:open` tabs.
+    browser: BrowserPaneState,
     chooser: Entity<Chooser>,
     /// Attachment import and download modal lifecycle.
     attachments: attachments::AttachmentState,
@@ -358,6 +364,7 @@ impl Workspace {
             switcher,
             command_palette,
             terminal: TerminalPaneState::default(),
+            browser: BrowserPaneState::default(),
             chooser,
             attachments: attachments::AttachmentState::default(),
             render_requests: RenderRequests::default(),

@@ -67,6 +67,11 @@ impl Workspace {
         if painted != MainView::Terminal && self.terminal.any_focus(window, cx) {
             return true;
         }
+        if let Some(handle) = self.browser.focus_handle(cx) {
+            if unpainted(MainView::Browser, &handle) {
+                return true;
+            }
+        }
         if unpainted(
             MainView::Editor,
             self.active_editor().read(cx).focus_handle_ref(),
@@ -111,6 +116,10 @@ impl Workspace {
             MainView::Search => self.search.focus_handle(cx),
             MainView::Terminal => self
                 .terminal_focus(cx)
+                .unwrap_or_else(|| self.focus.handle.clone()),
+            MainView::Browser => self
+                .browser
+                .focus_handle(cx)
                 .unwrap_or_else(|| self.focus.handle.clone()),
             MainView::Canvas => self.active_canvas().focus_handle(cx),
             MainView::Pdf => self.active_pdf().focus_handle(cx),
@@ -345,6 +354,7 @@ impl Workspace {
             "graph" => MainView::Graph,
             "search" => MainView::Search,
             "terminal" => MainView::Terminal,
+            "browser" => MainView::Browser,
             "canvas" => MainView::Canvas,
             "pdf" => MainView::Pdf,
             "release-notes" => MainView::ReleaseNotes,

@@ -10351,6 +10351,7 @@ impl WebWorkspace {
             ViewMode::Graph => "graph",
             ViewMode::Search => "search",
             ViewMode::Terminal => "terminal",
+            ViewMode::Browser => "browser",
         });
         let state = js_sys::Object::new();
         let tree_paths = js_sys::Array::new();

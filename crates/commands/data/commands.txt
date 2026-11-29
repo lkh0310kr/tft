@@ -157,3 +157,13 @@ terminal:new
 terminal:toggle
 terminal:close
 terminal:rename
+browser:open
+browser:new
+browser:toggle
+browser:close
+browser:back
+browser:forward
+browser:reload
+browser:focus-address
+browser:find
+browser:open-external

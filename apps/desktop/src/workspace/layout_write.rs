@@ -144,9 +144,11 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
     let (mode, source) = match tab.mode {
         ViewMode::Reading => ("preview", false),
         ViewMode::Source => ("source", true),
-        ViewMode::LivePreview | ViewMode::Graph | ViewMode::Search | ViewMode::Terminal => {
-            ("source", false)
-        }
+        ViewMode::LivePreview
+        | ViewMode::Graph
+        | ViewMode::Search
+        | ViewMode::Terminal
+        | ViewMode::Browser => ("source", false),
     };
     let title = tab.title();
     let mut leaf = tab
@@ -168,6 +170,7 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
                 (None, _) if release_notes::version_of(tab).is_some() => {
                     view == Some(release_notes::VIEW_TYPE)
                 }
+                (None, ViewMode::Browser) => view == Some("browser"),
                 (None, _) => view == Some("empty"),
             }
         })
@@ -200,6 +203,31 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
                 "type": "leaf",
                 "state": {"type": "empty", "state": {}, "icon": "lucide-file", "title": title},
             }),
+            (None, ViewMode::Browser) => {
+                let url = tab
+                    .view_state
+                    .as_ref()
+                    .and_then(|state| state.get("url"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("about:blank");
+                let title = tab
+                    .view_state
+                    .as_ref()
+                    .and_then(|state| state.get("title"))
+                    .and_then(Value::as_str)
+                    .filter(|title| !title.trim().is_empty())
+                    .unwrap_or(title.as_str());
+                json!({
+                    "id": leaf_id(),
+                    "type": "leaf",
+                    "state": {
+                        "type": "browser",
+                        "state": {"url": url, "title": title},
+                        "icon": "lucide-globe",
+                        "title": title,
+                    },
+                })
+            }
             (None, _) => json!({
                 "id": leaf_id(),
                 "type": "leaf",

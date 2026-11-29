@@ -1,0 +1,572 @@
+use cef::{
+    api_hash, args::Args, cookie_manager_get_global_manager, do_message_loop_work, execute_process,
+    initialize as cef_initialize, shutdown, sys, App, BrowserHost, CefString, CompositionUnderline,
+    CompositionUnderlineStyle, ImplBrowser, ImplBrowserHost, ImplCommandLine, ImplCookieManager,
+    ImplFrame, LogSeverity, MouseButtonType, MouseEvent, PaintElementType, Range, Settings,
+};
+
+use crate::host::{self, with, Which};
+use crate::keys;
+use crate::types::{
+    BrowserCommand, BrowserTarget, CursorIcon, RuntimeState, SurfaceSnapshot, SurfaceTarget,
+};
+
+fn vkey(key: &str) -> Option<i32> {
+    Some(match key {
+        "backspace" => 8,
+        "tab" => 9,
+        "enter" => 13,
+        "escape" => 27,
+        "space" => 32,
+        "pageup" => 33,
+        "pagedown" => 34,
+        "end" => 35,
+        "home" => 36,
+        "left" => 37,
+        "up" => 38,
+        "right" => 39,
+        "down" => 40,
+        "delete" => 46,
+        _ => return None,
+    })
+}
+
+impl BrowserTarget {
+    fn which(self) -> Which {
+        match self {
+            Self::Main => Which::Main,
+            Self::Popup => Which::Popup,
+        }
+    }
+}
+
+impl SurfaceTarget {
+    fn index(self) -> usize {
+        match self {
+            Self::Main => 0,
+            Self::Popup => 1,
+            Self::Widget => 2,
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn load_framework() -> cef::library_loader::LibraryLoader {
+    let loader = cef::library_loader::LibraryLoader::new(&std::env::current_exe().unwrap(), false);
+    assert!(
+        loader.load(),
+        "CEF framework load failed (run from the bundled .app)"
+    );
+    loader
+}
+
+pub fn args() -> Args {
+    Args::new()
+}
+
+pub fn make_app() -> App {
+    host::make_app()
+}
+
+pub fn verify_api_version() {
+    let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
+}
+
+pub fn run_subprocess(args: &Args, app: &mut App) -> (bool, i32) {
+    let command_line = args.as_cmd_line().unwrap();
+    let is_browser = command_line.has_switch(Some(&CefString::from("type"))) != 1;
+    let result = execute_process(Some(args.as_main_args()), Some(app), std::ptr::null_mut());
+    (is_browser, result)
+}
+
+pub fn initialize(args: &Args, app: &mut App) -> bool {
+    let data_dir = {
+        #[cfg(target_os = "windows")]
+        {
+            std::path::PathBuf::from(
+                std::env::var_os("LOCALAPPDATA").expect("LOCALAPPDATA not set"),
+            )
+            .join("TFT/browser")
+        }
+
+        #[cfg(target_os = "macos")]
+        {
+            std::path::PathBuf::from(std::env::var_os("HOME").expect("HOME not set"))
+                .join("Library/Application Support/TFT/browser")
+        }
+
+        #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+        {
+            std::path::PathBuf::from(
+                std::env::var_os("XDG_DATA_HOME")
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(|| {
+                        std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+                            .join(".local/share")
+                    }),
+            )
+            .join("tft/browser")
+        }
+    };
+
+    let cache = data_dir.join("cef-cache");
+    let log_dir = data_dir.join("logs");
+    if std::fs::create_dir_all(&cache).is_err() || std::fs::create_dir_all(&log_dir).is_err() {
+        return false;
+    }
+
+    let cache = cache.to_string_lossy().into_owned();
+    let log_file = log_dir.join("cef.log");
+    let log_file = log_file.to_string_lossy().into_owned();
+    let settings = Settings {
+        windowless_rendering_enabled: true as _,
+        external_message_pump: true as _,
+        // The sandbox needs a signed helper with entitlements; P0 uses the
+        // unsandboxed embedded browser, as the feasibility spike did.
+        no_sandbox: true as _,
+        root_cache_path: CefString::from(cache.as_str()),
+        cache_path: CefString::from(cache.as_str()),
+        log_file: CefString::from(log_file.as_str()),
+        log_severity: LogSeverity::INFO,
+        ..Default::default()
+    };
+    let initialized = cef_initialize(
+        Some(args.as_main_args()),
+        Some(&settings),
+        Some(app),
+        std::ptr::null_mut(),
+    );
+    initialized == 1
+}
+
+pub fn message_loop_work() {
+    do_message_loop_work();
+}
+
+pub fn flush_cookies() {
+    if let Some(manager) = cookie_manager_get_global_manager(None) {
+        manager.flush_store(None);
+    }
+}
+
+pub fn shutdown_runtime() {
+    shutdown();
+}
+
+pub fn is_ready() -> bool {
+    with(|state| state.ready)
+}
+
+pub fn ensure_browser(initial_url: &str) -> bool {
+    if with(|state| state.create_requested) {
+        return true;
+    }
+    if !with(|state| state.ready) {
+        return false;
+    }
+    let created = host::create_main_browser(initial_url);
+    if created {
+        with(|state| state.create_requested = true);
+    }
+    created
+}
+
+pub fn ensure_main_browser(initial_url: &str) {
+    let _ = ensure_browser(initial_url);
+}
+
+pub fn revision() -> u64 {
+    with(|state| {
+        state.surf[0].generation
+            + state.surf[1].generation
+            + state.surf[2].generation
+            + state.widget_visible as u64
+            + state.ui_gen
+    })
+}
+
+pub fn has_popup() -> bool {
+    with(|state| state.popup.is_some())
+}
+
+pub fn popup_size() -> (f32, f32) {
+    with(|state| state.size[1])
+}
+
+pub fn go_back() {
+    if let Some(browser) = with(|s| s.main.clone()) {
+        browser.go_back();
+    }
+}
+
+pub fn go_forward() {
+    if let Some(browser) = with(|s| s.main.clone()) {
+        browser.go_forward();
+    }
+}
+
+pub fn reload() {
+    if let Some(browser) = with(|s| s.main.clone()) {
+        browser.reload();
+    }
+}
+
+pub fn stop_loading() {
+    if let Some(browser) = with(|s| s.main.clone()) {
+        browser.stop_load();
+    }
+}
+
+pub fn focus(focused: bool) {
+    if let Some(host) = host(Which::Main) {
+        host.set_focus(focused as _);
+    }
+}
+
+pub fn frame_ready() -> bool {
+    with(|s| {
+        s.main
+            .as_ref()
+            .and_then(|browser| browser.main_frame())
+            .is_some()
+    })
+}
+
+pub fn state() -> RuntimeState {
+    with(|s| {
+        let cursor = match s.cursor {
+            1 => Some(CursorIcon::Hand),
+            2 => Some(CursorIcon::Text),
+            3 => Some(CursorIcon::Crosshair),
+            _ => None,
+        };
+        RuntimeState {
+            url: s.address.clone(),
+            title: s.title.clone(),
+            loading: s.loading.0,
+            can_go_back: s.loading.1,
+            can_go_forward: s.loading.2,
+            error: s.load_errors.last().cloned(),
+            cursor,
+            popup_visible: s.popup.is_some(),
+            popup_size: s.size[1],
+            context_menu: s.ctx.clone(),
+            widget_visible: s.widget_visible,
+            widget_bounds: s.widget,
+            revision: s.surf[0].generation
+                + s.surf[1].generation
+                + s.surf[2].generation
+                + s.ui_gen
+                + s.load_events
+                + s.widget_visible as u64,
+        }
+    })
+}
+
+pub fn navigate(url: &str) {
+    let browser = with(|s| s.main.clone());
+    if let Some(browser) = browser {
+        let frame = browser.main_frame();
+        if let Some(frame) = frame {
+            frame.load_url(Some(&CefString::from(url)));
+        }
+    }
+}
+
+fn host(which: Which) -> Option<BrowserHost> {
+    with(|s| match which {
+        Which::Main => s.main.clone(),
+        Which::Popup => s.popup.clone(),
+        Which::Tab => None,
+    })
+    .and_then(|browser| browser.host())
+}
+
+pub fn mouse_button(
+    target: BrowserTarget,
+    x: i32,
+    y: i32,
+    modifiers: u32,
+    mouse_up: bool,
+    right: bool,
+    click_count: usize,
+) {
+    let Some(host) = host(target.which()) else {
+        return;
+    };
+
+    if right {
+        with(|s| s.right_clicks += 1);
+    }
+
+    let event = MouseEvent { x, y, modifiers };
+
+    if !mouse_up {
+        host.set_focus(1);
+    }
+
+    host.send_mouse_click_event(
+        Some(&event),
+        if right {
+            MouseButtonType::RIGHT
+        } else {
+            MouseButtonType::LEFT
+        },
+        mouse_up as _,
+        click_count.max(1) as _,
+    );
+}
+
+pub fn mouse_move(target: BrowserTarget, x: i32, y: i32, modifiers: u32) {
+    let Some(host) = host(target.which()) else {
+        return;
+    };
+
+    with(|s| {
+        s.moves += 1;
+        s.last_move = (x, y, modifiers);
+    });
+
+    host.send_mouse_move_event(Some(&MouseEvent { x, y, modifiers }), 0);
+}
+
+pub fn mouse_wheel(
+    target: BrowserTarget,
+    x: i32,
+    y: i32,
+    modifiers: u32,
+    delta_x: i32,
+    delta_y: i32,
+) {
+    if let Some(host) = host(target.which()) {
+        host.send_mouse_wheel_event(Some(&MouseEvent { x, y, modifiers }), delta_x, delta_y);
+    }
+}
+
+pub fn key_down(
+    target: BrowserTarget,
+    key: &str,
+    platform: bool,
+    shift: bool,
+    control: bool,
+    modifiers: u32,
+    allow_text_input: bool,
+) {
+    let target = target.which();
+
+    let Some(h) = host(target) else {
+        return;
+    };
+
+    let browser = with(|s| {
+        if target == Which::Popup {
+            s.popup.clone()
+        } else {
+            s.main.clone()
+        }
+    });
+
+    if platform {
+        if let Some(frame) = browser.and_then(|b| b.focused_frame().or_else(|| b.main_frame())) {
+            match key {
+                "a" => frame.select_all(),
+                "c" => frame.copy(),
+                "x" => frame.cut(),
+                "v" => frame.paste(),
+                "z" if shift => frame.redo(),
+                "z" => frame.undo(),
+                _ => {
+                    if let Some(vk) = vkey(key) {
+                        keys::send_key(&h, vk, modifiers);
+                    }
+                }
+            }
+        }
+
+        return;
+    }
+
+    let special = matches!(
+        key,
+        "backspace"
+            | "tab"
+            | "enter"
+            | "escape"
+            | "space"
+            | "pageup"
+            | "pagedown"
+            | "end"
+            | "home"
+            | "left"
+            | "up"
+            | "right"
+            | "down"
+            | "delete"
+    );
+
+    if special {
+        if let Some(vk) = vkey(key) {
+            keys::send_key(&h, vk, modifiers);
+        }
+    } else if allow_text_input && key.chars().count() == 1 && !control {
+        let c = key.chars().next().unwrap();
+
+        let vk = if c.is_ascii_alphabetic() {
+            Some(c.to_ascii_uppercase() as i32)
+        } else if c.is_ascii_digit() {
+            Some(c as i32)
+        } else {
+            None
+        };
+
+        if let Some(vk) = vk {
+            keys::send_text_key_events(&h, vk, modifiers, c as u16);
+        }
+    }
+}
+
+pub fn ime_finish() {
+    if let Some(host) = host(Which::Main) {
+        host.ime_finish_composing_text(0);
+    }
+}
+
+pub fn ime_commit(target: BrowserTarget, text: &str) {
+    let target = target.which();
+
+    if let Some(host) = host(target) {
+        let invalid = Range {
+            from: u32::MAX,
+            to: u32::MAX,
+        };
+
+        host.ime_commit_text(Some(&CefString::from(text)), Some(&invalid), 0);
+    }
+}
+
+pub fn ime_set_composition(target: BrowserTarget, text: &str, selection: Option<(usize, usize)>) {
+    let target = target.which();
+
+    if let Some(host) = host(target) {
+        let n = text.encode_utf16().count();
+
+        let underline = CompositionUnderline {
+            size: std::mem::size_of::<sys::cef_composition_underline_t>(),
+            range: Range {
+                from: 0,
+                to: n as u32,
+            },
+            color: 0,
+            background_color: 0,
+            thick: 0,
+            style: CompositionUnderlineStyle::default(),
+        };
+
+        let invalid = Range {
+            from: u32::MAX,
+            to: u32::MAX,
+        };
+
+        let selection = selection
+            .map(|(start, end)| Range {
+                from: start as u32,
+                to: end as u32,
+            })
+            .unwrap_or(Range {
+                from: n as u32,
+                to: n as u32,
+            });
+
+        host.ime_set_composition(
+            Some(&CefString::from(text)),
+            Some(&[underline]),
+            Some(&invalid),
+            Some(&selection),
+        );
+    }
+}
+
+pub fn execute(command: BrowserCommand) {
+    let browser = with(|s| s.main.clone());
+
+    let Some(browser) = browser else {
+        return;
+    };
+
+    match command {
+        BrowserCommand::Reload => browser.reload(),
+
+        BrowserCommand::Copy => {
+            if let Some(frame) = browser.focused_frame().or_else(|| browser.main_frame()) {
+                frame.copy();
+            }
+        }
+
+        BrowserCommand::Paste => {
+            if let Some(frame) = browser.focused_frame().or_else(|| browser.main_frame()) {
+                frame.paste();
+            }
+        }
+
+        BrowserCommand::SelectAll => {
+            if let Some(frame) = browser.focused_frame().or_else(|| browser.main_frame()) {
+                frame.select_all();
+            }
+        }
+    }
+}
+
+pub fn record_context_command(label: &str) {
+    with(|s| s.log.push(format!("ctx_item {label}")));
+}
+
+pub fn resize_main(width: f32, height: f32, scale: f32) {
+    with(|s| {
+        s.size[0] = (width, height);
+        s.scale = scale;
+    });
+    if let Some(host) = host(Which::Main) {
+        host.was_resized();
+        host.invalidate(PaintElementType::default());
+    }
+}
+
+pub fn surface_snapshot(target: SurfaceTarget, known_gen: Option<u64>) -> Option<SurfaceSnapshot> {
+    with(|s| {
+        let surface = s.surf.get(target.index())?;
+
+        if surface.generation == 0 {
+            return Some(SurfaceSnapshot {
+                generation: 0,
+                width: 0,
+                height: 0,
+                data: None,
+            });
+        }
+
+        let data = if known_gen == Some(surface.generation) {
+            None
+        } else {
+            Some(surface.data.clone())
+        };
+
+        Some(SurfaceSnapshot {
+            generation: surface.generation,
+            width: surface.w,
+            height: surface.h,
+            data,
+        })
+    })
+}
+
+pub fn record_foreign_ime() {
+    with(|s| s.foreign_ime += 1);
+}
+
+pub fn dismiss_context_menu() {
+    with(|s| {
+        if s.ctx.take().is_some() {
+            s.ui_gen += 1;
+        }
+    });
+}

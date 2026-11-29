@@ -1,0 +1,21 @@
+[package]
+name = "browser-cef"
+description = "GPUI client for the TFT CEF host process"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "tft_browser_cef"
+
+[dependencies]
+app = { workspace = true, features = ["gpui-ui"] }
+browser.workspace = true
+gpui.workspace = true
+image.workspace = true
+smallvec.workspace = true
+memmap2 = "0.9"
+serde_json.workspace = true

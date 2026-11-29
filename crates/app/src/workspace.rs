@@ -23,6 +23,9 @@ pub enum ViewMode {
     /// app; this shared mode names the leaf so tabs close and focus like
     /// the search pane's.
     Terminal,
+    /// A browser pane (`browser:open`). Chromium (CEF) runs in the Desktop
+    /// app; the shared mode names the leaf and carries no file.
+    Browser,
 }
 
 /// Pane limit used by workspace split controls and command availability.
@@ -79,6 +82,7 @@ impl ViewMode {
             ViewMode::Graph => "graph",
             ViewMode::Search => "search",
             ViewMode::Terminal => "terminal",
+            ViewMode::Browser => "browser",
         }
     }
 
@@ -90,6 +94,7 @@ impl ViewMode {
             "graph" => Some(ViewMode::Graph),
             "search" => Some(ViewMode::Search),
             "terminal" => Some(ViewMode::Terminal),
+            "browser" => Some(ViewMode::Browser),
             _ => None,
         }
     }
@@ -122,6 +127,7 @@ pub fn workspace_leaf_title(path: Option<&str>, mode: ViewMode) -> String {
         (None, ViewMode::Graph) => "Graph view".to_owned(),
         (None, ViewMode::Search) => "Search".to_owned(),
         (None, ViewMode::Terminal) => "Terminal".to_owned(),
+        (None, ViewMode::Browser) => "Browser".to_owned(),
         (None, _) => "New tab".to_owned(),
     }
 }
@@ -156,7 +162,7 @@ pub fn workspace_header_shows_mode_switch(path: Option<&str>, mode: ViewMode) ->
     path.is_some()
         && !matches!(
             mode,
-            ViewMode::Graph | ViewMode::Search | ViewMode::Terminal
+            ViewMode::Graph | ViewMode::Search | ViewMode::Terminal | ViewMode::Browser
         )
 }
 
@@ -171,7 +177,7 @@ pub fn linked_note_opens_new_tab(
     explicitly_new_tab: bool,
 ) -> bool {
     explicitly_new_tab
-        || mode == ViewMode::Terminal
+        || matches!(mode, ViewMode::Terminal | ViewMode::Browser)
         || (active_tab_pinned && active_path != Some(target_path))
 }
 
@@ -440,6 +446,16 @@ impl Tab {
     pub fn default_title(&self) -> String {
         if self.mode == ViewMode::Search {
             return "Search".to_string();
+        }
+        if self.mode == ViewMode::Browser {
+            return self
+                .view_state
+                .as_ref()
+                .and_then(|state| state.get("title"))
+                .and_then(serde_json::Value::as_str)
+                .filter(|title| !title.trim().is_empty())
+                .unwrap_or("Browser")
+                .to_string();
         }
         self.path
             .as_deref()

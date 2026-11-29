@@ -204,6 +204,11 @@ pub(crate) fn tab_from_leaf(
             leaf: Some(leaf.clone()),
             ..Tab::empty(ViewMode::Graph)
         },
+        (Some("browser"), None) => Tab {
+            leaf: Some(leaf.clone()),
+            view_state: inner.cloned(),
+            ..Tab::empty(ViewMode::Browser)
+        },
         (Some(release_notes::VIEW_TYPE), None) => Tab {
             leaf: Some(leaf.clone()),
             ..Tab::empty(default_mode)

@@ -287,6 +287,7 @@ impl Workspace {
             "graph": graph,
             "canvas": self.active_canvas().read(cx).describe(cx),
             "pdf": self.active_pdf().read(cx).state_json(cx),
+            "browser": self.browser.state_json(cx),
             "status": self.feedback.status_text(),
             "status_bar": self.status_bar_text(cx),
             "status_bar_items": self.status_bar_items(cx),

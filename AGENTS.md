@@ -16,6 +16,9 @@ Specification §2에 없는 항목:
 - `tools/writer-gate` — Writer gate baseline/diff. `gate.sh check`, `gate.sh baseline`, `gate.sh status`.
 - `tools/reference-probe` — probe 스크립트. `reference/observed-behavior.md`가 명세의 근거인 원시 관측
   기록입니다.
+- `crates/browser` / `crates/cef-host` / `crates/browser-cef` — Desktop Browser pane. Chromium(CEF)은
+  GPUI와 분리된 `tft-cef-host` 프로세스에서 돌고, Unix socket + 공유 frame 파일로 통신합니다. Web에는
+  Browser가 없습니다. 빌드/패키징 요구사항은 `docs/Browser.md` §8을 따릅니다.
 
 ## Commands
 
@@ -47,6 +50,8 @@ cargo run --release -p desktop -- <vault> --note X --source --type '[[al' [--acc
 cargo run --release -p bench -- generate <dir>   # 합성 20k-note vault
 cargo run --release -p bench -- index <vault>    # scan/read/index/resolve 시간 측정, 2초 gate 확인
 tools/macos-install.sh                           # macOS: release TFT.app → /Applications 덮어쓰기 → 재실행
+CEF_PATH=<cef-dir> tools/macos-install.sh        # 위 + CEF framework/helper를 TFT.app에 넣어 Browser 활성화
+cargo build --release -p cef-host --bin tft-cef-host   # 브라우저 host만 빌드 (bundle-cef-app이 필요로 함)
 cargo fmt --all && cargo clippy --workspace --all-targets
 cargo clippy --workspace --all-targets -- -D warnings   # CI와 동일: 현재 stable, warning 거부
 ```

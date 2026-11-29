@@ -28,6 +28,7 @@ impl ClosedTabHistory {
             || tab.mode == ViewMode::Graph
             || tab.mode == ViewMode::Search
             || tab.mode == ViewMode::Terminal
+            || tab.mode == ViewMode::Browser
             || release_notes::version_of(&tab).is_some();
         self.shared.remember(ix, tab, restorable);
     }
@@ -263,6 +264,9 @@ impl Workspace {
         self.active_group_state.mode = tab.mode;
         if tab.mode == ViewMode::Terminal {
             self.ensure_terminal_for_active(cx);
+        }
+        if tab.mode == ViewMode::Browser {
+            self.ensure_browser_for_active(cx);
         }
         if tab.mode.is_editing() {
             self.active_editor().update(cx, |e, cx| {

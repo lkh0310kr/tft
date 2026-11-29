@@ -272,6 +272,16 @@ pub const RUNNABLE: &[&str] = &[
     "terminal:toggle",
     "terminal:close",
     "terminal:rename",
+    "browser:open",
+    "browser:new",
+    "browser:toggle",
+    "browser:close",
+    "browser:back",
+    "browser:forward",
+    "browser:reload",
+    "browser:focus-address",
+    "browser:find",
+    "browser:open-external",
 ];
 
 /// Binds every runnable command's hotkeys in the Workspace context and the reading
@@ -340,6 +350,20 @@ pub fn bind_keys(cx: &mut App, registry: &CommandRegistry) {
             "ctrl-shift-`",
             RunCommand {
                 id: "terminal:new".into(),
+            },
+            Some("Workspace"),
+        ),
+        KeyBinding::new(
+            "secondary-shift-b",
+            RunCommand {
+                id: "browser:open".into(),
+            },
+            Some("Workspace"),
+        ),
+        KeyBinding::new(
+            "secondary-l",
+            RunCommand {
+                id: "browser:focus-address".into(),
             },
             Some("Workspace"),
         ),
@@ -818,6 +842,15 @@ impl Workspace {
             "terminal:toggle" => self.toggle_terminal(window, cx),
             "terminal:close" => self.close_terminal(window, cx),
             "terminal:rename" => self.start_rename_terminal(window, cx),
+            "browser:open" | "browser:new" => self.open_browser(window, cx),
+            "browser:toggle" => self.toggle_browser(window, cx),
+            "browser:close" => self.close_browser(window, cx),
+            "browser:back" => self.browser_back(cx),
+            "browser:forward" => self.browser_forward(cx),
+            "browser:reload" => self.browser_reload(cx),
+            "browser:focus-address" => self.browser_focus_address(window, cx),
+            "browser:find" => self.browser_find(window, cx),
+            "browser:open-external" => self.browser_open_external(cx),
             "window:zoom-in" => self.zoom_main(zoom::stepped(self.main_window.zoom_level(), 1), cx),
             "window:zoom-out" => {
                 self.zoom_main(zoom::stepped(self.main_window.zoom_level(), -1), cx)

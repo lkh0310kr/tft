@@ -139,7 +139,50 @@ cat >"$STAGE/Contents/Info.plist" <<PLIST
 PLIST
 plutil -lint "$STAGE/Contents/Info.plist" >/dev/null
 
-printf '==> Signing (ad-hoc, hardened runtime)\n'
+# Browser: Chromium lives in its own `tft-cef-host` process. Its helper apps
+# must be named for that executable, not for TFT; `bundle-cef-app` generates
+# the framework and `tft-cef-host Helper*` apps for us.
+CEF_ROOT="${TFT_CEF_PATH:-${CEF_PATH:-}}"
+if [ "${TFT_BROWSER:-1}" = "1" ] && [ -n "$CEF_ROOT" ] \
+  && command -v bundle-cef-app >/dev/null 2>&1; then
+  printf '==> Bundling the CEF browser host\n'
+  if [ "${TFT_SKIP_BUILD:-0}" != "1" ]; then
+    cargo build --manifest-path "$ROOT/Cargo.toml" --release -p cef-host --bin tft-cef-host
+  fi
+  HOST_TARGET_DIR="$(cargo metadata --format-version 1 --no-deps --manifest-path "$ROOT/Cargo.toml" \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')"
+  HOST_BIN="$HOST_TARGET_DIR/release/tft-cef-host"
+  if [ -x "$HOST_BIN" ]; then
+    HOST_BUNDLE_DIR="$ROOT/target/browser-bundle"
+    rm -rf "$HOST_BUNDLE_DIR"
+    # bundle-cef-app runs `cargo build` for the host, so it must run at the
+    # workspace root (the script may have been invoked by an absolute path).
+    (cd "$ROOT" && CEF_PATH="$CEF_ROOT" bundle-cef-app tft-cef-host \
+      -o "$HOST_BUNDLE_DIR" -i "$BUNDLE_ID.browser" -d "TFT Browser" >/dev/null)
+    HOST_APP="$HOST_BUNDLE_DIR/tft-cef-host.app"
+    mkdir -p "$STAGE/Contents/Frameworks"
+    cp "$HOST_BIN" "$STAGE/Contents/MacOS/tft-cef-host"
+    # `ditto src dst_dir/` merges src's *contents* into dst_dir, which would
+    # flatten the framework and helper bundles. Name each destination.
+    cp -R "$HOST_APP/Contents/Frameworks/Chromium Embedded Framework.framework" \
+      "$STAGE/Contents/Frameworks/"
+    for helper in "$HOST_APP"/Contents/Frameworks/tft-cef-host\ Helper*.app; do
+      [ -d "$helper" ] && cp -R "$helper" "$STAGE/Contents/Frameworks/"
+    done
+  else
+    printf 'Browser host binary missing: %s\n' "$HOST_BIN" >&2
+  fi
+else
+  printf '==> Browser host skipped (set CEF_PATH and install bundle-cef-app)\n'
+fi
+
+printf '==> Signing (ad-hoc)\n'
+# Sign inside out. The CEF framework, the host, and its helpers stay without
+# the hardened runtime: with it, the host's library validation rejects the
+# ad-hoc framework ("different Team IDs"). The outer app gets the runtime
+# because CoreText SIGBUSes while painting Apple Color Emoji without it (see
+# tools/macos-run.sh).
+codesign --force --deep --sign - --timestamp=none "$STAGE" >/dev/null
 codesign --force --sign - --options runtime --timestamp=none "$STAGE" >/dev/null
 codesign --verify --deep --strict "$STAGE" >/dev/null
 SIGN_INFO="$(codesign -dv --verbose=2 "$STAGE" 2>&1 || true)"

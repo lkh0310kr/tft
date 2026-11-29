@@ -1,0 +1,129 @@
+//! The line protocol between the GPUI browser client and the CEF host
+//! process, and the shared-memory frame layout they both read.
+
+use serde::{Deserialize, Serialize};
+
+pub const PROTOCOL_VERSION: u32 = 1;
+pub const FRAME_MAGIC: u32 = 0x5446_5446; // "TFTF"
+pub const FRAME_VERSION: u32 = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MouseKind {
+    Down,
+    Up,
+    RightDown,
+    RightUp,
+    Move,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImeKind {
+    Commit,
+    Composition,
+    Finish,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+pub enum Command {
+    Hello,
+    Navigate {
+        url: String,
+    },
+    Back,
+    Forward,
+    Reload,
+    Stop,
+    Resize {
+        width: f32,
+        height: f32,
+        scale: f32,
+    },
+    Mouse {
+        kind: MouseKind,
+        x: i32,
+        y: i32,
+        modifiers: u32,
+        click_count: u32,
+    },
+    Wheel {
+        x: i32,
+        y: i32,
+        dx: i32,
+        dy: i32,
+        modifiers: u32,
+    },
+    Key {
+        key: String,
+        platform: bool,
+        shift: bool,
+        control: bool,
+        modifiers: u32,
+        allow_text: bool,
+    },
+    Ime {
+        kind: ImeKind,
+        text: String,
+        selection: Option<(usize, usize)>,
+    },
+    Focus {
+        focused: bool,
+    },
+    Shutdown,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct State {
+    pub url: String,
+    pub title: String,
+    pub loading: bool,
+    pub can_go_back: bool,
+    pub can_go_forward: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum Event {
+    Ready { frame_path: String, version: u32 },
+    State { state: State },
+    Frame { seq: u64, width: u32, height: u32 },
+    Error { message: String },
+}
+
+/// Fixed header at the start of the shared frame file. Pixels follow it as
+/// BGRA rows, `width * height * 4` bytes. `seq` is a seqlock: odd while a
+/// frame is being written, even when the buffer is stable.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FrameHeader {
+    pub magic: u32,
+    pub version: u32,
+    pub seq: u64,
+    pub width: u32,
+    pub height: u32,
+    pub generation: u64,
+    pub reserved: u32,
+}
+
+pub const FRAME_HEADER_SIZE: usize = std::mem::size_of::<FrameHeader>();
+
+impl FrameHeader {
+    pub fn as_bytes(&self) -> &[u8] {
+        unsafe {
+            std::slice::from_raw_parts(
+                self as *const Self as *const u8,
+                std::mem::size_of::<Self>(),
+            )
+        }
+    }
+}
+
+pub fn header_from_bytes(bytes: &[u8]) -> Option<FrameHeader> {
+    if bytes.len() < FRAME_HEADER_SIZE {
+        return None;
+    }
+    Some(unsafe { std::ptr::read_unaligned(bytes.as_ptr() as *const FrameHeader) })
+}

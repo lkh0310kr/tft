@@ -1,0 +1,289 @@
+//! The browser pane's state: one Chromium surface shared by the workspace's
+//! browser tabs, with each tab's URL/title persisted in its `viewState`.
+
+use serde_json::Value;
+use tft_app::Tab;
+
+/// `TFT_BROWSER_START` lets tests point a new browser tab at a local page.
+pub(super) fn start_url() -> String {
+    std::env::var("TFT_BROWSER_START").unwrap_or_else(|_| "https://duckduckgo.com/".to_string())
+}
+
+/// The URL a browser tab should show.
+pub(super) fn browser_url(tab: &Tab) -> String {
+    tab.view_state
+        .as_ref()
+        .and_then(|state| state.get("url"))
+        .and_then(Value::as_str)
+        .filter(|url| !url.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(start_url)
+}
+
+pub(super) fn set_browser_url(tab: &mut Tab, url: &str) {
+    let mut state = tab
+        .view_state
+        .take()
+        .and_then(|value| value.as_object().cloned())
+        .unwrap_or_default();
+    state.insert("url".into(), Value::String(url.to_string()));
+    tab.view_state = Some(Value::Object(state));
+}
+
+pub(super) fn set_browser_state(tab: &mut Tab, url: &str, title: &str) {
+    let mut state = tab
+        .view_state
+        .take()
+        .and_then(|value| value.as_object().cloned())
+        .unwrap_or_default();
+    state.insert("url".into(), Value::String(url.to_string()));
+    if title.trim().is_empty() {
+        state.shift_remove("title");
+    } else {
+        state.insert("title".into(), Value::String(title.to_string()));
+    }
+    tab.view_state = Some(Value::Object(state));
+}
+
+#[cfg(target_os = "macos")]
+pub(super) use macos::BrowserPaneState;
+
+#[cfg(target_os = "macos")]
+mod macos {
+    use gpui::{AppContext, Context, Entity, FocusHandle, Focusable, Subscription};
+    use tft_browser::BrowserState;
+    use tft_browser_cef::{BrowserEvent, BrowserView};
+
+    #[derive(Default)]
+    pub(crate) struct BrowserPaneState {
+        pub(crate) view: Option<Entity<BrowserView>>,
+        pub(crate) subscription: Option<Subscription>,
+    }
+
+    impl BrowserPaneState {
+        pub(crate) fn view(&self) -> Option<Entity<BrowserView>> {
+            self.view.clone()
+        }
+
+        pub(crate) fn focus_handle(&self, cx: &gpui::App) -> Option<FocusHandle> {
+            self.view
+                .as_ref()
+                .map(|view| view.read(cx).focus_handle(cx))
+        }
+
+        pub(crate) fn create(&mut self, url: String, cx: &mut Context<super::super::Workspace>) {
+            let view = cx.new(|cx| BrowserView::new(1, url, cx));
+            let subscription = cx.subscribe(&view, |this, _, event: &BrowserEvent, cx| {
+                let BrowserEvent::StateChanged(state) = event;
+                this.store_browser_state(state.clone(), cx);
+            });
+            self.view = Some(view);
+            self.subscription = Some(subscription);
+        }
+
+        pub(crate) fn restore(&self, url: &str, cx: &mut Context<super::super::Workspace>) {
+            let Some(view) = self.view.clone() else {
+                return;
+            };
+            if view.read(cx).state().url != url {
+                view.update(cx, |view, cx| view.set_restored_url(url, cx));
+            }
+        }
+
+        pub(crate) fn back(&self, cx: &mut Context<super::super::Workspace>) {
+            if let Some(view) = self.view.clone() {
+                view.update(cx, |view, cx| view.go_back(cx));
+            }
+        }
+
+        pub(crate) fn forward(&self, cx: &mut Context<super::super::Workspace>) {
+            if let Some(view) = self.view.clone() {
+                view.update(cx, |view, cx| view.go_forward(cx));
+            }
+        }
+
+        pub(crate) fn reload(&self, cx: &mut Context<super::super::Workspace>) {
+            if let Some(view) = self.view.clone() {
+                view.update(cx, |view, cx| view.reload(cx));
+            }
+        }
+
+        pub(crate) fn focus_address(
+            &self,
+            window: &mut gpui::Window,
+            cx: &mut Context<super::super::Workspace>,
+        ) {
+            if let Some(view) = self.view.clone() {
+                view.update(cx, |view, cx| view.focus_address(window, cx));
+            }
+        }
+
+        pub(crate) fn browser_state(&self, cx: &gpui::App) -> Option<BrowserState> {
+            self.view.as_ref().map(|view| view.read(cx).state().clone())
+        }
+
+        pub(crate) fn state_json(&self, cx: &gpui::App) -> Option<serde_json::Value> {
+            self.browser_state(cx).map(|state| {
+                serde_json::json!({
+                    "url": state.url,
+                    "title": state.title,
+                    "loading": state.loading,
+                    "can_go_back": state.can_go_back,
+                    "can_go_forward": state.can_go_forward,
+                    "error": state.error,
+                })
+            })
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+#[derive(Default)]
+pub(super) struct BrowserPaneState;
+
+#[cfg(not(target_os = "macos"))]
+impl BrowserPaneState {
+    pub(crate) fn state_json(&self, _cx: &gpui::App) -> Option<serde_json::Value> {
+        None
+    }
+}
+
+impl super::Workspace {
+    /// `browser:open`: a new browser tab in the active group.
+    pub fn open_browser(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
+        self.reset_preview(cx);
+        self.flush_save(cx);
+        self.active_group_state.stash_active_tab();
+        let mut tab = Tab::empty(super::ViewMode::Browser);
+        let start = start_url();
+        set_browser_url(&mut tab, &start);
+        let index = tft_app::place_new_tab(
+            &mut self.active_group_state.tabs,
+            self.active_group_state.active_tab,
+            tab,
+        );
+        self.active_group_state.active_tab = index;
+        self.load_tab(cx);
+        self.focus_main(window, cx);
+        cx.notify();
+    }
+
+    /// `browser:toggle`: leave the browser for the previous tab, or open one.
+    pub fn toggle_browser(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
+        if self.active_group_state.mode == super::ViewMode::Browser {
+            if let Some(index) = self
+                .active_group_state
+                .tabs
+                .iter()
+                .position(|tab| tab.mode != super::ViewMode::Browser)
+            {
+                self.activate_tab(index, cx);
+            }
+            return;
+        }
+        self.open_browser(window, cx);
+    }
+
+    /// `browser:close`: close the active browser tab.
+    pub fn close_browser(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
+        if self.active_group_state.mode != super::ViewMode::Browser {
+            return;
+        }
+        let index = self.active_group_state.active_tab;
+        self.close_tab(index, cx);
+        self.focus_main(window, cx);
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn ensure_browser_for_active(&mut self, cx: &mut gpui::Context<Self>) {
+        let Some(url) = self
+            .active_group_state
+            .tabs
+            .get(self.active_group_state.active_tab)
+            .filter(|tab| tab.mode == super::ViewMode::Browser)
+            .map(browser_url)
+        else {
+            return;
+        };
+        if self.browser.view().is_none() {
+            self.browser.create(url, cx);
+        } else {
+            self.browser.restore(&url, cx);
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub(super) fn ensure_browser_for_active(&mut self, _cx: &mut gpui::Context<Self>) {}
+
+    #[cfg(target_os = "macos")]
+    fn store_browser_state(
+        &mut self,
+        state: tft_browser::BrowserState,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        let index = self.active_group_state.active_tab;
+        let Some(tab) = self.active_group_state.tabs.get_mut(index) else {
+            return;
+        };
+        if tab.mode != super::ViewMode::Browser {
+            return;
+        }
+        set_browser_state(tab, &state.url, &state.title);
+        cx.notify();
+    }
+
+    pub fn browser_back(&mut self, cx: &mut gpui::Context<Self>) {
+        #[cfg(target_os = "macos")]
+        self.browser.back(cx);
+        #[cfg(not(target_os = "macos"))]
+        let _ = cx;
+    }
+
+    pub fn browser_forward(&mut self, cx: &mut gpui::Context<Self>) {
+        #[cfg(target_os = "macos")]
+        self.browser.forward(cx);
+        #[cfg(not(target_os = "macos"))]
+        let _ = cx;
+    }
+
+    pub fn browser_reload(&mut self, cx: &mut gpui::Context<Self>) {
+        #[cfg(target_os = "macos")]
+        self.browser.reload(cx);
+        #[cfg(not(target_os = "macos"))]
+        let _ = cx;
+    }
+
+    pub fn browser_focus_address(
+        &mut self,
+        window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        #[cfg(target_os = "macos")]
+        self.browser.focus_address(window, cx);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = window;
+            let _ = cx;
+        }
+    }
+
+    pub fn browser_find(&mut self, _window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
+        self.report("Find in page is not available yet", cx);
+    }
+
+    pub fn browser_open_external(&mut self, cx: &mut gpui::Context<Self>) {
+        #[cfg(target_os = "macos")]
+        let url = self
+            .browser
+            .browser_state(cx)
+            .map(|state| state.url)
+            .filter(|url: &String| !url.is_empty());
+        #[cfg(not(target_os = "macos"))]
+        let url: Option<String> = None;
+        if let Some(url) = url {
+            cx.open_url(&url);
+        } else {
+            self.report("The browser has no page to open yet", cx);
+        }
+    }
+}

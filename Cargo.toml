@@ -19,6 +19,9 @@ members = [
     "crates/suggest",
     "crates/pdf",
     "crates/terminal",
+    "crates/browser",
+    "crates/browser-cef",
+    "crates/cef-host",
     "crates/math",
     "crates/highlight",
     "crates/mermaid",
@@ -53,6 +56,8 @@ radial-tree-explorer = { path = "crates/radial-tree-explorer" }
 suggest = { path = "crates/suggest" }
 pdf = { path = "crates/pdf" }
 terminal = { path = "crates/terminal" }
+browser = { path = "crates/browser" }
+browser-cef = { path = "crates/browser-cef" }
 math = { path = "crates/math" }
 highlight = { path = "crates/highlight" }
 mermaid = { path = "crates/mermaid" }

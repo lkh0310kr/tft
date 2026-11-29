@@ -74,7 +74,8 @@ impl Workspace {
                 })
                 .child(self.render_title(view, title.clone(), title_color, theme, cx)),
             crate::ui::workspace_view_header_tools(("document-header-tools", id)).child(
-                if release_notes_leaf || view.mode == ViewMode::Terminal {
+                if release_notes_leaf || matches!(view.mode, ViewMode::Terminal | ViewMode::Browser)
+                {
                     // The release notes and a terminal are not notes: no graph and no mode switch.
                     div()
                 } else {
