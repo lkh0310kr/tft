@@ -879,6 +879,7 @@ version = "0.7.0"
 dependencies = [
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -1118,6 +1119,7 @@ dependencies = [
  "browser",
  "cef",
  "memmap2",
+ "objc2",
  "serde_json",
 ]
 

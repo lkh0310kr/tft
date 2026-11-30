@@ -153,6 +153,10 @@ pub struct BrowserView {
     history: Vec<String>,
     suggestions: Vec<String>,
     suggestion_ix: Option<usize>,
+    address_focused: bool,
+    suggestions_open: bool,
+    suppress_suggestion_update: bool,
+    focus_subscriptions: Vec<Subscription>,
     downloads: Vec<DownloadStatus>,
     dialog: Option<BrowserDialog>,
     notice: Option<String>,
@@ -292,6 +296,8 @@ impl BrowserView {
                     let url = normalize_input(&input);
                     view.suggestions.clear();
                     view.suggestion_ix = None;
+                    view.suggestions_open = false;
+                    view.suppress_suggestion_update = true;
                     view.state.begin_navigation(url.clone());
                     view.send(HostCommand::Navigate { url: url.clone() });
                     view.address.update(cx, |input, cx| input.set_text(url, cx));
@@ -305,6 +311,8 @@ impl BrowserView {
                     let url = view.state.url.clone();
                     view.suggestions.clear();
                     view.suggestion_ix = None;
+                    view.suggestions_open = false;
+                    view.suppress_suggestion_update = true;
                     view.address.update(cx, |input, cx| input.set_text(url, cx));
                     cx.notify();
                 }
@@ -342,9 +350,13 @@ impl BrowserView {
             refocus_web: false,
             zoom_level: 0.,
             progress: 0.,
-            history: Vec::new(),
+            history: tft_browser::history::load(),
             suggestions: Vec::new(),
             suggestion_ix: None,
+            address_focused: false,
+            suggestions_open: false,
+            suppress_suggestion_update: false,
+            focus_subscriptions: Vec::new(),
             downloads: Vec::new(),
             dialog: None,
             notice: None,
@@ -441,6 +453,22 @@ impl BrowserView {
 
     pub fn suggestions(&self) -> &[String] {
         &self.suggestions
+    }
+
+    pub fn address_focused(&self) -> bool {
+        self.address_focused
+    }
+
+    pub fn selected_suggestion(&self) -> Option<usize> {
+        self.suggestion_ix
+    }
+
+    /// The most recent painted frame, in device pixels.
+    pub fn frame_size(&self) -> Option<(u32, u32)> {
+        self.image.as_ref().map(|image| {
+            let size = image.size(0);
+            (size.width.0.max(0) as u32, size.height.0.max(0) as u32)
+        })
     }
 
     pub fn progress(&self) -> f64 {
@@ -603,18 +631,55 @@ impl BrowserView {
         cx.notify();
     }
 
+    /// Closes the address popover. Returns whether anything was open.
+    fn dismiss_suggestions(&mut self) -> bool {
+        let changed =
+            self.suggestions_open || !self.suggestions.is_empty() || self.suggestion_ix.is_some();
+        self.suggestions_open = false;
+        self.suggestions.clear();
+        self.suggestion_ix = None;
+        changed
+    }
+
     fn update_suggestions(&mut self, cx: &mut Context<Self>) {
+        if self.suppress_suggestion_update {
+            self.suppress_suggestion_update = false;
+            self.suggestions_open = false;
+            self.suggestions.clear();
+            self.suggestion_ix = None;
+            cx.notify();
+            return;
+        }
+        if !self.address_focused {
+            self.suggestions_open = false;
+            self.suggestions.clear();
+            self.suggestion_ix = None;
+            cx.notify();
+            return;
+        }
+        self.suggestions_open = true;
         let query = self.address.read(cx).text().trim().to_lowercase();
         self.suggestion_ix = None;
         self.suggestions = if query.is_empty() {
-            Vec::new()
+            self.history.iter().take(6).cloned().collect()
         } else {
-            self.history
+            let mut matches: Vec<(u8, String)> = self
+                .history
                 .iter()
-                .filter(|url| url.to_lowercase().contains(&query))
-                .take(8)
-                .cloned()
-                .collect()
+                .filter_map(|url| {
+                    let lower = url.to_lowercase();
+                    let rank = if lower.starts_with(&query) {
+                        0
+                    } else if lower.contains(&query) {
+                        1
+                    } else {
+                        return None;
+                    };
+                    Some((rank, url.clone()))
+                })
+                .collect();
+            matches.sort_by_key(|(rank, _)| *rank);
+            matches.into_iter().take(8).map(|(_, url)| url).collect()
         };
         cx.notify();
     }
@@ -630,25 +695,27 @@ impl BrowserView {
             None => 0,
         };
         self.suggestion_ix = Some(next);
-        let url = self.suggestions[next].clone();
-        self.address.update(cx, |input, cx| input.set_text(url, cx));
         cx.notify();
     }
 
     fn choose_suggestion(&mut self, url: String, cx: &mut Context<Self>) {
         self.suggestions.clear();
         self.suggestion_ix = None;
+        self.suggestions_open = false;
+        self.suppress_suggestion_update = true;
         self.address
             .update(cx, |input, cx| input.set_text(url.clone(), cx));
         self.navigate(&url, cx);
     }
 
-    pub fn focus_address(&self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn focus_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.address_focused = true;
         self.address.update(cx, |input, cx| {
             input.select_all(cx);
             let focus = input.focus_handle(cx);
             window.focus(&focus, cx);
         });
+        self.update_suggestions(cx);
     }
 
     /// Opens the find bar and searches for whatever it already holds.
@@ -934,12 +1001,9 @@ impl BrowserView {
             self.progress = host.progress;
             changed = true;
         }
-        if !host.url.is_empty() && host.url != "about:blank" && self.state.url == host.url {
-            if self.history.first() != Some(&host.url) {
-                self.history.retain(|url| url != &host.url);
-                self.history.insert(0, host.url.clone());
-                self.history.truncate(50);
-            }
+        if self.state.url == host.url && tft_browser::history::record(&mut self.history, &host.url)
+        {
+            tft_browser::history::save(&self.history);
         }
         changed
     }
@@ -1130,6 +1194,16 @@ impl BrowserView {
         }
     }
 
+    /// Popover size in web-local pixels. It shrinks with the pane so a narrow
+    /// Browser never paints suggestions past its right edge.
+    fn suggestions_size(&self) -> (f32, f32) {
+        let width = self
+            .bounds
+            .map(|bounds| (f32::from(bounds.size.width) - 48.0).clamp(240.0, 620.0))
+            .unwrap_or(620.0);
+        (width, self.suggestions.len() as f32 * 30.0 + 10.0)
+    }
+
     fn mouse_local(&self, position: gpui::Point<Pixels>) -> Option<(i32, i32)> {
         let bounds = self.bounds?;
         if !bounds.contains(&position) {
@@ -1254,7 +1328,21 @@ impl BrowserView {
             }
             return;
         }
+        if self.address_focused && !self.suggestions.is_empty() {
+            if let Some((x, y)) = self.mouse_local(event.position) {
+                let (panel_w, panel_h) = self.suggestions_size();
+                if (36.0..=36.0 + panel_w).contains(&(x as f32))
+                    && (0..=(panel_h as i32)).contains(&y)
+                {
+                    return;
+                }
+            }
+        }
+        // A page click moves focus to the web content; a toolbar click above
+        // reaches this pane's root instead and leaves the address focused.
         window.focus(&self.focus, cx);
+        self.address_focused = false;
+        self.dismiss_suggestions();
         let Some((target, x, y)) = self.input_route(event.position) else {
             return;
         };
@@ -1619,6 +1707,21 @@ impl Render for BrowserView {
             self.refocus_web = false;
             window.focus(&self.focus, cx);
         }
+        if self.focus_subscriptions.is_empty() {
+            let handle = self.address.read(cx).focus_handle(cx);
+            self.focus_subscriptions
+                .push(cx.on_focus(&handle, window, |view, _, cx| {
+                    view.address_focused = true;
+                    view.update_suggestions(cx);
+                }));
+            self.focus_subscriptions
+                .push(cx.on_blur(&handle, window, |view, _, cx| {
+                    view.address_focused = false;
+                    view.suggestions.clear();
+                    view.suggestion_ix = None;
+                    cx.notify();
+                }));
+        }
         let theme = cx.global::<Theme>().clone();
         let tokens = &theme.tokens;
         let address = self.address.clone();
@@ -1696,7 +1799,14 @@ impl Render for BrowserView {
                         },
                     )),
             )
-            .child(div().flex_1().min_w_0().overflow_hidden().child(address));
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(address),
+            );
         let find_bar = self.find_open.then(|| {
             div()
                 .h(px(34.))
@@ -1733,7 +1843,10 @@ impl Render for BrowserView {
                         .on_click(cx.listener(|view, _, _, cx| view.close_find(cx))),
                 )
         });
-        let suggestion_rows = if self.suggestions.is_empty() {
+        let suggestions_visible =
+            self.address_focused && self.suggestions_open && !self.suggestions.is_empty();
+        let (suggestion_width, _) = self.suggestions_size();
+        let suggestion_rows = if !suggestions_visible {
             None
         } else {
             let browser_id = self.id;
@@ -1749,8 +1862,13 @@ impl Render for BrowserView {
                                 "browser-suggestion-{browser_id}-{ix}"
                             )))
                             .px_3()
-                            .py_1()
+                            .h(px(30.))
+                            .flex()
+                            .items_center()
+                            .overflow_hidden()
                             .text_sm()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
                             .cursor_pointer()
                             .when(selected == Some(ix), |row| {
                                 row.bg(tokens.background_modifier_hover)
@@ -1760,7 +1878,14 @@ impl Render for BrowserView {
                                 let click_url = url.clone();
                                 move |view, _, _, cx| view.choose_suggestion(click_url.clone(), cx)
                             }))
-                            .child(SharedString::from(url))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .text_ellipsis()
+                                    .child(SharedString::from(url)),
+                            )
                     })
                     .collect::<Vec<_>>(),
             )
@@ -1901,38 +2026,42 @@ impl Render for BrowserView {
                 }),
             )
             .child(
-                canvas(
-                    {
-                        let entity = entity.clone();
-                        move |bounds, window, cx| {
-                            entity.update(cx, |view, _cx| {
-                                let size_now =
-                                    (f32::from(bounds.size.width), f32::from(bounds.size.height));
-                                view.bounds = Some(bounds);
-                                let scale = window.scale_factor();
-                                if size_now != view.last_size || scale != view.scale {
-                                    view.last_size = size_now;
-                                    view.scale = scale;
-                                    view.send(HostCommand::Resize {
-                                        width: size_now.0,
-                                        height: size_now.1,
-                                        scale,
-                                    });
-                                }
-                            });
-                            bounds
-                        }
-                    },
-                    move |_, bounds, window, cx| {
-                        window.handle_input(
-                            &focus,
-                            ElementInputHandler::new(bounds, entity.clone()),
-                            cx,
-                        );
-                        entity.update(cx, |view, _| view.paint_image(bounds, window));
-                    },
-                )
-                .size_full(),
+                div().absolute().inset_0().overflow_hidden().child(
+                    canvas(
+                        {
+                            let entity = entity.clone();
+                            move |bounds, window, cx| {
+                                entity.update(cx, |view, _cx| {
+                                    let size_now = (
+                                        f32::from(bounds.size.width),
+                                        f32::from(bounds.size.height),
+                                    );
+                                    view.bounds = Some(bounds);
+                                    let scale = window.scale_factor();
+                                    if size_now != view.last_size || scale != view.scale {
+                                        view.last_size = size_now;
+                                        view.scale = scale;
+                                        view.send(HostCommand::Resize {
+                                            width: size_now.0,
+                                            height: size_now.1,
+                                            scale,
+                                        });
+                                    }
+                                });
+                                bounds
+                            }
+                        },
+                        move |_, bounds, window, cx| {
+                            window.handle_input(
+                                &focus,
+                                ElementInputHandler::new(bounds, entity.clone()),
+                                cx,
+                            );
+                            entity.update(cx, |view, _| view.paint_image(bounds, window));
+                        },
+                    )
+                    .size_full(),
+                ),
             )
             .when_some(error, |web, error| {
                 web.child(
@@ -1954,7 +2083,7 @@ impl Render for BrowserView {
                         .absolute()
                         .top_0()
                         .left(px(36.))
-                        .w(px(620.))
+                        .w(px(suggestion_width))
                         .flex()
                         .flex_col()
                         .py_1()
@@ -1963,6 +2092,7 @@ impl Render for BrowserView {
                         .border_1()
                         .border_color(tokens.background_modifier_border)
                         .text_color(tokens.text_normal)
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .children(rows),
                 )
             })
@@ -2116,6 +2246,14 @@ impl Render for BrowserView {
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
                 view.key_down(event, window, cx)
             }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|view, _, _, cx| {
+                    if view.dismiss_suggestions() {
+                        cx.notify();
+                    }
+                }),
+            )
             .bg(tokens.background_primary)
             .text_color(tokens.text_normal)
             .child(toolbar);

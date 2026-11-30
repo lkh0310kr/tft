@@ -3,7 +3,7 @@
 - 날짜: 2026-11-29
 - 엔진: CEF 156.0.31 (cef-rs 156.7.0), GPUI client + `tft-cef-host` 프로세스
 - 참고: workspace-rust `docs/verification/results.csv`의 CEF 149 케이스
-- 자동 하네스: `tools/browser-verify.py` (control socket + CEF DevTools, 74 PASS / 2 FAIL)
+- 자동 하네스: `tools/browser-verify.py` (control socket + CEF DevTools, 2026-11-29 전체 74 PASS / 2 FAIL; 2026-11-30 ADDR 10 PASS · UI-023 PASS · COMP-014/015 PASS)
 
 상태: ✅ 실측 PASS · ❌ 실측 FAIL · 🟡 부분 구현 · ⬜ TODO/미검증 · 🚫 N/A · ℹ️ INFO · 🧑 수동
 
@@ -17,6 +17,8 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 | COMP-001 | gpui 오버레이(모달/드롭다운)가 웹 콘텐츠 위에 그려짐 | ✅ PASS | context menu(gpui)가 웹 위에 그려지고 클릭도 gpui가 받음 (UI-001/002와 동일 실측) | PASS (151.3.18) |
 | COMP-002 | 오버레이 영역 클릭이 gpui 로 전달됨(웹뷰가 가로채지 않음) | ✅ PASS | 컨텍스트 메뉴 항목 클릭이 동작 (UI-002) | PASS (151.3.18) |
 | COMP-003 | 레이아웃 변경(사이드바 폭)에 웹뷰 영역이 동기화됨 | ✅ PASS | bounds width 1147.0->900.0 in 103ms | PASS (151.3.18) |
+| COMP-014 | 창 폭 변경 후 브라우저 CSS 뷰포트가 새 폭으로 reflow됨 | ✅ PASS | innerWidth 1147->900, bounds 1147.0->900.0 | TFT 전용 |
+| COMP-015 | 창 폭 변경 후 그려진 CEF 프레임 종횡비가 pane과 일치(짜부 없음) | ✅ PASS | frame=1800x1564 aspect=1.151 == bounds 1.151; 리사이즈 중 이전 프레임은 원본 aspect로 crop하고 50ms 뒤 최신 프레임 표시 | TFT 전용 |
 | COMP-004 | 둥근 모서리 클립 | 🚫 N/A | TFT Browser pane은 둥근 모서리를 쓰지 않음 | PASS (151.3.18) |
 | COMP-005 | 웹뷰 숨김/표시(탭 전환) | ✅ PASS | paints {2: 2, 3: 2, 4: 2}->{2: 2, 3: 2, 4: 2} hidden={2: True, 3: True, 4: True} | PASS (151.3.18) |
 | COMP-006 | 배경 미지정 페이지가 불투명 흰색으로 그려짐(OSR 기본은 투명) | ✅ PASS | 모든 스크린샷에서 OSR 배경이 불투명 흰색 | PASS (151.3.18) |
@@ -104,6 +106,22 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 | INPUT-038 | 이모지/특수문자 입력, 서식 붙여넣기 | ✅ PASS | value='😀🎉' | TODO |
 | INPUT-039 | 일본어/중국어 IME, 후보 창 위치가 입력칸을 따라감(현재는 패널 좌상단 기준 고정) | ⬜ TODO | 일본어/중국어 IME 및 후보 창 위치 미구현 | TODO |
 
+## ADDR
+
+| ID | 케이스 | TFT | 근거/비고 | 참고(156) |
+|---|---|---|---|---|
+| ADDR-001 | 주소창 입력 시 방문 기록 자동완성 표시 | ✅ PASS | focused=True suggestions=['http://127.0.0.1:18080/hist/3', '.../hist/2', '.../hist/1'] | TFT 전용 |
+| ADDR-002 | 페이지 클릭/포커스 해제 시 자동완성 팝오버 닫힘 | ✅ PASS | 페이지 클릭 후 focused=False suggestions=[] suggestion_ix=None | TFT 전용 |
+| ADDR-003 | 빈 입력으로 주소창 포커스 시 최근 방문 기록 표시 | ✅ PASS | recent=[hist/3, hist/2, hist/1, /] | TFT 전용 |
+| ADDR-004 | 방향키로 자동완성 항목 선택 시 입력 텍스트 유지 | ✅ PASS | ix=0 address='hist' chosen=http://127.0.0.1:18080/hist/3 | TFT 전용 |
+| ADDR-005 | Enter로 선택한 자동완성 항목 이동 | ✅ PASS | url=http://127.0.0.1:18080/hist/3 suggestions=[] | TFT 전용 |
+| ADDR-006 | Escape로 팝오버 닫고 현재 URL 복원 | ✅ PASS | address='http://127.0.0.1:18080/hist/3' url=동일 | TFT 전용 |
+| ADDR-007 | 자동완성 항목 클릭으로 이동 | ✅ PASS | 첫 행 클릭 → url=.../hist/3, 페이지 클릭 이벤트 없음 | TFT 전용 |
+| ADDR-008 | 방문 기록이 디스크에 저장되어 재시작 후 자동완성에 사용 | ✅ PASS | browser-history.json에 urls 저장 확인; 앱 재시작 후 빈 주소창 suggestions=[hist/3, hist/2, hist/1, /] 실측; `history::load` 단위 테스트 | TFT 전용 |
+| ADDR-009 | 주소창을 직접 클릭해도 포커스가 유지되고 자동완성이 열림 | ✅ PASS | 클릭 후 Cmd+A, type=hist → focused=True suggestions=[hist/3, hist/2, hist/1] | TFT 전용 |
+| ADDR-010 | 툴바(새로고침) 클릭 시 자동완성 팝오버 닫힘 | ✅ PASS | 클릭 후 focused=True suggestions=[] (팝오버만 닫힘) | TFT 전용 |
+| ADDR-011 | 자동완성 항목 한 줄 말줄임 표시(최대 620px) | ✅ PASS | 스크린샷에서 최대 620px 폭 한 줄 ellipsis 확인 | TFT 전용 |
+
 ## NAV
 
 | ID | 케이스 | TFT | 근거/비고 | 참고(156) |
@@ -152,6 +170,7 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 | UI-020 | 네이티브 파일 열기/저장 대화상자 연동(현재는 테스트용 고정 경로) | ✅ PASS | 다운로드 저장 시 macOS 네이티브 Save 패널 확인 | TODO |
 | UI-021 | 인쇄/PDF 저장, 내장 PDF 뷰어 | 🟡 부분 | browser:print가 CEF 인쇄 대화상자를 연다. PDF 저장/내장 뷰어 없음 | TODO |
 | UI-022 | 접근성(스크린 리더)·키보드만으로 조작 | ⬜ TODO | 접근성/스크린 리더 미검증 | TODO |
+| UI-023 | CEF host가 Dock/앱 전환기에 두 번째 TFT로 뜨지 않음(UIElement) | ✅ PASS | lsappinfo host type="UIElement"; System Events의 non-background 앱은 tft 하나 | TFT 전용 |
 
 ## WEB
 

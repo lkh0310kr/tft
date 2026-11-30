@@ -117,10 +117,16 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
   `seq`는 seqlock(홀수=쓰는 중)이다. 활성 tab의 paint는 메인 surface로 복사된다.
 - BrowserView는 `memmap2`로 frame을 읽어 `RenderImage`로 올리고 `window.paint_image(bounds, …)`로
   그린다. generation이 바뀔 때만 복사한다.
+- 리사이즈 직후 CEF의 첫 paint는 이전 viewport를 새 크기로 늘린 frame일 수 있다. 그래서 Resize 후
+  50ms 동안은 새 frame을 `pending_image`로 보류하고, 조용해진 뒤 최신 frame만 보여 준다.
+- 보류 중이거나 아직 새 frame이 오지 않았으면 이전 frame을 **원본 종횡비로** 그린다(부족한 쪽은
+  crop). `bounds`에 그대로 늘려 그리면 드래그 중 페이지가 가로로 짜부된다(`COMP-014/015`).
+  frame은 웹 영역에만 클립하고 popup/context menu 같은 overlay는 클립하지 않는다.
 - surface는 활성 tab 1개 + popup(`window.open`) 1개 + widget(`<select>`) 1개. popup은 중앙 레이어,
   widget은 페이지 좌표에 gpui 이미지로 그리고, 입력은 popup이면 popup browser로, 아니면 page로 보낸다.
 - 배경이 없는 페이지는 OSR 기본이 투명이므로 흰색으로 명시한다(spike `COMP-006`).
-- 크기/scale factor 변경 시 CEF `was_resized`; DIP와 physical pixel을 분리한다.
+- 크기/scale factor 변경 시 CEF `was_resized`; DIP와 physical pixel을 분리한다. GPUI는 Resize를
+  보낸 시각을 기록해 위의 frame 보류 창을 계산한다.
 - 숨겨진 tab은 `was_hidden(true)`로 렌더를 멈추고, 보일 때 재개한다(spike `NAV-013`).
 
 ### 4.3 IPC
@@ -146,6 +152,11 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
   `cmd-l` 주소창, `cmd-r` reload, `cmd-[`/`cmd-]` back/forward, `cmd-f` 찾기, `cmd-shift-i` DevTools.
 - 포커스가 주소창(TextInput)과 웹 콘텐츠 사이를 오갈 때 CEF `set_focus`/`was_focused`를 맞춘다
   (spike `INPUT-036` TODO — TFT에서 P0로 올려 검증).
+- 주소창 자동완성은 디스크에 저장한 방문 기록(`TFT_BROWSER_HISTORY`, 기본
+  `~/Library/Application Support/TFT/browser/history.json`)을 최근 순으로 최대 8개 보여 준다. 입력이 있으면 접두 일치를 먼저,
+  부분 일치를 뒤에 두고, 입력이 비어 있으면 최근 6개를 보여 준다. 항목은 최대 620px(패널 폭에 맞춰 축소) 한 줄로 말줄임한다.
+  ↑/↓는 하이라이트만 옮기고 입력 텍스트는 유지하며, Enter/클릭은 선택 항목으로 이동하고 Escape는
+  현재 URL로 되돌린다. 주소창 포커스를 잃거나 페이지/다른 pane을 클릭하면 팝오버를 닫는다(ADDR-001~011).
 
 ### 4.5 팝업/다이얼로그/메뉴/다운로드
 
@@ -161,7 +172,7 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
 - 컨텍스트 메뉴는 네이티브 메뉴를 끄고 gpui로 그린다. 뒤로/앞으로/새로고침/복사/전체 선택에 더해
   링크 새 탭 열기·링크 복사·기본 브라우저 열기, 이미지 `Save Image`를 제공한다.
 - CEF `on_cursor_change`를 state로 받아 링크는 손가락, 입력칸은 I-beam, 나머지는 화살표로 그린다.
-- JS alert/confirm/prompt는 현재 호스트가 자동 응답한다(confirm=true, prompt=''). TFT 모달은 P1.
+- JS alert/confirm/prompt는 GPUI 모달로 띄우고 Enter/Escape/버튼으로 응답한다.
 - `<input type=file>`은 `Event::FileDialog` → GPUI `prompt_for_paths` → `FileDialogResult`로 네이티브
   대화상자를 띄운다.
 - 다운로드와 이미지 저장은 macOS 네이티브 저장 대화상자를 띄운다. 하네스는
@@ -259,6 +270,10 @@ Acceptance
 - `bundle-cef-app tft-cef-host`가 만든 `tft-cef-host.app`의 framework와
   `tft-cef-host Helper*.app`을 `TFT.app/Contents/Frameworks`에 넣고, release `tft-cef-host`를
   `TFT.app/Contents/MacOS`에 둔다. helper 이름이 host 실행 파일 이름과 일치해야 한다.
+- host는 CEF 초기화 뒤 `NSApplication.setActivationPolicy(.accessory)`를 호출한다(`become_accessory_app`).
+  Chromium이 host에서 만드는 NSApplication이 TFT의 bundle id로 일반 앱 등록되면 Dock/앱 전환기에
+  창 없는 두 번째 "TFT"(응답 없음)가 생긴다. accessory 정책은 메시지 루프는 유지하면서 Dock 타일과
+  앱 전환기 항목만 없앤다(검증 `UI-023`).
 - `tools/macos-install.sh`는 `CEF_PATH`와 `bundle-cef-app`이 있으면 이 단계를 수행한다.
   없으면 browser host 없이 앱을 만들고, Browser pane은 오류를 보여준다.
 - `cargo run`처럼 bundle 밖에서 실행하면 같은 `target/`의 마지막 staged

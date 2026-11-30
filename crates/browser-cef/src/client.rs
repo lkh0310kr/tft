@@ -12,14 +12,19 @@ use tft_browser::ipc::{Command as HostCommand, Event, State};
 
 static SESSIONS: AtomicU64 = AtomicU64::new(0);
 
+/// id, title, multiple, save, suggested path.
+type FileRequest = (u64, String, bool, bool, String);
+/// id, name, path, received, total, complete, canceled.
+type DownloadUpdate = (u32, String, String, i64, i64, bool, bool);
+
 pub struct BrowserClient {
     stream: Arc<Mutex<UnixStream>>,
     state: Arc<Mutex<State>>,
     frame_path: Arc<Mutex<PathBuf>>,
-    file_requests: Arc<Mutex<Vec<(u64, String, bool, bool, String)>>>,
+    file_requests: Arc<Mutex<Vec<FileRequest>>>,
     open_tabs: Arc<Mutex<Vec<(String, bool)>>>,
     external_urls: Arc<Mutex<Vec<String>>>,
-    downloads: Arc<Mutex<Vec<(u32, String, String, i64, i64, bool, bool)>>>,
+    downloads: Arc<Mutex<Vec<DownloadUpdate>>>,
     ui_events: Arc<Mutex<Vec<Event>>>,
     child: Mutex<Child>,
     socket_path: PathBuf,
@@ -217,7 +222,7 @@ impl BrowserClient {
             .unwrap_or_else(|_| self.frame_hint.clone())
     }
 
-    pub fn take_file_requests(&self) -> Vec<(u64, String, bool, bool, String)> {
+    pub fn take_file_requests(&self) -> Vec<FileRequest> {
         self.file_requests
             .lock()
             .map(|mut requests| std::mem::take(&mut *requests))
@@ -250,7 +255,7 @@ impl BrowserClient {
             .unwrap_or_default()
     }
 
-    pub fn take_downloads(&self) -> Vec<(u32, String, String, i64, i64, bool, bool)> {
+    pub fn take_downloads(&self) -> Vec<DownloadUpdate> {
         self.downloads
             .lock()
             .map(|mut items| std::mem::take(&mut *items))

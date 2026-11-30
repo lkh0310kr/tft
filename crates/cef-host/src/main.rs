@@ -14,6 +14,27 @@ mod keys;
 #[cfg(target_os = "macos")]
 mod types;
 
+/// Chromium initializes an NSApplication inside the host. Without this the
+/// host is a regular, window-less app under `TFT.app`'s bundle id, so the
+/// Dock shows a second "TFT" that macOS reports as not responding. An
+/// accessory app keeps the message pump but has no Dock tile or app switcher
+/// entry, matching CEF's helper apps (`LSUIElement`).
+#[cfg(target_os = "macos")]
+fn become_accessory_app() {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+
+    const NS_APPLICATION_ACTIVATION_POLICY_ACCESSORY: isize = 1;
+    unsafe {
+        let class = objc2::class!(NSApplication);
+        let app: *mut AnyObject = msg_send![class, sharedApplication];
+        if !app.is_null() {
+            let _: bool =
+                msg_send![app, setActivationPolicy: NS_APPLICATION_ACTIVATION_POLICY_ACCESSORY];
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
 fn main() {
     use std::io::Read;
@@ -61,6 +82,7 @@ fn main() {
         eprintln!("cef-host: CEF initialization failed");
         std::process::exit(1);
     }
+    become_accessory_app();
     for _ in 0..500 {
         adapter::message_loop_work();
         if adapter::is_ready() {

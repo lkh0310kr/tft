@@ -73,6 +73,10 @@ class App:
             check=False,
         )
         subprocess.run(["launchctl", "setenv", "TFT_CEF_DOWNLOAD_AUTO", "1"], check=False)
+        # Keep autocomplete history out of the developer's real profile.
+        self.history_path = os.path.join(self.vault, "browser-history.json")
+        subprocess.run(
+            ["launchctl", "setenv", "TFT_BROWSER_HISTORY", self.history_path], check=False)
         subprocess.run(
             [
                 "open",
@@ -153,7 +157,7 @@ class App:
         self.quit()
         if self.args.kill_on_exit:
             subprocess.run(["pkill", "-f", f"{self.app}/Contents/MacOS/tft"], check=False)
-        for key in ("TFT_CEF_DEBUG_PORT", "TFT_BROWSER_START", "TFT_CEF_UPLOAD_PATH", "TFT_CEF_EXTERNAL_LOG", "TFT_CEF_DOWNLOAD_AUTO"):
+        for key in ("TFT_CEF_DEBUG_PORT", "TFT_BROWSER_START", "TFT_CEF_UPLOAD_PATH", "TFT_CEF_EXTERNAL_LOG", "TFT_CEF_DOWNLOAD_AUTO", "TFT_BROWSER_HISTORY"):
             subprocess.run(["launchctl", "unsetenv", key], check=False)
 
     # ---------------------------------------------------------------- control
@@ -480,6 +484,115 @@ def check(case_id: str, condition: bool, detail: str) -> None:
 # --------------------------------------------------------------------- tests
 
 
+def check_address(app: App) -> None:
+    """Address-bar autocomplete: focus, ranking, keyboard, and dismissal."""
+
+    def wait(predicate, timeout: float = 3.0):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            state = app.browser()
+            if predicate(state):
+                return state
+            time.sleep(0.1)
+        return app.browser()
+
+    app.navigate("/hist/1")
+    app.navigate("/hist/2")
+    app.navigate("/hist/3")
+    time.sleep(0.4)
+
+    # Typing a query opens the popover while the address input is focused.
+    app.command("browser:focus-address")
+    app.rpc("type", text="hist")
+    state = wait(lambda b: b.get("address_focused") and b.get("suggestions"))
+    suggestions = state.get("suggestions") or []
+    check("ADDR-001", bool(suggestions) and all("hist" in u for u in suggestions),
+          f"focused={state.get('address_focused')} suggestions={suggestions}")
+
+    # Clicking the page dismisses it: the address lost focus and nothing stays
+    # painted over the page.
+    bx, by, bw, bh = app.bounds()
+    app.click(bx + bw / 2, by + bh * 0.75)
+    state = wait(lambda b: not b.get("suggestions") and not b.get("address_focused"))
+    check("ADDR-002", state.get("suggestions") == []
+          and state.get("address_focused") is False
+          and state.get("suggestion_ix") is None,
+          f"focused={state.get('address_focused')} suggestions={state.get('suggestions')}")
+
+    # Focusing with an empty input offers recent history (Chrome-like).
+    app.command("browser:focus-address")
+    app.keys("cmd-a", "backspace")
+    state = wait(lambda b: b.get("address_focused") and b.get("suggestions"))
+    check("ADDR-003", bool(state.get("suggestions")),
+          f"recent={state.get('suggestions')}")
+
+    # Down highlights without rewriting the query; Enter opens the highlighted
+    # entry.
+    app.command("browser:focus-address")
+    app.rpc("type", text="hist")
+    state = wait(lambda b: b.get("suggestions"))
+    app.keys("down")
+    state = wait(lambda b: b.get("suggestion_ix") is not None)
+    ix = state.get("suggestion_ix")
+    chosen = state.get("suggestions", [])[ix] if ix is not None else None
+    check("ADDR-004", chosen is not None and state.get("address") == "hist",
+          f"ix={ix} address={state.get('address')!r} chosen={chosen}")
+    app.keys("enter")
+    state = wait(lambda b: b.get("url") == chosen and not b.get("suggestions"))
+    check("ADDR-005", state.get("url") == chosen,
+          f"url={state.get('url')} chosen={chosen} suggestions={state.get('suggestions')}")
+
+    # Escape closes the popover and restores the current URL.
+    app.command("browser:focus-address")
+    app.rpc("type", text="hist")
+    wait(lambda b: b.get("suggestions"))
+    app.keys("escape")
+    state = wait(lambda b: not b.get("suggestions"))
+    check("ADDR-006", state.get("suggestions") == [] and state.get("address") == state.get("url"),
+          f"address={state.get('address')!r} url={state.get('url')!r}")
+
+    # Clicking a row navigates to that entry without the page seeing the click.
+    app.command("browser:focus-address")
+    app.rpc("type", text="hist")
+    state = wait(lambda b: b.get("suggestions"))
+    chosen = (state.get("suggestions") or [None])[0]
+    app.click(bx + 200, by + 15)
+    state = wait(lambda b: b.get("url") == chosen and not b.get("suggestions"))
+    check("ADDR-007", chosen is not None and state.get("url") == chosen,
+          f"url={state.get('url')} chosen={chosen}")
+
+    # Clicking the field itself focuses it; the root click-dismisser must not
+    # swallow that click.
+    bx, by, bw, bh = app.bounds()
+    app.click(bx + bw / 2, by - 19)
+    app.keys("cmd-a")
+    app.rpc("type", text="hist")
+    state = wait(lambda b: b.get("address_focused") and b.get("suggestions"))
+    check("ADDR-009", state.get("address_focused") is True and bool(state.get("suggestions")),
+          f"focused={state.get('address_focused')} suggestions={state.get('suggestions')}")
+    app.keys("escape")
+    time.sleep(0.3)
+
+    # A toolbar click also dismisses the popover.
+    app.command("browser:focus-address")
+    app.rpc("type", text="hist")
+    wait(lambda b: b.get("suggestions"))
+    app.click(bx + 80, by - 19)
+    state = wait(lambda b: not b.get("suggestions"))
+    check("ADDR-010", state.get("suggestions") == [],
+          f"focused={state.get('address_focused')} suggestions={state.get('suggestions')}")
+    # The list is on disk, so a restarted pane can autocomplete from it.
+    try:
+        stored = json.load(open(app.history_path))
+        urls = stored.get("urls") or []
+    except Exception as error:
+        urls = []
+        detail = f"error={error}"
+    else:
+        detail = f"history={urls[:3]}"
+    check("ADDR-008", any(u.endswith("/hist/3") for u in urls), detail)
+
+
 def check_input(app: App) -> None:
     app.navigate("/edit")
     app.click_css("#t")
@@ -748,6 +861,7 @@ def check_nav(app: App) -> None:
 def check_resize(app: App) -> None:
     app.navigate("/edit")
     old = app.bounds()
+    old_inner = app.js("innerWidth")
     start = time.time()
     app.rpc("window", width=1200, height=900)
     deadline = time.time() + 4
@@ -760,6 +874,16 @@ def check_resize(app: App) -> None:
     elapsed = (time.time() - start) * 1000
     check("COMP-003", abs(new[2] - old[2]) > 20, f"bounds width {old[2]}->{new[2]} in {elapsed:.0f}ms")
     check("PERF-002", elapsed < 2000, f"resize settled in {elapsed:.0f}ms")
+    time.sleep(0.8)
+    new_inner = app.js("innerWidth")
+    expected = old_inner - (old[2] - new[2])
+    check("COMP-014", abs(new_inner - expected) <= 40,
+          f"innerWidth {old_inner}->{new_inner} expected~{expected:.0f} (bounds {old[2]}->{new[2]})")
+    frame = app.browser().get("frame") or {}
+    frame_aspect = (frame.get("width") or 0) / (frame.get("height") or 1)
+    bounds_aspect = new[2] / new[3] if new[3] else 0
+    check("COMP-015", frame_aspect > 0 and abs(frame_aspect - bounds_aspect) < 0.01,
+          f"frame={frame.get('width')}x{frame.get('height')} aspect={frame_aspect:.3f} bounds={bounds_aspect:.3f}")
     app.rpc("window", width=1447, height=948)
     time.sleep(0.8)
 
@@ -1302,6 +1426,18 @@ def check_persistence(app: App) -> None:
     check("STORE-009", persisted == "yes", f"localStorage after restart={persisted!r}")
 
 
+def check_dock(app: App) -> None:
+    """The separate CEF host must be a UIElement, not a second Dock app."""
+    app.open_browser()
+    time.sleep(1.2)
+    out = subprocess.run(["lsappinfo", "list"], capture_output=True, text=True).stdout
+    marker = f'executable path="{app.app}/Contents/MacOS/tft-cef-host"'
+    ix = out.find(marker)
+    entry = out[ix:ix + 400] if ix >= 0 else ""
+    pid_line = next((line.strip() for line in entry.splitlines() if "type=" in line), "missing")
+    check("UI-023", ix >= 0 and 'type="UIElement"' in entry, f"host={pid_line}")
+
+
 def check_remaining(app: App) -> None:
     # Shared surface: closing the only browser tab leaves the host running.
     app.command("browser:close")
@@ -1334,6 +1470,7 @@ def main() -> int:
         app.open_browser()
         app.cdp_connect()
         groups = [
+            ("address", check_address),
             ("input", check_input),
             ("scroll", check_scroll),
             ("hover", check_hover),
@@ -1349,6 +1486,7 @@ def main() -> int:
             ("links", check_links),
             ("dnd", check_dnd),
             ("http-auth", check_http_auth),
+            ("dock", check_dock),
             ("stability", check_stability),
             ("external", check_external),
             ("devtools", check_devtools),

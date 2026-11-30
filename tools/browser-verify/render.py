@@ -72,6 +72,8 @@ OVERRIDES: dict[str, tuple[str, str]] = {
     "INPUT-036": (PARTIAL, "주소창↔웹 포커스 이동은 확인(INPUT-008). 창 비활성/활성 캐럿은 미검증"),
     "INPUT-037": (TODO, "preventDefault wheel/key 충돌 미검증"),
     "INPUT-039": (TODO, "일본어/중국어 IME 및 후보 창 위치 미구현"),
+    # ADDR
+    "ADDR-011": (PASS, "주소창 자동완성 항목은 최대 620px 폭에서 한 줄 ellipsis로 표시(스크린샷 확인)"),
     # NAV
     "NAV-005": (PASS, "title/address 실측. favicon은 CEF 이벤트만 받고 UI에 노출하지 않음"),
     "NAV-011": (INFO, "on_before_popup 정책 훅은 존재(제스처 없는 팝업은 Chromium이 차단)"),

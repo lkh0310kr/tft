@@ -251,6 +251,11 @@ mod macos {
                 "progress": view.read(cx).progress(),
                 "history": view.read(cx).history(),
                 "suggestions": view.read(cx).suggestions(),
+                "address_focused": view.read(cx).address_focused(),
+                "frame": view.read(cx).frame_size().map(|(width, height)| {
+                    serde_json::json!({"width": width, "height": height})
+                }),
+                "suggestion_ix": view.read(cx).selected_suggestion(),
                 "dialog": view.read(cx).dialog_info().map(|(kind, message)| {
                     serde_json::json!({"kind": kind, "message": message})
                 }),

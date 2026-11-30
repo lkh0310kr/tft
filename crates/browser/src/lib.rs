@@ -2,6 +2,7 @@
 //! what the tab shows. The protocol to the CEF host lives here too; nothing
 //! here depends on Chromium or GPUI.
 
+pub mod history;
 pub mod ipc;
 
 /// What the address bar does with what the user typed.
