@@ -38,6 +38,11 @@ the cancellation, the touch's default action moved focus off the input and the
 keyboard closed immediately after opening. iOS is used as a Home Screen PWA
 (standalone), configured by the Apple mobile web app meta tags in `index.html`.
 
+`patches/gpui-web-clipboard-paste.patch` delivers paste through the browser's
+`paste` event and skips dispatching the platform `Paste` action for the same
+keystroke. Dispatching both read the clipboard twice, which inserted the text
+again and split undo into two steps.
+
 ## Build and browser checks
 
 ```sh

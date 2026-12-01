@@ -117,4 +117,3 @@ impl EntityInputHandler for WebWorkspace {
         None
     }
 }
-

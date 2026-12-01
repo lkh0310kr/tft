@@ -222,5 +222,4 @@ impl WebWorkspace {
         window.on_next_frame(move |window, cx| window.focus(&focus, cx));
         cx.notify();
     }
-
 }

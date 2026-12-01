@@ -79,5 +79,4 @@ impl WebWorkspace {
             cx.notify();
         }
     }
-
 }

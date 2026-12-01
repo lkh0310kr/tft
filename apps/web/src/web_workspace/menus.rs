@@ -283,5 +283,4 @@ impl WebWorkspace {
         });
         Some(menu_view.into_any_element())
     }
-
 }

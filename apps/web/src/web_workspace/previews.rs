@@ -251,7 +251,11 @@ impl WebWorkspace {
             .retain(|preview_depth, _| *preview_depth < depth);
     }
 
-    pub(super) fn schedule_web_file_preview(&mut self, pending: WebFilePreview, cx: &mut Context<Self>) {
+    pub(super) fn schedule_web_file_preview(
+        &mut self,
+        pending: WebFilePreview,
+        cx: &mut Context<Self>,
+    ) {
         self.file_preview_generation = self.file_preview_generation.wrapping_add(1);
         self.file_preview_hide_generation = self.file_preview_hide_generation.wrapping_add(1);
         self.file_preview_pointer_over.truncate(pending.depth + 1);
@@ -312,7 +316,12 @@ impl WebWorkspace {
         .detach();
     }
 
-    pub(super) fn file_preview_popup_hover(&mut self, depth: usize, over: bool, cx: &mut Context<Self>) {
+    pub(super) fn file_preview_popup_hover(
+        &mut self,
+        depth: usize,
+        over: bool,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(pointer_over) = self.file_preview_pointer_over.get_mut(depth) {
             *pointer_over = over;
         }
@@ -375,5 +384,4 @@ impl WebWorkspace {
         })
         .detach();
     }
-
 }

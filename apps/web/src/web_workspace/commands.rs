@@ -248,7 +248,12 @@ impl WebWorkspace {
         });
     }
 
-    pub(super) fn run_metadata_command(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn run_metadata_command(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some((node, mode)) = self
             .model
             .active()
@@ -306,7 +311,12 @@ impl WebWorkspace {
         }
     }
 
-    pub(super) fn run_table_command(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn run_table_command(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.can_edit_active_markdown() {
             return;
         }
@@ -683,4 +693,161 @@ impl WebWorkspace {
             cx.stop_propagation();
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Action)]
+#[action(namespace = web_workspace, no_json)]
+pub(super) struct RunWebCommand {
+    pub(super) id: String,
+    pub(super) binding: Option<String>,
+}
+
+pub(super) const WEB_COMMANDS: &[&str] = &[
+    "app:go-back",
+    "app:go-forward",
+    "app:toggle-left-sidebar",
+    "editor:delete-paragraph",
+    "editor:follow-link",
+    "editor:insert-link",
+    "editor:open-link-in-new-leaf",
+    "editor:open-link-in-new-split",
+    "editor:open-search",
+    "editor:save-file",
+    "editor:toggle-bold",
+    "editor:toggle-checklist-status",
+    "editor:toggle-comments",
+    "editor:toggle-italics",
+    "file-explorer:new-file",
+    "global-search:open",
+    "graph:open",
+    "markdown:add-metadata-property",
+    "markdown:toggle-preview",
+    "switcher:open",
+    "workspace:close",
+    "workspace:edit-file-title",
+    "workspace:goto-last-tab",
+    "workspace:goto-tab-1",
+    "workspace:goto-tab-2",
+    "workspace:goto-tab-3",
+    "workspace:goto-tab-4",
+    "workspace:goto-tab-5",
+    "workspace:goto-tab-6",
+    "workspace:goto-tab-7",
+    "workspace:goto-tab-8",
+    "workspace:new-tab",
+    "workspace:next-tab",
+    "workspace:previous-tab",
+];
+
+pub(super) fn browser_keystrokes(hotkey: &tft_app::formats::config::Hotkey) -> Vec<String> {
+    let has_mod = hotkey.modifiers.iter().any(|modifier| modifier == "Mod");
+    let variants = if has_mod {
+        ["Meta", "Ctrl"]
+            .into_iter()
+            .map(|modifier| {
+                let mut variant = hotkey.clone();
+                for item in &mut variant.modifiers {
+                    if item == "Mod" {
+                        *item = modifier.into();
+                    }
+                }
+                variant
+            })
+            .collect::<Vec<_>>()
+    } else {
+        vec![hotkey.clone()]
+    };
+    variants
+        .iter()
+        .filter_map(tft_app::commands::keystroke)
+        .collect()
+}
+
+pub fn bind_keys(cx: &mut App) {
+    let mut bindings = Vec::new();
+    for (id, hotkeys) in tft_app::commands::default_hotkeys() {
+        if !WEB_COMMANDS.contains(&id) || id == "app:toggle-left-sidebar" {
+            // The dock toggle is handled by the root capture listener so it
+            // works from an editor as well as the tree; binding it here would
+            // toggle twice.
+            continue;
+        }
+        for hotkey in hotkeys {
+            for keys in browser_keystrokes(&hotkey) {
+                bindings.push(KeyBinding::new(
+                    &keys,
+                    RunWebCommand {
+                        id: id.into(),
+                        binding: Some(keys.clone()),
+                    },
+                    None,
+                ));
+            }
+        }
+    }
+    // The palette is a workspace accelerator rather than a registered command.
+    for keys in ["cmd-shift-p", "ctrl-shift-p"] {
+        bindings.push(KeyBinding::new(
+            keys,
+            RunWebCommand {
+                id: "command-palette:open".into(),
+                binding: None,
+            },
+            None,
+        ));
+    }
+    cx.bind_keys(bindings);
+    // Shortcuts that must work from any focused view: a global command
+    // binding dispatches through the workspace even when the reading view
+    // owns the keyboard.
+    cx.bind_keys([
+        KeyBinding::new(
+            "cmd-\\",
+            RunWebCommand {
+                id: "web:toggle-dock".into(),
+                binding: None,
+            },
+            Some("Workspace"),
+        ),
+        KeyBinding::new(
+            "ctrl-\\",
+            RunWebCommand {
+                id: "web:toggle-dock".into(),
+                binding: None,
+            },
+            Some("Workspace"),
+        ),
+        KeyBinding::new(
+            "cmd-shift-r",
+            RunWebCommand {
+                id: "web:reload".into(),
+                binding: None,
+            },
+            Some("Workspace"),
+        ),
+        KeyBinding::new(
+            "ctrl-shift-r",
+            RunWebCommand {
+                id: "web:reload".into(),
+                binding: None,
+            },
+            Some("Workspace"),
+        ),
+        KeyBinding::new(
+            "cmd-\\",
+            RunWebCommand {
+                id: "web:toggle-dock".into(),
+                binding: None,
+            },
+            Some("ReadingView"),
+        ),
+        KeyBinding::new(
+            "ctrl-\\",
+            RunWebCommand {
+                id: "web:toggle-dock".into(),
+                binding: None,
+            },
+            Some("ReadingView"),
+        ),
+    ]);
 }

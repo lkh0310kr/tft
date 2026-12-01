@@ -170,4 +170,3 @@ pub(super) fn web_layout_value(layout: &Layout) -> serde_json::Value {
 pub(super) fn vault_resolver(vault: &VaultData) -> LinkResolver {
     LinkResolver::new(vault.files().iter().map(|file| file.path.clone()))
 }
-

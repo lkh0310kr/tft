@@ -30,7 +30,11 @@ impl WebWorkspace {
         cx.notify();
     }
 
-    pub(super) fn fold_selected_search_hit(&mut self, collapse: bool, cx: &mut Context<Self>) -> bool {
+    pub(super) fn fold_selected_search_hit(
+        &mut self,
+        collapse: bool,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(index) = self.selected_search_hit else {
             return false;
         };
@@ -251,7 +255,11 @@ impl WebWorkspace {
         self.emit_workspace_state(cx);
     }
 
-    pub(super) fn render_search_controls(&self, theme: &Theme, cx: &mut Context<Self>) -> gpui::AnyElement {
+    pub(super) fn render_search_controls(
+        &self,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
         let active = self.search_matching_case;
         let settings_open = self.search_settings_open;
         let mut active_bg = theme.tokens.interactive_accent;
@@ -745,5 +753,4 @@ impl WebWorkspace {
                 .sort_by(|a, b| tft_search::natural_cmp(&a.path, &b.path));
         }
     }
-
 }

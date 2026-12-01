@@ -64,12 +64,29 @@ def main():
                     raise AssertionError(f"{label}: expected {expected!r}, got {actual!r}")
                 print(f"PASS {label}")
 
-            def click_main(x, y):
-                # Desktop tabs start at y=0; the left dock is 300px wide.
-                page.mouse.click(x + 60, y - 38)
+            def click_back():
+                # Tab-strip history control, right of the dock toggle.
+                page.mouse.click(316, 20)
 
-            def click_sidebar(x, y):
-                page.mouse.click(x, y)
+            def click_forward():
+                page.mouse.click(344, 20)
+
+            def expand_notes():
+                # The fixture tree starts with the Notes folder collapsed.
+                # A plain folder click toggles it.
+                if page.evaluate("window.__tftWebDebug?.treeRows") == 2:
+                    page.mouse.click(35, 50)
+                page.wait_for_function("window.__tftWebDebug?.treeRows === 3")
+
+            def open_notes_b_in_new_tab():
+                # Plain clicks navigate the active tab (Desktop behavior), and
+                # Cmd/Ctrl-click extends the tree selection. A second tab comes
+                # from the row's "Open in new tab" context-menu action.
+                expand_notes()
+                page.mouse.click(35, 78, button="right")
+                page.wait_for_timeout(150)
+                page.mouse.click(100, 192)
+                page.wait_for_function("window.__tftWorkspaceState?.activePath === 'Notes/B.md'")
 
             def click_search_field():
                 # Search is a main-area tab on Desktop, not a dock tab.
@@ -95,9 +112,8 @@ def main():
 
             # Select a second file in the shared FileTree model and verify the
             # shared TabGroup keeps both files. Edits must survive tab changes.
-            click_sidebar(35, 78)
-            page.wait_for_function("window.__tftWorkspaceState?.activePath === 'Notes/B.md'")
-            assert_eq(page.evaluate("window.__tftWorkspaceState.tabs"), ["A.md", "Notes/B.md"], "file selection opens a shared-model tab")
+            open_notes_b_in_new_tab()
+            assert_eq(page.evaluate("window.__tftWorkspaceState.tabs"), ["A.md", "Notes/B.md"], "file context menu opens a shared-model tab")
             page.keyboard.press("Meta+ArrowDown")
             page.keyboard.type("web-draft")
             page.wait_for_function("window.__tftEditorState?.text.endsWith('web-draft')")
@@ -115,6 +131,12 @@ def main():
             assert_eq(page.evaluate("window.__tftWorkspaceState.tabs"), ["A.md"], "closing the active tab removes it from the shared WorkspaceModel")
             assert_eq(page.evaluate("window.__tftWorkspaceState.activePath"), "A.md", "closing the active tab activates the remaining note")
             print("PASS shared WorkspaceModel closes the active Web tab")
+
+            # A plain tree click navigates the active tab instead of opening
+            # another one. The Notes folder is still expanded from above.
+            page.mouse.click(35, 78)
+            page.wait_for_function("window.__tftWorkspaceState?.activePath === 'Notes/B.md' && window.__tftWorkspaceState?.tabs.length === 1")
+            assert_eq(page.evaluate("window.__tftWorkspaceState.tabs"), ["Notes/B.md"], "plain tree click navigates the active tab")
 
             load()
             page.mouse.click(beta_x, text_y, click_count=2, delay=80)
@@ -210,16 +232,16 @@ def main():
                 "ordinary preview wikilink navigates the current tab",
             )
             print("PASS ReadingView wikilink follows in the current tab")
-            click_main(260, 96)
+            click_back()
             page.wait_for_function("window.__tftWorkspaceState?.activePath === 'A.md'")
             assert_eq(page.evaluate("window.__tftWorkspaceState.activePath"), "A.md", "Workspace Back restores the previous note")
             page.wait_for_function("window.__tftWorkspaceState?.activeMode === 'reading'")
-            click_main(293, 96)
+            click_forward()
             page.wait_for_function("window.__tftWorkspaceState?.activePath === 'Notes/B.md'")
             assert_eq(page.evaluate("window.__tftWorkspaceState.activePath"), "Notes/B.md", "Workspace Forward restores the next note")
-            click_main(260, 96)
+            click_back()
             page.wait_for_function("window.__tftWorkspaceState?.activePath === 'A.md'")
-            click_sidebar(35, 78)
+            open_notes_b_in_new_tab()
             page.wait_for_function("window.__tftWorkspaceState?.tabs.length === 2 && window.__tftWorkspaceState.activePath === 'Notes/B.md'")
             page.keyboard.press("Meta+1")
             page.wait_for_function("window.__tftWorkspaceState?.activePath === 'A.md'")
@@ -237,7 +259,7 @@ def main():
             page.wait_for_function("window.__tftWorkspaceState?.activePath === 'A.md'")
             page.wait_for_function("window.__tftWorkspaceState?.activeMode === 'reading'")
             page.mouse.click(1253, 58)
-            page.wait_for_function("window.__tftWorkspaceState?.activeMode === 'source'")
+            page.wait_for_function("window.__tftWorkspaceState?.activeMode === 'live-preview'")
             page.wait_for_function("window.__tftEditorState?.source.endsWith('web-input한글 편집') && window.__tftEditorState.source.includes('- [x] task')")
             restored_source = state()["source"]
             if not restored_source.endswith("web-input한글 편집") or "- [x] task" not in restored_source:
@@ -274,7 +296,7 @@ def main():
                 "shared search matcher finds the matching Vault note",
             )
             page.screenshot(path="/tmp/tft-web-search.png")
-            page.mouse.click(330, 132)  # first Search result in the main Search tab
+            page.mouse.click(330, 190)  # first Search result's snippet row
             try:
                 page.wait_for_function("window.__tftWorkspaceState?.activePath === 'Notes/B.md'", timeout=3000)
             except Exception as error:
@@ -286,6 +308,13 @@ def main():
             page.keyboard.type("a")
             page.wait_for_function("window.__tftWorkspaceState?.searchResults?.length === 2")
             page.keyboard.press("ArrowDown")
+            # ArrowDown starts at the first row and walks through each hit's
+            # snippet rows, so step until the second result is selected.
+            for _ in range(20):
+                if page.evaluate("window.__tftWorkspaceState.selectedSearchHit") == 1:
+                    break
+                page.keyboard.press("ArrowDown")
+                page.wait_for_timeout(40)
             assert_eq(
                 page.evaluate("window.__tftWorkspaceState.selectedSearchHit"),
                 1,

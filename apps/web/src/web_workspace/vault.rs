@@ -22,7 +22,12 @@ impl WebWorkspace {
         self.vault.children(node).is_empty() && !self.loaded_folders.contains(&node)
     }
 
-    pub(super) fn request_folder_children(&mut self, node: NodeId, path: &str, cx: &mut Context<Self>) {
+    pub(super) fn request_folder_children(
+        &mut self,
+        node: NodeId,
+        path: &str,
+        cx: &mut Context<Self>,
+    ) {
         if self.loaded_folders.contains(&node) {
             return;
         }
@@ -123,7 +128,6 @@ impl WebWorkspace {
             });
         }
     }
-
 }
 
 impl WebWorkspace {
@@ -165,19 +169,16 @@ impl WebWorkspace {
         self.upsert_search_document(node, path.clone(), contents.clone());
         // The same note can be open in several split groups; deliver the body
         // to every group showing it, not only the active one.
-        let targets = self
-            .model
-            .groups
-            .iter()
-            .filter_map(|group| {
-                let tab = group.active()?;
-                (tab.node == Some(node) && tab.path.as_deref() == Some(path.as_str())).then_some((
-                    group.id,
-                    tab.mode,
-                    group.id == self.model.active_group,
-                ))
-            })
-            .collect::<Vec<_>>();
+        let targets =
+            self.model
+                .groups
+                .iter()
+                .filter_map(|group| {
+                    let tab = group.active()?;
+                    (tab.node == Some(node) && tab.path.as_deref() == Some(path.as_str()))
+                        .then_some((group.id, tab.mode, group.id == self.model.active_group))
+                })
+                .collect::<Vec<_>>();
         for (group_id, mode, is_active) in targets {
             let Some(views) = self.group_views.get(&group_id) else {
                 continue;
@@ -309,5 +310,4 @@ impl WebWorkspace {
             BackendObjectId::Local(_) => None,
         }
     }
-
 }

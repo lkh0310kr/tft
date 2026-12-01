@@ -10,5 +10,4 @@ impl WebWorkspace {
         let key = self.tree_focused_key.as_deref()?;
         self.tree.rows().position(|row| row.key == key)
     }
-
 }

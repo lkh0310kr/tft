@@ -15,5 +15,4 @@ impl WebWorkspace {
         self.publish_test_state();
         self.emit_workspace_state(cx);
     }
-
 }

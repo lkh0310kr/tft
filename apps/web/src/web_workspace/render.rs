@@ -369,11 +369,8 @@ impl Render for WebWorkspace {
             let is_file = !target.is_folder && target.node.is_some();
             // Web has no OS file manager to reveal into, and a row already in the
             // navigation tree has nowhere to be revealed. Leave the row out.
-            let menu_rows = tft_app::file_tree_menu::file_tree_menu_items(
-                is_file,
-                target.is_folder,
-                None,
-            );
+            let menu_rows =
+                tft_app::file_tree_menu::file_tree_menu_items(is_file, target.is_folder, None);
             let drive_id = target
                 .node
                 .and_then(|node| self.vault.backend(node))
@@ -1922,4 +1919,3 @@ impl Render for WebWorkspace {
             .children(preview_overlays)
     }
 }
-

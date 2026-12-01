@@ -125,11 +125,7 @@ impl WebWorkspace {
                             if new_tab {
                                 this.new_tab(cx);
                             }
-                            cx.emit(WebWorkspaceEvent::CreateFileFromLink {
-                                parent,
-                                name,
-                                kind,
-                            });
+                            cx.emit(WebWorkspaceEvent::CreateFileFromLink { parent, name, kind });
                         });
                     }
                 }
@@ -204,5 +200,4 @@ impl WebWorkspace {
             _ => String::new(),
         }
     }
-
 }

@@ -770,7 +770,12 @@ impl WebWorkspace {
         self.graph_hovered.set(None);
     }
 
-    pub(super) fn open_local_graph(&mut self, group_id: u64, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_local_graph(
+        &mut self,
+        group_id: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(path) = self
             .model
             .group(group_id)
@@ -859,7 +864,12 @@ impl WebWorkspace {
         self.emit_workspace_state(cx);
     }
 
-    pub(super) fn edit_graph_group(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn edit_graph_group(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(query) = self
             .graph_config
             .color_groups
@@ -1120,7 +1130,12 @@ impl WebWorkspace {
             )
     }
 
-    pub(super) fn toggle_graph_view(&mut self, group_id: u64, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn toggle_graph_view(
+        &mut self,
+        group_id: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.model.group(group_id).is_none() {
             return;
         }
@@ -1178,5 +1193,4 @@ impl WebWorkspace {
         self.publish_test_state();
         self.emit_workspace_state(cx);
     }
-
 }

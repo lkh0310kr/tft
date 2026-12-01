@@ -85,7 +85,11 @@ impl WebWorkspace {
         self.attach_group_view_subscriptions(group_id, cx);
     }
 
-    pub(super) fn attach_group_view_subscriptions(&mut self, group_id: u64, cx: &mut Context<Self>) {
+    pub(super) fn attach_group_view_subscriptions(
+        &mut self,
+        group_id: u64,
+        cx: &mut Context<Self>,
+    ) {
         let Some(views) = self.group_views.get(&group_id) else {
             return;
         };
@@ -337,7 +341,6 @@ impl WebWorkspace {
             ],
         );
     }
-
 }
 
 impl WebWorkspace {
@@ -359,5 +362,4 @@ impl WebWorkspace {
             self.install_embed_source(&editor, cx);
         }
     }
-
 }

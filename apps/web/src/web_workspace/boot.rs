@@ -877,7 +877,6 @@ impl WebWorkspace {
         view.publish_test_state();
         view
     }
-
 }
 
 impl WebWorkspace {
@@ -939,5 +938,4 @@ impl WebWorkspace {
         let initial_node = initial_path.and_then(|path| vault.lookup(&path).ok());
         Self::from_vault(vault, initial_node, window, cx)
     }
-
 }

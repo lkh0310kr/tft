@@ -1,7 +1,12 @@
 use super::*;
 
 impl WebWorkspace {
-    pub(super) fn activate_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn activate_tab(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(group) = self.model.active() else {
             return;
         };
@@ -196,7 +201,12 @@ impl WebWorkspace {
         }
     }
 
-    pub(super) fn sync_group_folds(&mut self, group_id: u64, to_editor: bool, cx: &mut Context<Self>) {
+    pub(super) fn sync_group_folds(
+        &mut self,
+        group_id: u64,
+        to_editor: bool,
+        cx: &mut Context<Self>,
+    ) {
         let Some(views) = self.group_views.get(&group_id) else {
             return;
         };
@@ -415,16 +425,14 @@ impl WebWorkspace {
                 .group(group_id)
                 .is_some_and(|group| group.tabs.len() == 1);
         if last_tab_in_split {
-            self.closed_tab_history
-                .remember(index, closed, restorable);
+            self.closed_tab_history.remember(index, closed, restorable);
             self.close_group(group_id, window, cx);
             return;
         }
         if !self.model.close(group_id, index) {
             return;
         }
-        self.closed_tab_history
-            .remember(index, closed, restorable);
+        self.closed_tab_history.remember(index, closed, restorable);
         if let Some(tab) = self.model.active().and_then(|group| group.active()) {
             let path = tab.path.clone().unwrap_or_default();
             let text = tab
@@ -444,7 +452,12 @@ impl WebWorkspace {
         self.emit_workspace_state(cx);
     }
 
-    pub(super) fn duplicate_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn duplicate_tab(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let group_id = self.model.active_group;
         let active_node = self
             .model
@@ -692,7 +705,12 @@ impl WebWorkspace {
         self.close_group(group_id, window, cx);
     }
 
-    pub(super) fn close_group(&mut self, group_id: u64, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn close_group(
+        &mut self,
+        group_id: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.model.close_group(group_id) {
             return;
         }
@@ -704,5 +722,4 @@ impl WebWorkspace {
         self.publish_test_state();
         self.emit_workspace_state(cx);
     }
-
 }

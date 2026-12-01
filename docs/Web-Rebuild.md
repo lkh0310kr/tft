@@ -48,6 +48,7 @@ GPUI Web은 별도 `apps/web` 진입점에서 동작한다. Desktop crate depend
 
 - `crates/app`의 production `Editor`/ReadingView가 Desktop과 Web 양쪽에서 빌드되고 GPUI Web 브라우저에서 실행된다.
 - `apps/web/src/web_workspace/`의 `WebWorkspace`가 production `Editor`, ReadingView, 공유 Theme, `tft_app::explorer::FileTree`, `tft_app::WorkspaceModel`, `VaultData`를 조합한다. Editor와 ReadingView는 `tft_app`에서 직접 가져오며 Desktop crate import는 없다. 제품 초기화 경계는 backend-neutral `from_vault(VaultData, initial_node)`이며, 문서 fixture 생성은 browser-test 전용이다. Drive host와 Workspace composition은 Web 앱에 있고 storage는 `crates/drive-web`을 직접 사용한다. 탭 셸 `ui::workspace_tab`과 파일 행 `ui::file_tree_row`는 Desktop의 실제 Workspace/Explorer에서도 사용한다.
+- Web Workspace는 12,930줄 단일 파일에서 `boot/state/view/document/groups/input/commands/render/...` 모듈로 분리했다. 공유 지원 타입은 `types`, 검색 색인 helper는 `search_index`, 그래프 빌드는 `graph_build`, EmbedSource는 `embed_source`, 키 binding은 `commands`가 소유한다. `mod.rs`에는 `WebWorkspace`/이벤트/fixture 타입과 모듈 prelude만 남는다. 하위 모듈은 `use super::*;`로 이 공유 surface를 가져오며, import를 모듈별로 명시하는 정리는 후속 작업이다.
 - Desktop과 Web은 공유 `Tab`/`HistoryEntry` 상태와 `tft_app::place_new_tab` 삽입 규칙을 사용한다. Web은 추가로 `WorkspaceModel`이 그룹·탐색 상태를 소유한다. Desktop의 더 큰 Workspace 명령·도크·그룹 orchestration은 아직 자체 상태를 유지한다.
 - WebWorkspace는 편집 중인 원문으로 Desktop과 같은 `reading::build_with` 및 `ReadingView`를 사용해 Preview/Source를 전환한다. 링크의 빠른 down/up 입력은 공유 `LinkMenu`에서 프레임 간 상태를 보존한다. 일반 WikiLink는 현재 탭 기록에 추가하고, Meta/Command+클릭은 대상이 이미 열려 있어도 새 탭을 만든다. Preview 태스크 토글과 Back/Forward도 공통 `Editor`/`WorkspaceModel`에 연결했다. Playwright에서 링크 탐색, 뒤로/앞으로, 새 탭 열기 및 원문 보존이 통과했다.
 - 공유 `WorkspaceModel` 기반 탭 닫기와 활성 탭 복귀도 브라우저 회귀로 검증했다.
@@ -73,6 +74,8 @@ GPUI Web은 별도 `apps/web` 진입점에서 동작한다. Desktop crate depend
 - 브라우저 네트워크 계층에서 GIS/Picker/Drive를 mock한 `test_drive_flow.py`로 토큰 콜백부터 폴더 메타데이터·파일 목록·Markdown 원문 GET, 편집, 업로드 PATCH의 정확한 원문 본문까지 확인했다. 이는 Google 서버와 실제 계정의 승인을 검증한 테스트가 아니다.
 - `browser-test` feature는 Drive 네트워크 호출 대신 편집 회귀 fixture를 사용한다. fixture에서 FileTree 선택, 탭 상태, 버퍼 저장, 입력/선택/클립보드/Undo/Redo가 검증된다.
 - 모바일 키보드: GPUI Web의 hidden `<input>`은 문서 수명 동안 포커스를 유지해 hardware key/IME를 받는다. 대신 `inputmode`와 `readOnly`로 가상 키보드를 제어한다. 터치 탭은 `pointerup`에서 GPUI의 input handler에 editable 여부를 물어 키보드를 열고, `touchend` 기본 동작을 취소해 iOS가 포커스를 옮기며 키보드를 닫는 것을 막는다. `test_mobile_keyboard.py`가 disarmed → armed → disarmed 전이와 `touchend` 취소를 검증한다.
+- 붙여넣기: gpui_web은 paste 단축키를 GPUI `Paste` action으로 dispatch하지 않고 브라우저 `paste` 이벤트로만 처리한다. 둘 다 삽입하면 텍스트가 두 번 들어가고 undo가 두 단계로 나뉘었다. `test_browser.py`의 Cmd+V/Undo/Redo 검증이 이 경로를 확인한다.
+- `test_browser.py`는 현재 동작(폴더 펼치기, 컨텍스트 메뉴 Open in new tab, plain click의 현재 탭 navigation, live-preview 전환, 검색 결과 snippet 클릭)에 맞춰 갱신했고 전체 통과한다. 하드코딩 좌표는 1280×900 데스크톱 브라우저 fixture 기준이다.
 - iOS는 Home Screen PWA(standalone)로 사용한다. `index.html`의 Apple mobile web app meta가 설치된 앱의 상태 바와 제목을 정한다.
 - Desktop의 실제 `Workspace` 전체(도크, 검색, 설정, 뷰 타입, 그룹/레이아웃)는 아직 GPUI Web에 이식되지 않았다. 현재 Web Workspace는 `WorkspaceModel`과 `VaultData`를 쓰는 제한된 GPUI 구성이다.
 - 기존 Leptos 앱은 `apps/web-leptos`에 보존했고, GPUI Web 앱은 `apps/web`에 둔다.

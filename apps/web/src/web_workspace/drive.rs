@@ -539,7 +539,8 @@ impl WebWorkspace {
         }
         // Deleting a folder also closes every tab under it.
         let removed_prefix = format!("{path}/");
-        let removed_path = |candidate: &str| candidate == path || candidate.starts_with(&removed_prefix);
+        let removed_path =
+            |candidate: &str| candidate == path || candidate.starts_with(&removed_prefix);
         self.store_group_editor_text(self.model.active_group, cx);
         let groups = self
             .model
@@ -662,5 +663,4 @@ impl WebWorkspace {
         cx.notify();
         Ok(())
     }
-
 }

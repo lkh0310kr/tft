@@ -1,7 +1,12 @@
 use super::*;
 
 impl WebWorkspace {
-    pub(super) fn show_radial_tree(&mut self, group_id: u64, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_radial_tree(
+        &mut self,
+        group_id: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(mode) = self
             .model
             .group(group_id)
@@ -153,7 +158,12 @@ impl WebWorkspace {
         self.emit_workspace_state(cx);
     }
 
-    pub(super) fn navigate_history(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn navigate_history(
+        &mut self,
+        forward: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.stash_group_view_state(self.model.active_group, cx);
         let entry = if forward {
             self.model.forward(self.model.active_group)
@@ -206,7 +216,12 @@ impl WebWorkspace {
         self.publish_test_state();
     }
 
-    pub(super) fn toggle_task(&mut self, path: &str, marker: reading::TaskMarker, cx: &mut Context<Self>) {
+    pub(super) fn toggle_task(
+        &mut self,
+        path: &str,
+        marker: reading::TaskMarker,
+        cx: &mut Context<Self>,
+    ) {
         let active_path = self.current_path().map(str::to_owned);
         if active_path.as_deref() != Some(path) {
             return;
@@ -239,5 +254,4 @@ impl WebWorkspace {
             cx.notify();
         }
     }
-
 }

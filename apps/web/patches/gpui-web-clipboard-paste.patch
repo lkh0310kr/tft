@@ -22,22 +22,25 @@ index e93534fbe8..43185fbbb0 100644
              self.register_composition_start(),
              self.register_composition_update(),
              self.register_composition_end(),
-@@ -351,7 +352,13 @@ impl WebWindowInner {
+@@ -351,7 +352,16 @@ impl WebWindowInner {
                  return;
              }
- 
+
 -            event.prevent_default();
 +            // Let the browser produce a ClipboardEvent for paste. The web
 +            // platform has no synchronous clipboard read API, so GPUI's
 +            // `read_from_clipboard` action cannot supply the pasted text.
++            // Skip the platform Paste action: it reads the clipboard
++            // asynchronously and would insert the text a second time.
 +            let is_paste = key == "v" && (modifiers.platform || modifiers.control);
-+            if !is_paste {
-+                event.prevent_default();
++            if is_paste {
++                return;
 +            }
- 
++            event.prevent_default();
+
              let is_held = event.repeat();
              let key_char = compute_key_char(&event, &key, &modifiers);
-@@ -388,6 +395,24 @@ impl WebWindowInner {
+@@ -388,6 +398,24 @@ impl WebWindowInner {
          })
      }
  
