@@ -312,13 +312,10 @@ export async function tryResumeToken(clientId) {
     } catch {}
     return accessToken;
   }
-  if (!(await waitFor(() => window.google?.accounts?.oauth2))) {
-    throw new Error("Google Identity Services did not load");
-  }
-  initTokenClient(clientId);
-  // Expired tokens still go through Google's silent GIS flow; refresh tokens
-  // are never stored.
-  return requestAccessToken({ prompt: "none" });
+  // With no saved token, a silent `prompt: "none"` request on load has no
+  // user gesture behind it. Chrome blocks the popup and logs GSI_LOGGER
+  // noise; the sign-in click is the gesture GIS needs.
+  throw new Error("No saved Google session");
 }
 
 function requestAccessToken(options) {
@@ -450,7 +447,12 @@ async function authorizedFetch(url, init = {}) {
   const send = () => {
     const headers = new Headers(init.headers || {});
     headers.set("Authorization", `Bearer ${accessToken}`);
-    return fetch(url, { ...init, headers });
+    // A request that never settles leaves the UI's busy state up forever;
+    // bound it so the caller can surface an error and try again.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30000);
+    return fetch(url, { ...init, headers, signal: controller.signal })
+      .finally(() => clearTimeout(timer));
   };
   let response = await send();
   if (response.status === 401) {

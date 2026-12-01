@@ -816,6 +816,30 @@ pub fn workspace_dock_profile_button(
         )
 }
 
+/// The floating find panel shared by the editor and the browser. Callers add
+/// their rows and actions; the floating frame, shadow, placement and key
+/// context stay identical.
+pub fn find_panel(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
+    div()
+        .id(id)
+        .key_context("FindPanel")
+        .occlude()
+        .absolute()
+        .top(px(8.))
+        .right(px(24.))
+        .flex()
+        .flex_col()
+        .gap_1()
+        .p_2()
+        .rounded_md()
+        .bg(theme.tokens.background_secondary)
+        .border_1()
+        .border_color(theme.tokens.background_modifier_border)
+        .shadow_lg()
+        .text_color(theme.tokens.text_normal)
+        .font_family(theme.ui_font.clone())
+}
+
 /// The vault switcher's popover shell, anchored above the dock footer. Hosts
 /// supply their rows; the frame, scroll and anchoring stay identical.
 pub fn workspace_vault_popover(

@@ -1,0 +1,9 @@
+[package]
+name = "testsite"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Keep this fixture outside the TFT workspace; run it with
+# `cargo run --release --manifest-path tools/browser-verify/testsite/Cargo.toml -- 18080`.
+[workspace]

@@ -28,14 +28,25 @@ verify the exact pinned checkout and apply that patch idempotently before use.
 This remains a local dependency patch; production adoption still needs a
 maintained GPUI revision or fork.
 
+`patches/gpui-web-mobile-keyboard.patch` adds the mobile keyboard handling that
+the pinned revision predates. The hidden `<input>` stays focused for hardware
+keys and IME events, but `inputmode`/`readOnly` gate the software keyboard. A
+touch tap aligns the keyboard on `pointerup`, where the gesture is still active
+and GPUI has applied the tap's focus change; `touchend` is cancelled because
+iOS does not transfer a `pointerdown` cancellation to the touch event. Without
+the cancellation, the touch's default action moved focus off the input and the
+keyboard closed immediately after opening. iOS is used as a Home Screen PWA
+(standalone), configured by the Apple mobile web app meta tags in `index.html`.
+
 ## Build and browser checks
 
 ```sh
 rustup target add wasm32-unknown-unknown
 apps/web/check-wasm.sh
 apps/web/build-web.sh
-apps/web/serve-web.sh 8088
+apps/web/serve-web.sh 8080
 TRUNK_BIN=/path/to/trunk python3 apps/web/tests/test_browser.py
+TRUNK_BIN=/path/to/trunk python3 apps/web/tests/test_mobile_keyboard.py
 TRUNK_BIN=/path/to/trunk python3 apps/web/tests/test_drive_shell.py
 TRUNK_BIN=/path/to/trunk python3 apps/web/tests/test_drive_flow.py
 ```
@@ -51,11 +62,14 @@ buffer preservation across tab switches, Korean glyphs, double-click and drag
 selection, Cmd/Option cursor movement, source selection, clipboard copy/paste,
 undo/redo, ASCII typing, synthetic Hangul composition and page/console errors.
 It saves `/tmp/tft-shared-editor.png`. The composition case sends synthetic
-browser events; it does not validate a real Korean IME. Physical iOS Safari/PWA
-testing remains outstanding.
+browser events; it does not validate a real Korean IME. `test_mobile_keyboard.py`
+runs with a touch-enabled Chrome context and asserts the hidden input starts
+disarmed, an editable tap arms the keyboard and cancels `touchend`, and a
+non-editable tap disarms it again. It validates the DOM contract, not the OS
+keyboard: physical iOS Safari/PWA keyboard and IME behavior remains outstanding.
 
 `RUSTC_BOOTSTRAP=1` is needed because this GPUI dependency graph uses a nightly
 feature in `wasm_thread`. Drive credentials are entered in the GPUI setup
 screen and saved in the current browser's local storage. The OAuth JavaScript
 origin must be allowed in Google Cloud, with Drive API and Picker API enabled.
-To build and serve the normal app, run `apps/web/serve-web.sh 8088`.
+To build and serve the normal app, run `apps/web/serve-web.sh 8080`.

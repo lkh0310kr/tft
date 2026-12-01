@@ -37,6 +37,11 @@ pub struct FileTreeMenuItem {
     pub enabled: bool,
 }
 
+/// One separator wherever the section changes, and two above
+/// [`FileTreeMenuSection::Danger`] for the empty section Obsidian puts there.
+/// That second separator belongs to the model, not the screen: Obsidian emits
+/// both but draws only the first (`display: none`), so hosts draw
+/// `separators_above(..).min(1)`.
 pub fn separators_above(
     previous: Option<FileTreeMenuSection>,
     section: FileTreeMenuSection,
@@ -51,15 +56,19 @@ pub fn separators_above(
 
 /// The Files tree uses one ordered menu for files, folders, and blank space.
 /// File creation acts in the parent folder, so it is available on every target.
+///
+/// `reveal_label` names the host's "show in the OS file manager" row. Pass
+/// `None` when the host has no such place to reveal a file (Web), so the row
+/// is left out instead of drawn dead.
 pub fn file_tree_menu_items(
     is_file: bool,
     is_folder: bool,
-    reveal_label: &'static str,
+    reveal_label: Option<&'static str>,
 ) -> Vec<FileTreeMenuItem> {
     use FileTreeMenuAction as A;
     use FileTreeMenuSection as S;
     let has_path = is_file || is_folder;
-    [
+    let mut items = vec![
         ("New File", S::Create, A::NewFile, true),
         ("New folder", S::Create, A::NewFolder, true),
         ("New canvas", S::Create, A::NewCanvas, true),
@@ -77,16 +86,55 @@ pub fn file_tree_menu_items(
             A::OpenInDefaultApp,
             is_file,
         ),
-        (reveal_label, S::System, A::RevealInSystemExplorer, has_path),
-        ("Rename...", S::Danger, A::Rename, has_path),
-        ("Delete", S::Danger, A::Delete, has_path),
-    ]
-    .into_iter()
-    .map(|(label, section, action, enabled)| FileTreeMenuItem {
-        label,
-        section,
-        action,
-        enabled,
-    })
-    .collect()
+    ];
+    if let Some(reveal_label) = reveal_label {
+        items.push((reveal_label, S::System, A::RevealInSystemExplorer, has_path));
+    }
+    items.push(("Rename...", S::Danger, A::Rename, has_path));
+    items.push(("Delete", S::Danger, A::Delete, has_path));
+    items
+        .into_iter()
+        .map(|(label, section, action, enabled)| FileTreeMenuItem {
+            label,
+            section,
+            action,
+            enabled,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_host_without_a_file_manager_leaves_the_reveal_row_out() {
+        let web = file_tree_menu_items(true, false, None);
+        assert!(web
+            .iter()
+            .all(|row| row.action != FileTreeMenuAction::RevealInSystemExplorer));
+
+        let desktop = file_tree_menu_items(true, false, Some("Reveal in Finder"));
+        let reveal = desktop
+            .iter()
+            .find(|row| row.action == FileTreeMenuAction::RevealInSystemExplorer)
+            .expect("desktop keeps the reveal row");
+        assert_eq!(reveal.label, "Reveal in Finder");
+        assert_eq!(reveal.section, FileTreeMenuSection::System);
+    }
+
+    #[test]
+    fn the_model_keeps_two_separators_above_danger() {
+        assert_eq!(
+            separators_above(
+                Some(FileTreeMenuSection::System),
+                FileTreeMenuSection::Danger,
+            ),
+            2
+        );
+        assert_eq!(
+            separators_above(Some(FileTreeMenuSection::Path), FileTreeMenuSection::System,),
+            1
+        );
+    }
 }

@@ -375,10 +375,13 @@ impl Workspace {
                 )
             })
             .child(self.render_tab_strip(&view, window, first, last, frame, theme, cx))
-            // Every tab draws its view header, in the main area or a popout.
-            .when(view.mode != ViewMode::Search, |d| {
-                d.child(self.render_header(&view, theme, cx))
-            })
+            // Every note-like tab draws its view header. Search has its own UI,
+            // and Browser's tab title + toolbar already identify the view; a
+            // document header there just takes vertical space.
+            .when(
+                !matches!(view.mode, ViewMode::Search | ViewMode::Browser),
+                |d| d.child(self.render_header(&view, theme, cx)),
+            )
             .child(
                 div()
                     .relative()

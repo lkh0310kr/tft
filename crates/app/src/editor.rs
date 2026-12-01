@@ -712,6 +712,9 @@ pub struct Editor {
     widgets: Arc<Vec<(Range<usize>, Widget)>>,
     /// Live Preview's code-block flairs by opening line, from that same parse; source mode paints none.
     flairs: Arc<Vec<Flair>>,
+    /// The opening and closing fence lines of fenced blocks, from that same
+    /// parse. Live Preview hides them unless a cursor touches the line.
+    fence_lines: Arc<HashSet<usize>>,
     /// Height of each widget as last painted, by first line; an unpainted one is one row per line.
     widget_heights: HashMap<usize, Pixels>,
     /// The no-break spaces inline math is shaped as, with the font size they were measured at;
@@ -787,6 +790,9 @@ pub struct Editor {
     readable_line_length: bool,
     /// `showInlineTitle`: the note's name at h1 size in the header above line 0.
     show_inline_title: bool,
+    /// The wrapped inline title's measured height. A long title takes two or
+    /// more h1 lines; the header must reserve all of them.
+    inline_title_height: Pixels,
     /// Live Preview: markers hidden and constructs rendered in place, except where the cursor is.
     live_preview: bool,
     /// Enter continues list and quote markers (`smartIndentList`).
@@ -867,6 +873,7 @@ impl Editor {
             code_runs: Arc::new(vec![Vec::new()]),
             widgets: Arc::new(Vec::new()),
             flairs: Arc::new(Vec::new()),
+            fence_lines: Arc::new(HashSet::new()),
             widget_heights: HashMap::new(),
             spaces: None,
             script_measure: None,
@@ -911,6 +918,7 @@ impl Editor {
             parse_queued: false,
             readable_line_length: true,
             show_inline_title: true,
+            inline_title_height: px(0.),
             live_preview: false,
             smart_indent_list: true,
             use_tab: true,
@@ -948,6 +956,7 @@ impl Editor {
         self.buf.anchor = 0;
         self.widgets = Arc::new(Vec::new());
         self.flairs = Arc::new(Vec::new());
+        self.fence_lines = Arc::new(HashSet::new());
         self.widget_heights.clear();
         self.scroll_line = 0;
         self.scroll_px = px(0.);
@@ -1076,10 +1085,18 @@ impl Editor {
     /// The top padding plus the inline title, the same height as the reading view's header row
     /// so line 0 sits at one y in both modes; for scroll maths it belongs to line 0.
     fn header_height(&self) -> Pixels {
-        px(crate::reading::view::header_height(
-            f32::from(self.layout.font_size),
-            self.inline_title().is_some(),
-        ))
+        let base = f32::from(self.layout.font_size);
+        if self.inline_title().is_none() {
+            return px(crate::reading::view::header_height(base, false));
+        }
+        let (size, _, line_height) = crate::theme::heading_style(1);
+        let h1 = base * size;
+        let title_h = if self.inline_title_height > px(0.) {
+            self.inline_title_height
+        } else {
+            px(h1 * line_height)
+        };
+        px(crate::reading::view::HEADER_TOP + f32::from(title_h) + h1 * 0.5)
     }
 
     /// The top of the row `row_px` into `line`; line 0's rows sit under the header.
@@ -1831,7 +1848,11 @@ impl Editor {
                 let lr = self.buf.line_range(l);
                 let local = sel.start.max(lr.start) - lr.start..sel.end.min(lr.end) - lr.start;
                 for span in self.highlights.get(l).map(Vec::as_slice).unwrap_or(&[]) {
-                    if preview::touches(std::slice::from_ref(&local), &span.range)
+                    // A code block is one span id across every line, but a
+                    // cursor in its body must not reveal the fence lines;
+                    // only the fence line the cursor is on shows its source.
+                    if span.kind != HighlightKind::CodeBlock
+                        && preview::touches(std::slice::from_ref(&local), &span.range)
                         && !touched.contains(&span.id)
                     {
                         touched.push(span.id);
@@ -1903,6 +1924,17 @@ impl Editor {
             preview::display_line_scripted(text, spans, &self.touches_on_line(line), &math, &script)
         } else {
             DisplayLine::verbatim(text, 1.0, Default::default())
+        };
+        // Live Preview hides a fence line: the flair carries its language, and
+        // the raw ``` marker would otherwise read as body text. A cursor on
+        // the line reveals it, the way every other marker behaves.
+        let display = if self.live_preview
+            && self.fence_lines.contains(&line)
+            && self.touches_on_line(line).is_empty()
+        {
+            display.hidden(text.len())
+        } else {
+            display
         };
         // A folded line shows `…` after its text in both editing modes; source mode folds the same.
         if self.folds.is_folded(line) {
@@ -2626,6 +2658,10 @@ impl Editor {
                         true => code_flairs(&text, &doc),
                         false => Vec::new(),
                     };
+                    let fence_lines = match live {
+                        true => fence_lines(&text, &doc),
+                        false => HashSet::new(),
+                    };
                     let elapsed = started.elapsed();
                     let spans = lines.iter().map(Vec::len).sum();
                     (
@@ -2637,6 +2673,7 @@ impl Editor {
                         flairs,
                         foldables,
                         code,
+                        fence_lines,
                     )
                 })
                 .await;
@@ -2661,6 +2698,7 @@ impl Editor {
                 }
                 editor.widgets = Arc::new(widgets);
                 editor.flairs = Arc::new(result.5);
+                editor.fence_lines = Arc::new(result.8);
                 // A stale set of foldables is worse than none: resolving folds against another
                 // text's lines would drop them, so only the current text's parse settles them.
                 if editor.generation == generation {
@@ -5773,6 +5811,83 @@ fn code_flairs(text: &str, doc: &Document<'_>) -> Vec<Flair> {
     out
 }
 
+/// The opening and closing fence lines of every fenced block in `doc`, so
+/// Live Preview can hide the marker when no cursor touches the line.
+fn fence_lines(text: &str, doc: &Document<'_>) -> HashSet<usize> {
+    let starts: Vec<usize> = std::iter::once(0)
+        .chain(text.match_indices('\n').map(|(i, _)| i + 1))
+        .collect();
+    let line_of = |offset: usize| match starts.binary_search(&offset) {
+        Ok(i) => i,
+        Err(i) => i.saturating_sub(1),
+    };
+    fn walk(
+        blocks: &[Block<'_>],
+        text: &str,
+        starts: &[usize],
+        line_of: &dyn Fn(usize) -> usize,
+        out: &mut HashSet<usize>,
+    ) {
+        for block in blocks {
+            match &block.kind {
+                BlockKind::CodeBlock {
+                    fence: Some(fence), ..
+                } => {
+                    let first = line_of(block.span.start);
+                    out.insert(first);
+                    let last = line_of(block.span.end.saturating_sub(1).max(block.span.start));
+                    if last > first {
+                        let line = text
+                            .get(starts[last]..)
+                            .unwrap_or_default()
+                            .split('\n')
+                            .next()
+                            .unwrap_or_default()
+                            .trim_end_matches('\r');
+                        if is_closing_fence(line, fence.marker, fence.length) {
+                            out.insert(last);
+                        }
+                    }
+                }
+                BlockKind::CodeBlock { .. } => {}
+                BlockKind::BlockQuote { children } | BlockKind::Callout { children, .. } => {
+                    walk(children, text, starts, line_of, out)
+                }
+                BlockKind::List { items, .. } => {
+                    for item in items {
+                        walk(&item.children, text, starts, line_of, out);
+                    }
+                }
+                BlockKind::FootnoteDefinition { children, .. } => {
+                    walk(children, text, starts, line_of, out)
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut out = HashSet::new();
+    walk(&doc.blocks, text, &starts, &line_of, &mut out);
+    out
+}
+
+/// Whether `line` is a closing fence: optional blockquote markers and
+/// indentation, then `marker` repeated at least `length` times, then nothing
+/// but whitespace.
+fn is_closing_fence(line: &str, marker: u8, length: usize) -> bool {
+    let mut rest = line;
+    loop {
+        let trimmed = rest.trim_start_matches([' ', '\t']);
+        if let Some(after) = trimmed.strip_prefix('>') {
+            rest = after;
+            continue;
+        }
+        rest = trimmed;
+        break;
+    }
+    let run = rest.bytes().take_while(|b| *b == marker).count();
+    run >= length && rest[run..].bytes().all(|b| b == b' ' || b == b'\t')
+}
+
 /// A run of highlighted code on one line, in that line's own offsets —
 /// the same frame `HighlightSpan` uses, so the painter reads both the same
 /// way.
@@ -6271,22 +6386,7 @@ impl Editor {
                         .on_click(cx.listener(|this, _, _, cx| this.replace_all(cx))),
                 )
         });
-        div()
-            .id("find-panel")
-            .key_context("FindPanel")
-            .occlude()
-            .absolute()
-            .top(px(8.))
-            .right(px(24.))
-            .flex()
-            .flex_col()
-            .gap_1()
-            .p_2()
-            .rounded_md()
-            .bg(theme.tokens.background_secondary)
-            .border_1()
-            .border_color(theme.tokens.background_modifier_border)
-            .font_family(theme.ui_font.clone())
+        crate::ui::find_panel("find-panel", theme)
             .on_action(cx.listener(Self::find_previous))
             .on_action(cx.listener(Self::find_next))
             .on_action(cx.listener(Self::find_all))
@@ -7096,11 +7196,8 @@ impl Element for EditorElement {
             let title = editor
                 .inline_title()
                 .map(|t| SharedString::from(t.to_string()));
-            let header_h = px(crate::reading::view::header_height(
-                f32::from(font_size),
-                title.is_some(),
-            ));
-            let lead = if scroll_line == 0 { header_h } else { px(0.) };
+            let mut header_h = editor.header_height();
+            let mut lead = if scroll_line == 0 { header_h } else { px(0.) };
             let mut header = None;
             editor.title_hit.set(None);
             if scroll_line == 0 {
@@ -7166,7 +7263,7 @@ impl Element for EditorElement {
                                 .into_any_element()
                         }
                     };
-                    element.layout_as_root(
+                    let measured = element.layout_as_root(
                         size(
                             AvailableSpace::Definite(column_width),
                             AvailableSpace::MinContent,
@@ -7174,11 +7271,14 @@ impl Element for EditorElement {
                         window,
                         cx,
                     );
+                    let title_h = measured.height.max(h1 * line_height);
+                    editor.inline_title_height = title_h;
+                    header_h = px(crate::reading::view::HEADER_TOP) + title_h + h1 * 0.5;
+                    lead = header_h;
                     element.prepaint_at(origin, window, cx);
-                    editor.title_hit.set(Some(Bounds::new(
-                        origin,
-                        size(column_width, h1 * line_height),
-                    )));
+                    editor
+                        .title_hit
+                        .set(Some(Bounds::new(origin, size(column_width, title_h))));
                     header = Some(element);
                 }
                 y += header_h;
@@ -8424,6 +8524,38 @@ mod tests {
         assert_eq!(
             flairs("```\n```\n"),
             vec![(0, String::new(), String::new())]
+        );
+    }
+
+    #[test]
+    fn fence_lines_are_the_opening_and_closing_markers_only() {
+        fn fences(src: &str) -> Vec<usize> {
+            let doc = tft_markdown::parse(src);
+            let mut lines: Vec<usize> = fence_lines(src, &doc).into_iter().collect();
+            lines.sort();
+            lines
+        }
+        assert_eq!(fences("```python\nprint(1)\n```\n"), vec![0, 2]);
+        // A four-backtick fence may carry a three-backtick line as body.
+        assert_eq!(fences("````\n```\n````\n"), vec![0, 2]);
+        // A nested fence's markers are stripped of their quote markers.
+        assert_eq!(fences("> ```\n> body\n> ```\n"), vec![0, 2]);
+        assert_eq!(fences("- item\n\n  ```js\n  body\n  ```\n"), vec![2, 4]);
+        // An unterminated fence has only its opening line.
+        assert_eq!(fences("```\nbody\n"), vec![0]);
+        // An indented code block has no fence at all.
+        assert!(fences("    plain\n").is_empty());
+    }
+
+    #[test]
+    fn a_hidden_fence_shows_nothing_and_maps_the_click_to_its_end() {
+        let hidden = DisplayLine::verbatim("```python", 1.0, Default::default()).hidden(9);
+        assert_eq!(hidden.text, "");
+        assert_eq!(hidden.to_display(0), 0);
+        assert_eq!(
+            hidden.to_source(0),
+            9,
+            "a click lands after the marker, which reveals the line"
         );
     }
 

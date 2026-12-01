@@ -6,6 +6,7 @@ MANIFEST="$SCRIPT_DIR/Cargo.toml"
 REV="4ce18741ad2ea007cb20a1dd96d2a170d224cc01"
 PATCH_FILE="$SCRIPT_DIR/patches/gpui-app-run-wasm-lifetime.patch"
 CLIPBOARD_PATCH_FILE="$SCRIPT_DIR/patches/gpui-web-clipboard-paste.patch"
+MOBILE_KEYBOARD_PATCH_FILE="$SCRIPT_DIR/patches/gpui-web-mobile-keyboard.patch"
 
 METADATA="$(cargo metadata --format-version 1 --manifest-path "$MANIFEST")"
 GPUI_MANIFEST="$(python3 -c 'import json,sys; data=json.load(sys.stdin); packages=[p for p in data["packages"] if p["name"]=="gpui" and p.get("source", "").find(sys.argv[1])>=0]; assert len(packages)==1, f"expected exactly one gpui package at revision {sys.argv[1]}"; print(packages[0]["manifest_path"])' "$REV" <<<"$METADATA")"
@@ -50,5 +51,11 @@ fi
 apply_patch "$CLIPBOARD_PATCH_FILE"
 if ! git -C "$GPUI_ROOT" apply --ignore-whitespace --reverse --check "$CLIPBOARD_PATCH_FILE" >/dev/null 2>&1; then
   printf 'GPUI checkout does not match the expected clipboard patch revision: %s\n' "$GPUI_ROOT" >&2
+  exit 1
+fi
+
+apply_patch "$MOBILE_KEYBOARD_PATCH_FILE"
+if ! git -C "$GPUI_ROOT" apply --ignore-whitespace --reverse --check "$MOBILE_KEYBOARD_PATCH_FILE" >/dev/null 2>&1; then
+  printf 'GPUI checkout does not match the expected mobile keyboard patch revision: %s\n' "$GPUI_ROOT" >&2
   exit 1
 fi

@@ -1,5 +1,6 @@
-The radial focus tree engine and GPUI renderer were brought in from
-`https://github.com/lkh0310kr/workspace-rust`, commit `e53206e`.
+The radial focus tree engine and GPUI renderer were brought in from the
+workspace-rust experiment at commit `e53206e` (2026-11). That repository was
+removed after the port, so this crate is the remaining copy.
 
 This crate keeps the UI-independent state and transition engine in `engine` and
 the GPUI renderer in `tree_view`. It is wired into TFT as an optional

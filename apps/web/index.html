@@ -3,10 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- iOS runs this app as a Home Screen PWA. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="TFT" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="theme-color" content="#18191d" />
     <title>TFT GPUI Web workspace PoC</title>
     <link rel="icon" href="data:," />
     <link data-trunk rel="copy-file" href="../../crates/drive-web/drive.js" />
-    <link data-trunk rel="rust" />
+    <link
+      data-trunk
+      rel="rust"
+      data-wasm-opt="s"
+      data-wasm-opt-params="--enable-bulk-memory --enable-bulk-memory-opt"
+    />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
     <style>
@@ -20,10 +31,13 @@
         event.preventDefault();
       }, true);
 
-      // GPUI's invisible <input> owns keyboard events. A pointer press on the
+      // GPUI's invisible <input> owns keyboard events. A mouse press on the
       // canvas can take DOM focus away from it; give it back so shortcuts keep
       // working from every view, including a reading view with no text caret.
-      document.addEventListener('pointerdown', () => {
+      // Touch taps are left to GPUI, which opens the software keyboard from
+      // pointerup only when the tap landed on an editable input.
+      document.addEventListener('pointerdown', (event) => {
+        if (event.pointerType === 'touch') return;
         const input = document.querySelector('body > input');
         if (input) input.focus({ preventScroll: true });
       }, true);

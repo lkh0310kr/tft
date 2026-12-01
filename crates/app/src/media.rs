@@ -38,7 +38,8 @@ use gpui::{
     MouseDownEvent, MouseMoveEvent, ParentElement, Pixels, SharedString,
     StatefulInteractiveElement, Styled, Window,
 };
-use tft_audio::player::{clock, probe, Info, Player};
+pub use tft_audio::player::clock;
+use tft_audio::player::{probe, Info, Player};
 use tft_audio::video::{codec_name, VideoInfo};
 
 use crate::assets::icon;

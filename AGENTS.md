@@ -20,8 +20,9 @@ Specification §2에 없는 항목:
   GPUI와 분리된 `tft-cef-host` 프로세스에서 돌고, Unix socket + 공유 frame 파일로 통신합니다. Web에는
   Browser가 없습니다. 빌드/패키징 요구사항은 `docs/Browser.md` §8을 따릅니다.
 - `tools/browser-verify.py` — control socket + CEF DevTools로 Browser를 자동 검증합니다.
-  workspace-rust 검증표 대조 결과는 `docs/BrowserVerification.md`이고, `tools/browser-verify/render.py`가
-  결과 JSON에서 표를 다시 만듭니다.
+  선행 스파이크 검증표를 이어받은 대조 결과는 `docs/BrowserVerification.md`이고,
+  `tools/browser-verify/render.py`가 결과 JSON에서 표를 다시 만듭니다.
+  하네스가 쓰는 로컬 fixture는 `tools/browser-verify/testsite`입니다(Cargo workspace 밖).
 
 ## Commands
 

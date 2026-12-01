@@ -273,8 +273,11 @@ impl Workspace {
                 .children(on.then(|| icon("check", 14., theme.tokens.text_muted)))
         };
         // A machine with dozens of vaults has a menu taller than the window, so cap it
-        // at the window and scroll, as Obsidian's `.menu-scroll` does.
-        let tallest = (window.viewport_size().height - px(96.)).max(px(160.));
+        // at the window and scroll, as Obsidian's `.menu-scroll` does. The shared
+        // popover shell uses 420 px; match it so this list never runs the window tall.
+        let tallest = (window.viewport_size().height - px(96.))
+            .min(px(420.))
+            .max(px(160.));
         let mut list = div()
             .id("vault-menu")
             .flex()
@@ -358,7 +361,7 @@ impl Workspace {
                             })
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
-                                this.vault_switcher_state.menu_open = false;
+                                // Keep the switcher open: forget several vaults in a row.
                                 this.forget_remembered_vault(&forget_id, cx);
                             }))
                             .child(icon("x", 14., theme.tokens.icon_color)),

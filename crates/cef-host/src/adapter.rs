@@ -1,12 +1,13 @@
 use cef::{
     api_hash, args::Args, cookie_manager_get_global_manager, do_message_loop_work,
-    drag_data_create, execute_process, initialize as cef_initialize, request_create, shutdown, sys,
-    App, BrowserHost, CefString, CefStringList, CompositionUnderline, CompositionUnderlineStyle,
+    drag_data_create, execute_process, initialize as cef_initialize,
+    request_context_get_global_context, request_create, shutdown, sys, App, BrowserHost, CefString,
+    CefStringList, ColorVariant, CompositionUnderline, CompositionUnderlineStyle,
     DragOperationsMask, ImplAuthCallback, ImplBrowser, ImplBrowserHost, ImplCommandLine,
     ImplCookieManager, ImplDownloadItemCallback, ImplDragData, ImplFileDialogCallback, ImplFrame,
     ImplJsdialogCallback, ImplMediaAccessCallback, ImplPermissionPromptCallback, ImplRequest,
-    LogSeverity, MouseButtonType, MouseEvent, PaintElementType, PdfPrintSettings,
-    PermissionRequestResult, Range, Settings,
+    ImplRequestContext, LogSeverity, MouseButtonType, MouseEvent, PaintElementType,
+    PdfPrintSettings, PermissionRequestResult, Range, Settings,
 };
 
 use crate::host::{self, with, Which};
@@ -84,7 +85,9 @@ pub fn run_subprocess(args: &Args, app: &mut App) -> (bool, i32) {
 }
 
 pub fn initialize(args: &Args, app: &mut App) -> bool {
-    let data_dir = {
+    let data_dir = if let Some(path) = std::env::var_os("TFT_CEF_CACHE") {
+        std::path::PathBuf::from(path)
+    } else {
         #[cfg(target_os = "windows")]
         {
             std::path::PathBuf::from(
@@ -639,7 +642,44 @@ pub fn key_down(
     if platform {
         if let Some(frame) = browser.and_then(|b| b.focused_frame().or_else(|| b.main_frame())) {
             match key {
-                "a" => frame.select_all(),
+                "a" => {
+                    frame.select_all();
+                    // `CefFrame::SelectAll` can target the top document while
+                    // an iframe (Google sign-in) owns the caret. DevTools'
+                    // editing command follows the focused frame, iframe
+                    // included.
+                    let down = serde_json::json!({
+                        "id": 9101,
+                        "method": "Input.dispatchKeyEvent",
+                        "params": {
+                            "type": "rawKeyDown",
+                            "modifiers": 4,
+                            "key": "a",
+                            "code": "KeyA",
+                            "windowsVirtualKeyCode": 65,
+                            "nativeVirtualKeyCode": 0,
+                            "commands": ["selectAll"]
+                        }
+                    });
+                    let up = serde_json::json!({
+                        "id": 9102,
+                        "method": "Input.dispatchKeyEvent",
+                        "params": {
+                            "type": "keyUp",
+                            "modifiers": 4,
+                            "key": "a",
+                            "code": "KeyA",
+                            "windowsVirtualKeyCode": 65,
+                            "nativeVirtualKeyCode": 0
+                        }
+                    });
+                    if let Ok(message) = serde_json::to_string(&down) {
+                        h.send_dev_tools_message(Some(message.as_bytes()));
+                    }
+                    if let Ok(message) = serde_json::to_string(&up) {
+                        h.send_dev_tools_message(Some(message.as_bytes()));
+                    }
+                }
                 "c" => frame.copy(),
                 "x" => frame.cut(),
                 "v" => frame.paste(),
@@ -788,6 +828,44 @@ pub fn execute(command: BrowserCommand) {
 
 pub fn record_context_command(label: &str) {
     with(|s| s.log.push(format!("ctx_item {label}")));
+}
+
+/// Applies the app's resolved light/dark appearance to `prefers-color-scheme`
+/// and Chromium's own controls. `Theme` resolves `system` before it gets here.
+pub fn set_color_scheme(dark: bool) {
+    if let Some(context) = request_context_get_global_context() {
+        context.set_chrome_color_scheme(
+            if dark {
+                ColorVariant::DARK
+            } else {
+                ColorVariant::LIGHT
+            },
+            0,
+        );
+    }
+    with(|s| s.theme_dark = Some(dark));
+    // SetChromeColorScheme only themes Chromium's own controls. Web pages
+    // follow prefers-color-scheme through the DevTools emulation override,
+    // which applies immediately without a reload.
+    let hosts: Vec<BrowserHost> = with(|s| {
+        s.main
+            .iter()
+            .chain(s.popup.iter())
+            .chain(s.tabs.iter())
+            .filter_map(|browser| browser.host())
+            .collect()
+    });
+    for host in hosts {
+        apply_theme_to_host(&host, dark);
+    }
+}
+
+pub fn apply_theme_to_host(host: &BrowserHost, dark: bool) {
+    let value = if dark { "dark" } else { "light" };
+    let message = format!(
+        r#"{{"id":9001,"method":"Emulation.setEmulatedMedia","params":{{"features":[{{"name":"prefers-color-scheme","value":"{value}"}}]}}}}"#
+    );
+    host.send_dev_tools_message(Some(message.as_bytes()));
 }
 
 pub fn resize_main(width: f32, height: f32, scale: f32) {

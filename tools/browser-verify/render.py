@@ -3,9 +3,9 @@
 
     python3 tools/browser-verify/render.py /tmp/browser-verify.json
 
-`reference.csv` is a copy of the CEF rows in workspace-rust's
-docs/verification/results.csv (one row per case id). The TFT status is the
-harness result where one exists; otherwise it is the audit status recorded in
+`reference.csv` is the case table carried over from the earlier embedding spike
+(one row per case id) plus the TFT-only cases. The TFT status is the harness
+result where one exists; otherwise it is the audit status recorded in
 OVERRIDES below.
 """
 
@@ -168,7 +168,7 @@ def main() -> int:
         "",
         f"- 날짜: {date.today().isoformat()}",
         "- 엔진: CEF 156.0.31 (cef-rs 156.7.0), GPUI client + `tft-cef-host` 프로세스",
-        "- 참고: workspace-rust `docs/verification/results.csv`의 CEF 149 케이스",
+        "- 참고: `tools/browser-verify/reference.csv` (선행 스파이크의 CEF 케이스에서 시작해 TFT 케이스를 더한 기준표, 174케이스)",
         f"- 자동 하네스: `tools/browser-verify.py` (control socket + CEF DevTools, {auto_pass} PASS / {auto_fail} FAIL)",
         "",
         "상태: ✅ 실측 PASS · ❌ 실측 FAIL · 🟡 부분 구현 · ⬜ TODO/미검증 · 🚫 N/A · ℹ️ INFO · 🧑 수동",
@@ -207,7 +207,7 @@ def main() -> int:
         "## 재현",
         "",
         "```bash",
-        "cd /tmp/workspace-rust && cargo run --release -p testsite -- 18080",
+        "cargo run --release --manifest-path tools/browser-verify/testsite/Cargo.toml -- 18080 &",
         "python3 tools/browser-verify.py --app /Applications/TFT.app \\",
         "  --vault /tmp/tft-browser-verify --json /tmp/browser-verify.json",
         "python3 tools/browser-verify/render.py /tmp/browser-verify.json",

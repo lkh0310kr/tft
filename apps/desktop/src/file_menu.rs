@@ -374,7 +374,7 @@ fn tree_items(target: &Target) -> Vec<Item> {
     use Section as S;
     let file = matches!(target, Target::File(_));
     let folder = matches!(target, Target::Folder(_));
-    tft_app::file_tree_menu::file_tree_menu_items(file, folder, reveal_label())
+    tft_app::file_tree_menu::file_tree_menu_items(file, folder, Some(reveal_label()))
         .into_iter()
         .map(|row| {
             let pick = match row.action {

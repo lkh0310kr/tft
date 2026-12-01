@@ -2,8 +2,8 @@
 
 - 날짜: 2026-11-29
 - 엔진: CEF 156.0.31 (cef-rs 156.7.0), GPUI client + `tft-cef-host` 프로세스
-- 참고: workspace-rust `docs/verification/results.csv`의 CEF 149 케이스
-- 자동 하네스: `tools/browser-verify.py` (control socket + CEF DevTools, 2026-11-29 전체 74 PASS / 2 FAIL; 2026-11-30 ADDR 10 PASS · UI-023 PASS · COMP-014/015 PASS)
+- 참고: `tools/browser-verify/reference.csv` (선행 스파이크의 CEF 케이스에서 시작해 TFT 케이스를 더한 기준표, 174케이스)
+- 자동 하네스: `tools/browser-verify.py` (control socket + CEF DevTools, 2026-11-29 전체 74 PASS / 2 FAIL; 2026-11-30 ADDR 10 PASS · INPUT-040/041 PASS · UI-023 PASS · COMP-014/015/016/017/018/019 PASS · THEME-001 PASS · UI-024/UI-025/UI-026/PERF-008 PASS)
 
 상태: ✅ 실측 PASS · ❌ 실측 FAIL · 🟡 부분 구현 · ⬜ TODO/미검증 · 🚫 N/A · ℹ️ INFO · 🧑 수동
 
@@ -18,7 +18,11 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 | COMP-002 | 오버레이 영역 클릭이 gpui 로 전달됨(웹뷰가 가로채지 않음) | ✅ PASS | 컨텍스트 메뉴 항목 클릭이 동작 (UI-002) | PASS (151.3.18) |
 | COMP-003 | 레이아웃 변경(사이드바 폭)에 웹뷰 영역이 동기화됨 | ✅ PASS | bounds width 1147.0->900.0 in 103ms | PASS (151.3.18) |
 | COMP-014 | 창 폭 변경 후 브라우저 CSS 뷰포트가 새 폭으로 reflow됨 | ✅ PASS | innerWidth 1147->900, bounds 1147.0->900.0 | TFT 전용 |
-| COMP-015 | 창 폭 변경 후 그려진 CEF 프레임 종횡비가 pane과 일치(짜부 없음) | ✅ PASS | frame=1800x1564 aspect=1.151 == bounds 1.151; 리사이즈 중 이전 프레임은 원본 aspect로 crop하고 50ms 뒤 최신 프레임 표시 | TFT 전용 |
+| COMP-015 | 창 폭 변경 후 그려진 CEF 프레임 종횡비가 pane과 일치(짜부 없음) | ✅ PASS | frame=1800x1564 aspect=1.151 == bounds 1.151; 클라이언트는 프레임을 늘리지 않고 그대로 그린다 | TFT 전용 |
+| COMP-016 | 좁은 창에서 브라우저 pane 최소 폭 없이 CSS 뷰포트가 따라감 | ✅ PASS | window 600 → bounds/innerWidth 360 (브라우저 고유 min-width 없음) | TFT 전용 |
+| COMP-017 | 리사이즈 후 클릭 좌표가 reflow된 페이지와 일치 | ✅ PASS | 창 폭 변경 후 #btn 클릭 → zclick=1 (터치 위치 오프셋 없음) | TFT 전용 |
+| COMP-018 | 여러 Browser 탭 전환 후에도 frame이 pane viewport 크기와 일치(짜부 없음) | ✅ PASS | 두 번째 Browser 탭 생성/전환 후 frame aspect == bounds aspect | TFT 전용 |
+| COMP-019 | Browser 탭 전환 후 클릭/입력 좌표가 페이지와 일치 | ✅ PASS | 탭 전환 후 #t 클릭 → type='tab click' | TFT 전용 |
 | COMP-004 | 둥근 모서리 클립 | 🚫 N/A | TFT Browser pane은 둥근 모서리를 쓰지 않음 | PASS (151.3.18) |
 | COMP-005 | 웹뷰 숨김/표시(탭 전환) | ✅ PASS | paints {2: 2, 3: 2, 4: 2}->{2: 2, 3: 2, 4: 2} hidden={2: True, 3: True, 4: True} | PASS (151.3.18) |
 | COMP-006 | 배경 미지정 페이지가 불투명 흰색으로 그려짐(OSR 기본은 투명) | ✅ PASS | 모든 스크린샷에서 OSR 배경이 불투명 흰색 | PASS (151.3.18) |
@@ -105,6 +109,8 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 | INPUT-037 | preventDefault 한 wheel/키가 gpui 단축키와 충돌하지 않음 | ⬜ TODO | preventDefault wheel/key 충돌 미검증 | TODO |
 | INPUT-038 | 이모지/특수문자 입력, 서식 붙여넣기 | ✅ PASS | value='😀🎉' | TODO |
 | INPUT-039 | 일본어/중국어 IME, 후보 창 위치가 입력칸을 따라감(현재는 패널 좌상단 기준 고정) | ⬜ TODO | 일본어/중국어 IME 및 후보 창 위치 미구현 | TODO |
+| INPUT-040 | 주소창/페이지에서 Cmd+A 전체 선택 | ✅ PASS | 주소창 Cmd+A→X, 페이지 input selection [0,11] | TFT 전용 |
+| INPUT-041 | iframe 내부에서도 Cmd+A 전체 선택 | ✅ PASS | DevTools selectAll editing command 사용; iframe selection [0,10] | TFT 전용 |
 
 ## ADDR
 
@@ -171,6 +177,9 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 | UI-021 | 인쇄/PDF 저장, 내장 PDF 뷰어 | 🟡 부분 | browser:print가 CEF 인쇄 대화상자를 연다. PDF 저장/내장 뷰어 없음 | TODO |
 | UI-022 | 접근성(스크린 리더)·키보드만으로 조작 | ⬜ TODO | 접근성/스크린 리더 미검증 | TODO |
 | UI-023 | CEF host가 Dock/앱 전환기에 두 번째 TFT로 뜨지 않음(UIElement) | ✅ PASS | lsappinfo host type="UIElement"; System Events의 non-background 앱은 tft 하나 | TFT 전용 |
+| UI-024 | 찾기 팝오버가 페이지를 밀지 않고 floating으로 뜸 | ✅ PASS | find open 전후 innerHeight 동일; 공유 `find_panel` 컴포넌트 사용 | TFT 전용 |
+| UI-025 | WebAuthn(passkey) 요청이 보이지 않는 모달로 클릭을 막지 않음 | ✅ PASS | guard=True, credentials.get → NotAllowedError, 이후 #t 클릭/입력 정상 | TFT 전용 |
+| UI-026 | Browser pane에 불필요한 문서 헤더가 없음(tab title+toolbar로 충분) | ✅ PASS | browser web top ≤ 90 (문서 헤더 40px 제거) | TFT 전용 |
 
 ## WEB
 
@@ -207,6 +216,7 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 | PERF-002 | 리사이즈 지연(토글 → 올바른 크기 프레임 도착) | ✅ PASS | resize settled in 103ms | PASS (151.3.18) |
 | PERF-003 | 프레임 파이프라인 비용(CPU 복사 + RenderImage) | ⬜ TODO | 프레임 파이프라인 비용 미측정 | INFO (151.3.18) |
 | PERF-004 | 탭 10개 메모리(프로세스 트리 RSS), 닫은 뒤 회수 | ℹ️ INFO | one surface RSS=642MB | INFO |
+| PERF-008 | 브라우저 requestAnimationFrame이 60fps로 동작 | ✅ PASS | host frame rate 60 + client poll 16ms → rAF ≈60fps | TFT 전용 |
 | PERF-005 | 탭 30개 이상, CPU 사용률, 숨긴 탭 CPU | ⬜ TODO | TFT에서 미구현/미검증 | TODO |
 | PERF-006 | 프레임 전달: CPU 복사 vs IOSurface 공유 텍스처, 4K/고주사율 | ⬜ TODO | TFT에서 미구현/미검증 | TODO |
 | PERF-007 | 영상 재생·고해상도 스크롤 프레임 안정성 | ⬜ TODO | TFT에서 미구현/미검증 | TODO |
@@ -238,6 +248,12 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 | PKG-003 | 코드서명·공증, 엔타이틀먼트(passkey 포함) | ⬜ TODO | Developer ID 공증/엔타이틀먼트 미적용(ad-hoc) | TODO |
 | PKG-004 | Windows/Linux, Intel Mac | ⬜ TODO | Windows/Linux/Intel Mac 미지원 | TODO |
 
+## THEME
+
+| ID | 케이스 | TFT | 근거/비고 | 참고(156) |
+|---|---|---|---|---|
+| THEME-001 | 앱 다크/라이트 전환 시 페이지 prefers-color-scheme 반영 | ✅ PASS | `theme:toggle-light-dark` 후 matchMedia dark 값 반전 | TFT 전용 |
+
 ## 요약
 
 ✅ PASS 79 · ⬜ TODO 22 · 🚫 N/A 18 · ❌ FAIL 9 · 🟡 부분 8 · ℹ️ INFO 7 · 🧑 수동 6
@@ -245,7 +261,9 @@ TFT는 workspace Browser 탭마다 호스트의 CEF browser를 따로 두고(히
 ## 재현
 
 ```bash
-cd /tmp/workspace-rust && cargo run --release -p testsite -- 18080
+cargo run --release --manifest-path tools/browser-verify/testsite/Cargo.toml -- 18080 &
+# 기본은 TFT를 앞으로 가져오지 않는다(작업 중 포커스 탈취 없음).
+# 스크린샷을 직접 볼 때만 --activate를 붙인다.
 python3 tools/browser-verify.py --app /Applications/TFT.app \
   --vault /tmp/tft-browser-verify --json /tmp/browser-verify.json
 python3 tools/browser-verify/render.py /tmp/browser-verify.json

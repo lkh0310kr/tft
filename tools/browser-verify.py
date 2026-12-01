@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive the Desktop browser pane through the workspace-rust verification cases.
+"""Drive the Desktop browser pane through the Browser verification cases.
 
 The app is launched with the control socket and, optionally, a local DevTools
 port (TFT_CEF_DEBUG_PORT) so this script can read page state that the pane does
@@ -7,6 +7,9 @@ not expose. Results are printed as JSON and can be rendered into a table.
 
     python3 tools/browser-verify.py --app /Applications/TFT.app \
         --site http://127.0.0.1:18080 --control /tmp/tft-verify.sock
+
+    The app is launched in the background (open -g); it does not take focus.
+    Pass --activate only when you want to watch or screenshot the run.
 """
 
 from __future__ import annotations
@@ -77,10 +80,12 @@ class App:
         self.history_path = os.path.join(self.vault, "browser-history.json")
         subprocess.run(
             ["launchctl", "setenv", "TFT_BROWSER_HISTORY", self.history_path], check=False)
+        open_flags = ["open", "-n"]
+        if not getattr(self.args, "activate", False):
+            open_flags.insert(1, "-g")
         subprocess.run(
-            [
-                "open",
-                "-n",
+            open_flags
+            + [
                 self.app,
                 "--args",
                 self.vault,
@@ -96,10 +101,11 @@ class App:
                 try:
                     self.rpc("ping")
                     self._started = True
-                    try:
-                        self.rpc("window", activate=True)
-                    except Exception:
-                        pass
+                    if getattr(self.args, "activate", False):
+                        try:
+                            self.rpc("window", activate=True)
+                        except Exception:
+                            pass
                     break
                 except OSError:
                     pass
@@ -593,6 +599,128 @@ def check_address(app: App) -> None:
     check("ADDR-008", any(u.endswith("/hist/3") for u in urls), detail)
 
 
+def check_select_all(app: App) -> None:
+    """Cmd+A selects in whichever GPUI field or page has focus."""
+    app.navigate("/edit")
+
+    app.command("browser:focus-address")
+    app.rpc("type", text="abc")
+    time.sleep(0.3)
+    app.keys("cmd-a")
+    time.sleep(0.2)
+    app.rpc("type", text="X")
+    time.sleep(0.3)
+    address = app.browser().get("address")
+
+    app.click_css("#t")
+    app.rpc("type", text="hello world")
+    time.sleep(0.3)
+    app.keys("cmd-a")
+    time.sleep(0.3)
+    selection = app.js(
+        "(()=>{const e=document.getElementById('t');"
+        "return [e.selectionStart,e.selectionEnd,e.value]})()"
+    )
+    check("INPUT-040",
+          address == "X" and selection == [0, 11, "hello world"],
+          f"address={address!r} input-selection={selection!r}")
+
+    # Google sign-in keeps the caret in an iframe. Cmd+A must select there too.
+    app.js("""
+    (() => {
+      document.querySelectorAll('#cmd-a-frame').forEach((n) => n.remove());
+      const f = document.createElement('iframe');
+      f.id = 'cmd-a-frame';
+      f.src = '/edit?cmd-a-frame=1';
+      f.style = 'width:600px;height:300px';
+      document.body.appendChild(f);
+      return true;
+    })()
+    """)
+    time.sleep(1.0)
+    app.js("""
+    (() => {
+      const f = document.getElementById('cmd-a-frame');
+      const e = f.contentDocument.getElementById('t');
+      e.value = 'frame text';
+      e.focus();
+      e.setSelectionRange(3, 3);
+      return true;
+    })()
+    """)
+    time.sleep(0.2)
+    app.keys("cmd-a")
+    time.sleep(0.5)
+    frame_selection = app.js("""
+    (() => {
+      const f = document.getElementById('cmd-a-frame');
+      const e = f.contentDocument.getElementById('t');
+      return [e.selectionStart, e.selectionEnd];
+    })()
+    """)
+    check("INPUT-041", frame_selection == [0, 10],
+          f"iframe selection={frame_selection!r}")
+    app.js("document.getElementById('cmd-a-frame').remove(); true")
+
+
+def check_theme(app: App) -> None:
+    """The app's resolved appearance reaches the page's prefers-color-scheme."""
+    app.navigate("/edit")
+    before = app.js("matchMedia('(prefers-color-scheme: dark)').matches")
+    app.command("theme:toggle-light-dark")
+    deadline = time.time() + 4
+    after = before
+    while time.time() < deadline:
+        time.sleep(0.15)
+        after = app.js("matchMedia('(prefers-color-scheme: dark)').matches")
+        if after is not before:
+            break
+    check("THEME-001", isinstance(before, bool) and after is not before,
+          f"prefers-color-scheme dark {before}->{after}")
+    app.command("theme:toggle-light-dark")
+    time.sleep(0.5)
+
+
+def check_webauthn(app: App) -> None:
+    """Passkey requests must not leave an invisible modal blocking the page."""
+
+    app.navigate("http://localhost:18080/edit")
+    time.sleep(0.5)
+    guarded = app.js("window.__tftWebAuthnGuard === true")
+    app.js("""
+    (() => {
+      const b = document.createElement('button');
+      b.id = 'fidobtn';
+      b.textContent = 'FIDO';
+      b.onclick = async () => {
+        window.__fido = 'pending';
+        try {
+          const c = new Uint8Array(32);
+          crypto.getRandomValues(c);
+          await navigator.credentials.get({
+            publicKey: { challenge: c, rpId: 'localhost', timeout: 5000 }
+          });
+          window.__fido = 'ok';
+        } catch (e) {
+          window.__fido = 'err:' + e.name;
+        }
+      };
+      document.body.appendChild(b);
+      return true;
+    })()
+    """)
+    app.click_css('#fidobtn')
+    time.sleep(0.8)
+    fido = app.js("window.__fido") or ""
+    app.click_css('#t')
+    time.sleep(0.4)
+    app.rpc("type", text="after fido")
+    time.sleep(0.4)
+    value = app.js("document.getElementById('t').value")
+    check("UI-025", guarded and fido.startswith("err:") and value == "after fido",
+          f"guard={guarded} fido={fido!r} value={value!r}")
+
+
 def check_input(app: App) -> None:
     app.navigate("/edit")
     app.click_css("#t")
@@ -821,8 +949,12 @@ def check_nav(app: App) -> None:
           f"title={b.get('title')!r} url={b.get('url')} (favicon not exposed)")
 
     app.navigate("/find")
+    before_find = app.js("innerHeight")
     app.keys("cmd-f")
-    time.sleep(0.3)
+    time.sleep(0.4)
+    after_find = app.js("innerHeight")
+    check("UI-024", before_find == after_find,
+          f"innerHeight while find is open={after_find} (was {before_find})")
     app.keys("n", "e", "e", "d", "l", "e")
     time.sleep(1.0)
     found = app.browser().get("find", {})
@@ -884,8 +1016,76 @@ def check_resize(app: App) -> None:
     bounds_aspect = new[2] / new[3] if new[3] else 0
     check("COMP-015", frame_aspect > 0 and abs(frame_aspect - bounds_aspect) < 0.01,
           f"frame={frame.get('width')}x{frame.get('height')} aspect={frame_aspect:.3f} bounds={bounds_aspect:.3f}")
+    # A browser pane has no minimum width of its own: a 600pt window leaves a
+    # 360pt browser, and the page's CSS viewport follows.
+    app.rpc("window", width=600, height=900)
+    deadline = time.time() + 4
+    narrow = app.bounds()
+    while time.time() < deadline:
+        time.sleep(0.1)
+        narrow = app.bounds()
+        if narrow[2] < 450:
+            break
+    time.sleep(0.5)
+    narrow_inner = app.js("innerWidth")
+    check("COMP-016", narrow[2] < 450 and abs(narrow[2] - narrow_inner) <= 40,
+          f"narrow bounds={narrow[2]} innerWidth={narrow_inner}")
+
+    # Hit testing stays aligned with the reflowed page after the resize.
+    app.rpc("window", width=1000, height=900)
+    time.sleep(0.6)
+    app.navigate("/zoom")
+    app.command("browser:zoom-reset")
+    app.clear_report("zclick")
+    time.sleep(0.3)
+    btn = app.rect("#btn")
+    bx, by, bw, bh = app.bounds()
+    factor = bw / app.js("innerWidth")
+    app.click(bx + (btn["x"] + btn["w"] / 2) * factor,
+              by + (btn["y"] + btn["h"] / 2) * factor)
+    time.sleep(0.5)
+    hit = app.report("zclick")
+    check("COMP-017", str(hit) == "1", f"resize click hit={hit!r} factor={factor:.3f}")
     app.rpc("window", width=1447, height=948)
     time.sleep(0.8)
+
+
+def check_browser_tabs(app: App) -> None:
+    """A visible CEF tab uses the pane viewport, not the popup size."""
+    app.open_browser()
+    app.navigate("/edit")
+    app.command("browser:new")
+    time.sleep(0.8)
+    app.navigate("/find")
+    time.sleep(0.6)
+    app.command("workspace:previous-tab")
+    time.sleep(0.8)
+    b = app.browser()
+    bounds = b.get("bounds") or {}
+    frame = b.get("frame") or {}
+    frame_aspect = (frame.get("width") or 0) / (frame.get("height") or 1)
+    bounds_aspect = (bounds.get("width") or 0) / (bounds.get("height") or 1)
+    inner = app.js("innerWidth")
+    check("COMP-018",
+          frame_aspect > 0 and abs(frame_aspect - bounds_aspect) < 0.01
+          and abs(inner - (bounds.get("width") or 0)) <= 40,
+          f"tab frame={frame.get('width')}x{frame.get('height')} "
+          f"aspect={frame_aspect:.3f} bounds={bounds_aspect:.3f} inner={inner}")
+    # The same viewport is what hit testing uses: a click on the switched-to
+    # tab's page must land in its textarea.
+    app.navigate("/edit")
+    time.sleep(0.5)
+    app.click_css("#t")
+    time.sleep(0.4)
+    app.rpc("type", text="tab click")
+    time.sleep(0.4)
+    value = app.js("document.getElementById('t').value")
+    check("COMP-019", value == "tab click", f"tab click value={value!r}")
+    # Remove the second browser tab so later groups start from one tab.
+    app.command("workspace:next-tab")
+    time.sleep(0.4)
+    app.command("browser:close")
+    time.sleep(0.6)
 
 
 def check_zoom(app: App) -> None:
@@ -1263,38 +1463,26 @@ def check_auth(app: App) -> None:
 
 def check_ui(app: App) -> None:
     app.navigate("/ctx")
+    # Right-click is not a TFT action in the Browser pane and is not forwarded
+    # to the page either, so no menu opens.
     app.click_css("#t", button="right")
+    time.sleep(0.5)
+    check("UI-026", app.browser().get("menu") is None,
+          f"right-click menu={app.browser().get('menu')}")
+
+    # The pane's actions live in the toolbar's vertical ellipsis menu.
+    bx, by, bw, _ = app.bounds()
+    app.click(bx + bw - 20, by - 20)
     time.sleep(0.5)
     menu = app.browser().get("menu")
     check("UI-001", bool(menu) and menu.get("x") is not None, f"menu={menu}")
 
     # Menus render inside the page; click Select All (5th row) and read the selection.
     if menu:
-        bx, by, _, _ = app.bounds()
         app.click(bx + menu["x"] + 40, by + menu["y"] + 4 + 4 * 28 + 14)
         time.sleep(0.5)
         selection = app.js("getSelection().toString()")
         check("UI-002", "select me" in (selection or ""), f"selection={selection!r}")
-
-    # Image context menu: right-click exposes the image URL and Save Image.
-    app.navigate("/edit")
-    rect = app.js(
-        "(()=>{const i=document.createElement('img');"
-        "i.src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';"
-        "i.style.cssText='position:absolute;left:20px;top:80px;width:200px;height:150px';"
-        "document.body.appendChild(i);const r=i.getBoundingClientRect();"
-        "return {x:r.x,y:r.y,w:r.width,h:r.height};})()")
-    bx, by, _, _ = app.bounds()
-    app.click(bx + rect["x"] + rect["w"] / 2, by + rect["y"] + rect["h"] / 2,
-              button="right")
-    time.sleep(0.5)
-    menu = app.browser().get("menu") or {}
-    if "data:image" in (menu.get("image_url") or ""):
-        record("UI-011", "PARTIAL",
-               f"image menu={menu.get('image_url', '')[:40]!r}; Save Image/저장 대화상자, 진행 UI 없음")
-    else:
-        record("UI-011", "FAIL", f"image menu={menu.get('image_url', '')!r}")
-    app.click(bx + 10, by + 10)
 
     # JS dialogs: GPUI modal, accepted with Enter; prompt text comes from the
     # focused text field.
@@ -1403,6 +1591,9 @@ def check_ui(app: App) -> None:
     time.sleep(3.4)
     anim = app.report("anim")
     record("PERF-001", "INFO", f"anim={anim}")
+    if isinstance(anim, dict) and anim.get("ms"):
+        fps = anim.get("raf", 0) / (anim["ms"] / 1000)
+        check("PERF-008", fps >= 50, f"requestAnimationFrame {fps:.1f} fps")
 
 
 def check_persistence(app: App) -> None:
@@ -1430,6 +1621,9 @@ def check_dock(app: App) -> None:
     """The separate CEF host must be a UIElement, not a second Dock app."""
     app.open_browser()
     time.sleep(1.2)
+    bounds = (app.browser().get("bounds") or {})
+    y = bounds.get("y", 999)
+    check("UI-026", y <= 90, f"browser web top={y} (no document header)")
     out = subprocess.run(["lsappinfo", "list"], capture_output=True, text=True).stdout
     marker = f'executable path="{app.app}/Contents/MacOS/tft-cef-host"'
     ix = out.find(marker)
@@ -1459,6 +1653,8 @@ def main() -> int:
     parser.add_argument("--json", default=None)
     parser.add_argument("--upload-path", default="/tmp/tft-browser-verify-upload.txt")
     parser.add_argument("--external-log", default="/tmp/tft-browser-verify-external.log")
+    parser.add_argument("--activate", action="store_true",
+                        help="bring TFT to the front (needed only for interactive screenshots)")
     parser.add_argument("--only", default="")
     args = parser.parse_args()
     if not args.vault:
@@ -1471,11 +1667,15 @@ def main() -> int:
         app.cdp_connect()
         groups = [
             ("address", check_address),
+            ("select", check_select_all),
+            ("theme", check_theme),
+            ("webauthn", check_webauthn),
             ("input", check_input),
             ("scroll", check_scroll),
             ("hover", check_hover),
             ("nav", check_nav),
             ("resize", check_resize),
+            ("tabs", check_browser_tabs),
             ("zoom", check_zoom),
             ("popups", check_popups),
             ("overlays", check_overlays),

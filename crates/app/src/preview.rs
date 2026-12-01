@@ -157,6 +157,23 @@ impl DisplayLine {
         }
     }
 
+    /// A Live Preview fence line with its whole source hidden: the flair
+    /// carries the language and copy action, and a click on the empty row
+    /// maps to the end of the marker so the cursor reveals the source.
+    pub fn hidden(mut self, source_len: usize) -> DisplayLine {
+        self.text.clear();
+        self.pieces = vec![Piece::Sub {
+            display: 0,
+            source: 0..source_len,
+            len: 0,
+            kind: HighlightKind::CodeBlock,
+        }];
+        self.math.clear();
+        self.html.clear();
+        self.tasks.clear();
+        self
+    }
+
     #[cfg(test)]
     pub fn is_verbatim(&self) -> bool {
         matches!(self.pieces.as_slice(), [Piece::Copy { .. }])

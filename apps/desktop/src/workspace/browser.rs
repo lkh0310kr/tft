@@ -397,6 +397,21 @@ impl super::Workspace {
         self.focus_main(window, cx);
     }
 
+    /// Whether a group other than the one being loaded has a browser tab on
+    /// its active tab. That group paints the shared Chromium surface.
+    #[cfg(target_os = "macos")]
+    fn another_group_shows_browser(&self) -> bool {
+        let current = self.active_group_id();
+        self.groups.iter().any(|group| {
+            group.state.id != current
+                && group
+                    .state
+                    .tabs
+                    .get(group.state.active_tab)
+                    .is_some_and(|tab| tab.mode == super::ViewMode::Browser)
+        })
+    }
+
     #[cfg(target_os = "macos")]
     pub(super) fn ensure_browser_for_active(&mut self, cx: &mut gpui::Context<Self>) {
         let index = self.active_group_state.active_tab;
@@ -407,7 +422,13 @@ impl super::Workspace {
             .filter(|tab| tab.mode == super::ViewMode::Browser)
             .map(|tab| (browser_url(tab), browser_id(tab)))
         else {
-            self.browser.hide(cx);
+            // The Chromium surface is shared. A split group can still show a
+            // browser tab while the focused group shows a note; hiding here
+            // would blank that pane (and does so while restoring a layout
+            // whose active leaf is the note side).
+            if !self.another_group_shows_browser() {
+                self.browser.hide(cx);
+            }
             return;
         };
         let id = match id {
@@ -512,13 +533,6 @@ impl super::Workspace {
                 view.update(cx, |view, cx| view.retain_tabs(&keep, cx));
             }
         }
-        #[cfg(not(target_os = "macos"))]
-        let _ = cx;
-    }
-
-    pub(super) fn hide_browser(&mut self, cx: &mut gpui::Context<Self>) {
-        #[cfg(target_os = "macos")]
-        self.browser.hide(cx);
         #[cfg(not(target_os = "macos"))]
         let _ = cx;
     }

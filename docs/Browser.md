@@ -3,8 +3,9 @@
 Desktop 전용 Browser를 **Terminal과 같은 독립 pane/tab**으로 포팅한다. Vault 문서가 아닌 leaf 하나이며,
 주소·뒤로/앞으로·새로고침·제목·쿠키를 스스로 가진다.
 
-- 선행 검증: [lkh0310kr/workspace-rust](https://github.com/lkh0310kr/workspace-rust) (`e53206e`) — gpui에
-  브라우저를 임베딩하는 두 방식을 실제로 측정한 결과. 이 문서는 그 결과를 TFT 구조에 맞게 옮기는 계획이다.
+- 선행 검증: gpui에 브라우저를 임베딩하는 두 방식을 실제로 측정한 별도 스파이크(`e53206e`, 2026-11) —
+  결과는 이 문서와 `docs/BrowserVerification.md`에 옮겼고, 스파이크 저장소는 포팅 후 제거했다. 이 문서는
+  그 결과를 TFT 구조에 맞게 옮기는 계획이다.
 - 핵심 결론: **CEF(Chromium) off-screen rendering(OSR) + CEF 156.0.31**을 쓴다. wry(WKWebView) child
   view는 gpui 위에 네이티브 뷰가 얹혀 z-order/클립/오버레이가 깨지고, 팝업·3rd-party 쿠키·Chrome UA도
   통과하지 못한다(`COMP`, `AUTH-004~007`).
@@ -31,7 +32,7 @@ Desktop 전용 Browser를 **Terminal과 같은 독립 pane/tab**으로 포팅한
 
 ## 2. 왜 CEF OSR인가
 
-workspace-rust의 실측 요약:
+선행 스파이크의 실측 요약:
 
 | 항목 | wry (WKWebView child NSView) | CEF 156 OSR |
 |---|---|---|
@@ -64,7 +65,7 @@ apps/web                Browser 없음 (Desktop only)
 - `crates/app`에는 pane의 **상태 전이**만 둔다: `ViewMode::Browser`, tab leaf 제목/아이콘 규칙,
   `browser:*` command 목록. CEF 타입은 절대 `crates/app`이나 wasm 대상에 들어오지 않는다.
 - **왜 host 프로세스인가**: TFT의 Zed GPUI revision은 macOS `NSApplication`/event-loop lifecycle이
-  workspace-rust의 `gpui 0.2.2`와 달라, 같은 프로세스에서 CEF browser host를 만들면
+  선행 스파이크의 `gpui 0.2.2`와 달라, 같은 프로세스에서 CEF browser host를 만들면
   `CreateBrowser`가 실패하거나 main frame/paint가 오지 않는다. host는 GPUI 없이 CEF만 돌리고,
   TFT는 socket과 shared frame만 다룬다. host의 helper 앱은 반드시 **host 실행 파일 이름**
   (`tft-cef-host Helper*`)으로 만들어야 CEF가 renderer/GPU/network 프로세스를 띄운다.
@@ -107,51 +108,67 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
    `--type=…`로 실행된 복사본(helper)은 helper 경로 해석을 쓴다.
 3. `Settings { windowless_rendering_enabled: true, external_message_pump: true, no_sandbox: true }`.
 4. host main loop에서 약 4ms마다 `do_message_loop_work()`를 호출한다. GPUI 프레임과 무관하게 돈다.
+   OSR `windowless_frame_rate`는 main/tab 모두 60이고, BrowserView는 16ms마다 host를 poll해
+   60fps로 그린다(`PERF-008`).
 5. 종료 시 cookie flush + `cef_shutdown`. TFT가 사라지면 client는 `Shutdown`을 보내고 child를 정리한다.
 6. host는 `CefAppProtocol` 패치가 필요 없다: GPUI의 `NSApplication`과 같은 프로세스에 있지 않다.
 
 ### 4.2 화면
 
+- Browser pane은 문서 헤더(view header)를 그리지 않는다. tab title과 toolbar가 이미 뷰를 식별하고,
+  40px 헤더는 웹 영역만 줄인다(`UI-026`). toolbar는 note의 문서 헤더와 같은 40px 높이,
+  `background_primary`를 써서 두 pane의 상단 행이 같은 픽셀/색으로 맞는다.
+- 주소창 보안 표시는 OS 이모지가 아니라 번들 Lucide SVG(`lock`, `triangle-alert`, `globe-2`)를 쓴다.
 - host는 OSR surface(BGRA)를 공유 파일에 쓴다. 메인은 `tft-cef-<pid>.frame`, popup은 `.popup`,
   `<select>` widget은 `.widget` 파일이다. header에는 magic/version/seq/width/height/generation이 있고,
   `seq`는 seqlock(홀수=쓰는 중)이다. 활성 tab의 paint는 메인 surface로 복사된다.
 - BrowserView는 `memmap2`로 frame을 읽어 `RenderImage`로 올리고 `window.paint_image(bounds, …)`로
   그린다. generation이 바뀔 때만 복사한다.
-- 리사이즈 직후 CEF의 첫 paint는 이전 viewport를 새 크기로 늘린 frame일 수 있다. 그래서 Resize 후
-  50ms 동안은 새 frame을 `pending_image`로 보류하고, 조용해진 뒤 최신 frame만 보여 준다.
-- 보류 중이거나 아직 새 frame이 오지 않았으면 이전 frame을 **원본 종횡비로** 그린다(부족한 쪽은
-  crop). `bounds`에 그대로 늘려 그리면 드래그 중 페이지가 가로로 짜부된다(`COMP-014/015`).
-  frame은 웹 영역에만 클립하고 popup/context menu 같은 overlay는 클립하지 않는다.
+- CEF는 `WasResized` 뒤 `GetViewRect`→`OnPaint`로 새 viewport를 layout해 frame을 보낸다.
+  BrowserView는 frame을 `bounds`에 **그대로** 그린다(늘리거나 crop하지 않음). 페이지는 브라우저
+  창처럼 새 폭으로 reflow한다(`COMP-014/015`, `COMP-016`).
+- 브라우저 pane/웹 영역은 `min_w_0`이라 자체 최소 폭이 없다. 좁아지면 페이지가 반응형으로
+  reflow하고, 오른쪽 콘텐츠를 pane 밖으로 잘라내지 않는다.
+- 입력 좌표는 view DIP다. 페이지 zoom은 CEF가 적용하므로, 화면에서 보이는 위치를 그대로 보내면
+  맞는다. 프레임을 늘리거나 crop하지 않으므로 리사이즈 뒤에도 클릭 위치가 어긋나지 않는다(`COMP-017`).
+- Cmd+A는 `CefFrame::SelectAll`에 더해 DevTools `Input.dispatchKeyEvent`의 `commands:["selectAll"]`을
+  보낸다. Google 로그인처럼 caret이 iframe 안에 있을 때도 focused frame의 input/본문이 선택된다
+  (`INPUT-040/041`).
 - surface는 활성 tab 1개 + popup(`window.open`) 1개 + widget(`<select>`) 1개. popup은 중앙 레이어,
   widget은 페이지 좌표에 gpui 이미지로 그리고, 입력은 popup이면 popup browser로, 아니면 page로 보낸다.
-- 배경이 없는 페이지는 OSR 기본이 투명이므로 흰색으로 명시한다(spike `COMP-006`).
-- 크기/scale factor 변경 시 CEF `was_resized`; DIP와 physical pixel을 분리한다. GPUI는 Resize를
-  보낸 시각을 기록해 위의 frame 보류 창을 계산한다.
-- 숨겨진 tab은 `was_hidden(true)`로 렌더를 멈추고, 보일 때 재개한다(spike `NAV-013`).
+- host tab(`Which::Tab`)도 main과 같은 `s.size[0]` viewport를 쓴다. popup만 별도 `s.size[1]`을 쓴다.
+  tab을 popup 크기로 렌더하면 pane에 늘어나 페이지가 짜부되고 클릭 좌표도 어긋난다(`COMP-018/019`).
+- 앱 `Theme.dark`(system은 이미 해석된 값)가 바뀌면 `Command::Theme`으로 host에 보낸다. host는
+  전역 RequestContext에 `SetChromeColorScheme`을 적용하고, 각 browser에 DevTools
+  `Emulation.setEmulatedMedia`의 `prefers-color-scheme`을 보내 **reload 없이** 페이지 테마를 바꾼다
+  (`THEME-001`).
+- 배경이 없는 페이지는 OSR 기본이 투명이므로 흰색으로 명시한다(`COMP-006`).
+- 크기/scale factor 변경 시 CEF `was_resized`; DIP와 physical pixel을 분리한다.
+- 숨겨진 tab은 `was_hidden(true)`로 렌더를 멈추고, 보일 때 재개한다(`NAV-013`).
 
 ### 4.3 IPC
 
 - Unix socket에 newline-delimited JSON. client→host: Navigate/Back/Forward/Reload/Stop/Find/Zoom/
-  Resize/Mouse/Wheel/Key/Ime/Edit/Focus/NewTab/SelectTab/CloseTab/HideAll/FileDialogResult/Shutdown.
+  Resize/Theme/Mouse/Wheel/Key/Ime/Edit/Focus/NewTab/SelectTab/CloseTab/HideAll/FileDialogResult/Shutdown.
   host→client: Ready/State(url,title,loading,history,tabs,overlays)/Frame/FileDialog.
 - 상태와 frame은 독립적이다: state는 작은 이벤트로 즉시, frame은 shared memory generation으로 전달한다.
 
 ### 4.4 입력/포커스
 
 - `BrowserView`가 `Focusable + EntityInputHandler`를 구현하고 마우스/휠/키/IME를 CEF로 보낸다.
-- 좌표는 window → view → CEF DIP 변환, zoom factor를 곱한다(spike `INPUT-024`).
-- 키는 spike `keys.rs`의 규칙을 그대로 쓴다:
+- 좌표는 window → view → CEF DIP 변환, zoom factor를 곱한다(`INPUT-024`).
+- 키 인코딩은 선행 스파이크에서 확정한 다음 규칙을 쓴다:
   - macOS 기능 문자를 함께 보내야 편집 키가 한 번만 동작한다.
   - `RAWKEYDOWN` 단독은 두 번 동작, Space는 CHAR 필요.
   - Cmd+←/→는 OSR로 전달되지 않아 Home/End로 매핑.
-  - key repeat(`e.repeat`)은 CEF 156에서도 실패(spike `INPUT-031`) — P1에서 우회/업스트림 확인.
+  - key repeat(`e.repeat`)은 CEF 156에서도 실패(`INPUT-031`) — P1에서 우회/업스트림 확인.
 - DevTools는 host가 띄우는 loopback 포트(`127.0.0.1:<pid 기반 포트>`)의
   `/devtools/inspector.html`을 새 Browser 탭으로 연다. `remote-allow-origins`는 그 origin만 허용한다.
 - 앱 단축키와의 경계: Browser pane이 포커스여도 TFT command(`cmd-p`, `cmd-\`, pane split 등)는 gpui가
-  먼저 처리한다(spike `INPUT-008` 통과). Browser 전용 단축키는 `Browser` key context에 둔다:
+  먼저 처리한다(`INPUT-008` 통과). Browser 전용 단축키는 `Browser` key context에 둔다:
   `cmd-l` 주소창, `cmd-r` reload, `cmd-[`/`cmd-]` back/forward, `cmd-f` 찾기, `cmd-shift-i` DevTools.
 - 포커스가 주소창(TextInput)과 웹 콘텐츠 사이를 오갈 때 CEF `set_focus`/`was_focused`를 맞춘다
-  (spike `INPUT-036` TODO — TFT에서 P0로 올려 검증).
+  (`INPUT-036` TODO — TFT에서 P0로 올려 검증).
 - 주소창 자동완성은 디스크에 저장한 방문 기록(`TFT_BROWSER_HISTORY`, 기본
   `~/Library/Application Support/TFT/browser/history.json`)을 최근 순으로 최대 8개 보여 준다. 입력이 있으면 접두 일치를 먼저,
   부분 일치를 뒤에 두고, 입력이 비어 있으면 최근 6개를 보여 준다. 항목은 최대 620px(패널 폭에 맞춰 축소) 한 줄로 말줄임한다.
@@ -169,10 +186,16 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
 - JS alert/confirm/prompt와 HTTP Basic 인증(401)은 GPUI 모달로 처리한다. HTTP 인증은 실패한 요청을
   Authorization 헤더로 다시 보낸다.
 - 파일 드래그&드롭은 GPUI의 외부 경로 drop을 CEF drag target으로 전달한다.
-- 컨텍스트 메뉴는 네이티브 메뉴를 끄고 gpui로 그린다. 뒤로/앞으로/새로고침/복사/전체 선택에 더해
-  링크 새 탭 열기·링크 복사·기본 브라우저 열기, 이미지 `Save Image`를 제공한다.
+- 우클릭은 TFT 동작이 아니며 페이지로도 전달하지 않는다. pane의 메뉴(뒤로/앞으로/새로고침/복사/전체 선택)는
+  toolbar 오른쪽 끝의 vertical ellipsis(⋮) 버튼이 연다. CEF 네이티브 메뉴는 `OnBeforeContextMenu`에서
+  비워 둔다. 페이지별 우클릭 메뉴는 열리지 않는다.
 - CEF `on_cursor_change`를 state로 받아 링크는 손가락, 입력칸은 I-beam, 나머지는 화살표로 그린다.
 - JS alert/confirm/prompt는 GPUI 모달로 띄우고 Enter/Escape/버튼으로 응답한다.
+- WebAuthn/passkey는 CEF OSR에 네이티브 UI가 없고, 요청이 pending이면 보이지 않는 모달이
+  페이지 클릭을 막는다. render process의 `OnContextCreated`에서 `navigator.credentials.get/create`의
+  `publicKey` 요청을 `NotAllowedError`로 즉시 거절하고 `isUserVerifyingPlatformAuthenticatorAvailable`/
+  `isConditionalMediationAvailable`을 false로 둔다. 사이트는 비밀번호/다른 방법으로 fallback하며
+  페이지는 계속 클릭할 수 있다(`UI-025`).
 - `<input type=file>`은 `Event::FileDialog` → GPUI `prompt_for_paths` → `FileDialogResult`로 네이티브
   대화상자를 띄운다.
 - 다운로드와 이미지 저장은 macOS 네이티브 저장 대화상자를 띄운다. 하네스는
@@ -224,8 +247,10 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
 
 Browser 전용 키는 `Browser` key context에 묶어 editor의 같은 단축키를 빼앗지 않는다. Browser pane의
 루트가 `track_focus` + `key_context("Browser")`를 가져야 주소창(TextInput) 포커스에서도 동작한다.
-찾기 bar는 toolbar 아래에 뜨고, 입력할 때마다 새 검색, Enter/↓는 다음, ↑는 이전, Escape는 닫고 web
-포커스로 돌아간다. 매치 개수는 CEF `on_find_result`를 state로 받아 표시한다.
+찾기는 toolbar 아래에 **floating popover**로 뜬다(웹을 밀지 않음). 에디터와 같은
+`tft_app::ui::find_panel` 셸을 공유하고, 입력할 때마다 새 검색, Enter/↓는 다음, ↑는 이전,
+Escape는 닫고 web 포커스로 돌아간다. 매치 개수는 CEF `on_find_result`를 state로 받아 표시한다
+(`UI-024`).
 
 ## 7. 구현 단계
 
@@ -252,7 +277,8 @@ Acceptance
 
 ### P1 — 일상 품질
 
-- 컨텍스트 메뉴 전체 항목(이미지 저장 등), 핀치 줌, 다운로드 진행/저장 대화상자, 권한 프롬프트.
+- 메뉴 항목 확장(링크/이미지 컨텍스트 액션은 우클릭 대신 별도 UI가 필요), 핀치 줌, 다운로드 진행/저장
+  대화상자, 권한 프롬프트.
 - DPI/다중 모니터, 창 비활성/활성 포커스, IME 후보 창 위치, key repeat 우회.
 - 외부 로그인(GitHub/Apple/Microsoft/네이버/카카오)과 2단계 인증 수동 검증.
 - DevTools 패널(두 번째 windowless browser) 또는 외부 DevTools.
@@ -318,5 +344,5 @@ Acceptance
 - Terminal pane 선례: `apps/desktop/src/workspace/terminal.rs`, `crates/terminal/`
 - tab/leaf 저장/복원: `apps/desktop/src/workspace/layout_read.rs`, `layout_write.rs`, `groups.rs`
 - shared pane mode/command: `crates/app/src/workspace.rs`, `crates/commands/data/`
-- CEF 검증 코드: `crates/spike-cef/src/cef_adapter.rs`, `cefhost.rs`, `application.rs`, `keys.rs`, `ui.rs`, `macapp.rs`
-- 검증 결과 표: workspace-rust `docs/VERIFICATION.md` (COMP/AUTH/INPUT/NAV/STORE/UI)
+- CEF host 코드: `crates/cef-host/src/adapter.rs`, `host.rs`, `keys.rs`, `frame.rs`, `main.rs`
+- 검증 결과 표: `docs/BrowserVerification.md` (COMP/AUTH/INPUT/NAV/STORE/UI)

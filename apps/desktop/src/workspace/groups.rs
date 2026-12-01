@@ -265,11 +265,9 @@ impl Workspace {
         if tab.mode == ViewMode::Terminal {
             self.ensure_terminal_for_active(cx);
         }
-        if tab.mode == ViewMode::Browser {
-            self.ensure_browser_for_active(cx);
-        } else {
-            self.hide_browser(cx);
-        }
+        // Browser tabs share one Chromium surface; the call also handles a
+        // group that shows a note while a split still displays a browser.
+        self.ensure_browser_for_active(cx);
         if tab.mode.is_editing() {
             self.active_editor().update(cx, |e, cx| {
                 e.set_live_preview(tab.mode == ViewMode::LivePreview, cx)

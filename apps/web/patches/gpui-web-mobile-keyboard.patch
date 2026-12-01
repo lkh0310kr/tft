@@ -1,0 +1,153 @@
+--- a/crates/gpui_web/src/events.rs
++++ b/crates/gpui_web/src/events.rs
+@@ -55,6 +55,7 @@
+         let mut closures = vec![
+             self.register_pointer_down(),
+             self.register_pointer_up(),
++            self.register_touch_end(),
+             self.register_pointer_move(),
+             self.register_pointer_leave(),
+             self.register_wheel(),
+@@ -135,11 +136,22 @@
+         self.listen("pointerdown", move |event: JsValue| {
+             let event: web_sys::PointerEvent = event.unchecked_into();
+             event.prevent_default();
+-            this.input_element.focus().ok();
+ 
+             let button = dom_mouse_button_to_gpui(event.button());
+             let position = pointer_position_in_element(&event);
+             let modifiers = modifiers_from_mouse_event(&event, this.is_mac);
++
++            // Touch keyboards are aligned on `pointerup`, once GPUI has
++            // applied the tap's focus change. Focusing here would open the
++            // keyboard before knowing whether the tap hit a text input, and
++            // iOS closes it again when the touch's default action runs.
++            if event.pointer_type() != "touch" {
++                // A previous touch tap on a non-editable region may have made
++                // the hidden input read-only; a mouse focus restores text
++                // input. `inputmode` still gates the virtual keyboard.
++                this.input_element.set_read_only(false);
++                this.input_element.focus().ok();
++            }
+             let time = js_sys::Date::now();
+ 
+             this.pressed_button.set(Some(button));
+@@ -186,7 +198,91 @@
+                 modifiers,
+                 click_count,
+             }));
+-        })
++
++            if event.pointer_type() == "touch" {
++                this.sync_virtual_keyboard(this.pointer_targets_text_input());
++            }
++        })
++    }
++
++    /// Cancels the touch's default action, which can move DOM focus off the
++    /// hidden input and dismiss the software keyboard. iOS does not transfer
++    /// cancellation of the corresponding `pointerdown` to the touch event, so
++    /// it must be cancelled here as well.
++    fn register_touch_end(self: &Rc<Self>) -> Closure<dyn FnMut(JsValue)> {
++        self.listen_non_passive("touchend", move |event: JsValue| {
++            let event: web_sys::Event = event.unchecked_into();
++            // The browser marks the event non-cancelable while the user is
++            // scrolling; forcing preventDefault there would log an error.
++            if event.cancelable() {
++                event.prevent_default();
++            }
++        })
++    }
++
++    /// Whether GPUI's focused element is a text input that accepts edits.
++    fn pointer_targets_text_input(&self) -> bool {
++        self.with_input_handler(|handler| handler.query_accepts_text_input())
++            .unwrap_or(false)
++    }
++
++    /// Aligns the software keyboard with the text input targeted by a touch
++    /// tap. Runs from `pointerup`, while the tap's user gesture is still on
++    /// the stack, because mobile browsers only open the keyboard for a
++    /// focus() inside a gesture.
++    ///
++    /// The hidden input stays focused so hardware keys and IME events keep
++    /// flowing; `inputmode`/`readOnly` gate the virtual keyboard instead.
++    fn sync_virtual_keyboard(&self, editable: bool) {
++        let was_enabled = self.virtual_keyboard_enabled();
++        if editable {
++            self.input_element.set_read_only(false);
++            self.set_virtual_keyboard_enabled(true);
++            // On iOS focus() on an already-focused element is a refocus that
++            // reopens a dismissed keyboard. Elsewhere it is a no-op, so only
++            // refocus when the input lost DOM focus.
++            if !was_enabled || self.is_ios_platform() || !self.input_is_focused() {
++                self.input_element.focus().ok();
++            }
++        } else if was_enabled {
++            self.set_virtual_keyboard_enabled(false);
++            self.input_element.set_read_only(true);
++        }
++    }
++
++    fn virtual_keyboard_enabled(&self) -> bool {
++        self.input_element.get_attribute("inputmode").as_deref() != Some("none")
++    }
++
++    fn set_virtual_keyboard_enabled(&self, enabled: bool) {
++        self.input_element
++            .set_attribute("inputmode", if enabled { "text" } else { "none" })
++            .ok();
++    }
++
++    fn input_is_focused(&self) -> bool {
++        let input: &web_sys::Node = self.input_element.as_ref();
++        self.browser_window
++            .document()
++            .and_then(|document| document.active_element())
++            .is_some_and(|active| active.is_same_node(Some(input)))
++    }
++
++    fn is_ios_platform(&self) -> bool {
++        let navigator = self.browser_window.navigator();
++        if let Ok(user_agent) = navigator.user_agent()
++            && (user_agent.contains("iPhone")
++                || user_agent.contains("iPad")
++                || user_agent.contains("iPod"))
++        {
++            return true;
++        }
++        // iPadOS reports a desktop "Mac" user agent but keeps touch input.
++        navigator.max_touch_points() > 1
++            && navigator
++                .platform()
++                .map(|platform| platform.contains("Mac"))
++                .unwrap_or(false)
+     }
+ 
+     fn register_pointer_move(self: &Rc<Self>) -> Closure<dyn FnMut(JsValue)> {
+--- a/crates/gpui_web/src/window.rs
++++ b/crates/gpui_web/src/window.rs
+@@ -128,9 +128,23 @@
+         input_style.set_property("width", "1px").ok();
+         input_style.set_property("height", "1px").ok();
+         input_style.set_property("opacity", "0").ok();
++        // Mobile browsers zoom the page when a focused field's font is below
++        // 16px. This field stays focused for the page's whole lifetime.
++        input_style.set_property("font-size", "16px").ok();
+         body.append_child(&input_element)
+             .map_err(|e| anyhow::anyhow!("Failed to append input to body: {e:?}"))?;
+         input_element.focus().ok();
++        // GPUI draws its own text, so the browser must not capitalize,
++        // autocorrect, or spell-check the hidden field's value.
++        input_element.set_attribute("autocapitalize", "off").ok();
++        input_element.set_attribute("autocorrect", "off").ok();
++        input_element.set_attribute("spellcheck", "false").ok();
++        // A focused editable field lets touch browsers open the keyboard on
++        // the next gesture, even when the app never asked for it. Disarm the
++        // virtual keyboard until a tap actually targets an editable region.
++        if browser_window.navigator().max_touch_points() > 0 {
++            input_element.set_attribute("inputmode", "none").ok();
++        }
+ 
+         let device_size = Size {
+             width: DevicePixels(0),

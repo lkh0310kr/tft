@@ -32,3 +32,13 @@ serde_json = { version = "1", features = ["preserve_order"] }
 # only for the GPUI glue, not Rust debug info.
 [profile.dev]
 debug = 0
+
+# The deployed bundle is downloaded before the first paint. LTO and one codegen
+# unit trade build time for size; `s` keeps runtime cost lower than `z`. Leave
+# the symbol/strip work to wasm-opt (`data-wasm-opt` in index.html): stripping
+# here removes the `target_features` section wasm-bindgen reads.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

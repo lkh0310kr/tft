@@ -83,6 +83,8 @@ pub struct St {
     /// 하니스가 쓰지 않는 입력 경로(조합 입력)로 들어온 횟수 = 사용자 간섭 감지용
     pub foreign_ime: u64,
     pub title: String,
+    /// Resolved app appearance; new browsers get the same emulation.
+    pub theme_dark: Option<bool>,
     /// 입력 계측: gpui→CEF 로 전달한 이벤트 수 / 마지막 위치
     pub moves: u64,
     pub last_move: (i32, i32, u32),
@@ -151,6 +153,7 @@ impl Default for St {
             terminated: 0,
             foreign_ime: 0,
             title: String::new(),
+            theme_dark: None,
             moves: 0,
             last_move: (0, 0, 0),
             right_clicks: 0,
@@ -265,6 +268,8 @@ pub fn select_tab(logical: u64) {
     if let Some(browser) = browser_of(logical) {
         if let Some(host) = browser.host() {
             host.was_hidden(0);
+            host.was_resized();
+            host.invalidate(PaintElementType::default());
         }
     }
 }
@@ -376,7 +381,13 @@ wrap_render_handler! {
     impl RenderHandler {
         fn view_rect(&self, _b: Option<&mut Browser>, rect: Option<&mut Rect>) {
             if let Some(rect) = rect {
-                let (w, h) = with(|s| s.size[(self.which as usize).min(1)]);
+                // Tabs share the main pane's viewport. Only the popup uses the
+                // separate popup size; treating a tab like a popup rendered it
+                // at 480x600 and stretched it across the pane.
+                let (w, h) = with(|s| match self.which {
+                    Which::Popup => s.size[1],
+                    Which::Main | Which::Tab => s.size[0],
+                });
                 rect.x = 0;
                 rect.y = 0;
                 rect.width = (w as i32).max(1);
@@ -541,6 +552,7 @@ wrap_life_span_handler! {
             let b = b.clone();
             with(|s| s.log.push(format!("created browser id={} which={:?} popup={is_popup} url={}", b.identifier(), self.which, b.main_frame().map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default())));
             let id = b.identifier();
+            let browser_host = b.host();
             let mut selected = None;
             with(|s| {
                 if is_popup {
@@ -571,6 +583,11 @@ wrap_life_span_handler! {
                     s.main = Some(b);
                 }
             });
+            if let Some(dark) = with(|s| s.theme_dark) {
+                if let Some(host) = browser_host {
+                    crate::adapter::apply_theme_to_host(&host, dark);
+                }
+            }
             if let Some(logical) = selected {
                 select_tab(logical);
             }
@@ -1247,9 +1264,70 @@ wrap_browser_process_handler! {
     }
 }
 
+/// CEF has no WebAuthn UI for OSR. A pending `navigator.credentials.get`
+/// opens a browser-side modal that is never painted, blocks page hit testing,
+/// and only clears when the request times out. Report passkeys as unavailable
+/// so sites fall back to password/other sign-in methods.
+const WEBAUTHN_GUARD: &str = r#"
+(() => {
+  if (window.__tftWebAuthnGuard) return;
+  window.__tftWebAuthnGuard = true;
+  const unavailable = () =>
+    Promise.reject(new DOMException('Passkeys are unavailable in TFT', 'NotAllowedError'));
+  const wrap = (target, name, rejectPublicKey) => {
+    const original = target && target[name];
+    if (typeof original !== 'function') return;
+    const wrapped = function (options) {
+      if (options && options.publicKey && rejectPublicKey) return unavailable();
+      return original.apply(this, arguments);
+    };
+    try { Object.defineProperty(target, name, { value: wrapped, configurable: true }); }
+    catch (_) { try { target[name] = wrapped; } catch (_) {} }
+  };
+  const credentials = navigator.credentials;
+  if (credentials) {
+    wrap(Object.getPrototypeOf(credentials), 'get', true);
+    wrap(Object.getPrototypeOf(credentials), 'create', true);
+  }
+  if (window.PublicKeyCredential) {
+    const falseFn = () => Promise.resolve(false);
+    try {
+      Object.defineProperty(PublicKeyCredential, 'isUserVerifyingPlatformAuthenticatorAvailable',
+        { value: falseFn, configurable: true });
+    } catch (_) {}
+    try {
+      Object.defineProperty(PublicKeyCredential, 'isConditionalMediationAvailable',
+        { value: falseFn, configurable: true });
+    } catch (_) {}
+  }
+})();
+"#;
+
 wrap_render_process_handler! {
     pub struct RPH {}
-    impl RenderProcessHandler {}
+    impl RenderProcessHandler {
+        fn on_context_created(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            context: Option<&mut V8Context>,
+        ) {
+            let Some(context) = context else { return };
+            context.enter();
+            let code = CefString::from(WEBAUTHN_GUARD);
+            let url = CefString::from("tft://webauthn-guard.js");
+            let mut retval: Option<V8Value> = None;
+            let mut exception: Option<V8Exception> = None;
+            let _ = context.eval(
+                Some(&code),
+                Some(&url),
+                0,
+                Some(&mut retval),
+                Some(&mut exception),
+            );
+            context.exit();
+        }
+    }
 }
 
 wrap_app! {
@@ -1386,7 +1464,7 @@ pub fn create_tab(url: &str, ctx: Option<&mut RequestContext>) -> i32 {
     };
     let mut client = make_client(Which::Tab);
     let bs = BrowserSettings {
-        windowless_frame_rate: 30,
+        windowless_frame_rate: 60,
         background_color: 0xFFFF_FFFF,
         ..Default::default()
     };

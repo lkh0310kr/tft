@@ -95,6 +95,10 @@ pub enum Command {
         height: f32,
         scale: f32,
     },
+    /// Match the app's resolved light/dark appearance in the page.
+    Theme {
+        dark: bool,
+    },
     Mouse {
         kind: MouseKind,
         x: i32,

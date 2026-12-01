@@ -168,6 +168,12 @@ impl Workspace {
         if self.active_group_state.mode == ViewMode::Graph {
             self.active_group_state.mode = self.active_group_state.mode_before_graph;
         }
+        // Search is a view a tab shows, not a mode a note can open in. The
+        // quick switcher runs while the search tab is active; the note must
+        // replace the search view instead of opening underneath it.
+        if self.active_group_state.mode == ViewMode::Search {
+            self.active_group_state.mode = self.default_mode();
+        }
         if self.active_group_state.current.as_deref() != Some(path.as_str()) {
             self.flush_save(cx);
             // The entry being left keeps the state it is being left in, so

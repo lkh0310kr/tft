@@ -25,6 +25,24 @@ use tft_browser::{normalize_input, BrowserState};
 use crate::client::BrowserClient;
 use crate::frame::FrameReader;
 
+/// The toolbar ellipsis menu's minimum width, and its inset from the page's
+/// top-right corner.
+const MORE_MENU_WIDTH: f32 = 190.;
+const MORE_MENU_INSET: f32 = 8.;
+const MORE_MENU_TOP: f32 = 6.;
+
+/// The bundled SVG shown beside the address: lock for HTTPS, a warning for
+/// plain HTTP, and a globe for non-web URLs.
+fn security_icon(url: &str) -> &'static str {
+    if url.starts_with("https://") {
+        "lock"
+    } else if url.starts_with("http://") {
+        "triangle-alert"
+    } else {
+        "globe-2"
+    }
+}
+
 /// A loopback request to the host's DevTools endpoint. The endpoint is
 /// unavailable if the port could not be bound.
 fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -149,6 +167,8 @@ pub struct BrowserView {
     find_active: i32,
     refocus_web: bool,
     zoom_level: f64,
+    /// Last appearance sent to the host; `Theme` already resolves `system`.
+    dark: Option<bool>,
     progress: f64,
     history: Vec<String>,
     suggestions: Vec<String>,
@@ -162,6 +182,9 @@ pub struct BrowserView {
     notice: Option<String>,
     cursor: Option<CursorKind>,
     menu: Option<ContextMenu>,
+    /// The toolbar's ellipsis menu. Right-click is not forwarded to the page,
+    /// so this is where the pane's own actions live.
+    more_menu_open: bool,
     client: Option<Arc<BrowserClient>>,
     frame: FrameReader,
     popup_frame: FrameReader,
@@ -329,7 +352,7 @@ impl BrowserView {
             });
         cx.spawn(async move |this, cx| loop {
             cx.background_executor()
-                .timer(std::time::Duration::from_millis(33))
+                .timer(std::time::Duration::from_millis(16))
                 .await;
             if this.update(cx, |_, cx| cx.notify()).is_err() {
                 break;
@@ -349,6 +372,7 @@ impl BrowserView {
             find_active: 0,
             refocus_web: false,
             zoom_level: 0.,
+            dark: None,
             progress: 0.,
             history: tft_browser::history::load(),
             suggestions: Vec::new(),
@@ -380,6 +404,7 @@ impl BrowserView {
             last_size: (0., 0.),
             scale: 1.,
             marked: None,
+            more_menu_open: false,
             skip_text: None,
             navigation_attempts: 0,
             tabs: HashMap::from([(workspace_tab, 0)]),
@@ -540,7 +565,25 @@ impl BrowserView {
     }
 
     pub fn menu(&self) -> Option<ContextMenu> {
+        if self.more_menu_open {
+            let (x, y) = self.more_menu_position();
+            return Some(ContextMenu {
+                x,
+                y,
+                link_url: String::new(),
+                image_url: String::new(),
+            });
+        }
         self.menu.clone()
+    }
+
+    /// Where the toolbar's ellipsis menu sits inside the page area: its
+    /// top-right corner, below the toolbar.
+    fn more_menu_position(&self) -> (i32, i32) {
+        (
+            (self.last_size.0 - MORE_MENU_WIDTH - MORE_MENU_INSET).max(MORE_MENU_INSET) as i32,
+            MORE_MENU_TOP as i32,
+        )
     }
 
     /// The page rect in window coordinates, for control-socket automation.
@@ -841,6 +884,7 @@ impl BrowserView {
     }
 
     fn menu_action(&mut self, action: &str, cx: &mut Context<Self>) {
+        self.more_menu_open = false;
         match action {
             "back" => self.go_back(cx),
             "forward" => self.go_forward(cx),
@@ -889,6 +933,7 @@ impl BrowserView {
             _ => {}
         }
         self.dismiss_menu(cx);
+        cx.notify();
     }
 
     pub fn go_back(&mut self, cx: &mut Context<Self>) {
@@ -1328,7 +1373,7 @@ impl BrowserView {
             }
             return;
         }
-        if self.address_focused && !self.suggestions.is_empty() {
+        if self.address_focused && self.suggestions_open && !self.suggestions.is_empty() {
             if let Some((x, y)) = self.mouse_local(event.position) {
                 let (panel_w, panel_h) = self.suggestions_size();
                 if (36.0..=36.0 + panel_w).contains(&(x as f32))
@@ -1343,6 +1388,12 @@ impl BrowserView {
         window.focus(&self.focus, cx);
         self.address_focused = false;
         self.dismiss_suggestions();
+        if event.button == MouseButton::Right {
+            // Right-click is not a TFT action in the Browser pane: the toolbar's
+            // ellipsis menu carries those actions. It is not forwarded either, so
+            // a site's own context menu cannot open beside TFT's chrome.
+            return;
+        }
         let Some((target, x, y)) = self.input_route(event.position) else {
             return;
         };
@@ -1366,6 +1417,9 @@ impl BrowserView {
     }
 
     fn mouse_up(&mut self, event: &MouseUpEvent) {
+        if event.button == MouseButton::Right {
+            return;
+        }
         let Some((target, x, y)) = self.input_route(event.position) else {
             return;
         };
@@ -1457,11 +1511,24 @@ impl BrowserView {
             }
             return;
         }
+        if keystroke.key == "escape" && self.more_menu_open {
+            self.more_menu_open = false;
+            cx.notify();
+            return;
+        }
         if keystroke.key == "escape" && self.find_open {
             self.close_find(cx);
             return;
         }
         if keystroke.modifiers.platform || keystroke.modifiers.control {
+            // When a GPUI text field owns the keyboard, its own editor
+            // handles select-all/copy/cut/paste/undo. Do not also send the
+            // shortcut to the page.
+            let editing = self.address.read(cx).focus_handle(cx).is_focused(window)
+                || (self.find_open && self.find.read(cx).focus_handle(cx).is_focused(window));
+            if editing && matches!(keystroke.key.as_str(), "a" | "c" | "x" | "v" | "z") {
+                return;
+            }
             match keystroke.key.as_str() {
                 "l" => {
                     self.focus_address(window, cx);
@@ -1723,6 +1790,10 @@ impl Render for BrowserView {
                 }));
         }
         let theme = cx.global::<Theme>().clone();
+        if self.dark != Some(theme.dark) {
+            self.dark = Some(theme.dark);
+            self.send(HostCommand::Theme { dark: theme.dark });
+        }
         let tokens = &theme.tokens;
         let address = self.address.clone();
         let error = self.state.error.clone();
@@ -1743,12 +1814,15 @@ impl Render for BrowserView {
         };
         let entity = cx.entity();
         let toolbar = div()
-            .h(px(38.))
+            // Same row geometry as a note's document header (no Browser header
+            // is drawn, so this toolbar is the row that must line up with it).
+            .h(px(tft_app::theme::HEADER_HEIGHT))
+            .min_w_0()
             .flex()
             .items_center()
             .gap_1()
             .px_2()
-            .bg(tokens.background_secondary)
+            .bg(tokens.background_primary)
             .border_b_1()
             .border_color(tokens.background_modifier_border)
             .child(
@@ -1783,19 +1857,13 @@ impl Render for BrowserView {
                     .w(px(18.))
                     .flex()
                     .justify_center()
-                    .text_size(px(11.))
-                    .text_color(if self.state.url.starts_with("http://") {
-                        tokens.text_accent
-                    } else {
-                        tokens.text_muted
-                    })
-                    .child(SharedString::from(
-                        if self.state.url.starts_with("https://") {
-                            "🔒"
-                        } else if self.state.url.starts_with("http://") {
-                            "⚠"
+                    .child(tft_app::assets::icon(
+                        security_icon(&self.state.url),
+                        14.,
+                        if self.state.url.starts_with("http://") {
+                            tokens.text_accent
                         } else {
-                            "🌐"
+                            tokens.text_muted
                         },
                     )),
             )
@@ -1806,41 +1874,50 @@ impl Render for BrowserView {
                     .overflow_hidden()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(address),
+            )
+            .child(
+                self.toolbar_button("more", "ellipsis-vertical", &theme, false)
+                    .when(self.more_menu_open, |button| {
+                        button.bg(tokens.background_modifier_hover)
+                    })
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.more_menu_open = !view.more_menu_open;
+                        cx.notify();
+                    })),
             );
-        let find_bar = self.find_open.then(|| {
-            div()
-                .h(px(34.))
-                .flex()
-                .items_center()
-                .gap_1()
-                .px_2()
-                .bg(tokens.background_secondary)
-                .border_b_1()
-                .border_color(tokens.background_modifier_border)
+        let find_popover = self.find_open.then(|| {
+            tft_app::ui::find_panel(("browser-find", self.id), &theme)
+                .top(px(46.))
                 .child(
                     div()
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .child(self.find.clone()),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(tokens.text_muted)
-                        .child(SharedString::from(find_count)),
-                )
-                .child(
-                    self.toolbar_button("find-prev", "arrow-up", &theme, false)
-                        .on_click(cx.listener(|view, _, _, cx| view.run_find(false, true, cx))),
-                )
-                .child(
-                    self.toolbar_button("find-next", "arrow-down", &theme, false)
-                        .on_click(cx.listener(|view, _, _, cx| view.run_find(true, true, cx))),
-                )
-                .child(
-                    self.toolbar_button("find-close", "x", &theme, false)
-                        .on_click(cx.listener(|view, _, _, cx| view.close_find(cx))),
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .child(div().w(px(220.)).child(self.find.clone()))
+                        .child(
+                            div()
+                                .min_w(px(54.))
+                                .text_xs()
+                                .text_color(tokens.text_muted)
+                                .child(SharedString::from(find_count)),
+                        )
+                        .child(
+                            self.toolbar_button("find-prev", "arrow-up", &theme, false)
+                                .on_click(
+                                    cx.listener(|view, _, _, cx| view.run_find(false, true, cx)),
+                                ),
+                        )
+                        .child(
+                            self.toolbar_button("find-next", "arrow-down", &theme, false)
+                                .on_click(
+                                    cx.listener(|view, _, _, cx| view.run_find(true, true, cx)),
+                                ),
+                        )
+                        .child(
+                            self.toolbar_button("find-close", "x", &theme, false)
+                                .on_click(cx.listener(|view, _, _, cx| view.close_find(cx))),
+                        ),
                 )
         });
         let suggestions_visible =
@@ -1992,9 +2069,34 @@ impl Render for BrowserView {
                     ),
             )
         });
+        let more_menu = self.more_menu_open.then(|| {
+            let (x, y) = self.more_menu_position();
+            div()
+                .id(SharedString::from(format!("browser-more-menu-{}", self.id)))
+                .absolute()
+                .left(px(x as f32))
+                .top(px(y as f32))
+                .min_w(px(MORE_MENU_WIDTH))
+                .flex()
+                .flex_col()
+                .py_1()
+                .rounded_md()
+                .bg(tokens.background_secondary)
+                .border_1()
+                .border_color(tokens.background_modifier_border)
+                .text_color(tokens.text_normal)
+                .occlude()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(self.menu_row("Back", "back", &theme, cx))
+                .child(self.menu_row("Forward", "forward", &theme, cx))
+                .child(self.menu_row("Reload", "reload", &theme, cx))
+                .child(self.menu_row("Copy", "copy", &theme, cx))
+                .child(self.menu_row("Select All", "select-all", &theme, cx))
+        });
         let web = div()
             .id(SharedString::from(format!("browser-web-{}", self.id)))
             .flex_1()
+            .min_w_0()
             .min_h_0()
             .relative()
             .cursor(cursor)
@@ -2223,6 +2325,19 @@ impl Render for BrowserView {
             })
             .when_some(self.menu.clone(), |web, menu| {
                 web.child(self.context_menu(menu, &theme, cx))
+            })
+            .when_some(more_menu, |web, menu| {
+                // A click anywhere on the page closes the menu instead of
+                // reaching the web content; the menu itself paints above this.
+                web.child(div().absolute().inset_0().on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|view, _, _, cx| {
+                        view.more_menu_open = false;
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                ))
+                .child(menu)
             });
         let web = web.when_some(dialog_panel, |web, panel| {
             web.child(
@@ -2239,6 +2354,8 @@ impl Render for BrowserView {
         });
         let root = div()
             .size_full()
+            .min_w_0()
+            .relative()
             .flex()
             .flex_col()
             .track_focus(&self.focus)
@@ -2274,11 +2391,18 @@ impl Render for BrowserView {
                 )
             },
         );
-        let root = if let Some(find_bar) = find_bar {
-            root.child(find_bar)
-        } else {
-            root
-        };
-        root.child(web)
+        root.child(web).children(find_popover)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::security_icon;
+
+    #[test]
+    fn security_icons_use_bundled_svgs() {
+        assert_eq!(security_icon("https://example.com/"), "lock");
+        assert_eq!(security_icon("http://example.com/"), "triangle-alert");
+        assert_eq!(security_icon("about:blank"), "globe-2");
     }
 }

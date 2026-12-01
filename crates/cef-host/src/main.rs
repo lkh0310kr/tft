@@ -201,6 +201,7 @@ fn main() {
                         height,
                         scale,
                     } => adapter::resize_main(width, height, scale),
+                    Command::Theme { dark } => adapter::set_color_scheme(dark),
                     Command::Mouse {
                         kind,
                         x,
