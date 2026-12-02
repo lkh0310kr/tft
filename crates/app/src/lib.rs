@@ -15,8 +15,6 @@ pub mod file_tree_menu;
 pub mod fixed;
 #[cfg(feature = "gpui-ui")]
 pub mod fold;
-pub mod graph_data;
-pub mod graph_layout;
 #[cfg(feature = "gpui-ui")]
 pub mod gutter;
 #[cfg(feature = "gpui-ui")]

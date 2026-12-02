@@ -1200,9 +1200,17 @@ impl BrowserView {
             if let Some(buffer) = image::RgbaImage::from_raw(frame.width, frame.height, frame.data)
             {
                 self.last_generation = frame.generation;
-                self.image = Some(Arc::new(RenderImage::new(smallvec::smallvec![
-                    image::Frame::new(buffer)
-                ])));
+                let previous = self
+                    .image
+                    .replace(Arc::new(RenderImage::new(smallvec::smallvec![
+                        image::Frame::new(buffer)
+                    ])));
+                // GPUI's sprite atlas keys pixels by image id and holds them
+                // until `drop_image`; replacing the frame without dropping it
+                // grows memory by one pane-sized image per CEF frame.
+                if let Some(previous) = previous {
+                    let _ = window.drop_image(previous);
+                }
                 cx.notify();
             }
         }
@@ -1213,18 +1221,28 @@ impl BrowserView {
             if let Some(buffer) = image::RgbaImage::from_raw(frame.width, frame.height, frame.data)
             {
                 self.popup_generation = frame.generation;
-                self.popup_image = Some(Arc::new(RenderImage::new(smallvec::smallvec![
-                    image::Frame::new(buffer)
-                ])));
+                let previous =
+                    self.popup_image
+                        .replace(Arc::new(RenderImage::new(smallvec::smallvec![
+                            image::Frame::new(buffer)
+                        ])));
+                if let Some(previous) = previous {
+                    let _ = window.drop_image(previous);
+                }
             }
         }
         if let Some(frame) = self.widget_frame.next(self.widget_generation) {
             if let Some(buffer) = image::RgbaImage::from_raw(frame.width, frame.height, frame.data)
             {
                 self.widget_generation = frame.generation;
-                self.widget_image = Some(Arc::new(RenderImage::new(smallvec::smallvec![
-                    image::Frame::new(buffer)
-                ])));
+                let previous =
+                    self.widget_image
+                        .replace(Arc::new(RenderImage::new(smallvec::smallvec![
+                            image::Frame::new(buffer)
+                        ])));
+                if let Some(previous) = previous {
+                    let _ = window.drop_image(previous);
+                }
             }
         }
         if changed {

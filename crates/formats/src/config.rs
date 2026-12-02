@@ -299,7 +299,9 @@ impl GraphConfig {
             "search": self.search.clone().unwrap_or_default(),
             "showTags": self.show_tags.unwrap_or(false),
             "showAttachments": self.show_attachments.unwrap_or(false),
-            "hideUnresolved": self.hide_unresolved.unwrap_or(false),
+            // TFT never draws a link to a note that does not exist, so a
+            // fresh document says so; the key stays for Obsidian's shape.
+            "hideUnresolved": self.hide_unresolved.unwrap_or(true),
             "showOrphans": self.show_orphans.unwrap_or(true),
             "collapse-color-groups": collapsed("collapse-color-groups"),
             "colorGroups": groups,

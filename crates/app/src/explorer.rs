@@ -731,6 +731,7 @@ pub fn kind_name(kind: FileKind) -> &'static str {
     match kind {
         FileKind::Markdown => "markdown",
         FileKind::Canvas => "canvas",
+        FileKind::Graph => "graph",
         FileKind::Image => "image",
         FileKind::Audio => "audio",
         FileKind::Video => "video",

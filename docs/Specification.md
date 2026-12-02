@@ -36,6 +36,7 @@ crates/editor…      (desktop 내부) Editor view, Live Preview, table
 crates/suggest      completion trigger, 후보, 확정된 link 문자열
 crates/search       query 문법, matcher, fuzzy search, 제외 규칙
 crates/canvas       Canvas viewport/geometry/hit-test/edit model
+crates/graph        Graph document(.graph), vault graph data, force layout, tuning
 crates/pdf          PDF 페이지, outline, text, #page= 하위 경로 (hayro)
 crates/terminal     Terminal pane: alacritty_terminal grid, portable-pty shell, GPUI view (native)
 crates/math         RaTeX 기반 TeX 조판 (KaTeX 호환)
@@ -115,7 +116,7 @@ Editor는 `tft-text`를 사용하는 단일 view입니다. buffer, selection, un
 - **Quick switcher** — `Mod+P`(macOS `Cmd+P`)로 열고, 파일/alias fuzzy 탐색. 존재하는 파일만 열며, 일치하는 파일이 없거나 "Not created yet" 대상이면 Enter를 눌러도 새 파일을 만들지 않습니다.
 - **Command palette** — `Mod+Shift+P`(macOS `Cmd+Shift+P`)로 열고, 지금 실행할 수 있는 명령을 fuzzy 탐색합니다. 빈 query는 이 세션에서 최근 실행한 명령부터 나열하며, 각 행에 hotkey를 표시합니다. Slash commands popup과 같은 command list를 사용합니다.
 - **Terminal** — alacritty_terminal grid와 portable-pty 셸. 셸의 VTE/ANSI 출력, 16/256/24-bit 색, 커서(block/beam/underline/hollow, blink, 커서 모양은 DECSCUSR), 스크롤백(휠, `Shift+PageUp/Down`, `Shift+↑/↓`, `Shift/Cmd+Home/End`, `Cmd+↑/↓`, 오른쪽 scrollbar drag), `Cmd+F` 검색(Editor find와 같은 floating panel: `TextInput`, Aa/.*, 이전/다음, `Shift+Enter` 이전, hit 수, 닫기; 스크롤백 검색, match highlight), Cmd+클릭 링크(OSC 8, URL, 경로; hover 시 underline·pointing hand·target tooltip, 상대 경로는 OSC 7로 받은 셸 작업 디렉터리 기준), 마우스 선택(더블클릭 단어·트리플클릭 줄, `Option+drag` block, 가장자리 드래그 자동 스크롤, `copyOnSelect`), 애플리케이션 마우스 리포트(SGR/X10), Kitty keyboard protocol(disambiguate, alternate keys, associated text, press/repeat/release, report-all, super modifier), 복사/붙여넣기(macOS `Cmd+C`/`Cmd+V`, 그 외 `Ctrl+Shift+C`/`Ctrl+Shift+V`), 이미지 클립보드는 TUI가 직접 읽도록 raw `Ctrl+V`로 전달, Finder에서 떨어뜨린 파일은 shell-quoted 경로로 입력, IME 조합(preedit) 표시, OSC 0/2 제목을 탭 제목에 반영(사용자가 `terminal:rename`으로 고정한 제목은 유지), BEL은 테두리 flash, 우클릭 context menu(Copy/Paste/Select All/Find/Clear), PTY resize와 터미널 프로토콜 질의(색/DA/DECRQM/픽셀 크기) 응답을 제공합니다. 셸은 `-l` login shell로 시작하고 `TERM`, `COLORTERM`, `TERM_PROGRAM`, `TERM_PROGRAM_VERSION` 환경을 받습니다. macOS 키는 Terminal.app/Zed를 따릅니다: `Cmd+←/→` 줄 시작/끝, `Cmd+Backspace` 줄 지우기, `Cmd+Delete` 줄 끝까지 지우기, `Option+←/→` 단어 이동, `Option+Backspace/Delete` 단어 삭제, `Option+Enter`는 ESC+CR, `Ctrl+Delete`는 `CSI 3;5~`, 그 밖의 Shift/Ctrl/Alt 수정 키는 xterm `CSI 1;<modifier>` 형식입니다. `Option`을 Meta로 쓰지 않는 설정에서는 Option이 조판 문자를 입력합니다. `Cmd+Alt+←/→`는 앱의 back/forward로 남기고, `Ctrl+Tab`/`Ctrl+PageUp/Down`은 앱의 탭 전환으로 남깁니다. 입력·붙여넣기·키 입력은 스크롤을 맨 아래로 되돌립니다. 터미널 포커스 중에는 Reading/Graph/Editor 모드 전환이 터미널 탭을 대체하지 않습니다.
-- **Graph** — 전체/로컬 graph, filter, group, force, timelapse; 첨부 파일은 선택 사항.
+- **Graph** — `.graph` 문서가 저장한 설정으로 여는 force graph. 폴더는 문서의 `scope`로 대상만 제한하며 layout을 나누지 않습니다. filter, group, force, timelapse; 첨부 파일은 선택 사항. 존재하지 않는 노트로 가는 링크는 노드로 만들지 않습니다. `graph:open`은 Vault의 `.graph`를 열고 없으면 `Graph.graph`를 만듭니다. 헤더의 graph 아이콘 버튼은 없습니다.
 - **Canvas** — 이동/확대/선택/이동/크기 조절, card, note/image/PDF card, label이 있는 edge, group, 정렬, undo. `.canvas` JSON은 정해진 byte 형식으로 저장합니다.
 - **PDF** — hayro 렌더링, toolbar, sidebar thumbnail, 검색 bar, text 선택, spread, `![[x.pdf]]` embed와 `#page=` 하위 경로.
 - **Media** — 오디오 재생과 비디오 header.

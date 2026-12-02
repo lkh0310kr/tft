@@ -715,6 +715,9 @@ pub struct Editor {
     /// The opening and closing fence lines of fenced blocks, from that same
     /// parse. Live Preview hides them unless a cursor touches the line.
     fence_lines: Arc<HashSet<usize>>,
+    /// Source ranges of internal links that do not resolve, per line, from
+    /// the same parse. Their runs are faded.
+    unresolved_links: Arc<Vec<Vec<Range<usize>>>>,
     /// Height of each widget as last painted, by first line; an unpainted one is one row per line.
     widget_heights: HashMap<usize, Pixels>,
     /// The no-break spaces inline math is shaped as, with the font size they were measured at;
@@ -874,6 +877,7 @@ impl Editor {
             widgets: Arc::new(Vec::new()),
             flairs: Arc::new(Vec::new()),
             fence_lines: Arc::new(HashSet::new()),
+            unresolved_links: Arc::new(Vec::new()),
             widget_heights: HashMap::new(),
             spaces: None,
             script_measure: None,
@@ -957,6 +961,7 @@ impl Editor {
         self.widgets = Arc::new(Vec::new());
         self.flairs = Arc::new(Vec::new());
         self.fence_lines = Arc::new(HashSet::new());
+        self.unresolved_links = Arc::new(Vec::new());
         self.widget_heights.clear();
         self.scroll_line = 0;
         self.scroll_px = px(0.);
@@ -1925,6 +1930,24 @@ impl Editor {
         } else {
             DisplayLine::verbatim(text, 1.0, Default::default())
         };
+        // A dangling internal link keeps its text but fades; the reading view
+        // applies the same rule from the same resolver.
+        let unresolved: Vec<Range<usize>> = self
+            .unresolved_links
+            .get(line)
+            .map(|ranges| {
+                ranges
+                    .iter()
+                    .filter_map(|range| {
+                        let start = display.to_display(range.start);
+                        let end = display.to_display(range.end);
+                        (end > start).then_some(start..end)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut display = display;
+        display.unresolved = unresolved;
         // Live Preview hides a fence line: the flair carries its language, and
         // the raw ``` marker would otherwise read as body text. A cursor on
         // the line reveals it, the way every other marker behaves.
@@ -2634,6 +2657,9 @@ impl Editor {
             .live_preview
             .then(|| self.embed_source.clone())
             .flatten();
+        // Link resolution is decoration too: a dangling link stays faded in
+        // Source mode, where widgets are off.
+        let unresolved_source = self.embed_source.clone();
         let build_options = self.build_options;
         let live = self.live_preview;
         let path = self.name.to_string();
@@ -2662,6 +2688,12 @@ impl Editor {
                         true => fence_lines(&text, &doc),
                         false => HashSet::new(),
                     };
+                    let unresolved_links = match &unresolved_source {
+                        Some(source) => {
+                            unresolved_links_per_line(&text, &lines, source.as_ref(), &path)
+                        }
+                        None => Vec::new(),
+                    };
                     let elapsed = started.elapsed();
                     let spans = lines.iter().map(Vec::len).sum();
                     (
@@ -2674,6 +2706,7 @@ impl Editor {
                         foldables,
                         code,
                         fence_lines,
+                        unresolved_links,
                     )
                 })
                 .await;
@@ -2699,6 +2732,7 @@ impl Editor {
                 editor.widgets = Arc::new(widgets);
                 editor.flairs = Arc::new(result.5);
                 editor.fence_lines = Arc::new(result.8);
+                editor.unresolved_links = Arc::new(result.9);
                 // A stale set of foldables is worse than none: resolving folds against another
                 // text's lines would drop them, so only the current text's parse settles them.
                 if editor.generation == generation {
@@ -4490,13 +4524,18 @@ impl Editor {
                 return true;
             }
         }
-        if self.live_preview || event.modifiers.control {
+        // Obsidian follows a link on Mod+click: a plain click leaves the
+        // caret in the text. Ctrl-click (kept apart from Mod on macOS) opens
+        // the target in a new tab, as before.
+        let follow = event.modifiers.platform && !event.modifiers.control;
+        let new_tab = event.modifiers.control;
+        if follow || new_tab {
             let col = shaped.to_source(d);
-            if let Some(target) = self.link_at(line, col, !event.modifiers.control) {
-                cx.emit(if event.modifiers.control {
-                    EditorEvent::OpenLinkInNewTab(target)
-                } else {
+            if let Some(target) = self.link_at(line, col, false) {
+                cx.emit(if follow {
                     EditorEvent::OpenLink(target)
+                } else {
+                    EditorEvent::OpenLinkInNewTab(target)
                 });
                 return true;
             }
@@ -5870,6 +5909,44 @@ fn fence_lines(text: &str, doc: &Document<'_>) -> HashSet<usize> {
     out
 }
 
+/// Per line, the source ranges of internal wikilinks and embeds that do not
+/// resolve. The editor and the reading view share `EmbedSource`, so both
+/// fade the same links.
+fn unresolved_links_per_line(
+    text: &str,
+    lines: &[Vec<HighlightSpan>],
+    source: &dyn EmbedSource,
+    source_path: &str,
+) -> Vec<Vec<Range<usize>>> {
+    let texts: Vec<&str> = text.split('\n').collect();
+    let mut out = vec![Vec::new(); lines.len()];
+    for (ix, spans) in lines.iter().enumerate() {
+        let Some(line) = texts.get(ix) else { continue };
+        for span in spans {
+            if !matches!(span.kind, HighlightKind::Wikilink | HighlightKind::Embed) {
+                continue;
+            }
+            let Some(t) = line.get(span.range.clone()) else {
+                continue;
+            };
+            let Some(body) = wikilink_body(t) else {
+                continue;
+            };
+            if source.resolve(body, source_path).is_none() {
+                out[ix].push(span.range.clone());
+            }
+        }
+    }
+    out
+}
+
+/// The body between a wikilink's or embed's brackets.
+fn wikilink_body(t: &str) -> Option<&str> {
+    t.strip_prefix("![[")
+        .or_else(|| t.strip_prefix("[["))?
+        .strip_suffix("]]")
+}
+
 /// Whether `line` is a closing fence: optional blockquote markers and
 /// indentation, then `marker` repeated at least `length` times, then nothing
 /// but whitespace.
@@ -6664,6 +6741,25 @@ fn runs_for_display(
     }
     if runs.is_empty() {
         runs.push(base.to_run(0));
+    }
+    if !display.unresolved.is_empty() {
+        let mut at = 0;
+        for run in &mut runs {
+            let range = at..at + run.len;
+            at += run.len;
+            if display
+                .unresolved
+                .iter()
+                .any(|u| u.start < range.end && range.start < u.end)
+            {
+                run.color.a *= 0.5;
+                if let Some(underline) = &mut run.underline {
+                    if let Some(color) = &mut underline.color {
+                        color.a *= 0.5;
+                    }
+                }
+            }
+        }
     }
     if done {
         // The gap between a done task's box and its text is not struck: a
@@ -8545,6 +8641,46 @@ mod tests {
         assert_eq!(fences("```\nbody\n"), vec![0]);
         // An indented code block has no fence at all.
         assert!(fences("    plain\n").is_empty());
+    }
+
+    #[test]
+    fn a_dangling_wikilink_is_marked_unresolved_on_its_line() {
+        struct Links;
+        impl EmbedSource for Links {
+            fn resolve(&self, linktext: &str, _: &str) -> Option<String> {
+                let path = tft_markdown::parse_linktext(linktext).path;
+                (path == "Here").then(|| "Here.md".to_string())
+            }
+            fn read(&self, _: &str) -> Option<String> {
+                None
+            }
+            fn absolute(&self, path: &str) -> std::path::PathBuf {
+                std::path::PathBuf::from(path)
+            }
+        }
+        let src = "[[Missing]] and [[Here]]\n";
+        let doc = tft_markdown::parse(src);
+        let lines = highlight_lines(&doc);
+        let ranges = unresolved_links_per_line(src, &lines, &Links, "Note.md");
+        assert_eq!(ranges[0].len(), 1);
+        assert_eq!(&src[ranges[0][0].clone()], "[[Missing]]");
+    }
+
+    #[test]
+    fn an_unresolved_link_run_is_faded() {
+        let src = "[[Missing]]";
+        let doc = tft_markdown::parse(src);
+        let lines = highlight_lines(&doc);
+        let spans = &lines[0];
+        let mut display = preview::display_line(src, spans, &[]);
+        display.unresolved = vec![0..display.text.len()];
+        let palette = Palette::default();
+        let runs = runs_for_display(&display, spans, &[], &TextStyle::default(), &palette);
+        let link = runs
+            .iter()
+            .find(|run| run.underline.is_some())
+            .expect("the link run");
+        assert!((link.color.a - palette.link.a * 0.5).abs() < f32::EPSILON);
     }
 
     #[test]

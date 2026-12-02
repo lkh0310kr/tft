@@ -243,6 +243,7 @@ impl WebWorkspace {
             "graphConfig": &self.graph_config,
             "graphPanelOpen": self.graph_panel_open,
             "graphLocalCenter": self.graph_local_center,
+            "graphScope": self.graph_scope,
             "graphLocalOptions": {
                 "jumps": self.graph_local_options.jumps,
                 "backlinks": self.graph_local_options.backlinks,

@@ -757,6 +757,7 @@ pub(crate) fn subpath_linktext(subpath: &str) -> String {
 fn kind_icon(kind: FileKind) -> &'static str {
     match kind {
         FileKind::Canvas => "layout-dashboard",
+        FileKind::Graph => "git-fork",
         FileKind::Pdf => "book-open",
         _ => "files",
     }
@@ -767,6 +768,7 @@ fn kind_label(kind: FileKind) -> &'static str {
     match kind {
         FileKind::Markdown => "Note",
         FileKind::Canvas => "Canvas",
+        FileKind::Graph => "Graph",
         FileKind::Image => "Image",
         FileKind::Audio => "Audio",
         FileKind::Video => "Video",

@@ -23,8 +23,24 @@ impl WebWorkspace {
             self.vault.node(node).map(|node| &node.kind),
             Some(NodeKind::File(meta)) if meta.kind == tft_formats::FileKind::Markdown
         );
+        let is_graph = matches!(
+            self.vault.node(node).map(|node| &node.kind),
+            Some(NodeKind::File(meta)) if meta.kind == tft_formats::FileKind::Graph
+        );
         if is_markdown && !self.has_text(node) {
             self.request_note_text(node, &path, cx);
+        }
+        // A graph document carries the view's settings; opening it applies
+        // them before the pane paints.
+        if is_graph {
+            if let Some(text) = self.vault.text(node) {
+                if let Ok(document) = tft_graph::GraphDocument::parse(&text) {
+                    let scope = document.scope.trim().trim_matches('/').to_owned();
+                    self.graph_config = document.config;
+                    self.graph_scope = (!scope.is_empty()).then_some(scope);
+                    self.rebuild_graph_data();
+                }
+            }
         }
         if !is_markdown
             && matches!(
@@ -65,6 +81,7 @@ impl WebWorkspace {
                     .active()
                     .and_then(|group| group.active())
                     .is_some_and(|tab| tab.mode == ViewMode::Graph)
+                    && !is_graph
                 {
                     self.toggle_graph_view(self.model.active_group, window, cx);
                 } else {
@@ -98,6 +115,8 @@ impl WebWorkspace {
                     graph_previous_mode.or_else(|| active_tab.map(|tab| tab.mode)),
                 )
             }
+        } else if is_graph {
+            ViewMode::Graph
         } else {
             ViewMode::Source
         };

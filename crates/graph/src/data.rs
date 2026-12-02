@@ -1,7 +1,7 @@
 //! Shared graph construction from the vault's canonical metadata and links.
-use crate::VaultData;
 use std::collections::{hash_map::Entry, HashMap, HashSet, VecDeque};
 use tft_cache::{all_tags, MetadataCache};
+use tft_domain::VaultData;
 use tft_formats::{
     config::{GraphColor, GraphConfig},
     FileKind,
@@ -43,18 +43,32 @@ pub struct GraphData {
 /// Builds the filtered global or local graph. Both hosts pass their own
 /// workspace state, while link resolution, filters, tags, and node ordering
 /// stay identical here.
+///
+/// `scope` is a vault folder: only files under it join the graph. A graph
+/// document scopes this way instead of letting folders shape the layout, so
+/// notes stay one plain force graph and the folder is only a filter.
 pub fn build_graph(
     vault: &VaultData,
     cache: &MetadataCache,
     excluded: &ExcludeFilters,
     config: &GraphConfig,
+    scope: Option<&str>,
     local: Option<&str>,
     local_options: LocalGraphOptions,
 ) -> GraphData {
+    let scope = scope
+        .map(str::trim)
+        .map(|scope| scope.trim_matches('/'))
+        .filter(|scope| !scope.is_empty());
+    let in_scope = |path: &str| match scope {
+        Some(scope) => path
+            .strip_prefix(scope)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/')),
+        None => true,
+    };
     let show_attachments = config.show_attachments.unwrap_or(false);
     let show_tags = config.show_tags.unwrap_or(false);
     let show_orphans = config.show_orphans.unwrap_or(true);
-    let hide_unresolved = config.hide_unresolved.unwrap_or(false);
     let mut nodes = Vec::new();
     let mut index = HashMap::new();
     fn add(
@@ -118,7 +132,7 @@ pub fn build_graph(
             .is_some()
     };
     for (path, _) in cache.files() {
-        if passes(path) {
+        if in_scope(path) && passes(path) {
             add(
                 &mut index,
                 &mut nodes,
@@ -133,6 +147,7 @@ pub fn build_graph(
             if file.kind != FileKind::Markdown
                 && file.kind != FileKind::Other
                 && !excluded.is_excluded(&file.path)
+                && in_scope(&file.path)
             {
                 add(
                     &mut index,
@@ -174,7 +189,7 @@ pub fn build_graph(
                 if kind != FileKind::Markdown && !show_attachments && !is_center {
                     continue;
                 }
-                if excluded.is_excluded(target) && !is_center {
+                if (excluded.is_excluded(target) || !in_scope(target)) && !is_center {
                     continue;
                 }
                 let to = match index.get(target) {
@@ -193,22 +208,9 @@ pub fn build_graph(
                 }
             }
         }
-        if !hide_unresolved {
-            if let Some(targets) = cache.unresolved_links(path) {
-                for target in targets.keys() {
-                    if !target.is_empty() {
-                        let to = add(
-                            &mut index,
-                            &mut nodes,
-                            format!("unresolved:{}", target.to_lowercase()),
-                            target.clone(),
-                            GraphNodeKind::Unresolved,
-                        );
-                        edge_set.insert((from as u32, to as u32));
-                    }
-                }
-            }
-        }
+        // A link to a note that does not exist is not a node: the graph
+        // shows what the vault actually holds, not every name some note
+        // mentions. (`unresolved_links` still feeds broken-link UI elsewhere.)
         if show_tags {
             if let Some(meta) = cache.file(path) {
                 for tag in all_tags(meta) {
@@ -290,13 +292,7 @@ fn local_subgraph(
             .then(|| outgoing.get(&node))
             .flatten()
             .into_iter()
-            .chain(
-                options
-                    .backlinks
-                    .then(|| incoming.get(&node))
-                    .flatten()
-                    .into_iter(),
-            )
+            .chain(options.backlinks.then(|| incoming.get(&node)).flatten())
             .flatten()
         {
             if let Entry::Vacant(slot) = depth.entry(other) {

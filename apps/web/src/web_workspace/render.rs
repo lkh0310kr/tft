@@ -1828,25 +1828,6 @@ impl Render for WebWorkspace {
                                             tools
                                                 .child(
                                                     tft_app::ui::workspace_graph_engine_button(
-                                                        "web-graph",
-                                                        "web-graph",
-                                                        false,
-                                                        active_mode == ViewMode::Graph
-                                                            && !radial_tree_active,
-                                                        &theme,
-                                                    )
-                                                    .on_click(cx.listener(
-                                                                move |this, _, window, cx| {
-                                                                    this.toggle_graph_view(
-                                                                        active_group_id,
-                                                                        window,
-                                                                        cx,
-                                                                    );
-                                                                },
-                                                    )),
-                                                )
-                                                .child(
-                                                    tft_app::ui::workspace_graph_engine_button(
                                                         "web-radial-tree",
                                                         "web-radial-tree",
                                                         true,

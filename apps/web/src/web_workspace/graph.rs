@@ -151,6 +151,14 @@ impl WebWorkspace {
                     let layout_for_events = layout.clone();
                     let layout = layout.lock().unwrap_or_else(|error| error.into_inner());
                     let positions = graph_screen_positions(&layout.bodies, bounds, scale, offset);
+                    let boundary = layout.boundary.and_then(|(x, y, r)| {
+                        graph_boundary_on_screen(x, y, r, &layout.bodies, bounds, scale, offset)
+                    });
+                    // Each plain link fades from its source end to its
+                    // target, so direction reads without arrowheads. A graph
+                    // too large for one primitive per edge keeps the flat
+                    // batch stroke.
+                    let gradient_edges = data.edges.len() <= 4000;
                     let mut links = PathBuilder::stroke(px(line_size));
                     let mut highlighted_links = PathBuilder::stroke(px(line_size * 1.5));
                     let mut arrows = PathBuilder::fill();
@@ -158,14 +166,60 @@ impl WebWorkspace {
                         if let (Some(a), Some(b)) =
                             (positions.get(from as usize), positions.get(to as usize))
                         {
-                            let path =
-                                if hovered == Some(from as usize) || hovered == Some(to as usize) {
-                                    &mut highlighted_links
-                                } else {
-                                    &mut links
-                                };
-                            path.move_to(*a);
-                            path.line_to(*b);
+                            let on = hovered == Some(from as usize) || hovered == Some(to as usize);
+                            if on && gradient_edges {
+                                let mut line = PathBuilder::stroke(px(line_size * 1.5));
+                                line.move_to(*a);
+                                line.line_to(*b);
+                                if let Ok(path) = line.build() {
+                                    let mut from_color = canvas_theme.tokens.interactive_accent;
+                                    from_color.a *= 0.25;
+                                    let angle = edge_gradient_angle(*a, *b);
+                                    window.paint_path(
+                                        path,
+                                        gpui::linear_gradient(
+                                            angle,
+                                            gpui::LinearColorStop {
+                                                color: from_color,
+                                                percentage: 0.0,
+                                            },
+                                            gpui::LinearColorStop {
+                                                color: canvas_theme.tokens.interactive_accent,
+                                                percentage: 1.0,
+                                            },
+                                        ),
+                                    );
+                                }
+                            } else if on {
+                                highlighted_links.move_to(*a);
+                                highlighted_links.line_to(*b);
+                            } else if gradient_edges {
+                                let mut line = PathBuilder::stroke(px(line_size));
+                                line.move_to(*a);
+                                line.line_to(*b);
+                                if let Ok(path) = line.build() {
+                                    let mut from_color = canvas_theme.tokens.graph_line;
+                                    from_color.a *= 0.22;
+                                    let angle = edge_gradient_angle(*a, *b);
+                                    window.paint_path(
+                                        path,
+                                        gpui::linear_gradient(
+                                            angle,
+                                            gpui::LinearColorStop {
+                                                color: from_color,
+                                                percentage: 0.0,
+                                            },
+                                            gpui::LinearColorStop {
+                                                color: canvas_theme.tokens.graph_line,
+                                                percentage: 1.0,
+                                            },
+                                        ),
+                                    );
+                                }
+                            } else {
+                                links.move_to(*a);
+                                links.line_to(*b);
+                            }
                             if show_arrows {
                                 let dx = (b.x - a.x).as_f32();
                                 let dy = (b.y - a.y).as_f32();
@@ -192,12 +246,34 @@ impl WebWorkspace {
                             window.paint_path(path, canvas_theme.tokens.text_muted);
                         }
                     }
+                    if let Some((center, radius)) = boundary {
+                        let steps = 96;
+                        let mut ring = PathBuilder::stroke(px(1.0));
+                        for i in 0..=steps {
+                            let t = i as f32 / steps as f32 * std::f32::consts::TAU;
+                            let p = point(
+                                center.x + px(radius * t.cos()),
+                                center.y + px(radius * t.sin()),
+                            );
+                            if i == 0 {
+                                ring.move_to(p);
+                            } else {
+                                ring.line_to(p);
+                            }
+                        }
+                        if let Ok(path) = ring.build() {
+                            let mut color = canvas_theme.tokens.graph_line;
+                            color.a *= 0.45;
+                            window.paint_path(path, color);
+                        }
+                    }
                     let style = window.text_style();
                     let line_height = window.line_height();
-                    let label_threshold = 0.4
+                    // A positive Text fade threshold brings labels in sooner.
+                    let label_threshold = (0.4
                         + (node_count.max(1) as f32 / 300.0).ln().max(0.0) * 0.5
-                        + text_fade * 0.5;
-                    let mut label_count = 0;
+                        - text_fade * 0.5)
+                        .max(0.05);
                     for (index, position) in positions.iter().enumerate() {
                         let node = data.nodes.get(index);
                         let degree = node.map(|node| node.degree).unwrap_or(0);
@@ -222,37 +298,73 @@ impl WebWorkspace {
                         );
                         quad.corner_radii = gpui::Corners::all(radius);
                         window.paint_quad(quad);
-                        if (scale >= label_threshold && label_count < 400) || hovered == Some(index)
+                    }
+                    // Labels after every node, best-connected first. A label
+                    // is only spent where there is room, so hubs name
+                    // themselves before leaves and lone nodes join last.
+                    let mut order: Vec<usize> = (0..data.nodes.len()).collect();
+                    order.sort_by(|&a, &b| {
+                        data.nodes[b]
+                            .degree
+                            .cmp(&data.nodes[a].degree)
+                            .then(a.cmp(&b))
+                    });
+                    let zoom_ratio = scale / label_threshold.max(0.01);
+                    let label_budget = ((8.0 * zoom_ratio * zoom_ratio) as usize).clamp(4, 400);
+                    let mut spots: Vec<Point<Pixels>> = Vec::new();
+                    let mut spent = 0usize;
+                    for &index in &order {
+                        let node = &data.nodes[index];
+                        let position = positions[index];
+                        let radius = px((2.5 + (node.degree as f32).sqrt() * 1.2) * node_size);
+                        if position.x + radius < bounds.left()
+                            || position.x - radius > bounds.right()
+                            || position.y + radius < bounds.top()
+                            || position.y - radius > bounds.bottom()
                         {
-                            if let Some(node) = node {
-                                if scale >= label_threshold && label_count < 400 {
-                                    label_count += 1;
-                                }
-                                let mut run = style.to_run(node.label.len());
-                                run.color = if hovered == Some(index) {
-                                    canvas_theme.tokens.text_normal
-                                } else {
-                                    canvas_theme.tokens.graph_text
-                                };
-                                let line = window.text_system().shape_line(
-                                    SharedString::from(node.label.clone()),
-                                    px(11.0),
-                                    &[run],
-                                    None,
-                                );
-                                let _ = line.paint(
-                                    point(
-                                        position.x - line.width / 2.0,
-                                        position.y + radius + px(3.0),
-                                    ),
-                                    line_height,
-                                    gpui::TextAlign::Left,
-                                    None,
-                                    window,
-                                    paint_cx,
-                                );
+                            continue;
+                        }
+                        let pinned = hovered == Some(index);
+                        if !pinned {
+                            if spent >= label_budget {
+                                continue;
+                            }
+                            let zoomed = scale >= label_threshold
+                                && (node.degree > 0 || scale >= label_threshold * 1.35);
+                            if !zoomed {
+                                continue;
+                            }
+                            let crowded = spots.iter().any(|q| {
+                                let dx = (q.x - position.x).as_f32().abs();
+                                let dy = (q.y - position.y).as_f32().abs();
+                                dx < 60.0 && dy < 18.0
+                            });
+                            if crowded {
+                                continue;
                             }
                         }
+                        spent += 1;
+                        spots.push(position);
+                        let mut run = style.to_run(node.label.len());
+                        run.color = if pinned {
+                            canvas_theme.tokens.text_normal
+                        } else {
+                            canvas_theme.tokens.graph_text
+                        };
+                        let line = window.text_system().shape_line(
+                            SharedString::from(node.label.clone()),
+                            px(11.0),
+                            &[run],
+                            None,
+                        );
+                        let _ = line.paint(
+                            point(position.x - line.width / 2.0, position.y + radius + px(3.0)),
+                            line_height,
+                            gpui::TextAlign::Left,
+                            None,
+                            window,
+                            paint_cx,
+                        );
                     }
                     drop(layout);
                     let hover_positions = positions.clone();
@@ -608,13 +720,6 @@ impl WebWorkspace {
                         &theme,
                         cx,
                     ))
-                    .child(self.graph_setting_row(
-                        "Existing files only",
-                        "hideUnresolved",
-                        self.graph_config.hide_unresolved.unwrap_or(false),
-                        &theme,
-                        cx,
-                    ))
                     .when(self.graph_local_center.is_none(), |panel| {
                         panel.child(self.graph_setting_row(
                             "Orphans",
@@ -657,6 +762,9 @@ impl WebWorkspace {
                             .text_color(theme.tokens.text_muted)
                             .child("Display"),
                     )
+                    .when(self.graph_local_center.is_none(), |panel| {
+                        panel.child(self.graph_scope_row(&theme, cx))
+                    })
                     .child(self.graph_setting_row(
                         "Arrows",
                         "showArrow",
@@ -719,6 +827,7 @@ impl WebWorkspace {
                     &this.search_documents,
                     &this.excluded,
                     &this.graph_config,
+                    this.graph_scope.as_deref(),
                     this.graph_local_center.as_deref(),
                     this.graph_local_options,
                 );
@@ -742,7 +851,6 @@ impl WebWorkspace {
         let (slot, default) = match key {
             "showTags" => (&mut self.graph_config.show_tags, false),
             "showAttachments" => (&mut self.graph_config.show_attachments, false),
-            "hideUnresolved" => (&mut self.graph_config.hide_unresolved, false),
             "showOrphans" => (&mut self.graph_config.show_orphans, true),
             "showArrow" => (&mut self.graph_config.show_arrow, false),
             _ => return,
@@ -761,6 +869,7 @@ impl WebWorkspace {
             &self.search_documents,
             &self.excluded,
             &self.graph_config,
+            self.graph_scope.as_deref(),
             self.graph_local_center.as_deref(),
             self.graph_local_options,
         );
@@ -932,6 +1041,74 @@ impl WebWorkspace {
         cx.notify();
     }
 
+    /// The folders the graph can be limited to: the whole vault or one of
+    /// its top-level folders. Folders filter the graph; they do not shape
+    /// the layout.
+    pub(super) fn graph_scope_row(&self, theme: &Theme, cx: &mut Context<Self>) -> gpui::Div {
+        let current = self.graph_scope.as_deref().unwrap_or("");
+        let mut folders: Vec<String> = self
+            .vault
+            .folders()
+            .into_iter()
+            .filter(|folder| !folder.contains('/'))
+            .collect();
+        folders.sort();
+        let mut chips = div().flex().flex_row().flex_wrap().gap_1();
+        for scope in std::iter::once(String::new()).chain(folders) {
+            let label = if scope.is_empty() {
+                "Vault".to_string()
+            } else {
+                scope.clone()
+            };
+            let active = scope == current;
+            let value = (!scope.is_empty()).then_some(scope.clone());
+            chips = chips.child(
+                div()
+                    .id(SharedString::from(format!(
+                        "web-graph-scope-{}",
+                        if scope.is_empty() {
+                            "vault"
+                        } else {
+                            scope.as_str()
+                        }
+                    )))
+                    .px_1()
+                    .py(px(1.))
+                    .rounded(px(3.))
+                    .cursor_pointer()
+                    .when(active, |cell| cell.bg(theme.tokens.interactive_normal))
+                    .text_color(if active {
+                        theme.tokens.text_normal
+                    } else {
+                        theme.tokens.text_muted
+                    })
+                    .hover(|cell| cell.bg(theme.tokens.background_modifier_hover))
+                    .on_click(
+                        cx.listener(move |this, _, _, cx| this.set_graph_scope(value.clone(), cx)),
+                    )
+                    .child(label),
+            );
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .px_2()
+            .py_1()
+            .child(div().text_color(theme.tokens.text_muted).child("Folder"))
+            .child(chips)
+    }
+
+    pub(super) fn set_graph_scope(&mut self, scope: Option<String>, cx: &mut Context<Self>) {
+        if self.graph_scope == scope {
+            return;
+        }
+        self.graph_scope = scope;
+        self.rebuild_graph_data();
+        self.emit_workspace_state(cx);
+        cx.notify();
+    }
+
     pub(super) fn graph_setting_row(
         &self,
         label: &'static str,
@@ -1004,8 +1181,8 @@ impl WebWorkspace {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
             let restart_simulation = layout.is_settled();
-            let defaults = tft_app::graph_layout::Forces::default();
-            layout.forces = tft_app::graph_layout::Forces {
+            let defaults = tft_graph::Forces::default();
+            layout.forces = tft_graph::Forces {
                 center: self.graph_config.center_strength.unwrap_or(defaults.center),
                 repel: self.graph_config.repel_strength.unwrap_or(defaults.repel),
                 link: self.graph_config.link_strength.unwrap_or(defaults.link),
@@ -1192,5 +1369,18 @@ impl WebWorkspace {
         cx.notify();
         self.publish_test_state();
         self.emit_workspace_state(cx);
+    }
+}
+
+/// The CSS-style angle for a gradient that runs from `from` to `to`: 0°
+/// points up and the angle grows clockwise.
+fn edge_gradient_angle(from: Point<Pixels>, to: Point<Pixels>) -> f32 {
+    let dx = (to.x - from.x).as_f32();
+    let dy = (to.y - from.y).as_f32();
+    let angle = dx.atan2(-dy).to_degrees();
+    if angle < 0.0 {
+        angle + 360.0
+    } else {
+        angle
     }
 }

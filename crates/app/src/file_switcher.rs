@@ -120,7 +120,9 @@ pub fn offers(
         | tft_formats::FileKind::Audio
         | tft_formats::FileKind::Video
         | tft_formats::FileKind::Pdf => switcher.show_attachments.unwrap_or(true),
-        tft_formats::FileKind::Markdown | tft_formats::FileKind::Canvas => true,
+        tft_formats::FileKind::Markdown
+        | tft_formats::FileKind::Canvas
+        | tft_formats::FileKind::Graph => true,
     }
 }
 

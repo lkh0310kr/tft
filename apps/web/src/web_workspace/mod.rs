@@ -84,8 +84,8 @@ pub struct NoteDocument {
 }
 
 pub struct WebWorkspace {
-    graph_data: Arc<tft_app::graph_data::GraphData>,
-    graph_layout: Arc<Mutex<tft_app::graph_layout::Layout>>,
+    graph_data: Arc<tft_graph::GraphData>,
+    graph_layout: Arc<Mutex<tft_graph::Layout>>,
     graph_config: tft_formats::config::GraphConfig,
     graph_previous_modes: HashMap<u64, (Option<NodeId>, Option<String>, ViewMode)>,
     radial_trees: HashMap<u64, WebRadialTree>,
@@ -96,6 +96,8 @@ pub struct WebWorkspace {
     graph_group_input: Entity<TextInput>,
     graph_editing_group: Option<usize>,
     graph_local_center: Option<String>,
+    /// Vault folder the graph is limited to; `None` is the whole vault.
+    graph_scope: Option<String>,
     graph_local_options: WebLocalGraphOptions,
     graph_simulation_started: std::cell::Cell<bool>,
     graph_refresh_generation: u64,

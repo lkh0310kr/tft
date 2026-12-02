@@ -729,6 +729,27 @@ fn handle(
             }
             Ok(Some(result))
         }
+        #[cfg(feature = "screenshot")]
+        "screenshot" => {
+            // Draw the window on demand and render the frame offscreen. An
+            // occluded window stops painting, and a window-server capture
+            // then returns a stale backing store; this sees the scene the
+            // window would draw without activating it.
+            let path = request.str_param("path")?.to_string();
+            let (width, height) = ctl.input(request.opt_str("window"), |window, cx| {
+                let _ = window.draw(cx);
+                let image = window
+                    .render_to_image()
+                    .map_err(|error| error.to_string())?;
+                image.save(&path).map_err(|error| error.to_string())?;
+                Ok((image.width(), image.height()))
+            })?;
+            Ok(Some(json!({
+                "path": path,
+                "width": width,
+                "height": height,
+            })))
+        }
         "read_file" => {
             // The path needs the vault, which only the main thread has; the
             // disk does not, and a large attachment or a slow mount would

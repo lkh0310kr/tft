@@ -15,6 +15,8 @@ pub mod properties;
 pub enum FileKind {
     Markdown,
     Canvas,
+    /// A saved graph view (`.graph`).
+    Graph,
     Image,
     Audio,
     Video,
@@ -34,6 +36,7 @@ impl FileKind {
         match ext.as_str() {
             "md" => FileKind::Markdown,
             "canvas" => FileKind::Canvas,
+            "graph" => FileKind::Graph,
             "pdf" => FileKind::Pdf,
             e if IMAGE_EXTENSIONS.contains(&e) => FileKind::Image,
             e if AUDIO_EXTENSIONS.contains(&e) => FileKind::Audio,
@@ -62,7 +65,7 @@ impl FileKind {
 /// (`.md` first, then every other known type).
 pub fn link_resolution_extensions() -> impl Iterator<Item = &'static str> {
     std::iter::once("md")
-        .chain(["canvas", "base", "pdf"])
+        .chain(["canvas", "base", "pdf", "graph"])
         .chain(IMAGE_EXTENSIONS.iter().copied())
         .chain(AUDIO_EXTENSIONS.iter().copied())
         .chain(VIDEO_EXTENSIONS.iter().copied())

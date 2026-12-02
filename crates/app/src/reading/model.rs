@@ -36,6 +36,8 @@ pub struct InlineStyle {
     pub highlight_color: Option<HighlightColor>,
     pub code: bool,
     pub link: bool,
+    /// An internal link whose target does not exist: drawn faded.
+    pub unresolved: bool,
     pub tag: bool,
     pub math: bool,
     pub footnote: bool,
@@ -1035,11 +1037,22 @@ impl<'v> Builder<'v> {
                 } else {
                     LinkTarget::External(destination.to_string())
                 };
+                let unresolved = internal
+                    && self
+                        .vault
+                        .resolve(&percent_decode(destination), self.source_path)
+                        .is_none();
                 let start = acc.len();
                 if *kind == LinkKind::Autolink {
                     let shown = plain_text(children);
                     let shown = shown.strip_prefix("mailto:").unwrap_or(&shown).to_string();
-                    acc.styled(|s| s.link = true, |a| a.push(&shown));
+                    acc.styled(
+                        |s| {
+                            s.link = true;
+                            s.unresolved = unresolved;
+                        },
+                        |a| a.push(&shown),
+                    );
                     acc.link(start, target);
                 } else {
                     // The HTML renderer's rule: Obsidian ends a link at the first child
@@ -1048,7 +1061,12 @@ impl<'v> Builder<'v> {
                         .iter()
                         .position(tft_markdown::html::renders_as_anchor);
                     let head = split.unwrap_or(children.len());
+                    // `wrap` takes a plain fn pointer, so the unresolved flag
+                    // rides on the builder's style around the call.
+                    let saved = acc.style;
+                    acc.style.unresolved = unresolved;
                     self.wrap(acc, &children[..head], |s| s.link = true);
+                    acc.style = saved;
                     acc.link(start, target);
                     if let Some(at) = split {
                         for child in &children[at..] {
@@ -1088,7 +1106,14 @@ impl<'v> Builder<'v> {
                     None => wikilink_display(&link),
                 };
                 let start = acc.len();
-                acc.styled(|s| s.link = true, |a| a.push(&shown));
+                let unresolved = self.vault.resolve(body, self.source_path).is_none();
+                acc.styled(
+                    |s| {
+                        s.link = true;
+                        s.unresolved = unresolved;
+                    },
+                    |a| a.push(&shown),
+                );
                 acc.link(start, LinkTarget::Internal(target));
             }
             InlineKind::Tag(name) => {
@@ -3430,6 +3455,20 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn a_wikilink_to_a_missing_note_is_unresolved() {
+        let m = build("Self.md", "[[Missing]] and [[Other]]", &stub());
+        let RBlock::Paragraph(segments) = &m.blocks[0] else {
+            panic!("{m:?}");
+        };
+        let Segment::Text(text) = &segments[0] else {
+            panic!("{segments:?}");
+        };
+        assert_eq!(text.text, "Missing and Other");
+        assert!(style_at(text, "Missing").unresolved);
+        assert!(!style_at(text, "Other").unresolved);
     }
 
     /// The style of the run holding `word`, or plain when no run does.

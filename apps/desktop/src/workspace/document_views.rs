@@ -1,6 +1,6 @@
 //! Loading files into Desktop views and restoring document/heading/footnote positions.
 
-use super::{debug_status, VaultState, Workspace};
+use super::{debug_status, VaultState, ViewMode, Workspace};
 use crate::canvas::CanvasView;
 use crate::reading::{self, LinkTarget};
 use gpui::{ClipboardItem, Context};
@@ -59,9 +59,12 @@ impl Workspace {
             }
         }
         self.explorer.update(cx, |e, cx| e.follow(path, cx));
-        self.graph
-            .update(cx, |g, cx| g.set_current(Some(path.to_string()), cx));
         let kind = FileKind::from_path(path);
+        // A graph document is not a note: the graph view has no current note
+        // to highlight or centre a local graph on while it shows one.
+        self.graph.update(cx, |g, cx| {
+            g.set_current((kind != FileKind::Graph).then(|| path.to_string()), cx)
+        });
         if kind != FileKind::Canvas {
             self.release_canvas(cx);
         }
@@ -174,6 +177,25 @@ impl Workspace {
                     } else {
                         path.to_string()
                     });
+                }
+                Err(err) => self.unreadable(path, previous, &err, state, cx),
+            },
+            // A graph document is a saved view: opening it loads its settings
+            // and the graph takes the pane. Nothing of a note may show through.
+            FileKind::Graph => match std::fs::read_to_string(state.vault().absolute(path)) {
+                Ok(text) => {
+                    self.active_reading().update(cx, |r, cx| {
+                        r.set_note(
+                            None,
+                            reading::build_with("", "", state.as_ref(), state.build_options()),
+                            cx,
+                        )
+                    });
+                    self.release_buffer(cx);
+                    self.active_group_state.mode = ViewMode::Graph;
+                    self.graph
+                        .update(cx, |g, cx| g.open_document(path.to_string(), &text, cx));
+                    self.feedback.set_status(path.to_string());
                 }
                 Err(err) => self.unreadable(path, previous, &err, state, cx),
             },
@@ -423,7 +445,17 @@ impl Workspace {
             return;
         };
         let source = self.active_group_state.current.clone().unwrap_or_default();
-        match tft_app::resolve_link_navigation(state.cache().resolver(), &target, &source) {
+        // Resolve with the cache guard scoped to this block: a dangling link
+        // creates its note in the `None` arm below, and `create_note` takes
+        // the cache write lock. A guard held through the match deadlocks the
+        // main thread (the temporary in the scrutinee lives for the whole
+        // match). `InternalLinkResolution.path` is owned, so nothing here
+        // borrows the cache.
+        let navigation = {
+            let cache = state.cache();
+            tft_app::resolve_link_navigation(cache.resolver(), &target, &source)
+        };
+        match navigation {
             tft_app::LinkNavigation::Internal(resolved) => {
                 match resolved.path {
                     Some(path) if new_tab => {

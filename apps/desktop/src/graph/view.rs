@@ -1,8 +1,9 @@
 //! The graph element: nodes and edges from the cache, force layout off the UI
-//! thread, canvas painting with zoom/pan/drag/hover. Settings live in
-//! `graph.json`.
+//! thread, canvas painting with zoom/pan/drag/hover. Settings live in the
+//! `.graph` document that opened the view (`graph.json` still seeds a local
+//! graph opened from a note).
 
-use super::layout::{Forces, Layout};
+use super::layout::{Forces, Layout, LayoutOptions};
 use super::timelapse;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::Theme;
@@ -22,6 +23,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tft_formats::config::{GraphColor, GraphColorGroup, GraphConfig};
+use tft_graph::{
+    build_graph, layout_options, layout_options_for_degrees, node_radius, GraphDocument,
+    GraphNodeKind, LocalGraphOptions,
+};
 
 /// How long after the last change the panel waits before writing
 /// `graph.json`; Obsidian's writes landed about a third of a second after a
@@ -208,7 +213,7 @@ fn restored_defaults(config: &GraphConfig) -> GraphConfig {
         search: Some(String::new()),
         show_tags: Some(false),
         show_attachments: Some(false),
-        hide_unresolved: Some(false),
+        hide_unresolved: Some(true),
         show_orphans: Some(true),
         color_groups: Vec::new(),
         show_arrow: Some(false),
@@ -299,6 +304,9 @@ struct Built {
     nodes: Vec<Node>,
     edges: Vec<(u32, u32)>,
     neighbors: Vec<Vec<usize>>,
+    /// Radii, edge rest lengths/strengths and collision from the same model
+    /// both hosts use.
+    layout_options: LayoutOptions,
 }
 
 pub enum GraphEvent {
@@ -331,6 +339,14 @@ pub struct GraphView {
     focus_handle: FocusHandle,
     state: Option<Arc<VaultState>>,
     config: GraphConfig,
+    /// The `.graph` document on screen; its path and settings are written
+    /// back when the panel changes them.
+    document: Option<String>,
+    /// The document's folder scope; empty is the whole vault.
+    scope: String,
+    /// The current graph's layout options, kept for restarting the layout
+    /// without rebuilding the node list.
+    layout_options: LayoutOptions,
     /// The Filters section's search box; its text is `config.search`.
     search: Entity<TextInput>,
     /// One field serves whichever group's query is being edited.
@@ -431,6 +447,9 @@ impl GraphView {
             focus_handle: cx.focus_handle(),
             state: None,
             config: GraphConfig::default(),
+            document: None,
+            scope: String::new(),
+            layout_options: LayoutOptions::default(),
             search,
             group_field,
             editing_group: None,
@@ -466,13 +485,19 @@ impl GraphView {
     pub fn set_state(&mut self, state: Arc<VaultState>, cx: &mut Context<Self>) {
         // A change the panel has not written yet outranks the file.
         if !self.config_dirty {
-            self.config = state.vault().graph_config().unwrap_or_default();
-            let text = self.config.search.clone().unwrap_or_default();
-            self.search.update(cx, |input, cx| {
-                if input.text() != text {
-                    input.set_text(text, cx);
+            match self.document.clone() {
+                // A graph document is its own settings file; `graph.json`
+                // does not get a say over it.
+                Some(path) => {
+                    if let Ok(text) = std::fs::read_to_string(state.vault().absolute(&path)) {
+                        if let Ok(document) = GraphDocument::parse(&text) {
+                            self.scope = document.scope;
+                            self.load_config(document.config, cx);
+                        }
+                    }
                 }
-            });
+                None => self.load_config(state.vault().graph_config().unwrap_or_default(), cx),
+            }
         }
         // A local graph does not start from `graph.json`: against a file
         // holding `scale: 8` the global graph opened at 7.926 and the local
@@ -487,6 +512,37 @@ impl GraphView {
             }
         }
         self.state = Some(state);
+        self.rebuild(cx);
+    }
+
+    fn load_config(&mut self, config: GraphConfig, cx: &mut Context<Self>) {
+        self.config = config;
+        let text = self.config.search.clone().unwrap_or_default();
+        self.search.update(cx, |input, cx| {
+            if input.text() != text {
+                input.set_text(text, cx);
+            }
+        });
+    }
+
+    /// Opens a `.graph` document: its settings become the view's, and the
+    /// panel writes them back to the same file.
+    pub fn open_document(&mut self, path: String, text: &str, cx: &mut Context<Self>) {
+        let document = GraphDocument::parse(text).unwrap_or_else(|err| {
+            eprintln!("{path} is not a graph document: {err}");
+            GraphDocument::default()
+        });
+        self.document = Some(path);
+        self.scope = document.scope;
+        self.load_config(document.config, cx);
+        self.local = None;
+        self.user_adjusted = false;
+        self.adopted_scale = None;
+        self.pinned_scale = saved_pin(self.config.scale);
+        if let Some(scale) = self.pinned_scale {
+            self.scale = scale;
+        }
+        self.config_dirty = false;
         self.rebuild(cx);
     }
 
@@ -541,10 +597,18 @@ impl GraphView {
     /// `hovered` the label under the pointer, which is the only node the
     /// view names on screen.
     pub fn describe(&self) -> Value {
+        let world = {
+            let layout = self.layout.lock().unwrap_or_else(|e| e.into_inner());
+            let (x0, y0, x1, y1) = layout.bounds();
+            (x0, y0, x1, y1)
+        };
         json!({
             "local": self.is_local(),
             "local_options": self.local_options.describe(),
             "nodes": self.nodes.len(),
+            "document": self.document,
+            "scope": self.scope,
+            "layout_bounds": world,
             "timelapse": self.timelapse.as_ref().map(|t| json!({
                 "step": t.shown,
                 "steps": t.total,
@@ -572,13 +636,7 @@ impl GraphView {
     }
 
     fn forces(&self) -> Forces {
-        let d = Forces::default();
-        Forces {
-            center: self.config.center_strength.unwrap_or(d.center),
-            repel: self.config.repel_strength.unwrap_or(d.repel),
-            link: self.config.link_strength.unwrap_or(d.link),
-            link_distance: self.config.link_distance.unwrap_or(d.link_distance),
-        }
+        forces_for(&self.config)
     }
 
     /// Rebuilds nodes and edges from the cache on the background executor,
@@ -590,13 +648,22 @@ impl GraphView {
         self.generation += 1;
         let generation = self.generation;
         let config = self.config.clone();
+        let scope = self.scope.clone();
         let local = self.local.clone();
         let local_options = self.local_options;
         self.building = true;
         cx.spawn(async move |this, cx| {
             let built = cx
                 .background_executor()
-                .spawn(async move { build(&state, &config, local.as_deref(), &local_options) })
+                .spawn(async move {
+                    build(
+                        &state,
+                        &config,
+                        Some(scope.as_str()),
+                        local.as_deref(),
+                        &local_options,
+                    )
+                })
                 .await;
             this.update(cx, |view, cx| {
                 if view.generation != generation {
@@ -624,7 +691,13 @@ impl GraphView {
                 .filter_map(|(i, n)| layout.bodies.get(i).map(|b| (n.id.clone(), (b.x, b.y))))
                 .collect()
         };
-        let mut layout = Layout::new(built.nodes.len(), built.edges.clone(), self.forces());
+        self.layout_options = built.layout_options.clone();
+        let mut layout = Layout::configured(
+            built.nodes.len(),
+            built.edges.clone(),
+            self.forces(),
+            built.layout_options,
+        );
         for (i, node) in built.nodes.iter().enumerate() {
             layout.bodies[i].mass = 1.0 + (node.degree as f32).sqrt() * 0.5;
             if let Some((x, y)) = old.get(&node.id) {
@@ -753,8 +826,7 @@ impl GraphView {
     }
 
     fn node_radius(&self, node: &Node) -> f32 {
-        let mult = self.config.node_size_multiplier.unwrap_or(1.0);
-        (2.5 + (node.degree as f32).sqrt() * 1.2) * mult
+        node_radius(node.degree, self.config.node_size_multiplier.unwrap_or(1.0))
     }
 
     /// Zoom level from which labels show: later for bigger graphs, as
@@ -762,7 +834,9 @@ impl GraphView {
     fn label_threshold(&self) -> f32 {
         let n = self.nodes.len().max(1) as f32;
         let fade = self.config.text_fade_multiplier.unwrap_or(0.0);
-        0.4 + (n / 300.0).ln().max(0.0) * 0.5 + fade * 0.5
+        // A positive Text fade threshold brings labels in sooner, the way
+        // Obsidian's slider reads; a negative one holds them back.
+        (0.4 + (n / 300.0).ln().max(0.0) * 0.5 - fade * 0.5).max(0.05)
     }
 
     fn hit_test(&self, p: Point<Pixels>) -> Option<usize> {
@@ -976,7 +1050,6 @@ impl GraphView {
         let (slot, default): (&mut Option<bool>, bool) = match key {
             "showTags" => (&mut self.config.show_tags, false),
             "showAttachments" => (&mut self.config.show_attachments, false),
-            "hideUnresolved" => (&mut self.config.hide_unresolved, false),
             "showOrphans" => (&mut self.config.show_orphans, true),
             "showArrow" => (&mut self.config.show_arrow, false),
             _ => return,
@@ -1133,7 +1206,12 @@ impl GraphView {
     /// panel has no such button; its timelapse button shows only while the
     /// panel is closed, and is [`Self::animate`].
     fn restart_layout(&mut self, cx: &mut Context<Self>) {
-        let mut layout = Layout::new(self.nodes.len(), (*self.edges).clone(), self.forces());
+        let mut layout = Layout::configured(
+            self.nodes.len(),
+            (*self.edges).clone(),
+            self.forces(),
+            self.layout_options.clone(),
+        );
         for (i, node) in self.nodes.iter().enumerate() {
             layout.bodies[i].mass = 1.0 + (node.degree as f32).sqrt() * 0.5;
         }
@@ -1218,24 +1296,33 @@ impl GraphView {
         }));
     }
 
-    /// The write itself. A vault that has no `graph.json` gets the whole
-    /// document in Obsidian's key order; one that has it gets the changed
-    /// keys merged in, so the numbers Obsidian wrote keep their digits.
+    /// The write itself. A graph document is written whole, scope included.
+    /// Without one (a local graph from a note) the vault's `graph.json` gets
+    /// the changed keys merged in, so the numbers Obsidian wrote keep their
+    /// digits.
     fn save_now(&mut self) {
         self.save_task = None;
         let Some(state) = self.state.clone() else {
             return;
         };
         let vault = state.vault();
-        let path = vault.absolute(&format!("{}/graph.json", vault.config_dir()));
-        let result = if path.is_file() {
-            vault.write_config("graph.json", &merge_document(&self.config))
+        let result = if let Some(path) = self.document.clone() {
+            let document = GraphDocument {
+                scope: self.scope.clone(),
+                config: self.config.clone(),
+            };
+            vault.write_bytes(&path, document.to_json().as_bytes())
         } else {
-            vault.replace_config("graph.json", &full_document(&self.config))
+            let path = vault.absolute(&format!("{}/graph.json", vault.config_dir()));
+            if path.is_file() {
+                vault.write_config("graph.json", &merge_document(&self.config))
+            } else {
+                vault.replace_config("graph.json", &full_document(&self.config))
+            }
         };
         match result {
             Ok(()) => self.config_dirty = false,
-            Err(err) => eprintln!("graph.json could not be written: {err}"),
+            Err(err) => eprintln!("graph settings could not be written: {err}"),
         }
     }
 
@@ -1293,6 +1380,84 @@ impl GraphView {
                     .child(label),
             )
             .child(Self::pill(on, theme))
+    }
+
+    /// The graph document's folder scope: the whole vault, or one of the
+    /// top-level folders the file tree isolates notes by. Folders filter the
+    /// graph; they do not shape its layout.
+    fn scope_row(&self, theme: &Theme, cx: &mut Context<Self>) -> gpui::AnyElement {
+        if self.document.is_none() || self.local.is_some() {
+            return div().into_any_element();
+        }
+        let mut folders: Vec<String> = Vec::new();
+        if let Some(state) = &self.state {
+            folders.extend(
+                state
+                    .vault()
+                    .folders()
+                    .iter()
+                    .filter(|folder| !folder.contains('/'))
+                    .cloned(),
+            );
+        }
+        let mut chips = div().flex().flex_row().flex_wrap().gap_1();
+        for scope in std::iter::once(String::new()).chain(folders) {
+            let label = if scope.is_empty() {
+                "Vault".to_string()
+            } else {
+                scope.clone()
+            };
+            let active = scope == self.scope;
+            let id = format!(
+                "graph-scope-{}",
+                if scope.is_empty() {
+                    "vault"
+                } else {
+                    scope.as_str()
+                }
+            );
+            chips = chips.child(
+                div()
+                    .id(SharedString::from(id))
+                    .px_1()
+                    .py(px(1.))
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .when(active, |cell| cell.bg(theme.tokens.interactive_normal))
+                    .text_color(if active {
+                        theme.tokens.text_normal
+                    } else {
+                        theme.tokens.text_muted
+                    })
+                    .hover(|cell| cell.bg(theme.tokens.interactive_hover))
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_scope(scope.clone(), cx)))
+                    .child(label),
+            );
+        }
+        div()
+            .id("graph-scope")
+            .flex()
+            .flex_col()
+            .gap_1()
+            .px_2()
+            .py(px(3.))
+            .child(
+                div()
+                    .text_color(theme.tokens.setting_item_name_color)
+                    .child("Folder"),
+            )
+            .child(chips)
+            .into_any_element()
+    }
+
+    fn set_scope(&mut self, scope: String, cx: &mut Context<Self>) {
+        if self.scope == scope {
+            return;
+        }
+        self.scope = scope;
+        self.config_dirty = true;
+        self.schedule_save(cx);
+        self.rebuild(cx);
     }
 
     fn slider_row(&self, slider: Slider, theme: &Theme, cx: &mut Context<Self>) -> gpui::Div {
@@ -1524,14 +1689,6 @@ impl GraphView {
                 cx,
             )
             .into_any_element(),
-            self.flag_row(
-                "Existing files only",
-                "hideUnresolved",
-                c.hide_unresolved.unwrap_or(false),
-                theme,
-                cx,
-            )
-            .into_any_element(),
         ]);
         if !local {
             filters.push(
@@ -1632,6 +1789,7 @@ impl GraphView {
                 .into_any_element(),
         );
         let display: Vec<gpui::AnyElement> = vec![
+            self.scope_row(theme, cx),
             self.flag_row(
                 "Arrows",
                 "showArrow",
@@ -1756,28 +1914,47 @@ fn frame(
     Some((scale, point(-cx * scale, -cy * scale)))
 }
 
+/// The forces the document's settings ask for.
+fn forces_for(config: &GraphConfig) -> Forces {
+    let d = Forces::default();
+    Forces {
+        center: config.center_strength.unwrap_or(d.center),
+        repel: config.repel_strength.unwrap_or(d.repel),
+        link: config.link_strength.unwrap_or(d.link),
+        link_distance: config.link_distance.unwrap_or(d.link_distance),
+    }
+}
+
 /// Builds the node and edge lists through the shared graph data model.
 fn build(
     state: &VaultState,
     config: &GraphConfig,
+    scope: Option<&str>,
     local: Option<&str>,
     local_options: &LocalOptions,
 ) -> Built {
     let cache = state.cache();
     let vault = state.data();
     let excluded = state.excluded();
-    let data = tft_app::graph_data::build_graph(
+    let data = build_graph(
         &vault,
         &cache,
         &excluded,
         config,
+        // A local graph around a note is already scoped by its centre.
+        if local.is_some() { None } else { scope },
         local,
-        tft_app::graph_data::LocalGraphOptions {
+        LocalGraphOptions {
             jumps: local_options.jumps,
             backlinks: local_options.backlinks,
             forelinks: local_options.forelinks,
             interlinks: local_options.interlinks,
         },
+    );
+    let layout_options = layout_options(
+        &data,
+        &forces_for(config),
+        config.node_size_multiplier.unwrap_or(1.0),
     );
     Built {
         nodes: data
@@ -1787,10 +1964,10 @@ fn build(
                 id: node.id,
                 label: node.label.into(),
                 kind: match node.kind {
-                    tft_app::graph_data::GraphNodeKind::Note => NodeKind::Note,
-                    tft_app::graph_data::GraphNodeKind::Attachment => NodeKind::Attachment,
-                    tft_app::graph_data::GraphNodeKind::Unresolved => NodeKind::Unresolved,
-                    tft_app::graph_data::GraphNodeKind::Tag => NodeKind::Tag,
+                    GraphNodeKind::Note => NodeKind::Note,
+                    GraphNodeKind::Attachment => NodeKind::Attachment,
+                    GraphNodeKind::Unresolved => NodeKind::Unresolved,
+                    GraphNodeKind::Tag => NodeKind::Tag,
                 },
                 degree: node.degree,
                 color: node.color.map(|color| {
@@ -1802,6 +1979,7 @@ fn build(
             .collect(),
         edges: data.edges,
         neighbors: data.neighbors,
+        layout_options,
     }
 }
 
@@ -1907,15 +2085,24 @@ fn finish(
     for (i, node) in out_nodes.iter_mut().enumerate() {
         node.degree = neighbors[i].len();
     }
+    let degrees: Vec<usize> = out_nodes.iter().map(|node| node.degree).collect();
+    let layout_options = layout_options_for_degrees(&degrees, &out_edges, &Forces::default(), 1.0);
     Built {
         nodes: out_nodes,
         edges: out_edges,
         neighbors,
+        layout_options,
     }
 }
 
 impl Render for GraphView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // A simulation can settle before the pane's first paint (a background
+        // window, a tab opened while hidden). Once the bounds are known and
+        // nobody has zoomed, fit the whole map instead of leaving it at 1×.
+        if !self.user_adjusted && !self.running && f32::from(self.bounds.size.width) > 0.0 {
+            self.fit();
+        }
         // A group field that stopped being drawn while it held the keyboard
         // would leave the keys outside every context; the graph takes them.
         if self.editing_group.is_none() && self.group_field.focus_handle(cx).is_focused(window) {
@@ -1994,6 +2181,7 @@ impl Render for GraphView {
                             edges,
                             positions,
                             radii,
+                            boundary,
                             hovered,
                             current_ix,
                             highlight,
@@ -2011,6 +2199,9 @@ impl Render for GraphView {
                                 .collect();
                             let radii: Vec<f32> =
                                 view.nodes.iter().map(|n| view.node_radius(n)).collect();
+                            let boundary = layout
+                                .boundary
+                                .map(|(x, y, r)| (view.to_screen(x, y), r * view.scale));
                             let hovered = view.hovered;
                             let current_ix = view
                                 .current
@@ -2036,6 +2227,7 @@ impl Render for GraphView {
                                 view.edges.clone(),
                                 positions,
                                 radii,
+                                boundary,
                                 hovered,
                                 current_ix,
                                 highlight,
@@ -2046,45 +2238,6 @@ impl Render for GraphView {
                             )
                         };
                         window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
-                            // Edges: one stroked path for plain ones, one for highlighted.
-                            let mut plain = PathBuilder::stroke(px(1.0 * line_mult));
-                            let mut bright = PathBuilder::stroke(px(1.5 * line_mult));
-                            // Arrowheads, filled, at the target end of each
-                            // edge just outside the node.
-                            let mut plain_heads = PathBuilder::fill();
-                            let mut bright_heads = PathBuilder::fill();
-                            let mut any_plain = false;
-                            let mut any_bright = false;
-                            let node_scale = scale.clamp(0.35, 1.6);
-                            for &(a, b) in edges.iter() {
-                                let (pa, pb) = (positions[a as usize], positions[b as usize]);
-                                if !bounds.contains(&pa) && !bounds.contains(&pb) {
-                                    continue;
-                                }
-                                let on = hovered.is_some()
-                                    && highlight.contains(&(a as usize))
-                                    && highlight.contains(&(b as usize));
-                                let (line, heads) = if on {
-                                    any_bright = true;
-                                    (&mut bright, &mut bright_heads)
-                                } else {
-                                    any_plain = true;
-                                    (&mut plain, &mut plain_heads)
-                                };
-                                line.move_to(pa);
-                                line.line_to(pb);
-                                if arrows {
-                                    let r = radii[b as usize] * node_scale;
-                                    if let Some([tip, left, right]) =
-                                        arrowhead(pa, pb, r, 4.0 + 2.0 * line_mult)
-                                    {
-                                        heads.move_to(tip);
-                                        heads.line_to(left);
-                                        heads.line_to(right);
-                                        heads.close();
-                                    }
-                                }
-                            }
                             // Obsidian's `.graph-view.color-line` is
                             // `--graph-line`, opaque; `.color-arrow` is
                             // `--text-normal` at half opacity. Both fade
@@ -2094,30 +2247,158 @@ impl Render for GraphView {
                             edge_color.a *= fade;
                             let mut head_color = theme.tokens.text_normal;
                             head_color.a *= 0.5 * fade;
+                            // Each plain edge fades from its source end to
+                            // its target, so direction reads even when the
+                            // arrowheads are off. A graph too large for one
+                            // primitive per edge keeps the flat stroke.
+                            let gradient_edges = edges.len() <= 4000;
+                            let mut plain = PathBuilder::stroke(px(1.0 * line_mult));
+                            let mut bright = PathBuilder::stroke(px(1.5 * line_mult));
+                            // Arrowheads, filled, at the target end of each
+                            // edge just outside the node.
+                            let mut plain_heads = PathBuilder::fill();
+                            let mut bright_heads = PathBuilder::fill();
+                            let mut any_plain = false;
+                            let mut any_plain_heads = false;
+                            let mut any_bright = false;
+                            let mut any_bright_heads = false;
+                            let node_scale = scale.clamp(0.35, 1.6);
+                            for &(a, b) in edges.iter() {
+                                let (pa, pb) = (positions[a as usize], positions[b as usize]);
+                                if !bounds.contains(&pa) && !bounds.contains(&pb) {
+                                    continue;
+                                }
+                                let on = hovered.is_some()
+                                    && highlight.contains(&(a as usize))
+                                    && highlight.contains(&(b as usize));
+                                if on && gradient_edges {
+                                    // The hovered node's edges keep the
+                                    // accent colour, fading in toward the
+                                    // target like the rest.
+                                    let mut line = PathBuilder::stroke(px(1.5 * line_mult));
+                                    line.move_to(pa);
+                                    line.line_to(pb);
+                                    if let Ok(path) = line.build() {
+                                        let mut from = theme.tokens.interactive_accent;
+                                        from.a *= 0.25;
+                                        let angle = edge_gradient_angle(pa, pb);
+                                        window.paint_path(
+                                            path,
+                                            gpui::linear_gradient(
+                                                angle,
+                                                gpui::LinearColorStop {
+                                                    color: from,
+                                                    percentage: 0.0,
+                                                },
+                                                gpui::LinearColorStop {
+                                                    color: theme.tokens.interactive_accent,
+                                                    percentage: 1.0,
+                                                },
+                                            ),
+                                        );
+                                    }
+                                } else if on {
+                                    any_bright = true;
+                                    bright.move_to(pa);
+                                    bright.line_to(pb);
+                                } else if gradient_edges {
+                                    let mut line = PathBuilder::stroke(px(1.0 * line_mult));
+                                    line.move_to(pa);
+                                    line.line_to(pb);
+                                    if let Ok(path) = line.build() {
+                                        let mut from = theme.tokens.graph_line;
+                                        from.a *= 0.22 * fade;
+                                        let angle = edge_gradient_angle(pa, pb);
+                                        window.paint_path(
+                                            path,
+                                            gpui::linear_gradient(
+                                                angle,
+                                                gpui::LinearColorStop {
+                                                    color: from,
+                                                    percentage: 0.0,
+                                                },
+                                                gpui::LinearColorStop {
+                                                    color: edge_color,
+                                                    percentage: 1.0,
+                                                },
+                                            ),
+                                        );
+                                    }
+                                } else {
+                                    any_plain = true;
+                                    plain.move_to(pa);
+                                    plain.line_to(pb);
+                                }
+                                let heads = if on {
+                                    &mut bright_heads
+                                } else {
+                                    &mut plain_heads
+                                };
+                                if arrows {
+                                    let r = radii[b as usize] * node_scale;
+                                    if let Some([tip, left, right]) =
+                                        arrowhead(pa, pb, r, 4.0 + 2.0 * line_mult)
+                                    {
+                                        if on {
+                                            any_bright_heads = true;
+                                        } else {
+                                            any_plain_heads = true;
+                                        }
+                                        heads.move_to(tip);
+                                        heads.line_to(left);
+                                        heads.line_to(right);
+                                        heads.close();
+                                    }
+                                }
+                            }
                             if any_plain {
                                 if let Ok(path) = plain.build() {
                                     window.paint_path(path, edge_color);
                                 }
-                                if arrows {
-                                    if let Ok(path) = plain_heads.build() {
-                                        window.paint_path(path, head_color);
-                                    }
+                            }
+                            if arrows && any_plain_heads {
+                                if let Ok(path) = plain_heads.build() {
+                                    window.paint_path(path, head_color);
                                 }
                             }
                             if any_bright {
                                 if let Ok(path) = bright.build() {
                                     window.paint_path(path, theme.tokens.interactive_accent);
                                 }
-                                if arrows {
-                                    if let Ok(path) = bright_heads.build() {
-                                        window.paint_path(path, theme.tokens.interactive_accent);
+                            }
+                            if arrows && any_bright_heads {
+                                if let Ok(path) = bright_heads.build() {
+                                    window.paint_path(path, theme.tokens.interactive_accent);
+                                }
+                            }
+                            // The boundary between the connected graph and
+                            // the lone nodes parked around it. A thin line,
+                            // faint enough to read as a frame rather than an
+                            // edge.
+                            if let Some((center, radius)) = boundary {
+                                let steps = 96;
+                                let mut ring = PathBuilder::stroke(px(1.0));
+                                for i in 0..=steps {
+                                    let t = i as f32 / steps as f32 * std::f32::consts::TAU;
+                                    let p = point(
+                                        center.x + px(radius * t.cos()),
+                                        center.y + px(radius * t.sin()),
+                                    );
+                                    if i == 0 {
+                                        ring.move_to(p);
+                                    } else {
+                                        ring.line_to(p);
                                     }
+                                }
+                                if let Ok(path) = ring.build() {
+                                    let mut color = theme.tokens.graph_line;
+                                    color.a *= 0.45;
+                                    window.paint_path(path, color);
                                 }
                             }
                             // Nodes.
                             let style = window.text_style();
                             let font_size = px(11.);
-                            let mut labels = 0;
                             for (i, node) in nodes.iter().enumerate() {
                                 let p = positions[i];
                                 let r = px(radii[i] * scale.clamp(0.35, 1.6));
@@ -2164,34 +2445,79 @@ impl Render for GraphView {
                                     quad.border_color = color;
                                 }
                                 window.paint_quad(quad);
-                                // Labels fade in with zoom; the hovered node always shows.
-                                let show_label = Some(i) == hovered
-                                    || Some(i) == current_ix
-                                    || (scale >= label_from && labels < 400 && !dim);
-                                if show_label {
-                                    labels += 1;
-                                    let mut run = style.to_run(node.label.len());
-                                    run.color = if dim {
-                                        theme.tokens.text_faint
-                                    } else {
-                                        theme.tokens.graph_text
-                                    };
-                                    let line = window.text_system().shape_line(
-                                        node.label.clone(),
-                                        font_size,
-                                        &[run],
-                                        None,
-                                    );
-                                    let origin = point(p.x - line.width / 2., p.y + r + px(3.));
-                                    let _ = line.paint(
-                                        origin,
-                                        line_height,
-                                        TextAlign::Left,
-                                        None,
-                                        window,
-                                        cx,
-                                    );
+                            }
+                            // Labels come after every node, best-connected
+                            // first. A label is only spent where there is
+                            // room: the hubs name themselves as soon as the
+                            // zoom allows, and leaves fill in as the view
+                            // opens up. Lone nodes join last.
+                            let mut order: Vec<usize> = (0..nodes.len()).collect();
+                            order.sort_by(|&a, &b| {
+                                nodes[b].degree.cmp(&nodes[a].degree).then(a.cmp(&b))
+                            });
+                            // A few labels at the fitted zoom (the hubs),
+                            // more as the view opens up. Without this the
+                            // whole connected component labels itself at
+                            // once and the text is unreadable.
+                            let zoom_ratio = scale / label_from.max(0.01);
+                            let label_budget =
+                                ((8.0 * zoom_ratio * zoom_ratio) as usize).clamp(4, 400);
+                            let mut spots: Vec<Point<Pixels>> = Vec::new();
+                            let mut spent = 0usize;
+                            for &i in &order {
+                                let node = &nodes[i];
+                                let p = positions[i];
+                                let r = px(radii[i] * scale.clamp(0.35, 1.6));
+                                if p.x + r < bounds.left()
+                                    || p.x - r > bounds.right()
+                                    || p.y + r < bounds.top()
+                                    || p.y - r > bounds.bottom()
+                                {
+                                    continue;
                                 }
+                                let dim = hovered.is_some() && !highlight.contains(&i);
+                                let pinned = Some(i) == hovered || Some(i) == current_ix;
+                                if !pinned {
+                                    if dim || spent >= label_budget {
+                                        continue;
+                                    }
+                                    let zoomed = scale >= label_from
+                                        && (node.degree > 0 || scale >= label_from * 1.35);
+                                    if !zoomed {
+                                        continue;
+                                    }
+                                    let crowded = spots.iter().any(|q| {
+                                        let dx = (q.x - p.x).as_f32().abs();
+                                        let dy = (q.y - p.y).as_f32().abs();
+                                        dx < 60.0 && dy < 18.0
+                                    });
+                                    if crowded {
+                                        continue;
+                                    }
+                                }
+                                spent += 1;
+                                spots.push(p);
+                                let mut run = style.to_run(node.label.len());
+                                run.color = if dim {
+                                    theme.tokens.text_faint
+                                } else {
+                                    theme.tokens.graph_text
+                                };
+                                let line = window.text_system().shape_line(
+                                    node.label.clone(),
+                                    font_size,
+                                    &[run],
+                                    None,
+                                );
+                                let origin = point(p.x - line.width / 2., p.y + r + px(3.));
+                                let _ = line.paint(
+                                    origin,
+                                    line_height,
+                                    TextAlign::Left,
+                                    None,
+                                    window,
+                                    cx,
+                                );
                             }
                         });
 
@@ -2281,6 +2607,20 @@ impl Render for GraphView {
     }
 }
 
+/// The CSS-style angle for a gradient that runs from `from` to `to`:
+/// 0° points up and the angle grows clockwise, which is what gpui's
+/// `linear_gradient` expects.
+fn edge_gradient_angle(from: Point<Pixels>, to: Point<Pixels>) -> f32 {
+    let dx = (to.x - from.x).as_f32();
+    let dy = (to.y - from.y).as_f32();
+    let angle = dx.atan2(-dy).to_degrees();
+    if angle < 0.0 {
+        angle + 360.0
+    } else {
+        angle
+    }
+}
+
 /// The three corners of an arrowhead on the edge from `from` to `to`, its
 /// tip `radius` short of `to` so it sits on the node's rim; `None` for an
 /// edge too short to carry one.
@@ -2339,7 +2679,7 @@ mod tests {
             v.sort();
             v
         };
-        let global = build(&state, &config, None, &LocalOptions::default());
+        let global = build(&state, &config, None, None, &LocalOptions::default());
         assert_eq!(
             ids(&global),
             [
@@ -2350,7 +2690,13 @@ mod tests {
                 "Target.md"
             ]
         );
-        let local = build(&state, &config, Some("Target.md"), &LocalOptions::default());
+        let local = build(
+            &state,
+            &config,
+            None,
+            Some("Target.md"),
+            &LocalOptions::default(),
+        );
         assert_eq!(ids(&local), ["Archive/Old.md", "Keep.md", "Target.md"]);
     }
 

@@ -2765,6 +2765,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "graph"
+version = "0.7.0"
+dependencies = [
+ "cache",
+ "domain",
+ "formats",
+ "search",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "grid"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7435,6 +7447,7 @@ dependencies = [
  "futures",
  "gpui",
  "gpui_platform",
+ "graph",
  "js-sys",
  "markdown",
  "radial-tree-explorer",

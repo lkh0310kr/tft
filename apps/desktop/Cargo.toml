@@ -18,6 +18,11 @@ path = "src/lib.rs"
 name = "tft"
 path = "src/main.rs"
 
+[features]
+# Offer the control socket's offscreen `screenshot` (gpui's test-support
+# renderer). Development builds only: screenshots without focusing the window.
+screenshot = ["gpui/test-support", "gpui_platform/test-support"]
+
 [dependencies]
 app = { workspace = true, features = ["gpui-ui"] }
 domain.workspace = true
@@ -33,6 +38,7 @@ search.workspace = true
 suggest.workspace = true
 text.workspace = true
 canvas.workspace = true
+graph.workspace = true
 pdf.workspace = true
 math.workspace = true
 mermaid.workspace = true

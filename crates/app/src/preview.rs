@@ -86,6 +86,9 @@ pub struct DisplayLine {
     pub html: Vec<InlineHtml>,
     /// Task checkboxes drawn in place of their source.
     pub tasks: Vec<TaskBox>,
+    /// Display ranges of internal links whose target does not exist. The
+    /// host resolves them; the editor fades these runs (`--link-unresolved`).
+    pub unresolved: Vec<Range<usize>>,
 }
 
 /// One inline HTML element, `<b>bold</b>`, drawn as what it renders to
@@ -154,6 +157,7 @@ impl DisplayLine {
             math: Vec::new(),
             html: Vec::new(),
             tasks: Vec::new(),
+            unresolved: Vec::new(),
         }
     }
 
@@ -171,6 +175,7 @@ impl DisplayLine {
         self.math.clear();
         self.html.clear();
         self.tasks.clear();
+        self.unresolved.clear();
         self
     }
 
@@ -737,6 +742,7 @@ pub fn display_line_scripted(
         math,
         html,
         tasks,
+        unresolved: Vec::new(),
     }
 }
 

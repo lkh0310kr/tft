@@ -4109,10 +4109,19 @@ impl<'a> Renderer<'a> {
             h.color = Some(k.link_color);
         }
         if s.link {
-            h.color = Some(k.link_color);
+            // An unresolved internal link keeps the link colour but fades,
+            // as Obsidian's `is-unresolved` does.
+            let color = if s.unresolved {
+                let mut color = k.link_color;
+                color.a *= 0.5;
+                color
+            } else {
+                k.link_color
+            };
+            h.color = Some(color);
             h.underline = Some(UnderlineStyle {
                 thickness: px(1.),
-                color: Some(k.link_color),
+                color: Some(color),
                 wavy: false,
             });
         }

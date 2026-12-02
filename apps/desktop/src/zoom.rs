@@ -710,6 +710,13 @@ impl PlatformWindow for ZoomWindow {
     fn play_system_bell(&self) {
         self.inner.play_system_bell()
     }
+    #[cfg(feature = "screenshot")]
+    fn render_to_image(&self, scene: &gpui::Scene) -> anyhow::Result<image::RgbaImage> {
+        // The zoom wrapper is a PlatformWindow of its own; without this the
+        // trait's default answers "not implemented for this platform" and
+        // the control socket cannot capture a frame offscreen.
+        self.inner.render_to_image(scene)
+    }
 }
 
 #[cfg(test)]

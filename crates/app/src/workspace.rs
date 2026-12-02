@@ -107,6 +107,7 @@ pub fn tab_display_name(file_name: &str) -> &str {
     match file_name.rsplit_once('.') {
         Some((stem, ext))
             if (ext.eq_ignore_ascii_case("canvas")
+                || ext.eq_ignore_ascii_case("graph")
                 || ext.eq_ignore_ascii_case("pdf")
                 || matches!(
                     crate::formats::FileKind::from_extension(&ext.to_ascii_lowercase()),

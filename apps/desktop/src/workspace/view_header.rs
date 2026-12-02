@@ -3,7 +3,7 @@
 use super::release_notes;
 use super::render::GroupView;
 use super::tab_strip::TabTitle;
-use super::{leaf_title, OpenGraph, ToggleMode, ViewMode, Workspace};
+use super::{leaf_title, ToggleMode, ViewMode, Workspace};
 use crate::theme::Theme;
 use gpui::{div, prelude::*, px, Context};
 
@@ -83,25 +83,6 @@ impl Workspace {
                         .flex()
                         .flex_row()
                         .gap(px(2.))
-                        .child(
-                            crate::ui::workspace_graph_engine_button(
-                                "graph",
-                                "graph",
-                                false,
-                                view.mode == ViewMode::Graph && !self.radial_tree.active,
-                                theme,
-                            )
-                            .on_click(cx.listener(
-                                move |this, _, window, cx| {
-                                    this.activate_group(id, cx);
-                                    if this.radial_tree.active {
-                                        this.show_force_graph(window, cx)
-                                    } else {
-                                        this.open_graph_action(&OpenGraph, window, cx)
-                                    }
-                                },
-                            )),
-                        )
                         .child(
                             crate::ui::workspace_graph_engine_button(
                                 "radial-tree",

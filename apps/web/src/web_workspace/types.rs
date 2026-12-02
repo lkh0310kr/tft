@@ -195,7 +195,7 @@ impl WebGraphSlider {
         config: &tft_formats::config::GraphConfig,
         local: WebLocalGraphOptions,
     ) -> f32 {
-        let defaults = tft_app::graph_layout::Forces::default();
+        let defaults = tft_graph::Forces::default();
         match self {
             Self::Depth => local.jumps as f32,
             Self::TextFade => config.text_fade_multiplier.unwrap_or(0.0),

@@ -1043,22 +1043,45 @@ impl Workspace {
             .is_some_and(|path| FileKind::from_path(path) == FileKind::Markdown)
     }
 
+    /// A graph view is a `.graph` document now: open the vault's, or make
+    /// `Graph.graph` from the defaults and open that. No icon button opens
+    /// this; the command and the file tree do.
     pub(super) fn open_graph_action(
         &mut self,
         _: &OpenGraph,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // "Open graph view" toggles the *global* graph. Asked for it with a
-        // local graph on screen, Obsidian shows the global one rather than
-        // leaving graph mode: `graph:open-local` is not a toggle either, so
-        // treating any graph as the one to close made the pair inconsistent.
-        if self.active_group_state.mode == ViewMode::Graph && !self.graph.read(cx).is_local() {
-            let back = self.active_group_state.mode_before_graph;
-            self.set_mode(back, window, cx);
-        } else {
-            self.show_graph(false, window, cx);
-        }
+        let Some(state) = self.vault_session.state.clone() else {
+            return;
+        };
+        let existing = state
+            .vault()
+            .files()
+            .iter()
+            .find(|file| file.kind == FileKind::Graph)
+            .map(|file| file.path.clone());
+        let path = match existing {
+            Some(path) => path,
+            None => {
+                let path = state.vault().available_path("", "Graph", "graph");
+                let mut document = tft_graph::GraphDocument::default();
+                // The folder scope lives in Display; a new graph opens with
+                // that section showing so the choice is not hidden.
+                document
+                    .config
+                    .extra
+                    .insert("collapse-display".into(), serde_json::json!(false));
+                let contents = document.to_json();
+                if let Err(err) = state.vault().write_bytes(&path, contents.as_bytes()) {
+                    self.report(format!("Could not create {path}: {err}"), cx);
+                    return;
+                }
+                path
+            }
+        };
+        self.open_file(path, None, cx);
+        self.focus_main(window, cx);
     }
 }
 

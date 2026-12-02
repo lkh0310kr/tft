@@ -66,6 +66,12 @@ impl WebWorkspace {
             .and_then(serde_json::Value::as_str)
             .map(str::to_owned)
             .filter(|path| vault.lookup(path).is_ok());
+        let graph_scope = restored_state
+            .as_ref()
+            .and_then(|state| state.get("graphScope"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+            .filter(|scope| !scope.is_empty());
         let graph_local_options = restored_state
             .as_ref()
             .and_then(|state| state.get("graphLocalOptions"));
@@ -315,6 +321,7 @@ impl WebWorkspace {
             &search_documents,
             &excluded,
             &graph_config,
+            graph_scope.as_deref(),
             graph_local_center.as_deref(),
             graph_local_options,
         );
@@ -694,6 +701,7 @@ impl WebWorkspace {
             graph_group_input,
             graph_editing_group: None,
             graph_local_center,
+            graph_scope,
             graph_local_options,
             graph_simulation_started: std::cell::Cell::new(false),
             graph_refresh_generation: 0,

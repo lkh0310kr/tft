@@ -35,3 +35,6 @@ Untitled [0-9]*.base
 .workspace
 .vercel
 .env*
+
+# Node tooling in tools/ (Prism grammar generation).
+node_modules/

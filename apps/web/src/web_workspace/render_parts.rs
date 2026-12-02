@@ -295,23 +295,6 @@ impl WebWorkspace {
                     .when(mode != ViewMode::Terminal, |tools| {
                         tools.child(
                             tft_app::ui::workspace_graph_engine_button(
-                                SharedString::from(format!("pane-graph-{group_id}")),
-                                SharedString::from(format!("pane-graph-{group_id}")),
-                                false,
-                                mode == ViewMode::Graph
-                                    && !self.radial_tree_active.contains(&group_id),
-                                theme,
-                            )
-                            .on_click(cx.listener(
-                                move |this, _, window, cx| {
-                                    this.toggle_graph_view(group_id, window, cx);
-                                },
-                            )),
-                        )
-                    })
-                    .when(mode != ViewMode::Terminal, |tools| {
-                        tools.child(
-                            tft_app::ui::workspace_graph_engine_button(
                                 SharedString::from(format!("pane-radial-tree-{group_id}")),
                                 SharedString::from(format!("pane-radial-tree-{group_id}")),
                                 true,
