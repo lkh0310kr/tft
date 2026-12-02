@@ -199,17 +199,28 @@ xattr -dr com.apple.quarantine "$APP_BUNDLE" >/dev/null 2>&1 || true
 # new launch's handover socket and the updated app exits with no window.
 # Close those instances so the bundle just installed is the one that opens.
 if [ "${TFT_KEEP_RUNNING:-0}" != "1" ]; then
-  for pid in $(pgrep -x "$BIN_NAME" 2>/dev/null || true); do
+  # A dev build started as `target/debug/tft` has that path as its process
+  # name, so `pgrep -x tft` misses it; match the target directories too.
+  running_tfts() {
+    {
+      pgrep -x "$BIN_NAME" 2>/dev/null || true
+      pgrep -f "target/debug/$BIN_NAME" 2>/dev/null || true
+      pgrep -f "target/release/$BIN_NAME" 2>/dev/null || true
+    } | sort -u
+  }
+  for pid in $(running_tfts); do
     printf '==> Closing the other running TFT (pid %s)\n' "$pid"
     kill -TERM "$pid" >/dev/null 2>&1 || true
   done
   for _ in $(seq 1 20); do
-    if ! pgrep -x "$BIN_NAME" >/dev/null 2>&1; then
+    if [ -z "$(running_tfts)" ]; then
       break
     fi
     sleep 0.1
   done
   pkill -x "$BIN_NAME" >/dev/null 2>&1 || true
+  pkill -f "target/debug/$BIN_NAME" >/dev/null 2>&1 || true
+  pkill -f "target/release/$BIN_NAME" >/dev/null 2>&1 || true
 fi
 
 if [ "$LAUNCH" = "1" ]; then
