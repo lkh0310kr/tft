@@ -143,7 +143,7 @@ impl Workspace {
             Ok(changes) => {
                 self.after_changes(changes, cx);
                 self.open_file(path.clone(), None, cx);
-                let mode = self.editing_mode();
+                let mode = self.editing_view();
                 self.set_mode(mode, window, cx);
                 self.start_rename(&path, window, cx);
             }
@@ -287,7 +287,7 @@ impl Workspace {
                 self.after_changes(changes, cx);
                 self.open_file(path.clone(), None, cx);
                 if let Some(window) = window {
-                    let mode = self.editing_mode();
+                    let mode = self.editing_view();
                     self.set_mode(mode, window, cx);
                 }
                 self.report(format!("Created {path}"), cx);
@@ -892,7 +892,7 @@ impl Workspace {
         }
     }
 
-    /// `markdown:add-alias`: Live Preview writes the `aliases` key at once; Source mode
+    /// `markdown:add-alias`: Live Preview writes the `aliases` key at once; Source view
     /// reveals the File properties pane's aliases input. Reading view is not offered
     /// (see `can_run`).
     pub(super) fn add_alias(&mut self, window: &mut Window, cx: &mut Context<Self>) {

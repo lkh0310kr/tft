@@ -170,7 +170,7 @@ impl WebWorkspace {
 impl WebWorkspace {
     /// Captures the position owned by the visible document view. Reading mode
     /// has no active caret, so its history position comes from the reader's
-    /// top block; editing modes use the start of the shared Editor selection,
+    /// top block; editing views use the start of the shared Editor selection,
     /// matching Desktop's history convention.
     pub(super) fn document_view_offset(&self, group_id: u64, mode: ViewMode, cx: &App) -> usize {
         let Some(views) = self.group_views.get(&group_id) else {

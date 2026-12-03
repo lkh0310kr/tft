@@ -74,14 +74,14 @@ pub const FLAGS: &[Flag] = &[
         None,
         None,
         OPENING,
-        "Open it in Source mode, whatever `defaultViewMode` says",
+        "Open it in the Source editing view",
     ),
     f(
         "--reading",
         None,
         None,
         OPENING,
-        "Open it in Reading view, whatever `defaultViewMode` says",
+        "Open it in Reading",
     ),
     f(
         "--uri",
@@ -245,9 +245,9 @@ pub struct Args {
     pub switcher: Option<String>,
     /// Open the graph view: `global` or `local`.
     pub graph: Option<String>,
-    /// Open the note in source mode.
+    /// Open the note in Source view.
     pub source: bool,
-    /// Open the note in reading view, whatever `defaultViewMode` says.
+    /// Open the note in Reading.
     pub reading: bool,
     /// Open the find panel with this query.
     pub find: Option<String>,

@@ -96,7 +96,7 @@ pub enum PropertiesInDocument {
     Visible,
     /// No block in the editor at all; the YAML is still in the file.
     Hidden,
-    /// The raw YAML, as source mode shows it.
+    /// The raw YAML, as Source view shows it.
     Source,
 }
 

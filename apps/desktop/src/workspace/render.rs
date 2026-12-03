@@ -187,7 +187,7 @@ impl Workspace {
     }
 
     /// The rule over what the views have: `has_note`, `image`, `has_buffer`, `canvas`,
-    /// `pdf`. A canvas or PDF has no reading/source mode, so it paints in every mode
+    /// `pdf`. A canvas or PDF has no Reading or Editing mode, so it paints in every mode
     /// but the graph's.
     pub(super) fn main_view_for(
         mode: ViewMode,

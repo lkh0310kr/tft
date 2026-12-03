@@ -12,6 +12,8 @@ pub enum FileOperationRequest {
     CreateFolder { parent: String },
 }
 
+/// How a Markdown tab is presented: Reading, or Editing. An Editing tab is
+/// shown as Live Preview or Source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ViewMode {
     Reading,
@@ -36,7 +38,7 @@ pub fn workspace_can_split(group_count: usize) -> bool {
 }
 
 impl ViewMode {
-    /// Default mode for a newly opened editable Markdown document.
+    /// Default editing view for a newly opened Markdown document.
     pub const fn default_editing() -> Self {
         Self::LivePreview
     }
@@ -54,11 +56,11 @@ impl ViewMode {
         matches!(self, ViewMode::LivePreview | ViewMode::Source)
     }
 
-    /// Toggles between Reading and the caller's preferred editing mode.
+    /// Toggles between Reading and the caller's preferred editing view.
     /// Any non-Reading mode, including Graph, returns to Reading.
-    pub fn toggle_reading_editing(self, editing_mode: Self) -> Self {
+    pub fn toggle_reading_editing(self, editing_view: Self) -> Self {
         if self == Self::Reading {
-            editing_mode
+            editing_view
         } else {
             Self::Reading
         }

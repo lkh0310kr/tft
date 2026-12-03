@@ -150,7 +150,7 @@ fn pinned_and_recent_commands_come_first() {
 }
 
 /// s02: the text before the caret, then `/` typed, then whether the popup
-/// opened, in Source mode (Live Preview agreed on every case it could
+/// opened, in Source view (Live Preview agreed on every case it could
 /// place a caret in).
 #[test]
 fn where_a_slash_opens_the_popup() {
@@ -233,7 +233,7 @@ fn caret(buf: &TextBuffer) -> (usize, usize) {
 fn an_accepted_row_takes_the_query_out_and_runs_the_command() {
     // Each case: the note, the caret's offset, the query typed after `/`,
     // the command, then Obsidian's bytes and caret (line, column) after
-    // Enter. s07 and s09, identical in Live Preview and Source mode.
+    // Enter. s07 and s09, identical in Live Preview and Source view.
     type Run = fn(&mut TextBuffer);
     /// The note, the caret, the query, the command, the bytes, the caret.
     type Case = (

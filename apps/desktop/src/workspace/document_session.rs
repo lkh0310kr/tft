@@ -85,20 +85,20 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if !self.active_group_state.mode.is_editing() {
-            let mode = self.editing_mode();
+            let mode = self.editing_view();
             self.set_mode(mode, window, cx);
         }
         self.active_editor()
             .update(cx, |e, cx| e.open_find(query, replace, window, cx));
     }
 
-    /// The editing mode a note opens in: Editing view in Live Preview.
-    pub fn editing_mode(&self) -> ViewMode {
+    /// The editing view a note opens in: Live Preview.
+    pub fn editing_view(&self) -> ViewMode {
         ViewMode::markdown_document_mode(None)
     }
 
     pub fn default_mode(&self) -> ViewMode {
-        self.editing_mode()
+        self.editing_view()
     }
 
     /// Opens a vault path by exact match or suffix (`--note`); `Name#Heading` or
@@ -214,7 +214,7 @@ impl Workspace {
         let mode = self
             .active_group_state
             .mode
-            .toggle_reading_editing(self.editing_mode());
+            .toggle_reading_editing(self.editing_view());
         self.set_mode(mode, window, cx);
     }
 

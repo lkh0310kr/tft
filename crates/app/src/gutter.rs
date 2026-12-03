@@ -34,11 +34,11 @@ pub const PAD_END: f32 = 3.0;
 pub const MIN_WIDTH: f32 = 20.0;
 /// Where a guide stands inside its indent unit, in ems of the line's
 /// text: under the parent's marker. Obsidian's is
-/// `--indentation-guide-source-indent` (a quarter em) in Source mode and
+/// `--indentation-guide-source-indent` (a quarter em) in Source view and
 /// `--indentation-guide-editing-indent` (0.85 em) in Live Preview, where
 /// its bullet stands that far into the unit; TFT's Live Preview bullet
-/// stands at the start of its marker, as the dash does in Source mode, so
-/// both modes take the quarter em. A code block in Live Preview puts the
+/// stands at the start of its marker, as the dash does in Source view, so
+/// both editing views take the quarter em. A code block in Live Preview puts the
 /// guide on the unit's edge.
 pub const GUIDE_SOURCE_EM: f32 = 0.25;
 /// `--indentation-guide-width`, active or not.

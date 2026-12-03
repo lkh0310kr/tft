@@ -1836,7 +1836,7 @@ mod tests {
         );
     }
 
-    /// `markdown:add-alias` from Source mode, with the pane's leaf open or
+    /// `markdown:add-alias` from Source view, with the pane's leaf open or
     /// made by the command: the same key, then `Al2` and Enter (`s07`).
     #[test]
     fn pane_add_alias_writes_what_live_preview_writes() {

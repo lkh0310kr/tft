@@ -769,7 +769,7 @@ pub struct Editor {
     code_runs: Arc<Vec<Vec<CodeRun>>>,
     /// Live Preview's block widgets with the lines each covers, from the same parse.
     widgets: Arc<Vec<(Range<usize>, Widget)>>,
-    /// Live Preview's code-block flairs by opening line, from that same parse; source mode paints none.
+    /// Live Preview's code-block flairs by opening line, from that same parse; Source view paints none.
     flairs: Arc<Vec<Flair>>,
     /// The opening and closing fence lines of fenced blocks, from that same
     /// parse. Live Preview hides them unless a cursor touches the line.
@@ -1181,7 +1181,7 @@ impl Editor {
     }
 
     /// The top padding plus the inline title, the same height as the reading view's header row
-    /// so line 0 sits at one y in both modes; for scroll maths it belongs to line 0.
+    /// so line 0 sits at one y in both editing views; for scroll maths it belongs to line 0.
     fn header_height(&self) -> Pixels {
         let base = f32::from(self.layout.font_size);
         if self.inline_title().is_none() {
@@ -1206,7 +1206,7 @@ impl Editor {
         }
     }
 
-    /// Switches between Live Preview and Source mode; switching to Live Preview parses again.
+    /// Switches between Live Preview and Source view; switching to Live Preview parses again.
     pub fn set_live_preview(&mut self, on: bool, cx: &mut Context<Self>) {
         if self.live_preview != on {
             self.live_preview = on;
@@ -2052,7 +2052,7 @@ impl Editor {
         } else {
             display
         };
-        // A folded line shows `…` after its text in both editing modes; source mode folds the same.
+        // A folded line shows `…` after its text in both editing views; Source view folds the same.
         if self.folds.is_folded(line) {
             return display.with_fold_placeholder(text.len());
         }
@@ -2751,7 +2751,7 @@ impl Editor {
             .then(|| self.embed_source.clone())
             .flatten();
         // Link resolution is decoration too: a dangling link stays faded in
-        // Source mode, where widgets are off.
+        // Source view, where widgets are off.
         let unresolved_source = self.embed_source.clone();
         let build_options = self.build_options;
         let live = self.live_preview;
@@ -4592,7 +4592,7 @@ impl Editor {
     }
 
     /// Live Preview clicks on rendered constructs: a checkbox toggles, a link opens (Ctrl+click in
-    /// Source mode too). Returns true when the click was consumed.
+    /// Source view too). Returns true when the click was consumed.
     fn click_rendered(
         &mut self,
         event: &MouseDownEvent,
@@ -5587,7 +5587,7 @@ impl Editor {
     /// editor's context menu, which is the workspace's to draw.
     ///
     /// Observed (`s01-editor-menu-live`, `s01-editor-menu-source`): the
-    /// click places the caret, in both editing modes, unless it lands
+    /// click places the caret, in both editing views, unless it lands
     /// inside the selection — then the selection stays. The rows are built
     /// from the selection as it stood when the click arrived, so that text
     /// goes with the event even where the caret has just taken it away.
@@ -7025,7 +7025,7 @@ fn line_guides(
     let code = shaped.display.decor.code_block;
     // Under the parent's marker: Obsidian's Live Preview bullet stands
     // 0.85 em into its unit and its guide with it; TFT's stands at the
-    // start of its marker, a quarter em in, as Source mode's dash does.
+    // start of its marker, a quarter em in, as Source view's dash does.
     let offset = match (live, code) {
         (true, true) => 0.,
         _ => gutter::GUIDE_SOURCE_EM,
@@ -8481,7 +8481,7 @@ mod tests {
     use super::*;
 
     /// The probe's five carets (`coordsAtPos` left, top and bottom) and the
-    /// menu corner each gave, Live Preview and Source mode alike.
+    /// menu corner each gave, Live Preview and Source view alike.
     #[test]
     fn the_caret_menu_opens_a_pixel_past_the_caret_at_its_lines_middle() {
         for (left, top, bottom, corner) in [

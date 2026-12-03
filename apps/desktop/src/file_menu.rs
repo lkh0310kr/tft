@@ -242,8 +242,8 @@ pub enum Target {
     /// and "Reveal file in navigation" added at the end
     /// ([[Specification#Observed outgoing links pane behavior, Obsidian 1.14.4 (installer build 1.13.7)]]).
     Linked(String),
-    /// A right click in the editor's text, in either editing mode: the
-    /// probe raised the same rows in Live Preview and in Source mode.
+    /// A right click in the editor's text, in either editing view: the
+    /// probe raised the same rows in Live Preview and in Source view.
     Editor(EditorClick),
     /// The view header's **More options** over a base leaf
     /// (2026-11-01, `s02`

@@ -143,7 +143,7 @@ impl DisplayLine {
         self
     }
 
-    /// The source line unchanged (source mode, or nothing to hide).
+    /// The source line unchanged (Source view, or nothing to hide).
     pub fn verbatim(text: &str, scale: f32, decor: Decor) -> DisplayLine {
         DisplayLine {
             text: text.to_string(),
