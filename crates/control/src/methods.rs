@@ -1,10 +1,9 @@
 //! The protocol as data.
 //!
 //! [`METHODS`] is the one place a method, its params and its help text are
-//! written down. The app answers `protocol` with [`protocol_json`], the MCP
-//! server turns each entry into a tool schema with [`params_schema`], and the
-//! docs test reads the same table — so a method cannot exist in one of those
-//! three and be missing from the others. Summaries are help text: they are
+//! written down. The app answers `protocol` with [`protocol_json`], and the
+//! tests read the same table — so a method cannot work and be undocumented,
+//! or be documented and silently missing. Summaries are help text: they are
 //! what a client that has never seen TFT reads before calling.
 
 use serde_json::{json, Value};

@@ -1,8 +1,8 @@
 //! The blocking end of the socket: write a line, read a line.
 //!
-//! Blocking is deliberate. The callers are an MCP server handling one
-//! JSON-RPC request at a time and integration tests that want the window to
-//! have settled before the next assertion, so a request that has not been
+//! Blocking is deliberate. The callers are automation clients handling one
+//! request at a time and integration tests that want the window to have
+//! settled before the next assertion, so a request that has not been
 //! answered is exactly the thing they should be waiting on.
 
 use crate::net::UnixStream;

@@ -141,7 +141,7 @@ impl Request {
     }
 }
 
-/// A count, however the client spelled it. MCP clients routinely send an
+/// A count, however the client spelled it. Automation clients routinely send an
 /// integer as `2.0`, so an integral float counts.
 fn as_usize(v: &Value) -> Option<usize> {
     if let Some(n) = v.as_u64() {
