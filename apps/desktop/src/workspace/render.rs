@@ -13,8 +13,8 @@ use crate::pdf::view::PdfView;
 use crate::reading::ReadingView;
 use crate::theme::Theme;
 use gpui::{
-    div, prelude::*, px, relative, App, Context, DragMoveEvent, Entity, MouseButton, SharedString,
-    Window,
+    deferred, div, prelude::*, px, relative, App, Context, DragMoveEvent, Entity, MouseButton,
+    SharedString, Window,
 };
 use tft_app::{Layout, SplitDirection, Tab};
 use tft_formats::FileKind;
@@ -333,6 +333,15 @@ impl Workspace {
                             .when(dragging, move |d| d.bg(accent))
                             .on_drag(drag, |_, _, _, cx| cx.new(|_| NoDragPreview));
                         cell = cell.child(handle);
+                        // The cell's border is under its tab strip, so the strip's
+                        // own background hid the split line across the tab row.
+                        // Paint it once more above the group.
+                        let line = div()
+                            .absolute()
+                            .when(row, |d| d.left_0().top_0().h_full().w(px(1.)))
+                            .when(!row, |d| d.top_0().left_0().w_full().h(px(1.)))
+                            .bg(theme.tokens.background_modifier_border);
+                        cell = cell.child(deferred(line));
                     }
                     container = container.child(cell);
                 }
