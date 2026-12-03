@@ -1,10 +1,6 @@
-//! Text measured as Pele measures it in Obsidian: shaped in the face the
-//! diagram is drawn in. Pele asks the browser's canvas for each run's
-//! width, and on every desktop Obsidian draws diagrams in Inter (its
-//! `--pele-font` names the system faces first, but Chromium resolves none
-//! of `ui-sans-serif`, `-apple-system`, `system-ui` there to anything ahead
-//! of the Inter it bundles: the node boxes came out the same with the face
-//! forced to Inter, 2026-11-15). Bold is Obsidian's `--bold-weight`, 600.
+//! Text measured as the layout engine measures it: shaped in the face the
+//! diagram is drawn in. Widths come from each run shaped at 1 px. Bold is
+//! the 600 weight of the same family.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -13,7 +9,7 @@ use std::sync::OnceLock;
 use limu::scene::text::{Face, Measurer};
 
 /// The faces a diagram's text is measured in, as font files. The app hands
-/// over the Inter it bundles; a face that is missing measures in the
+/// over its interface faces; a face that is missing measures in the
 /// regular one.
 #[derive(Clone, Copy, Debug)]
 pub struct Fonts {

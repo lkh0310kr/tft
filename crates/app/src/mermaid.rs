@@ -1,17 +1,17 @@
 //! Mermaid diagrams on screen: paints what `mermaid` lays out.
 //!
-//! A ```` ```mermaid ```` fence is drawn as Obsidian 1.15 draws it with
-//! Pele: the diagram at its own size, left-aligned in the block, shrunk to
-//! the block's width when it is wider (Pele's `max-width: 100%;
-//! height: auto`), laid out again for the width the block gives it (Pele
-//! turns a wide `LR` diagram to run down and wraps long text to fit). Paths
-//! go through gpui's tessellator, filled and stroked; text is shaped in the
-//! interface face (Inter, which is also what layout measured it in) and
-//! set from each run's anchor. A fence that does not lay out shows Pele's
-//! message in the monospace face at 0.8 em in `--text-error`, the way
-//! Obsidian shows it. Three callers share this: the reading view's code
-//! block, Live Preview's widget (which is the reading view's block), and
-//! everything that embeds the reading view (embeds, hover previews).
+//! A ```` ```mermaid ```` fence is drawn the way the layout engine lays it
+//! out: the diagram at its own size, left-aligned in the block, shrunk to
+//! the block's width when it is wider (`max-width: 100%; height: auto`),
+//! laid out again for the width the block gives it (a wide `LR` diagram is
+//! turned to run down and long text wraps to fit). Paths go through gpui's
+//! tessellator, filled and stroked; text is shaped in the interface face
+//! (Noto Sans KR, which is also what layout measured it in) and set from
+//! each run's anchor. A fence that does not lay out shows the engine's
+//! message in the monospace face at 0.8 em in `--text-error`. Three callers
+//! share this: the reading view's code block, Live Preview's widget (which
+//! is the reading view's block), and everything that embeds the reading
+//! view (embeds, hover previews).
 
 use std::sync::Arc;
 
@@ -26,11 +26,11 @@ use tft_mermaid::{Anchor, Diagram, LineCap, LineJoin, Rgba, Segment, Shape};
 use crate::theme::Theme;
 
 /// The bottom gap an inline `<svg>` leaves under itself in its line box:
-/// Obsidian's block measured 6 px taller than its diagram, every case.
+/// a diagram block measured 6 px taller than its drawing, every case.
 pub const BOTTOM_GAP: f32 = 6.;
 
-/// The diagram colours of a theme: Obsidian's `--mermaid-*` variables are
-/// its own tokens (see `tft_mermaid::Theme`).
+/// The diagram colours of a theme: the theme's own surface, text, line and
+/// series tokens handed to the layout engine.
 pub fn colors(t: &Theme) -> tft_mermaid::Theme {
     let k = &t.tokens;
     tft_mermaid::Theme {
@@ -96,8 +96,8 @@ pub fn block(source: &str, t: &Theme) -> AnyElement {
     }
 }
 
-/// Pele's message as Obsidian shows it: `.pele-error`, the monospace face
-/// at 0.8 em, `--mermaid-error`, lines kept and wrapped.
+/// The layout engine's error message: the monospace face at 0.8 em in the
+/// error colour, lines kept and wrapped.
 fn error(message: &str, t: &Theme) -> AnyElement {
     let size = t.base_font_size * 0.8;
     div()

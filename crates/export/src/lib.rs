@@ -1,5 +1,5 @@
 //! Export to PDF and canvas to image, without gpui: shared layout over
-//! krilla and tiny-skia, with the app's Inter and KaTeX fonts.
+//! krilla and tiny-skia, with the app's Noto Sans KR and KaTeX fonts.
 
 pub mod canvas;
 pub mod doc;
