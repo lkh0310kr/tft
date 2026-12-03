@@ -2,7 +2,7 @@
 //! menu frames, prompts and pickers.
 
 use crate::assets::icon;
-use crate::explorer::SortOrder;
+use crate::file_tree::SortOrder;
 use crate::theme::{Theme, FONT_UI_MEDIUM, FONT_UI_SMALL, HEADER_HEIGHT, ICON_SIZE};
 use crate::workspace::SplitDirection;
 use gpui::{
@@ -729,7 +729,7 @@ pub fn workspace_empty_action(
 
 /// Base layout for the left workspace dock. Hosts provide the width and add
 /// their own resize handle, window controls, and dock contents.
-pub fn workspace_dock(width: Pixels, theme: &Theme) -> Div {
+pub fn workspace_sidebar(width: Pixels, theme: &Theme) -> Div {
     div()
         .relative()
         .flex()
@@ -743,7 +743,7 @@ pub fn workspace_dock(width: Pixels, theme: &Theme) -> Div {
 /// Shared left-dock composition. Hosts provide their platform header, panel,
 /// profile footer, and resize interaction while the dock's vertical layout
 /// stays consistent.
-pub fn workspace_dock_shell(
+pub fn workspace_sidebar_shell(
     width: Pixels,
     header: impl IntoElement,
     panel: impl IntoElement,
@@ -751,7 +751,7 @@ pub fn workspace_dock_shell(
     resize_handle: impl IntoElement,
     theme: &Theme,
 ) -> Div {
-    workspace_dock(width, theme)
+    workspace_sidebar(width, theme)
         .child(header)
         .child(div().flex_1().min_h_0().overflow_hidden().child(panel))
         .child(footer)
@@ -759,7 +759,7 @@ pub fn workspace_dock_shell(
 }
 
 /// Shared footer row at the bottom of the workspace dock.
-pub fn workspace_dock_footer(theme: &Theme) -> Div {
+pub fn workspace_sidebar_footer(theme: &Theme) -> Div {
     div()
         .flex()
         .flex_row()
@@ -773,7 +773,7 @@ pub fn workspace_dock_footer(theme: &Theme) -> Div {
 }
 
 /// Vault profile button shared by native and browser workspace footers.
-pub fn workspace_dock_profile_button(
+pub fn workspace_sidebar_profile_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     theme: &Theme,
@@ -877,7 +877,7 @@ pub fn workspace_vault_popover(
 }
 
 /// Shared resize affordance at the inner edge of a workspace dock.
-pub fn workspace_dock_resize_handle(
+pub fn workspace_sidebar_resize_handle(
     id: impl Into<ElementId>,
     left: bool,
     dragging: bool,
@@ -902,7 +902,7 @@ pub fn workspace_dock_resize_handle(
 
 /// Computes the left dock width from a pointer position while preserving the
 /// minimum width for both the dock and the workspace content area.
-pub fn workspace_dock_width_at(pointer_x: f32, origin_x: f32, total_width: f32) -> f32 {
+pub fn workspace_sidebar_width_at(pointer_x: f32, origin_x: f32, total_width: f32) -> f32 {
     const MIN_DOCK_WIDTH: f32 = 150.0;
     let max = (total_width - MIN_DOCK_WIDTH * 2.0).max(MIN_DOCK_WIDTH);
     (pointer_x - origin_x).clamp(MIN_DOCK_WIDTH, max)
@@ -911,7 +911,7 @@ pub fn workspace_dock_width_at(pointer_x: f32, origin_x: f32, total_width: f32) 
 /// The width a stored dock setting can take in a viewport, keeping the main
 /// area usable. `None` under the narrowest usable width: the dock yields to
 /// the document instead of squeezing it to a sliver.
-pub fn workspace_dock_width_for_viewport(stored: f32, viewport_width: f32) -> Option<f32> {
+pub fn workspace_sidebar_width_for_viewport(stored: f32, viewport_width: f32) -> Option<f32> {
     const MIN_DOCK_WIDTH: f32 = 150.0;
     const MIN_MAIN_WIDTH: f32 = 360.0;
     const NARROWEST: f32 = MIN_DOCK_WIDTH + MIN_MAIN_WIDTH;
@@ -921,7 +921,7 @@ pub fn workspace_dock_width_for_viewport(stored: f32, viewport_width: f32) -> Op
 
 /// Shared top row for a workspace dock. Hosts insert their own tabs and
 /// window-specific controls into the returned container.
-pub fn workspace_dock_header(theme: &Theme) -> Div {
+pub fn workspace_sidebar_header(theme: &Theme) -> Div {
     div()
         .h(px(HEADER_HEIGHT))
         .flex_shrink_0()
@@ -1250,7 +1250,7 @@ pub fn icon_button_with_id(
     )
 }
 
-/// The explorer's header buttons: [`icon_button`] with a tooltip and the
+/// The Files header buttons: [`icon_button`] with a tooltip and the
 /// `is-active` state.
 pub fn header_button(
     id: &'static str,

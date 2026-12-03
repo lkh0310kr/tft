@@ -13,7 +13,7 @@ impl WebWorkspace {
         // the end of that visit, so reveal the document it just opened.
         if self.narrow_viewport {
             self.narrow_dock_open = false;
-            self.set_left_dock_visible(false, cx);
+            self.set_sidebar_visible(false, cx);
         }
         self.radial_tree_active.remove(&self.model.active_group);
         self.recent_files.retain(|recent| recent != &path);

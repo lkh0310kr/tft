@@ -82,7 +82,7 @@ pub fn icon_row(
 }
 
 /// The right-click list at `position`, drawn over everything else in the
-/// style of the file explorer's menu. A press outside it closes it.
+/// style of the Files menu. A press outside it closes it.
 pub fn context_menu(
     items: &[ListItem],
     position: Point<Pixels>,

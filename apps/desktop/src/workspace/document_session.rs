@@ -188,7 +188,7 @@ impl Workspace {
         }
         self.show_file(&path, &state, cx);
         // Opening a note is a move into the main area, wherever it was asked
-        // for: an explorer row, a search hit, the switcher, a link, the
+        // for: a Files row, a search hit, the switcher, a link, the
         // socket. Obsidian hands the keyboard to the note it just opened, and
         // without this the click that opened it leaves focus on the
         // workspace root, where typing and the arrow keys reach nothing.

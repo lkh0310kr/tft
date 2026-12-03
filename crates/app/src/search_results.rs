@@ -1,6 +1,6 @@
 //! Shared result ordering for Desktop and Web search views.
 
-use crate::explorer::SortOrder;
+use crate::file_tree::SortOrder;
 use std::cmp::Ordering;
 
 #[derive(Debug, Clone, Copy)]

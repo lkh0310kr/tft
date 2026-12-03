@@ -299,7 +299,7 @@ impl Workspace {
             )
         });
         self.active_group_state.current = None;
-        self.explorer.update(cx, |e, cx| e.clear_active(cx));
+        self.files.update(cx, |e, cx| e.clear_active(cx));
         self.graph.update(cx, |g, cx| g.set_current(None, cx));
         self.feedback.clear_status_text();
     }
@@ -612,7 +612,7 @@ impl Workspace {
         ) {
             (Some(path), Some(state)) => {
                 if state.vault().absolute(&path).is_file() {
-                    self.explorer.update(cx, |e, cx| e.follow(&path, cx));
+                    self.files.update(cx, |e, cx| e.follow(&path, cx));
                     self.graph
                         .update(cx, |g, cx| g.set_current(Some(path.clone()), cx));
                     self.feedback.set_status(path);
@@ -677,7 +677,7 @@ impl Workspace {
         self.split_beside(None, direction, window, cx);
     }
 
-    /// The explorer menu's "Open to the right": a new group beside the active one on
+    /// The Files menu's "Open to the right": a new group beside the active one on
     /// `path`, unlike a split, which keeps the group's own note.
     pub(super) fn open_to_right(
         &mut self,

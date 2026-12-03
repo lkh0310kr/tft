@@ -58,7 +58,7 @@ impl Workspace {
                 );
             }
         }
-        self.explorer.update(cx, |e, cx| e.follow(path, cx));
+        self.files.update(cx, |e, cx| e.follow(path, cx));
         let kind = FileKind::from_path(path);
         // A graph document is not a note: the graph view has no current note
         // to highlight or centre a local graph on while it shows one.
@@ -265,7 +265,7 @@ impl Workspace {
         self.active_group_state.current = previous.filter(|p| p.as_str() != path);
         match self.active_group_state.current.clone() {
             Some(back) => {
-                self.explorer.update(cx, |e, cx| e.follow(&back, cx));
+                self.files.update(cx, |e, cx| e.follow(&back, cx));
                 self.graph.update(cx, |g, cx| g.set_current(Some(back), cx));
             }
             None => self.detach_current(true, state, cx),
@@ -339,7 +339,7 @@ impl Workspace {
         self.active_group_state.current = None;
         // Nothing is open, so no row is the open file's; otherwise the next `set_tree`
         // would paint a path the vault no longer has.
-        self.explorer.update(cx, |e, cx| e.clear_active(cx));
+        self.files.update(cx, |e, cx| e.clear_active(cx));
         self.graph.update(cx, |g, cx| g.set_current(None, cx));
     }
 

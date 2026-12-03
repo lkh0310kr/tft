@@ -20,7 +20,7 @@ pub(super) struct RadialTreeState {
 pub(super) fn folder_tree(vault: &Vault) -> (Value, Vec<Option<String>>) {
     let folders = vault.folders();
     let files = vault.markdown_files().cloned().collect::<Vec<_>>();
-    tft_app::explorer::radial_tree_data(&vault.name(), &folders, &files)
+    tft_app::file_tree::radial_tree_data(&vault.name(), &folders, &files)
 }
 
 impl super::Workspace {

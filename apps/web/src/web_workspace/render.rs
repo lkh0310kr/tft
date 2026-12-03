@@ -59,8 +59,8 @@ impl Render for WebWorkspace {
         }
         // Desktop has one Files pane in the left dock; Search is a main-area
         // tab, not a dock tab. Keeping the dock on Files is the shell parity.
-        if self.model.dock.tab != LeftTab::Files {
-            self.model.dock.select(LeftTab::Files);
+        if self.model.sidebar.tab != SidebarTab::Files {
+            self.model.sidebar.select(SidebarTab::Files);
         }
         let active_tab = self.model.active().and_then(|group| group.active());
         let active_node = active_tab.and_then(|tab| tab.node);
@@ -141,8 +141,8 @@ impl Render for WebWorkspace {
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.tree.reveal(&path);
-                        this.model.dock.show(LeftTab::Files);
-                        this.set_left_dock_visible(true, cx);
+                        this.model.sidebar.show(SidebarTab::Files);
+                        this.set_sidebar_visible(true, cx);
                     }))
                     .into_any_element()
                 })
@@ -154,7 +154,7 @@ impl Render for WebWorkspace {
         let files_content = {
             div()
                 .id("web-files-scroll")
-                .key_context("WebExplorer")
+                .key_context("Files")
                 .track_focus(&self.tree_focus)
                 .flex_1()
                 .min_h_0()
@@ -529,8 +529,8 @@ impl Render for WebWorkspace {
                                     this.tree.visible_index(&path).and_then(|index| {
                                         this.tree.row(index).map(|row| row.key.clone())
                                     });
-                                this.model.dock.show(LeftTab::Files);
-                                this.set_left_dock_visible(true, cx);
+                                this.model.sidebar.show(SidebarTab::Files);
+                                this.set_sidebar_visible(true, cx);
                             }))
                         }
                         tft_app::file_tree_menu::FileTreeMenuAction::OpenInDefaultApp => {
@@ -1056,8 +1056,8 @@ impl Render for WebWorkspace {
                             .tree
                             .visible_index(&reveal_path)
                             .and_then(|index| this.tree.row(index).map(|row| row.key.clone()));
-                        this.model.dock.show(LeftTab::Files);
-                        this.set_left_dock_visible(true, cx);
+                        this.model.sidebar.show(SidebarTab::Files);
+                        this.set_sidebar_visible(true, cx);
                     })),
                 );
                 if let Some(node) = node {
@@ -1225,7 +1225,7 @@ impl Render for WebWorkspace {
 
         let narrow_viewport = f32::from(window.bounds().size.width) < 510.;
         self.narrow_viewport = narrow_viewport;
-        let dock_header = tft_app::ui::workspace_dock_header(&theme)
+        let dock_header = tft_app::ui::workspace_sidebar_header(&theme)
             .gap(px(3.))
             .px_2()
             .child(div().flex_1())
@@ -1236,13 +1236,13 @@ impl Render for WebWorkspace {
                         if narrow_viewport {
                             this.narrow_dock_open = false;
                         }
-                        this.set_left_dock_visible(false, cx);
+                        this.set_sidebar_visible(false, cx);
                     })),
             );
         let dock_panel = div().flex().flex_col().size_full().child(files_content);
         let vault_popover = self.render_vault_popover(&theme, cx);
-        let dock_footer = tft_app::ui::workspace_dock_footer(&theme).child(
-            tft_app::ui::workspace_dock_profile_button(
+        let dock_footer = tft_app::ui::workspace_sidebar_footer(&theme).child(
+            tft_app::ui::workspace_sidebar_profile_button(
                 "web-vault-switcher",
                 self.vault_name.clone(),
                 &theme,
@@ -1264,7 +1264,7 @@ impl Render for WebWorkspace {
                     .children(vault_popover),
             ),
         );
-        let dock_resize_handle = tft_app::ui::workspace_dock_resize_handle(
+        let dock_resize_handle = tft_app::ui::workspace_sidebar_resize_handle(
             "web-left-dock-resize",
             true,
             self.dock_dragging,
@@ -1274,8 +1274,8 @@ impl Render for WebWorkspace {
 
         let viewport_width = f32::from(window.bounds().size.width);
         let dock_width =
-            tft_app::ui::workspace_dock_width_for_viewport(self.dock_width, viewport_width);
-        let dock_visible = self.model.dock.visible
+            tft_app::ui::workspace_sidebar_width_for_viewport(self.dock_width, viewport_width);
+        let dock_visible = self.model.sidebar.visible
             && (dock_width.is_some() || (narrow_viewport && self.narrow_dock_open));
         let dock_width = if narrow_viewport {
             if self.narrow_dock_open {
@@ -1303,7 +1303,7 @@ impl Render for WebWorkspace {
                     return;
                 }
                 match action.id.as_str() {
-                    "web:toggle-dock" => this.toggle_left_dock(cx),
+                    "web:toggle-dock" => this.toggle_sidebar(cx),
                     "web:reload" => {
                         let _ = js_sys::eval("window.location.reload()");
                     }
@@ -1462,9 +1462,9 @@ impl Render for WebWorkspace {
                     "editor:open-link-in-new-split" => {
                         this.follow_editor_link(false, true, window, cx)
                     }
-                    "file-explorer:open" => this.open_file_explorer(false, window, cx),
+                    "file-explorer:open" => this.open_files(false, window, cx),
                     "file-explorer:reveal-active-file" => {
-                        this.open_file_explorer(true, window, cx)
+                        this.open_files(true, window, cx)
                     }
                     "file-explorer:new-file" => this.request_new_note(cx),
                     "file-explorer:new-folder" => {
@@ -1484,7 +1484,7 @@ impl Render for WebWorkspace {
                             cx.emit(WebWorkspaceEvent::DeleteFileRequested { path });
                         }
                     }
-                    "app:toggle-left-sidebar" => this.toggle_left_dock(cx),
+                    "app:toggle-left-sidebar" => this.toggle_sidebar(cx),
                     _ => {}
                 }
             }))
@@ -1510,7 +1510,7 @@ impl Render for WebWorkspace {
                     .relative()
                                         .flex()
                     .on_drag_move(cx.listener(|this, event: &DragMoveEvent<DockResizeDrag>, _, cx| {
-                        this.dock_width = tft_app::ui::workspace_dock_width_at(
+                        this.dock_width = tft_app::ui::workspace_sidebar_width_at(
                             f32::from(event.event.position.x),
                             f32::from(event.bounds.origin.x),
                             f32::from(event.bounds.size.width),
@@ -1524,7 +1524,7 @@ impl Render for WebWorkspace {
                         cx.notify();
                     }))
                     .when(dock_visible, |layout| {
-                        let dock = tft_app::ui::workspace_dock_shell(
+                        let dock = tft_app::ui::workspace_sidebar_shell(
                             px(dock_width),
                             dock_header,
                             dock_panel,
@@ -1555,7 +1555,7 @@ impl Render for WebWorkspace {
                                             cx.listener(|this, _, _, cx| {
                                                 cx.stop_propagation();
                                                 this.narrow_dock_open = false;
-                                                this.set_left_dock_visible(false, cx);
+                                                this.set_sidebar_visible(false, cx);
                                             }),
                                         ),
                                 ))
@@ -1597,7 +1597,7 @@ impl Render for WebWorkspace {
                                                             if narrow_viewport {
                                                                 this.narrow_dock_open = true;
                                                             }
-                                                            this.set_left_dock_visible(true, cx);
+                                                            this.set_sidebar_visible(true, cx);
                                                         },
                                                     )),
                                                 ),

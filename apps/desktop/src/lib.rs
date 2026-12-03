@@ -14,7 +14,7 @@ mod chooser;
 mod clipboard_extra;
 mod control;
 mod copy_results;
-mod explorer;
+mod files;
 mod export_modals;
 mod file_menu;
 mod graph;
@@ -278,7 +278,7 @@ pub fn bind_all_keys(cx: &mut App, registry: &CommandRegistry) {
     graph::bind_keys(cx);
     canvas::view::bind_keys(cx);
     pdf::view::bind_keys(cx);
-    explorer::bind_keys(cx);
+    files::bind_keys(cx);
     file_menu::bind_keys(cx);
     settings::bind_keys(cx);
     prompt::bind_keys(cx);

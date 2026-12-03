@@ -67,9 +67,9 @@ pub use workspace::{
     insert_tab_at_boundary, normalized_split_position, place_new_tab, push_history_entry,
     selection_step, split_dimensions_at, subpath_offset, tab_close_action_available,
     tab_close_action_keeps, transfer_tab_between_strips, update_history_entry_state,
-    ClosedTabHistory, FileOperationRequest, HistoryDirection, HistoryEntry, Layout, LeftTab,
+    ClosedTabHistory, FileOperationRequest, HistoryDirection, HistoryEntry, Layout, SidebarTab,
     SplitDirection, Tab, TabCloseAction, TabDragSource, TabGroup, TabTransferOutcome, ViewMode,
-    WorkspaceDockState, WorkspaceModel,
+    WorkspaceSidebarState, WorkspaceModel,
 };
 
 pub use tft_cache as cache;
@@ -90,7 +90,7 @@ pub use tft_suggest as suggest_core;
 pub use tft_text as text;
 
 pub mod design;
-pub mod explorer;
+pub mod file_tree;
 pub mod remote;
 pub mod search_results;
 pub mod vault;

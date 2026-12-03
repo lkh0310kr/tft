@@ -92,8 +92,8 @@ impl WebWorkspace {
                         .tree
                         .visible_index(path)
                         .and_then(|index| self.tree.row(index).map(|row| row.key.clone()));
-                    self.model.dock.show(LeftTab::Files);
-                    self.set_left_dock_visible(true, cx);
+                    self.model.sidebar.show(SidebarTab::Files);
+                    self.set_sidebar_visible(true, cx);
                     self.emit_workspace_state(cx);
                 }
             }

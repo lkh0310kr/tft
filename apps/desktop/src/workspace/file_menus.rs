@@ -117,8 +117,8 @@ impl Workspace {
         self.open_file_menu(path, position, cx);
     }
 
-    /// What a pick on that menu does: the handlers the explorer's events
-    /// already route to, plus the two rows the explorer's menu has no twin
+    /// What a pick on that menu does: the handlers the Files events
+    /// already route to, plus the two rows the Files menu has no twin
     /// of, plus the editor menu's own rows.
     pub(super) fn file_menu_pick(
         &mut self,
@@ -157,7 +157,7 @@ impl Workspace {
             Pick::SplitRight => self.split(SplitDirection::Vertical, window, cx),
             Pick::SplitDown => self.split(SplitDirection::Horizontal, window, cx),
             // "Delete file" on the view header's menu: the same prompt the
-            // Files view's Delete raises. The explorer's own menu is not
+            // Files view's Delete raises. The Files menu is not
             // drawn here, so this is the one path that reaches it.
             Pick::Delete => {
                 if !path.is_empty() {
@@ -249,7 +249,7 @@ impl Workspace {
             },
         ))
     }
-    /// The explorer menu's "Copy path": the vault-relative path, the one the app
+    /// The Files menu's "Copy path": the vault-relative path, the one the app
     /// speaks. Silent, as Obsidian shows no notice for it.
     pub(super) fn copy_path(&mut self, path: &str, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(path.to_string()));
@@ -266,7 +266,7 @@ impl Workspace {
         )));
     }
 
-    /// The explorer menu's "Open in default app": one command per platform, no crate.
+    /// The Files menu's "Open in default app": one command per platform, no crate.
     /// The child is spawned and let go; only a spawn failure is reported.
     pub(super) fn open_in_default_app(&mut self, path: &str, cx: &mut Context<Self>) {
         let Some(state) = self.vault_session.state.clone() else {
@@ -327,13 +327,13 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.leave_search_field(window, cx);
-        self.left_dock.set_visible(true);
-        self.explorer
+        self.sidebar.set_visible(true);
+        self.files
             .update(cx, |e, cx| e.reveal_and_focus(path, window, cx));
         cx.notify();
     }
 
-    /// The explorer menu's "Search in folder": scoped with `path:`; the trailing slash
+    /// The Files menu's "Search in folder": scoped with `path:`; the trailing slash
     /// keeps `Notes/` from matching `Notes archive/`.
     pub(super) fn search_in_folder(
         &mut self,

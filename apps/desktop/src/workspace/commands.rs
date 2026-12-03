@@ -1,6 +1,6 @@
 use super::attachments::download_modal;
 use super::{
-    FocusExplorer, GoBack, GoForward, MainView, Modal, OpenCommandPalette, OpenGraph, OpenSearch,
+    FocusFiles, GoBack, GoForward, MainView, Modal, OpenCommandPalette, OpenGraph, OpenSearch,
     ToggleMode, TreeActivate, TreeDown, TreeLeft, TreeRight, TreeUp, ViewMode, Workspace,
 };
 use crate::editor::Editor;
@@ -374,8 +374,8 @@ pub fn bind_keys(cx: &mut App, registry: &CommandRegistry) {
     ]);
     let into_tree = Some("Workspace && !Browser && !Editor && !TextInput && !Explorer && !Menu");
     cx.bind_keys([
-        KeyBinding::new("tab", FocusExplorer, into_tree),
-        KeyBinding::new("shift-tab", FocusExplorer, into_tree),
+        KeyBinding::new("tab", FocusFiles, into_tree),
+        KeyBinding::new("shift-tab", FocusFiles, into_tree),
     ]);
     // The Tags, All properties and Outline trees: arrows walk and fold,
     // Enter and Space act like a click. Home, End, Escape, F2 and Delete are not theirs.
@@ -679,14 +679,14 @@ impl Workspace {
             "app:go-forward" => self.go_forward(&GoForward, window, cx),
             "app:open-settings" => self.open_settings_menu_from_button(window, cx),
             "app:toggle-left-sidebar" => {
-                self.left_dock.toggle();
-                if !self.left_dock.visible {
+                self.sidebar.toggle();
+                if !self.sidebar.visible {
                     self.leave_search_field(window, cx);
                     // Hiding the dock unmounts the tree, and a row holding the
                     // keyboard would then reach nothing -- not even the hotkey
                     // that brings the dock back. A breadcrumb click leaves the
                     // keyboard on a row, so hand it to the main area first.
-                    if self.explorer.focus_handle(cx).is_focused(window) {
+                    if self.files.focus_handle(cx).is_focused(window) {
                         self.focus_main(window, cx);
                     }
                 }
@@ -694,16 +694,16 @@ impl Workspace {
             }
             "file-explorer:open" => {
                 self.leave_search_field(window, cx);
-                self.left_dock.set_visible(true);
-                self.explorer.update(cx, |e, cx| e.focus_tree(window, cx));
+                self.sidebar.set_visible(true);
+                self.files.update(cx, |e, cx| e.focus_tree(window, cx));
                 cx.notify();
             }
             "file-explorer:reveal-active-file" => match self.active_group_state.current.clone() {
                 Some(current) => self.reveal_in_navigation(&current, window, cx),
                 None => {
                     self.leave_search_field(window, cx);
-                    self.left_dock.set_visible(true);
-                    self.explorer.update(cx, |e, cx| e.focus_tree(window, cx));
+                    self.sidebar.set_visible(true);
+                    self.files.update(cx, |e, cx| e.focus_tree(window, cx));
                     cx.notify();
                 }
             },
@@ -794,7 +794,7 @@ impl Workspace {
                 }
             }
             // The file menu's rows for the active file: Copy path, Copy full path,
-            // Open in default app, Show in explorer. The menu is silent, but each
+            // Open in default app, Show in system explorer. The menu is silent, but each
             // command reports what it copied.
             "workspace:copy-path" => {
                 if let Some(current) = self.active_group_state.current.clone() {

@@ -3,7 +3,7 @@
 use super::vault_state::RenameOutcome;
 use super::{basename, plural, VaultState, ViewMode, Workspace};
 use crate::canvas::CanvasView;
-use crate::explorer;
+use crate::files;
 use crate::prompt::Prompt;
 use crate::prompt::{PromptAction, PromptButton, PromptSpec};
 use crate::settings::SettingChange;
@@ -329,7 +329,7 @@ impl Workspace {
         if allowed.is_err() {
             return;
         }
-        self.explorer.update(cx, |e, cx| e.end_rename(cx));
+        self.files.update(cx, |e, cx| e.end_rename(cx));
         self.rename_with_links(&from, &to, window, cx);
     }
 
@@ -377,7 +377,7 @@ impl Workspace {
         let to = {
             let vault = state.vault();
             let is_folder = vault.absolute(path).is_dir();
-            if !explorer::drop_moves(path, is_folder, folder) {
+            if !files::drop_moves(path, is_folder, folder) {
                 return;
             }
             let name = path.rsplit('/').next().unwrap_or(path);
@@ -530,7 +530,7 @@ impl Workspace {
                 } else {
                     self.after_changes(changes, cx);
                 }
-                self.explorer.update(cx, |e, cx| e.reveal_folder(&copy, cx));
+                self.files.update(cx, |e, cx| e.reveal_folder(&copy, cx));
                 cx.notify();
             }
             Ok((copy, changes)) => {
@@ -600,7 +600,7 @@ impl Workspace {
                         self.prompt.pending = None;
                         self.close_modal(window, cx);
                         self.refresh_vault_views(cx);
-                        self.explorer.update(cx, |e, cx| e.reveal_folder(&path, cx));
+                        self.files.update(cx, |e, cx| e.reveal_folder(&path, cx));
                         self.report(format!("Created folder {path}"), cx);
                     }
                     Err(err) => self.prompt.view.update(cx, |p, cx| p.set_error(err, cx)),
@@ -783,7 +783,7 @@ impl Workspace {
         };
         self.after_changes(outcome.changes, cx);
         if let Some(current) = self.active_group_state.current.clone() {
-            self.explorer.update(cx, |e, cx| e.follow(&current, cx));
+            self.files.update(cx, |e, cx| e.follow(&current, cx));
         }
         let notice = match (links, skipped) {
             (None, None) => None,

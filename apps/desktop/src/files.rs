@@ -1,5 +1,5 @@
-//! The Files view. `FileTree` is the pure model; `FileExplorer` draws one
-//! element per visible row and reports actions as [`ExplorerEvent`]. Rows
+//! The Files view. `FileTree` is the pure model; `FilesView` draws one
+//! element per visible row and reports actions as [`FilesEvent`]. Rows
 //! rename in place; F2/Delete and the file menu act on the focused row.
 
 use crate::assets::icon;
@@ -17,12 +17,12 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
-pub use tft_app::explorer::{
+pub use tft_app::file_tree::{
     display_name, drop_folder, drop_moves, kind_name, move_into_label, FileTree, SortOrder,
 };
 
 actions!(
-    explorer,
+    files,
     [
         FocusUp,
         FocusDown,
@@ -39,9 +39,9 @@ actions!(
 );
 
 /// Key bindings for the tree; called once at startup. The context is the
-/// explorer's own, beneath the workspace's.
+/// Files view's own, beneath the workspace's.
 pub fn bind_keys(cx: &mut App) {
-    let ctx = Some("Explorer");
+    let ctx = Some("Files");
     cx.bind_keys([
         KeyBinding::new("up", FocusUp, ctx),
         KeyBinding::new("down", FocusDown, ctx),
@@ -129,7 +129,7 @@ impl Render for FileGhost {
 /// The folder a drop over a row lands in: a folder row is its own target,
 /// a file row its folder's (`""` at the root), which is what Obsidian
 /// washed when a file was held over a file row (`s02`, `s03`).
-pub enum ExplorerEvent {
+pub enum FilesEvent {
     Open(String),
     /// The pointer came onto a file's row (`over`) or left it: the row's
     /// bounds anchor the page preview.
@@ -194,11 +194,11 @@ pub enum ExplorerEvent {
     LeaveFocus,
 }
 
-/// The [`ExplorerEvent`] a menu row's pick stands for, on the row the menu
-/// was opened on. `None` for a pick the explorer's menus never offer
+/// The [`FilesEvent`] a menu row's pick stands for, on the row the menu
+/// was opened on. `None` for a pick the Files menus never offer
 /// ([`Pick::RevealInNavigation`] is the Backlinks pane's).
-fn event_for(pick: Pick, target: &Target) -> Option<ExplorerEvent> {
-    use ExplorerEvent as E;
+fn event_for(pick: Pick, target: &Target) -> Option<FilesEvent> {
+    use FilesEvent as E;
     let path = || target.path().to_string();
     // Creation and folder search act on the folder the row stands for; a
     // file row stands for the folder that holds it, which is what a context
@@ -226,7 +226,7 @@ fn event_for(pick: Pick, target: &Target) -> Option<ExplorerEvent> {
         Pick::NewFolder => E::NewFolder { parent: folder() },
         Pick::NewCanvas => E::NewCanvas { folder: folder() },
         Pick::SearchInFolder => E::SearchInFolder(folder()),
-        // "Reveal file in navigation" reveals *in* the explorer, the tab
+        // "Reveal file in navigation" reveals *in* the Files view, the tab
         // rows are the tab header's, the splits are the view header's, and the rest are the editor menu's rows,
         // which act on the editor.
         Pick::RevealInNavigation
@@ -252,9 +252,9 @@ fn event_for(pick: Pick, target: &Target) -> Option<ExplorerEvent> {
     })
 }
 
-pub struct FileExplorer {
+pub struct FilesView {
     tree: FileTree,
-    selection: tft_app::explorer::TreeSelection,
+    selection: tft_app::file_tree::TreeSelection,
     active: Option<String>,
     scroll: UniformListScrollHandle,
     menu: Option<Menu>,
@@ -294,17 +294,17 @@ struct RowEdit {
     layout: Option<inline_field::Layout>,
 }
 
-impl Focusable for FileExplorer {
+impl Focusable for FilesView {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
         self.focus_handle.clone()
     }
 }
 
-impl EventEmitter<ExplorerEvent> for FileExplorer {}
+impl EventEmitter<FilesEvent> for FilesView {}
 
-impl FileExplorer {
-    pub fn new(cx: &mut Context<Self>) -> FileExplorer {
-        FileExplorer {
+impl FilesView {
+    pub fn new(cx: &mut Context<Self>) -> FilesView {
+        FilesView {
             tree: FileTree::default(),
             selection: Default::default(),
             active: None,
@@ -472,7 +472,7 @@ impl FileExplorer {
             self.tree.toggle(&row.path);
             cx.notify();
         } else {
-            cx.emit(ExplorerEvent::Open(row.path));
+            cx.emit(FilesEvent::Open(row.path));
         }
     }
 
@@ -488,18 +488,18 @@ impl FileExplorer {
     }
 
     fn leave_tree(&mut self, _: &LeaveTree, _: &mut Window, cx: &mut Context<Self>) {
-        cx.emit(ExplorerEvent::LeaveFocus);
+        cx.emit(FilesEvent::LeaveFocus);
     }
 
     fn rename_focused(&mut self, _: &RenameFocused, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(row) = self.focused_ix().and_then(|ix| self.tree.row(ix).cloned()) {
-            cx.emit(ExplorerEvent::Rename(row.path));
+            cx.emit(FilesEvent::Rename(row.path));
         }
     }
 
     fn delete_focused(&mut self, _: &DeleteFocused, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(row) = self.focused_ix().and_then(|ix| self.tree.row(ix).cloned()) {
-            cx.emit(ExplorerEvent::Delete(row.path));
+            cx.emit(FilesEvent::Delete(row.path));
         }
     }
 
@@ -581,7 +581,7 @@ impl FileExplorer {
         self.drop_claim = None;
         if let Some(folder) = target {
             if drop_moves(&drag.path, drag.folder, &folder) {
-                cx.emit(ExplorerEvent::MoveInto {
+                cx.emit(FilesEvent::MoveInto {
                     path: drag.path.clone(),
                     folder,
                 });
@@ -707,7 +707,7 @@ impl FileExplorer {
             cx.notify();
         } else {
             self.focused = Some(row.path.clone());
-            cx.emit(ExplorerEvent::Open(row.path));
+            cx.emit(FilesEvent::Open(row.path));
         }
     }
 
@@ -752,13 +752,13 @@ impl FileExplorer {
     }
 
     /// The file menu over the row (or the empty space) it was opened on; a
-    /// pick becomes the [`ExplorerEvent`] the workspace acts on.
+    /// pick becomes the [`FilesEvent`] the workspace acts on.
     fn render_menu(&mut self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
         let menu = self.menu.as_ref()?;
         let theme = cx.global::<Theme>().clone();
         let target = menu.target.clone();
         let focus = self.menu_focus.handle.clone();
-        // The explorer sits at the window's left, so its submenus open to
+        // The Files view sits at the window's left, so its submenus open to
         // the right; no window is at hand here and none is needed.
         Some(file_menu::render(
             menu,
@@ -804,8 +804,8 @@ impl FileExplorer {
         selection_color.a = if theme.dark { 0.35 } else { 0.25 };
         let field = canvas(
             move |bounds, window, cx| {
-                let explorer = read_entity.read(cx);
-                let edit = explorer.renaming.as_ref();
+                let view = read_entity.read(cx);
+                let edit = view.renaming.as_ref();
                 let text: SharedString = match edit {
                     Some(edit) => edit.editing.field.text().to_string().into(),
                     None => name.clone(),
@@ -832,8 +832,8 @@ impl FileExplorer {
                 );
                 let layout =
                     inline_field::paint(prepaint, bounds, selection_color, caret_color, window, cx);
-                paint_entity.update(cx, |explorer, _| {
-                    if let Some(edit) = explorer.renaming.as_mut() {
+                paint_entity.update(cx, |view, _| {
+                    if let Some(edit) = view.renaming.as_mut() {
                         edit.layout = Some(layout);
                     }
                 });
@@ -944,7 +944,7 @@ impl FileExplorer {
                         move |over, anchor, modifiers, _, cx| {
                             let path = path.clone();
                             this.update(cx, |_, cx| {
-                                cx.emit(ExplorerEvent::Hover {
+                                cx.emit(FilesEvent::Hover {
                                     path,
                                     over,
                                     anchor,
@@ -1036,10 +1036,10 @@ impl FileExplorer {
 
 /// Enter and Escape in a row being renamed. Enter only *reports* the name:
 /// the workspace owns the validator and the link rewrite, and closes the
-/// field with [`FileExplorer::end_rename`] once the rename has happened.
+/// field with [`FilesView::end_rename`] once the rename has happened.
 /// Escape leaves the name as it was and the row keeps the focus ring, which
 /// is what the 2026-10-25 pass saw.
-impl inline_field::Host for FileExplorer {
+impl inline_field::Host for FilesView {
     fn editing(&mut self) -> Option<&mut inline_field::Editing> {
         self.renaming.as_mut().map(|edit| &mut edit.editing)
     }
@@ -1048,7 +1048,7 @@ impl inline_field::Host for FileExplorer {
         let Some(edit) = self.renaming.as_ref() else {
             return;
         };
-        cx.emit(ExplorerEvent::RenameTo {
+        cx.emit(FilesEvent::RenameTo {
             path: edit.path.clone(),
             name: edit.editing.field.text().trim().to_string(),
         });
@@ -1063,7 +1063,7 @@ impl inline_field::Host for FileExplorer {
 /// [`inline_field`]'s, shared with the view header's title field. The
 /// handler is registered by the label's own element against the field's own
 /// focus handle, so it only ever sees text meant for that row.
-impl EntityInputHandler for FileExplorer {
+impl EntityInputHandler for FilesView {
     fn text_for_range(
         &mut self,
         range_utf16: Range<usize>,
@@ -1163,7 +1163,7 @@ impl EntityInputHandler for FileExplorer {
     }
 }
 
-impl Render for FileExplorer {
+impl Render for FilesView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let count = self.tree.len();
         // An open menu holds the keyboard, so Escape reaches it first; a
@@ -1194,7 +1194,7 @@ impl Render for FileExplorer {
                 )
             })
             .when(!renaming, |d| {
-                d.key_context("Explorer").track_focus(&self.focus_handle)
+                d.key_context("Files").track_focus(&self.focus_handle)
             });
         root.on_action(cx.listener(Self::focus_up))
             .on_action(cx.listener(Self::focus_down))
@@ -1251,33 +1251,33 @@ mod menu_tests {
     use super::*;
 
     /// The path an event acts on. The match is exhaustive on purpose: a new
-    /// [`ExplorerEvent`] will not compile until it says which row it carries,
+    /// [`FilesEvent`] will not compile until it says which row it carries,
     /// which is what keeps a menu from ever acting on the wrong one.
-    fn payload(event: &ExplorerEvent) -> Option<&str> {
+    fn payload(event: &FilesEvent) -> Option<&str> {
         match event {
-            ExplorerEvent::Open(p)
-            | ExplorerEvent::OpenInNewTab(p)
-            | ExplorerEvent::Rename(p)
-            | ExplorerEvent::Move(p)
-            | ExplorerEvent::Duplicate(p)
-            | ExplorerEvent::Delete(p)
-            | ExplorerEvent::OpenToRight(p)
-            | ExplorerEvent::OpenInNewWindow(p)
-            | ExplorerEvent::CopyPath(p)
-            | ExplorerEvent::CopyAbsolutePath(p)
-            | ExplorerEvent::OpenInDefaultApp(p)
-            | ExplorerEvent::ShowInSystemExplorer(p)
-            | ExplorerEvent::SearchInFolder(p) => Some(p),
-            ExplorerEvent::NewNote { folder } | ExplorerEvent::NewCanvas { folder } => Some(folder),
-            ExplorerEvent::NewFolder { parent } => Some(parent),
-            ExplorerEvent::RenameTo { path, .. } | ExplorerEvent::MoveInto { path, .. } => {
+            FilesEvent::Open(p)
+            | FilesEvent::OpenInNewTab(p)
+            | FilesEvent::Rename(p)
+            | FilesEvent::Move(p)
+            | FilesEvent::Duplicate(p)
+            | FilesEvent::Delete(p)
+            | FilesEvent::OpenToRight(p)
+            | FilesEvent::OpenInNewWindow(p)
+            | FilesEvent::CopyPath(p)
+            | FilesEvent::CopyAbsolutePath(p)
+            | FilesEvent::OpenInDefaultApp(p)
+            | FilesEvent::ShowInSystemExplorer(p)
+            | FilesEvent::SearchInFolder(p) => Some(p),
+            FilesEvent::NewNote { folder } | FilesEvent::NewCanvas { folder } => Some(folder),
+            FilesEvent::NewFolder { parent } => Some(parent),
+            FilesEvent::RenameTo { path, .. } | FilesEvent::MoveInto { path, .. } => {
                 Some(path)
             }
-            ExplorerEvent::LeaveFocus | ExplorerEvent::Hover { .. } => None,
+            FilesEvent::LeaveFocus | FilesEvent::Hover { .. } => None,
         }
     }
 
-    /// Every row of the explorer's three menus has an event, and the event
+    /// Every row of the Files three menus has an event, and the event
     /// carries the folder or file the menu was opened on -- the vault root
     /// for the empty space -- so a menu can never act on the wrong row.
     #[test]
@@ -1312,10 +1312,10 @@ mod menu_tests {
         }
     }
 
-    /// The one pick the explorer never offers is the one it has no event
-    /// for: "Reveal file in navigation" reveals *in* the explorer.
+    /// The one pick Files never offers is the one it has no event
+    /// for: "Reveal file in navigation" reveals *in* the Files view.
     #[test]
-    fn reveal_in_navigation_is_not_an_explorer_event() {
+    fn reveal_in_navigation_is_not_a_files_event() {
         assert!(event_for(Pick::RevealInNavigation, &Target::File("Plan.md".into())).is_none());
     }
 }

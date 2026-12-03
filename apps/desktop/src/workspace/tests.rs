@@ -1,7 +1,7 @@
 //! Workspace integration and serialization regression tests.
 
 use super::*;
-use crate::explorer::kind_name;
+use crate::files::kind_name;
 
 /// A tab a link opens goes right after the active one, and with
 /// "Always focus new tabs" off it is a tab holding the file that has

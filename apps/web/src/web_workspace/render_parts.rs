@@ -41,8 +41,8 @@ impl WebWorkspace {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.activate_group(group_id, cx);
                         this.tree.reveal(&path);
-                        this.model.dock.show(LeftTab::Files);
-                        this.set_left_dock_visible(true, cx);
+                        this.model.sidebar.show(SidebarTab::Files);
+                        this.set_sidebar_visible(true, cx);
                     }))
                     .into_any_element()
                 })
@@ -69,7 +69,7 @@ impl WebWorkspace {
             .flex_col()
             .child(
                 tft_app::ui::workspace_tab_strip_shell(theme)
-                    .when(!self.model.dock.visible && active_group, |strip| {
+                    .when(!self.model.sidebar.visible && active_group, |strip| {
                         strip.child(
                             tft_app::ui::icon_button_with_id(
                                 SharedString::from(format!("pane-sidebar-restore-{group_id}")),
@@ -78,7 +78,7 @@ impl WebWorkspace {
                                 theme,
                             )
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.set_left_dock_visible(true, cx);
+                                this.set_sidebar_visible(true, cx);
                             })),
                         )
                     })
@@ -586,7 +586,7 @@ impl WebWorkspace {
                         if keystroke.key == "\\"
                             && (keystroke.modifiers.platform || keystroke.modifiers.control)
                         {
-                            this.toggle_left_dock(cx);
+                            this.toggle_sidebar(cx);
                             cx.stop_propagation();
                         }
                     }))

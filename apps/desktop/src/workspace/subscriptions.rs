@@ -5,7 +5,7 @@ use crate::canvas::{CanvasEvent, CanvasView};
 use crate::chooser::{Chooser, ChooserEvent};
 use crate::copy_results::{CopyResults, CopyResultsEvent};
 use crate::editor::{Editor, EditorEvent};
-use crate::explorer::{ExplorerEvent, FileExplorer};
+use crate::files::{FilesEvent, FilesView};
 use crate::export_modals::{ImageExport, ImageExportEvent, PdfExport, PdfExportEvent};
 use crate::file_menu;
 use crate::graph::{GraphEvent, GraphView};
@@ -21,7 +21,7 @@ use tft_app::FileOperationRequest;
 
 /// Connects every Workspace-owned view and panel entity to the Workspace event handlers.
 pub(super) fn workspace_subscriptions(
-    explorer: &Entity<FileExplorer>,
+    files: &Entity<FilesView>,
     search: &Entity<SearchPane>,
     switcher: &Entity<QuickSwitcher>,
     command_palette: &Entity<CommandPalette>,
@@ -68,53 +68,53 @@ pub(super) fn workspace_subscriptions(
             }
         }),
         cx.subscribe_in(
-            explorer,
+            files,
             window,
-            |this, _, event: &ExplorerEvent, window, cx| match event {
-                ExplorerEvent::Open(path) => {
+            |this, _, event: &FilesEvent, window, cx| match event {
+                FilesEvent::Open(path) => {
                     // A row's click or Enter hands the keyboard to the note it opened.
                     this.open_file(path.clone(), None, cx);
                     this.focus_main(window, cx);
                 }
-                ExplorerEvent::OpenInNewTab(path) => {
+                FilesEvent::OpenInNewTab(path) => {
                     this.open_link_in_new_tab(path.clone(), None, cx)
                 }
-                ExplorerEvent::NewNote { folder } => this.dispatch_file_operation(
+                FilesEvent::NewNote { folder } => this.dispatch_file_operation(
                     FileOperationRequest::CreateNote {
                         parent: folder.clone(),
                     },
                     window,
                     cx,
                 ),
-                ExplorerEvent::NewFolder { parent } => this.start_new_folder(parent, window, cx),
+                FilesEvent::NewFolder { parent } => this.start_new_folder(parent, window, cx),
                 // Obsidian renames a tree row on the row, not in a
                 // dialog, and F2 and the menu's "Rename..." both do it
                 // (the 2026-10-25 pass, steps `s09` and `s11`).
-                ExplorerEvent::Rename(path) => {
+                FilesEvent::Rename(path) => {
                     let path = path.clone();
-                    this.explorer.update(cx, |e, cx| e.start_rename(&path, cx));
+                    this.files.update(cx, |e, cx| e.start_rename(&path, cx));
                 }
-                ExplorerEvent::RenameTo { path, name } => {
+                FilesEvent::RenameTo { path, name } => {
                     this.commit_row_rename(path.clone(), name, window, cx)
                 }
-                ExplorerEvent::Move(path) => this.start_move(path, window, cx),
-                ExplorerEvent::MoveInto { path, folder } => {
+                FilesEvent::Move(path) => this.start_move(path, window, cx),
+                FilesEvent::MoveInto { path, folder } => {
                     this.drop_into_folder(path, folder, window, cx)
                 }
-                ExplorerEvent::Duplicate(path) => this.duplicate(path, cx),
-                ExplorerEvent::Delete(path) => this.start_delete(path, window, cx),
-                ExplorerEvent::NewCanvas { folder } => this.new_canvas(folder, cx),
-                ExplorerEvent::OpenToRight(path) => this.open_to_right(path.clone(), window, cx),
-                ExplorerEvent::OpenInNewWindow(path) => {
+                FilesEvent::Duplicate(path) => this.duplicate(path, cx),
+                FilesEvent::Delete(path) => this.start_delete(path, window, cx),
+                FilesEvent::NewCanvas { folder } => this.new_canvas(folder, cx),
+                FilesEvent::OpenToRight(path) => this.open_to_right(path.clone(), window, cx),
+                FilesEvent::OpenInNewWindow(path) => {
                     this.open_path_in_new_window(path.clone(), window, cx)
                 }
-                ExplorerEvent::CopyPath(path) => this.copy_path(path, cx),
-                ExplorerEvent::CopyAbsolutePath(path) => this.copy_absolute_path(path, cx),
-                ExplorerEvent::OpenInDefaultApp(path) => this.open_in_default_app(path, cx),
-                ExplorerEvent::ShowInSystemExplorer(path) => this.show_in_system_explorer(path, cx),
-                ExplorerEvent::SearchInFolder(folder) => this.search_in_folder(folder, window, cx),
-                ExplorerEvent::LeaveFocus => this.focus_main(window, cx),
-                ExplorerEvent::Hover {
+                FilesEvent::CopyPath(path) => this.copy_path(path, cx),
+                FilesEvent::CopyAbsolutePath(path) => this.copy_absolute_path(path, cx),
+                FilesEvent::OpenInDefaultApp(path) => this.open_in_default_app(path, cx),
+                FilesEvent::ShowInSystemExplorer(path) => this.show_in_system_explorer(path, cx),
+                FilesEvent::SearchInFolder(folder) => this.search_in_folder(folder, window, cx),
+                FilesEvent::LeaveFocus => this.focus_main(window, cx),
+                FilesEvent::Hover {
                     path,
                     over,
                     anchor,
@@ -239,8 +239,8 @@ pub(super) fn workspace_subscriptions(
                     // the sidebar hidden. Show it there too: the row is
                     // selected and scrolled into view, while the keyboard
                     // stays on the note that just opened.
-                    this.left_dock.set_visible(true);
-                    this.explorer.update(cx, |e, cx| e.reveal(&path, cx));
+                    this.sidebar.set_visible(true);
+                    this.files.update(cx, |e, cx| e.reveal(&path, cx));
                     cx.notify();
                 }
                 SwitcherEvent::Close => this.close_modal(window, cx),

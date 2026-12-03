@@ -80,7 +80,7 @@ pub const FORBIDDEN_NAME_CHARS: &[char] = &['*', '"', '\\', '/', '<', '>', ':', 
 /// dialog the user typed into.
 pub const MAX_NAME_BYTES: usize = 255;
 
-/// Validates a note title the way the explorer's rename does.
+/// Validates a note title the way the File tree's rename does.
 pub fn validate_file_name(name: &str) -> Result<(), &'static str> {
     if name.trim().is_empty() {
         return Err("File name cannot be empty.");

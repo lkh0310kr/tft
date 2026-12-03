@@ -185,7 +185,7 @@ impl WebWorkspace {
                         .and_then(|tab| tab.node);
                 }
             }
-            model.dock.visible = state
+            model.sidebar.visible = state
                 .get("leftVisible")
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(true);
@@ -194,9 +194,9 @@ impl WebWorkspace {
                 .and_then(serde_json::Value::as_f64)
                 .map(|width| width.clamp(150.0, 600.0) as f32)
                 .unwrap_or(dock_width);
-            model.dock.tab = match state.get("leftTab").and_then(serde_json::Value::as_str) {
-                Some("search") => LeftTab::Search,
-                _ => LeftTab::Files,
+            model.sidebar.tab = match state.get("leftTab").and_then(serde_json::Value::as_str) {
+                Some("search") => SidebarTab::Search,
+                _ => SidebarTab::Files,
             };
             if let Some(order) = state
                 .get("sortOrder")
@@ -465,9 +465,9 @@ impl WebWorkspace {
                             "editor:open-link-in-new-split" => {
                                 this.follow_editor_link(false, true, window, cx)
                             }
-                            "file-explorer:open" => this.open_file_explorer(false, window, cx),
+                            "file-explorer:open" => this.open_files(false, window, cx),
                             "file-explorer:reveal-active-file" => {
-                                this.open_file_explorer(true, window, cx)
+                                this.open_files(true, window, cx)
                             }
                             "file-explorer:new-file" => this.request_new_note(cx),
                             "file-explorer:new-folder" => {
@@ -487,7 +487,7 @@ impl WebWorkspace {
                                     cx.emit(WebWorkspaceEvent::DeleteFileRequested { path });
                                 }
                             }
-                            "app:toggle-left-sidebar" => this.toggle_left_dock(cx),
+                            "app:toggle-left-sidebar" => this.toggle_sidebar(cx),
                             _ => {}
                         }
                         cx.notify();
@@ -571,8 +571,8 @@ impl WebWorkspace {
                         if this.selected_search_hit.take().is_some() {
                             this.selected_search_match = None;
                             cx.notify();
-                        } else if this.model.dock.tab == LeftTab::Search {
-                            this.model.dock.select(LeftTab::Files);
+                        } else if this.model.sidebar.tab == SidebarTab::Search {
+                            this.model.sidebar.select(SidebarTab::Files);
                             cx.notify();
                             this.emit_workspace_state(cx);
                         }

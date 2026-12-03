@@ -1771,7 +1771,7 @@ impl CanvasView {
             // (Obsidian shows the page's title there, which it fetched).
             let label = match node.kind {
                 NodeType::File => node.file.as_deref().map(|f| {
-                    crate::explorer::display_name(f.rsplit('/').next().unwrap_or(f)).to_string()
+                    crate::files::display_name(f.rsplit('/').next().unwrap_or(f)).to_string()
                 }),
                 NodeType::Link => node.url.clone(),
                 _ => None,

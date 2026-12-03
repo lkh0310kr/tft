@@ -4,7 +4,7 @@ use super::empty_tab::{empty_tab_actions, EmptyAction};
 use super::file_menu;
 use super::tab_strip::TabTitle;
 use super::{context_names, Commands, MainView, Modal, PendingOp, Tab, ViewMode, Workspace};
-use crate::explorer::kind_name;
+use crate::files::kind_name;
 use gpui::{App, Context, Window};
 use serde_json::{json, Map, Value};
 use std::path::{Component, Path, PathBuf};
@@ -68,7 +68,7 @@ impl Workspace {
     }
 
     /// The open vault's files, for the socket's `list_files`: the same list
-    /// the explorer is built from, under `folder` when one is given.
+    /// the Files view is built from, under `folder` when one is given.
     pub fn list_vault_files(&self, folder: Option<&str>) -> Vec<Value> {
         let Some(state) = self.vault_session.state.as_ref() else {
             return Vec::new();
@@ -226,10 +226,10 @@ impl Workspace {
         });
 
         let mut left = Map::new();
-        left.insert("visible".into(), json!(self.left_dock.visible));
-        left.insert("width".into(), json!(self.left_dock.width));
+        left.insert("visible".into(), json!(self.sidebar.visible));
+        left.insert("width".into(), json!(self.sidebar.width));
         left.insert("tab".into(), json!("files"));
-        left.insert("explorer".into(), self.explorer.read(cx).describe(rows));
+        left.insert("files".into(), self.files.read(cx).describe(rows));
         left.insert("search".into(), self.search.read(cx).describe(rows, cx));
 
         // Whether the graph is on screen is the shell's to say; the view

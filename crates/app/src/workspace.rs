@@ -119,7 +119,7 @@ pub fn tab_display_name(file_name: &str) -> &str {
         {
             stem
         }
-        _ => crate::explorer::display_name(file_name),
+        _ => crate::file_tree::display_name(file_name),
     }
 }
 
@@ -240,28 +240,28 @@ pub fn subpath_offset(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LeftTab {
+pub enum SidebarTab {
     Files,
     Search,
 }
 
 /// Platform-neutral state and transitions for the workspace's left dock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WorkspaceDockState {
+pub struct WorkspaceSidebarState {
     pub visible: bool,
-    pub tab: LeftTab,
+    pub tab: SidebarTab,
 }
 
-impl Default for WorkspaceDockState {
+impl Default for WorkspaceSidebarState {
     fn default() -> Self {
         Self {
             visible: true,
-            tab: LeftTab::Files,
+            tab: SidebarTab::Files,
         }
     }
 }
 
-impl WorkspaceDockState {
+impl WorkspaceSidebarState {
     pub fn set_visible(&mut self, visible: bool) {
         self.visible = visible;
     }
@@ -271,12 +271,12 @@ impl WorkspaceDockState {
         self.visible
     }
 
-    pub fn show(&mut self, tab: LeftTab) {
+    pub fn show(&mut self, tab: SidebarTab) {
         self.tab = tab;
         self.visible = true;
     }
 
-    pub fn select(&mut self, tab: LeftTab) {
+    pub fn select(&mut self, tab: SidebarTab) {
         self.tab = tab;
     }
 }
@@ -1141,7 +1141,7 @@ pub struct WorkspaceModel {
     pub groups: Vec<TabGroup>,
     pub layout: Layout,
     pub active_group: u64,
-    pub dock: WorkspaceDockState,
+    pub sidebar: WorkspaceSidebarState,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1157,7 +1157,7 @@ impl WorkspaceModel {
             groups: vec![TabGroup::new(id, mode)],
             layout: Layout::split(SplitDirection::Vertical, vec![Layout::Group(id)]),
             active_group: id,
-            dock: WorkspaceDockState::default(),
+            sidebar: WorkspaceSidebarState::default(),
         }
     }
 

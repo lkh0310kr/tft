@@ -1,6 +1,6 @@
 use super::{Changes, VaultState, Workspace};
 use crate::editor::Editor;
-use crate::explorer::FileTree;
+use crate::files::FileTree;
 use crate::reading;
 use crate::settings::{self, SettingChange};
 use crate::theme::Theme;
@@ -422,7 +422,7 @@ impl Workspace {
             FileTree::new(vault.files(), vault.folders(), show_unsupported)
         };
         let vault_name = state.vault().name();
-        self.explorer.update(cx, |e, cx| {
+        self.files.update(cx, |e, cx| {
             e.set_vault_name(vault_name);
             e.set_tree(tree, cx)
         });

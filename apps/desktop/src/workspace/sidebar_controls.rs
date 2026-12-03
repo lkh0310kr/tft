@@ -5,40 +5,40 @@ use super::Workspace;
 use crate::theme::Theme;
 use gpui::{prelude::*, px, Context, FocusHandle, Focusable, Pixels, Window};
 use std::ops::{Deref, DerefMut};
-use tft_app::{place_new_tab, Tab, ViewMode, WorkspaceDockState};
+use tft_app::{place_new_tab, Tab, ViewMode, WorkspaceSidebarState};
 
 /// State for the Files dock's visibility, sizing, and keyboard focus.
-pub(super) struct DockState {
+pub(super) struct SidebarState {
     pub(super) focus: FocusHandle,
     pub(super) keyboard: bool,
-    pub(super) common: WorkspaceDockState,
+    pub(super) common: WorkspaceSidebarState,
     pub(super) width: f64,
     /// The inner edge is being dragged: keep the handle accent-coloured while
     /// the pointer is over the editor and hover no longer reaches it.
     pub(super) dragging: bool,
 }
 
-impl DockState {
+impl SidebarState {
     pub(super) fn new(focus: FocusHandle, width: f64) -> Self {
         Self {
             focus,
             keyboard: false,
-            common: WorkspaceDockState::default(),
+            common: WorkspaceSidebarState::default(),
             width,
             dragging: false,
         }
     }
 }
 
-impl Deref for DockState {
-    type Target = WorkspaceDockState;
+impl Deref for SidebarState {
+    type Target = WorkspaceSidebarState;
 
     fn deref(&self) -> &Self::Target {
         &self.common
     }
 }
 
-impl DerefMut for DockState {
+impl DerefMut for SidebarState {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.common
     }
@@ -46,7 +46,7 @@ impl DerefMut for DockState {
 
 /// The payload of a sidebar resize: which dock's inner edge is being dragged.
 #[derive(Debug, Clone)]
-pub(super) struct DockDrag {
+pub(super) struct SidebarDrag {
     pub(super) left: bool,
 }
 
@@ -102,8 +102,8 @@ impl Workspace {
     /// A sidebar's resize handle: the 3 px strip on its inner edge, accent-coloured on
     /// hover and while it is being dragged.
     pub(super) fn dock_handle(&self, left: bool, theme: &Theme) -> gpui::Stateful<gpui::Div> {
-        let dragging = self.left_dock.dragging;
-        crate::ui::workspace_dock_resize_handle(
+        let dragging = self.sidebar.dragging;
+        crate::ui::workspace_sidebar_resize_handle(
             if left {
                 "left-dock-handle"
             } else {
@@ -113,7 +113,7 @@ impl Workspace {
             dragging,
             theme,
         )
-        .on_drag(DockDrag { left }, |_, _, _, cx| cx.new(|_| NoDragPreview))
+        .on_drag(SidebarDrag { left }, |_, _, _, cx| cx.new(|_| NoDragPreview))
     }
 
     /// A sidebar handle dragged: the dock follows the pointer between a header row's
@@ -129,13 +129,13 @@ impl Workspace {
         let row = f64::from(f32::from(bounds.size.width));
         if left {
             let origin = f64::from(f32::from(bounds.origin.x));
-            self.left_dock.width = f64::from(crate::ui::workspace_dock_width_at(
+            self.sidebar.width = f64::from(crate::ui::workspace_sidebar_width_at(
                 x as f32,
                 origin as f32,
                 row as f32,
             ));
         }
-        self.left_dock.dragging = true;
+        self.sidebar.dragging = true;
         cx.notify();
     }
 }

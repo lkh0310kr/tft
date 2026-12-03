@@ -13,7 +13,7 @@
 //! Search state remains in this session and is not restored from workspace layout.
 
 use crate::assets::icon;
-use crate::explorer::SortOrder;
+use crate::files::SortOrder;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
 use crate::ui::{focus_ring, menu, menu_item, toggle, tooltip};

@@ -1,6 +1,6 @@
 //! Desktop Workspace focus and typed-text routing.
 
-use super::{FocusExplorer, MainView, Modal, Workspace};
+use super::{FocusFiles, MainView, Modal, Workspace};
 use gpui::{App, Context, FocusHandle, Focusable, Window};
 
 /// The Workspace root focus handle and a pending request to refocus its main view.
@@ -22,20 +22,20 @@ impl Workspace {
     /// Tab from the main area: the keyboard goes into the Files tree, the
     /// way Zed's sidebar takes a tab stop. The tree's own Tab binding hands
     /// it back. Nothing happens with the sidebar hidden or a modal up.
-    pub(super) fn focus_explorer_action(
+    pub(super) fn focus_files_action(
         &mut self,
-        _: &FocusExplorer,
+        _: &FocusFiles,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.overlay.modal != Modal::None
             || self.file_menu_state.menu.is_some()
-            || !self.left_dock.visible
+            || !self.sidebar.visible
         {
             return;
         }
         self.leave_search_field(window, cx);
-        self.explorer.update(cx, |e, cx| e.focus_tree(window, cx));
+        self.files.update(cx, |e, cx| e.focus_tree(window, cx));
         cx.notify();
     }
 
@@ -226,7 +226,7 @@ impl Workspace {
     /// A name for whatever has focus, for the state dump and to decide
     /// where typed text goes. Only handles this shell can reach are named
     /// by handle; the find panel's two fields belong to the editor, which
-    /// is asked. `explorer` never comes back: the file tree's rows are
+    /// is asked. `files` never comes back: the file tree's rows are
     /// painted without a focus handle, so the keyboard is never in it.
     pub fn focus_name(&self, window: &Window, cx: &App) -> &'static str {
         // Settings has a window of its own, so its focus is not this
@@ -298,8 +298,8 @@ impl Workspace {
         {
             return "terminal";
         }
-        if self.explorer.focus_handle(cx).is_focused(window) {
-            return "explorer";
+        if self.files.focus_handle(cx).is_focused(window) {
+            return "files";
         }
         if self.focus.handle.is_focused(window) {
             return "workspace";
@@ -322,10 +322,10 @@ impl Workspace {
     ) -> Result<(), String> {
         // The tree is in the left dock, not the main area: showing the
         // dock's Files tab is what puts its handle on screen.
-        if name == "explorer" {
+        if name == "files" || name == "explorer" {
             self.leave_search_field(window, cx);
-            self.left_dock.set_visible(true);
-            self.explorer.update(cx, |e, cx| e.focus_tree(window, cx));
+            self.sidebar.set_visible(true);
+            self.files.update(cx, |e, cx| e.focus_tree(window, cx));
             cx.notify();
             return Ok(());
         }

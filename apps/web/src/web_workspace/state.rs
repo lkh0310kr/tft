@@ -60,7 +60,7 @@ impl WebWorkspace {
             ),
             ("files", JsValue::from_f64(self.vault.files().len() as f64)),
             ("groups", JsValue::from_f64(self.model.groups.len() as f64)),
-            ("dockVisible", JsValue::from_bool(self.model.dock.visible)),
+            ("dockVisible", JsValue::from_bool(self.model.sidebar.visible)),
             (
                 "lastAction",
                 JsValue::from_str(self.last_web_action.as_str()),
@@ -115,9 +115,9 @@ impl WebWorkspace {
                 ViewMode::Terminal => "terminal",
                 ViewMode::Browser => "browser",
             });
-            let left_tab = match self.model.dock.tab {
-                LeftTab::Files => "files",
-                LeftTab::Search => "search",
+            let left_tab = match self.model.sidebar.tab {
+                SidebarTab::Files => "files",
+                SidebarTab::Search => "search",
             };
             let last_link = self.last_link_event.clone();
             let vault_text = active
@@ -147,7 +147,7 @@ impl WebWorkspace {
             let _ = js_sys::Reflect::set(
                 &state,
                 &JsValue::from_str("leftVisible"),
-                &JsValue::from_bool(self.model.dock.visible),
+                &JsValue::from_bool(self.model.sidebar.visible),
             );
             let _ = js_sys::Reflect::set(
                 &state,
@@ -234,9 +234,9 @@ impl WebWorkspace {
                 "tabs": tabs_value(group),
             })).collect::<Vec<_>>(),
             "layout": web_layout_value(&self.model.layout),
-            "leftVisible": self.model.dock.visible,
+            "leftVisible": self.model.sidebar.visible,
             "dockWidth": self.dock_width,
-            "leftTab": match self.model.dock.tab { LeftTab::Files => "files", LeftTab::Search => "search" },
+            "leftTab": match self.model.sidebar.tab { SidebarTab::Files => "files", SidebarTab::Search => "search" },
             "sortOrder": self.tree.sort().as_str(),
             "recentFiles": self.recent_files,
             "expandedFolders": self.tree.expanded_folders(),

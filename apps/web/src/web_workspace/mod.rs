@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tft_app::command_palette::{CommandPalette, PaletteEvent};
 use tft_app::editor::Editor;
-use tft_app::explorer::{FileTree, SortOrder};
+use tft_app::file_tree::{FileTree, SortOrder};
 use tft_app::pdf::view::PdfView;
 use tft_app::reading::{
     self, EmbedSource, PropertyItemRemoved, ReadingEvent, ReadingView, TaskToggled,
@@ -30,7 +30,7 @@ use tft_app::reading::{
 use tft_app::text_input::{InputEvent, TextInput};
 use tft_app::theme::Theme;
 use tft_app::{
-    BackendObjectId, FileMeta, FileOperationRequest, Layout, LeftTab, NodeId, NodeKind,
+    BackendObjectId, FileMeta, FileOperationRequest, Layout, SidebarTab, NodeId, NodeKind,
     SplitDirection, Tab, TabGroup, VaultData, ViewMode, WorkspaceModel,
 };
 use tft_cache::LinkResolver;
@@ -186,7 +186,7 @@ pub struct WebWorkspace {
     pdf_errors: HashMap<NodeId, String>,
     vault: VaultData,
     tree: FileTree,
-    tree_selection: tft_app::explorer::TreeSelection,
+    tree_selection: tft_app::file_tree::TreeSelection,
     tree_focus: FocusHandle,
     tree_focused_key: Option<String>,
     file_tree_context_menu: Option<FileTreeContextMenu>,

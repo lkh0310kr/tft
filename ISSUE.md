@@ -21,6 +21,8 @@ Tags: [Workspace], [TreeView], [Markdown], [Terminal], [Browser], [Canvas], [Gra
 5. [ETC] Radial Tree Explorer
 6. [Code] Graph, Canvas, Editor 등 Feature 모듈화 고찰
 7. 이미지 삽입 시 기본 저장 경로 설정 기능 - 모든 설정은 파일 기반으로 할까?
+8. spell 기능(crate) 삭제했었는데 docs랑 코드에 남아있는 문제
+9. reopen해도 terminal session alive
 
 ---
 

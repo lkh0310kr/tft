@@ -39,7 +39,7 @@ impl RadialFolder {
 }
 
 /// Builds the stable folder/note tree and event-index path map used by the
-/// optional radial explorer in both native and Web hosts.
+/// optional Radial tree in both native and Web hosts.
 pub fn radial_tree_data(
     vault_name: &str,
     folders: &[String],
@@ -740,7 +740,7 @@ pub fn kind_name(kind: FileKind) -> &'static str {
     }
 }
 
-/// A file's name without its extension, for the explorer's rows: Obsidian
+/// A file's name without its extension, for the File tree's rows: Obsidian
 /// shows every file bare and tags the ones that are not Markdown.
 fn stem(file_name: &str) -> &str {
     match file_name.rsplit_once('.') {

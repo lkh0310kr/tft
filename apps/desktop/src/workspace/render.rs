@@ -1,4 +1,4 @@
-use super::dock_controls::DockDrag;
+use super::sidebar_controls::SidebarDrag;
 use super::group_layout::DividerDrag;
 use super::release_notes;
 use super::tab_drag::{measure_for_drag, DragPart, DropZone, NoDragPreview, TabDrag};
@@ -641,7 +641,7 @@ impl Render for Workspace {
                 this.save_incoming(&editor, incoming, window, cx)
             });
         }
-        self.left_dock.keyboard = self.left_dock.focus.is_focused(window);
+        self.sidebar.keyboard = self.sidebar.focus.is_focused(window);
         let corners = frame.corners;
         // The desktop's scheme: a vault on `theme: "system"` follows it.
         let system_dark = matches!(
@@ -717,19 +717,19 @@ impl Render for Workspace {
         let mac = frame.mac_frame();
         // A pane whose plugin is off has no tab, so it cannot be the one
         // showing.
-        let left_body: gpui::AnyElement = self.explorer.clone().into_any_element();
+        let left_body: gpui::AnyElement = self.files.clone().into_any_element();
         let index_progress = self
             .vault_session
             .state
             .as_ref()
             .and_then(|state| state.index_progress());
-        let dock_width = tft_app::ui::workspace_dock_width_for_viewport(
-            self.left_dock.width as f32,
+        let dock_width = tft_app::ui::workspace_sidebar_width_for_viewport(
+            self.sidebar.width as f32,
             f32::from(window.bounds().size.width),
         );
-        let left = crate::ui::workspace_dock_shell(
+        let left = crate::ui::workspace_sidebar_shell(
             px(dock_width.unwrap_or(0.)),
-            crate::ui::workspace_dock_header(&theme)
+            crate::ui::workspace_sidebar_header(&theme)
                 // Past the traffic lights on macOS, where this header
                 // is the window's top-left corner.
                 .pl(px(8. + frame.left_space()))
@@ -770,7 +770,7 @@ impl Render for Workspace {
         let notices = self.render_notices(None, px(30.), &theme, cx);
         let preview = self.render_hover_preview(None, &theme, window, cx);
 
-        let left_visible = self.left_dock.visible && dock_width.is_some();
+        let left_visible = self.sidebar.visible && dock_width.is_some();
         // A modal owns the keyboard while it is up, the way an Obsidian
         // modal's own keymap scope keeps app hotkeys from firing behind it.
         // gpui's key contexts nest rather than replace — the overlay is a
@@ -805,7 +805,7 @@ impl Render for Workspace {
                     .on_action(cx.listener(Self::open_search_action))
                     .on_action(cx.listener(Self::open_graph_action))
                     .on_action(cx.listener(Self::open_command_palette_action))
-                    .on_action(cx.listener(Self::focus_explorer_action))
+                    .on_action(cx.listener(Self::focus_files_action))
                     .on_action(cx.listener(Self::run_command_action))
             })
             .relative()
@@ -826,12 +826,12 @@ impl Render for Workspace {
                     .flex_row()
                     .flex_1()
                     .overflow_hidden()
-                    .on_drag_move(cx.listener(|this, e: &DragMoveEvent<DockDrag>, _, cx| {
+                    .on_drag_move(cx.listener(|this, e: &DragMoveEvent<SidebarDrag>, _, cx| {
                         let left = e.drag(cx).left;
                         this.drag_dock(left, e.bounds, e.event.position, cx);
                     }))
-                    .on_drop(cx.listener(|this, _: &DockDrag, _, cx| {
-                        this.left_dock.dragging = false;
+                    .on_drop(cx.listener(|this, _: &SidebarDrag, _, cx| {
+                        this.sidebar.dragging = false;
                         cx.notify();
                     }))
                     .on_drop(cx.listener(|this, _: &DividerDrag, _, cx| {
@@ -841,8 +841,8 @@ impl Render for Workspace {
                     .on_mouse_up(
                         MouseButton::Left,
                         cx.listener(|this, _, _, cx| {
-                            if this.left_dock.dragging || this.divider_drag_state.active.is_some() {
-                                this.left_dock.dragging = false;
+                            if this.sidebar.dragging || this.divider_drag_state.active.is_some() {
+                                this.sidebar.dragging = false;
                                 this.divider_drag_state.active = None;
                                 cx.notify();
                             }

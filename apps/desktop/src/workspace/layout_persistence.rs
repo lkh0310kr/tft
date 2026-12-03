@@ -144,7 +144,7 @@ impl Workspace {
                 self.groups[ix].state.active_tab = tab;
             }
             // Every group's views filled, the active one last so its note is what the
-            // explorer and graph follow.
+            // Files and graph follow.
             let mut order = Vec::new();
             self.layout_tree.groups(&mut order);
             for w in &self.windows {
@@ -172,7 +172,7 @@ impl Workspace {
                 .and_then(Value::as_bool)
                 .unwrap_or(false)
         };
-        self.left_dock.set_visible(!collapsed("left"));
+        self.sidebar.set_visible(!collapsed("left"));
         // A dock's `width` is where its handle was last dragged; a fresh vault has 300,
         // and nothing below the minimum is believed.
         let width = |dock: &str| {
@@ -180,10 +180,10 @@ impl Workspace {
                 .get(dock)
                 .and_then(|d| d.get("width"))
                 .and_then(Value::as_f64)
-                .filter(|w| *w >= super::dock_controls::MIN_SIDEBAR_WIDTH)
+                .filter(|w| *w >= super::sidebar_controls::MIN_SIDEBAR_WIDTH)
         };
         if let Some(w) = width("left") {
-            self.left_dock.width = w;
+            self.sidebar.width = w;
         }
         self.layout_persistence.snapshot = Some(layout);
     }
@@ -290,7 +290,7 @@ impl Workspace {
         }
         object.insert("active".into(), active_id);
         {
-            let (dock, visible, width) = ("left", self.left_dock.visible, self.left_dock.width);
+            let (dock, visible, width) = ("left", self.sidebar.visible, self.sidebar.width);
             if let Some(d) = object.get_mut(dock).and_then(Value::as_object_mut) {
                 if visible {
                     d.shift_remove("collapsed");

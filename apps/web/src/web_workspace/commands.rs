@@ -327,14 +327,14 @@ impl WebWorkspace {
             .update(cx, |editor, cx| editor.table_command(command, window, cx));
     }
 
-    pub(super) fn open_file_explorer(
+    pub(super) fn open_files(
         &mut self,
         reveal_active: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.model.dock.show(LeftTab::Files);
-        self.set_left_dock_visible(true, cx);
+        self.model.sidebar.show(SidebarTab::Files);
+        self.set_sidebar_visible(true, cx);
         if reveal_active {
             if let Some(path) = self.current_path().map(str::to_owned) {
                 self.tree.reveal(&path);

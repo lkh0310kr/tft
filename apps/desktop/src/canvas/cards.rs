@@ -3,7 +3,7 @@
 //! with every size scaled by the canvas zoom.
 
 use crate::assets::icon;
-use crate::explorer::display_name;
+use crate::files::display_name;
 use crate::reading::model::{build_section, build_with, EmbedKind, Model, RBlock, Segment};
 use crate::reading::view::{LinkHandler, ReadingHost, Renderer, ToggleHandler};
 use crate::reading::{EmbedSource, LinkTarget, TaskMarker};

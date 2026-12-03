@@ -118,9 +118,9 @@ impl Workspace {
     ) -> gpui::Div {
         let menu = self.render_vault_menu(theme, window, cx);
         let theme_menu = self.render_theme_menu(theme, cx);
-        crate::ui::workspace_dock_footer(theme)
+        crate::ui::workspace_sidebar_footer(theme)
             .child(
-                crate::ui::workspace_dock_profile_button(
+                crate::ui::workspace_sidebar_profile_button(
                     "vault-switcher",
                     self.vault_session.name.clone(),
                     theme,

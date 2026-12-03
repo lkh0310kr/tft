@@ -103,9 +103,9 @@ pub fn menu_box_with_submenu<V: 'static>(
 /// Obsidian's `data-section` on a menu item. Items are grouped by it in the
 /// order below, and a separator is drawn wherever the section changes — which
 /// is how the captured menus get their separators without any being written
-/// down one at a time ([[Specification#The file explorer's context menus]]).
+/// down one at a time ([[Specification#The Files context menu]]).
 /// [`Section::Danger`] takes **two**: Obsidian emits an empty section before
-/// it, and both explorer menus were captured with the two consecutive
+/// it, and both Files menus were captured with the two consecutive
 /// separators that leaves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Section {
@@ -437,8 +437,8 @@ pub fn items(target: &Target) -> Vec<Item> {
         // plain list.
         Target::File(_) | Target::Folder(_) | Target::Blank => tree_items(target),
         // The 2026-10-22 probe read this menu's labels and separators off a
-        // Links row but not its icons, so these are the explorer's for the
-        // same labels. "Reveal file in navigation" has no explorer twin;
+        // Links row but not its icons, so these are the Files menus' for the
+        // same labels. "Reveal file in navigation" has no Files twin;
         // `folder-open` is a guess marked OBSERVE until a probe reads it.
         Target::Linked(_) => vec![
             item("Open in new tab", "file-plus", S::Open, P::OpenInNewTab),

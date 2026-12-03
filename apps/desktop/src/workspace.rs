@@ -4,7 +4,7 @@
 use crate::canvas::CanvasView;
 use crate::chooser::Chooser;
 use crate::copy_results::CopyResults;
-use crate::explorer::FileExplorer;
+use crate::files::FilesView;
 use crate::export_modals::{ImageExport, PdfExport};
 use crate::file_menu::{self, Pick};
 use crate::graph::GraphView;
@@ -72,8 +72,8 @@ use commands::CommandState;
 pub use commands::{bind_keys, Commands};
 #[allow(unused_imports)]
 pub(super) use commands::{ACTIVE_FILE_ONLY, EDITOR_ONLY, RUNNABLE};
-mod dock_controls;
-use dock_controls::DockState;
+mod sidebar_controls;
+use sidebar_controls::SidebarState;
 mod document_folds;
 use document_folds::FoldStoreState;
 mod document_session;
@@ -156,7 +156,7 @@ actions!(
         OpenSearch,
         OpenGraph,
         OpenCommandPalette,
-        FocusExplorer
+        FocusFiles
     ]
 );
 
@@ -219,7 +219,7 @@ pub struct Workspace {
     vault_switcher_state: VaultSwitcherState,
     /// Settings view and its separate window lifecycle.
     settings_state: SettingsWindowState,
-    explorer: Entity<FileExplorer>,
+    files: Entity<FilesView>,
     search: Entity<SearchPane>,
     switcher: Entity<QuickSwitcher>,
     /// The command palette (`Mod+Shift+P`).
@@ -250,7 +250,7 @@ pub struct Workspace {
     /// The notes' fold records, kept outside the vault and opened on first use.
     fold_store: FoldStoreState,
     /// Left sidebar state and focus, persisted as the left dock in workspace.json.
-    left_dock: DockState,
+    sidebar: SidebarState,
     /// The workspace-wide graph view. Only one graph leaf is painted at a time;
     /// other groups show a placeholder, so this is intentionally not group-owned.
     graph: Entity<GraphView>,
@@ -301,7 +301,7 @@ impl Focusable for Workspace {
 
 impl Workspace {
     pub fn new(root: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Workspace {
-        let explorer = cx.new(FileExplorer::new);
+        let files = cx.new(FilesView::new);
         let search = cx.new(SearchPane::new);
         let switcher = cx.new(QuickSwitcher::new);
         let command_palette = cx.new(CommandPalette::new);
@@ -318,7 +318,7 @@ impl Workspace {
         let pdf = cx.new(PdfView::new);
         let graph = cx.new(GraphView::new);
         let subscriptions = workspace_subscriptions(
-            &explorer,
+            &files,
             &search,
             &switcher,
             &command_palette,
@@ -359,7 +359,7 @@ impl Workspace {
             vault_session: VaultSessionState::new(),
             vault_switcher_state: VaultSwitcherState::default(),
             settings_state: SettingsWindowState::new(settings.clone()),
-            explorer,
+            files,
             search,
             switcher,
             command_palette,
@@ -376,7 +376,7 @@ impl Workspace {
             overlay: OverlayState::default(),
             command_state: CommandState::default(),
             fold_store: FoldStoreState::default(),
-            left_dock: DockState::new(cx.focus_handle(), SIDEBAR_WIDTH as f64),
+            sidebar: SidebarState::new(cx.focus_handle(), SIDEBAR_WIDTH as f64),
             graph,
             radial_tree: RadialTreeState::default(),
             active_group_state: ActiveGroupState::new(ViewMode::Reading),

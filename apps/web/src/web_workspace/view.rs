@@ -34,7 +34,7 @@ impl WebWorkspace {
             let folders = self.vault.folders();
             let files = self.vault.files();
             let (data, paths) =
-                tft_app::explorer::radial_tree_data(&self.vault_name, &folders, &files);
+                tft_app::file_tree::radial_tree_data(&self.vault_name, &folders, &files);
             let focus = cx.focus_handle();
             let tree = cx
                 .new(|_| RadialTree::new(data, window, focus.clone(), TreeViewOptions::default()));
