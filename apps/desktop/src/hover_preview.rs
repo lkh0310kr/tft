@@ -495,7 +495,7 @@ mod tests {
             assert!(source.requires_mod(&config), "{source:?}");
         }
         let off = PagePreviewConfig {
-            file_explorer: Some(false),
+            files: Some(false),
             tab_header: Some(false),
             graph: Some(false),
             ..PagePreviewConfig::default()

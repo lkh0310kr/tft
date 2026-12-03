@@ -185,7 +185,7 @@ impl Workspace {
             format: state.link_format(),
             markdown_links: false,
         };
-        let slash = state.core_plugin_enabled("slash-command");
+        let slash = true;
         let chrome = crate::gutter::Chrome::default();
         // Every group's views, the active one's among them.
         for group in &self.groups {

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use tft_cache::links::LinkFormat;
 use tft_cache::{index_markdown, note_properties, LinkResolver, MetadataCache};
 use tft_formats::config::{
-    AppConfig, AppearanceConfig, CorePlugins, GraphConfig, Hotkeys, PropertyTypes, SwitcherConfig,
+    AppConfig, AppearanceConfig, GraphConfig, Hotkeys, PropertyTypes, SwitcherConfig,
 };
 use tft_formats::properties::{self as props, Change, Value};
 use tft_text::{find, Cursors, EditKind, LinePrefix, LinkSyntax, Sel, TextBuffer};
@@ -897,11 +897,6 @@ fn every_config_file_is_written_back_byte_identical() {
             &vault,
             &dir,
             "appearance.json",
-        ));
-        checked += usize::from(config_round_trips::<CorePlugins>(
-            &vault,
-            &dir,
-            "core-plugins.json",
         ));
         checked += usize::from(config_round_trips::<GraphConfig>(
             &vault,

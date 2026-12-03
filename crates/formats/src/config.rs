@@ -159,28 +159,6 @@ pub struct Hotkey {
 /// would reorder the whole file the first time TFT saved it.
 pub type Hotkeys = IndexMap<String, Vec<Hotkey>>;
 
-/// `core-plugins.json`. Current builds write a map of id to enabled; older
-/// builds wrote an array of enabled ids. Both are accepted.
-///
-/// The map keeps the file's order: 기준 앱 writes the plugins in its own
-/// registration order, not alphabetically, so a sorted map would rewrite
-/// every line the first time TFT saved the file.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum CorePlugins {
-    Map(IndexMap<String, bool>),
-    List(Vec<String>),
-}
-
-impl CorePlugins {
-    pub fn is_enabled(&self, id: &str) -> bool {
-        match self {
-            CorePlugins::Map(m) => m.get(id).copied().unwrap_or(false),
-            CorePlugins::List(l) => l.iter().any(|x| x == id),
-        }
-    }
-}
-
 /// A color in `graph.json`: alpha plus a packed `0xRRGGBB`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GraphColor {
@@ -475,83 +453,15 @@ pub struct PagePreviewConfig {
     /// "Files".
     #[serde(
         default,
-        rename = "file-explorer",
+        rename = "files",
         skip_serializing_if = "Option::is_none"
     )]
-    pub file_explorer: Option<bool>,
+    pub files: Option<bool>,
     /// "Graph view".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub graph: Option<bool>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
-}
-
-/// A core plugin as the Core plugins tab lists it (names and descriptions
-/// observed in 기준 앱 1.14.4) and whether a fresh vault has it on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CorePlugin {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub description: &'static str,
-    pub default_on: bool,
-}
-
-/// The core plugins in the order the Core plugins tab shows them.
-pub const CORE_PLUGINS: &[CorePlugin] = &[
-    CorePlugin {
-        id: "canvas",
-        name: "Canvas",
-        description: "Arrange and connect notes on an infinite canvas.",
-        default_on: true,
-    },
-    CorePlugin {
-        id: "file-explorer",
-        name: "Files",
-        description: "Browse the files and folders in your vault.",
-        default_on: true,
-    },
-    CorePlugin {
-        id: "graph",
-        name: "Graph view",
-        description: "Visualize the relationships between your notes.",
-        default_on: true,
-    },
-    CorePlugin {
-        id: "page-preview",
-        name: "Page preview",
-        description: "Hover an internal link to preview its content. In editor mode, press Ctrl/Cmd while hovering.",
-        default_on: true,
-    },
-    CorePlugin {
-        id: "switcher",
-        name: "Quick switcher",
-        description: "Jump to other files with your keyboard.",
-        default_on: true,
-    },
-    CorePlugin {
-        id: "global-search",
-        name: "Search",
-        description: "Search for a keyword in all the notes.",
-        default_on: true,
-    },
-    CorePlugin {
-        id: "slash-command",
-        name: "Slash commands",
-        description: "Trigger commands in the editor by using the forward slash key.",
-        default_on: false,
-    },
-];
-
-impl CorePlugins {
-    /// Enabled state from the file, or the fresh-vault default when the
-    /// file does not mention the plugin (list form: only listed ids are on).
-    pub fn is_enabled_or_default(this: Option<&CorePlugins>, plugin: &CorePlugin) -> bool {
-        match this {
-            Some(CorePlugins::Map(m)) => m.get(plugin.id).copied().unwrap_or(plugin.default_on),
-            Some(CorePlugins::List(l)) => l.iter().any(|x| x == plugin.id),
-            None => plugin.default_on,
-        }
-    }
 }
 
 /// `types.json`: property name to type.
@@ -739,56 +649,10 @@ mod tests {
     }
 
     #[test]
-    fn core_plugins_accepts_both_shapes() {
-        let map: CorePlugins =
-            serde_json::from_str(r#"{"file-explorer":true,"graph":false}"#).unwrap();
-        assert!(map.is_enabled("file-explorer"));
-        assert!(!map.is_enabled("graph"));
-        let list: CorePlugins = serde_json::from_str(r#"["file-explorer","graph"]"#).unwrap();
-        assert!(list.is_enabled("graph"));
-        assert!(!list.is_enabled("canvas"));
-    }
-
-    /// The removed core plugins are gone from the list the Core plugins tab
-    /// and the command gate read.
-    #[test]
-    fn removed_core_plugins_are_not_listed() {
-        for id in [
-            "sync",
-            "bases",
-            "note-composer",
-            "command-palette",
-            "file-recovery",
-            "templates",
-            "daily-notes",
-            "audio-recorder",
-            "footnotes",
-            "publish",
-            "random-note",
-            "slides",
-            "webviewer",
-            "word-count",
-            "workspaces",
-            "zk-prefixer",
-            "bookmarks",
-            "backlink",
-        ] {
-            assert!(
-                !CORE_PLUGINS.iter().any(|p| p.id == id),
-                "{id} survived its feature's removal"
-            );
-        }
-    }
-
-    #[test]
     fn switcher_json() {
         let s: SwitcherConfig = serde_json::from_str(r#"{"showAttachments":false}"#).unwrap();
         assert_eq!(s.show_attachments, Some(false));
         assert_eq!(s.show_existing_only, None);
-        let plugin = CORE_PLUGINS.iter().find(|p| p.id == "graph").unwrap();
-        assert!(CorePlugins::is_enabled_or_default(None, plugin));
-        let off: CorePlugins = serde_json::from_str(r#"{"graph":false}"#).unwrap();
-        assert!(!CorePlugins::is_enabled_or_default(Some(&off), plugin));
     }
 
     /// Every core-plugin options file: the keys 기준 앱 1.14.5 writes read
@@ -831,10 +695,10 @@ mod tests {
 
         let preview = round_trip!(
             PagePreviewConfig,
-            r#"{"search":true,"preview":false,"editor":true,"tab-header":false,"file-explorer":true,"properties":false,"bookmarks":true,"outline":false,"graph":false,"someFutureKey":{"nested":[1,2]}}"#
+            r#"{"search":true,"preview":false,"editor":true,"tab-header":false,"files":true,"properties":false,"bookmarks":true,"outline":false,"graph":false,"someFutureKey":{"nested":[1,2]}}"#
         );
         assert_eq!(preview.tab_header, Some(false));
-        assert_eq!(preview.file_explorer, Some(true));
+        assert_eq!(preview.files, Some(true));
         assert_eq!(preview.graph, Some(false));
 
         // A file none of them has ever been written to is all defaults and

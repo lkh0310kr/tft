@@ -215,12 +215,12 @@ pub const RUNNABLE: &[&str] = &[
     "app:open-settings",
     "app:switch-vault",
     "app:toggle-left-sidebar",
-    "file-explorer:open",
-    "file-explorer:reveal-active-file",
-    "file-explorer:new-file",
-    "file-explorer:new-folder",
-    "file-explorer:move-file",
-    "file-explorer:duplicate-file",
+    "files:open",
+    "files:reveal-active-file",
+    "files:new-file",
+    "files:new-folder",
+    "files:move-file",
+    "files:duplicate-file",
     "workspace:edit-file-title",
     "workspace:new-tab",
     "workspace:close",
@@ -692,13 +692,13 @@ impl Workspace {
                 }
                 cx.notify();
             }
-            "file-explorer:open" => {
+            "files:open" => {
                 self.leave_search_field(window, cx);
                 self.sidebar.set_visible(true);
                 self.files.update(cx, |e, cx| e.focus_tree(window, cx));
                 cx.notify();
             }
-            "file-explorer:reveal-active-file" => match self.active_group_state.current.clone() {
+            "files:reveal-active-file" => match self.active_group_state.current.clone() {
                 Some(current) => self.reveal_in_navigation(&current, window, cx),
                 None => {
                     self.leave_search_field(window, cx);
@@ -707,7 +707,7 @@ impl Workspace {
                     cx.notify();
                 }
             },
-            "file-explorer:new-file" => {
+            "files:new-file" => {
                 // Obsidian's "Create new note" goes to a new tab unless the
                 // active one is empty.
                 if self.active_group_state.current.is_some() {
@@ -716,13 +716,13 @@ impl Workspace {
                 // New notes go to the vault folder.
                 self.new_note("", window, cx);
             }
-            "file-explorer:new-folder" => self.start_new_folder("", window, cx),
-            "file-explorer:move-file" => {
+            "files:new-folder" => self.start_new_folder("", window, cx),
+            "files:move-file" => {
                 if let Some(current) = self.active_group_state.current.clone() {
                     self.start_move(&current, window, cx);
                 }
             }
-            "file-explorer:duplicate-file" => {
+            "files:duplicate-file" => {
                 if let Some(current) = self.active_group_state.current.clone() {
                     self.duplicate(&current, cx);
                 }
@@ -915,18 +915,6 @@ impl Workspace {
     pub fn can_run(&self, id: &str, window: &Window, cx: &App) -> bool {
         if !RUNNABLE.contains(&id) {
             return false;
-        }
-        // A command whose core plugin is off is gone from the registry; this only
-        // matters for a direct id.
-        if let Some(plugin) = tft_commands::plugin_of(id) {
-            if !self
-                .vault_session
-                .state
-                .as_ref()
-                .is_none_or(|state| state.core_plugin_enabled(plugin))
-            {
-                return false;
-            }
         }
         // Obsidian's table commands are check callbacks: hidden outside Live Preview
         // and when the command has nothing to do.

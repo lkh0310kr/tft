@@ -12,7 +12,7 @@ use serde::de::DeserializeOwned;
 use std::path::{Path, PathBuf};
 use tft_cache::LinkResolver;
 use tft_formats::config::{
-    merge_config, AppConfig, AppearanceConfig, CanvasConfig, CorePlugins, GraphConfig, Hotkeys,
+    merge_config, AppConfig, AppearanceConfig, CanvasConfig, GraphConfig, Hotkeys,
     PagePreviewConfig, PropertyTypes, SwitcherConfig, DEFAULT_CONFIG_DIR,
 };
 use tft_formats::FileKind;
@@ -481,10 +481,6 @@ impl Vault {
         Ok(self.read_config("hotkeys.json")?.unwrap_or_default())
     }
 
-    pub fn core_plugins(&self) -> Result<Option<CorePlugins>, VaultError> {
-        self.read_config("core-plugins.json")
-    }
-
     pub fn property_types(&self) -> Result<PropertyTypes, VaultError> {
         Ok(self.read_config("types.json")?.unwrap_or_default())
     }
@@ -531,7 +527,7 @@ mod tests {
         fs::write(r.join(".tft/app.json"), r#"{"vimMode":true}"#).unwrap();
         fs::write(
             r.join(".tft/core-plugins.json"),
-            r#"{"file-explorer":true,"graph":true,"canvas":false}"#,
+            r#"{"files":true,"graph":true,"canvas":false}"#,
         )
         .unwrap();
         dir
@@ -559,7 +555,6 @@ mod tests {
             vault.app_config().unwrap().extra["vimMode"],
             serde_json::json!(true)
         );
-        assert!(vault.core_plugins().unwrap().unwrap().is_enabled("graph"));
         assert!(vault.hotkeys().unwrap().is_empty());
         assert!(vault.workspace_json().unwrap().is_none());
         assert_eq!(vault.switcher_config().unwrap().show_attachments, None);

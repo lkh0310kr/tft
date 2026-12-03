@@ -376,7 +376,7 @@ impl WebWorkspace {
                             "app:switch-vault" => {
                                 cx.emit(WebWorkspaceEvent::SwitchVaultRequested);
                             }
-                            "file-explorer:move-file" => {
+                            "files:move-file" => {
                                 if let Some(path) = this.current_path().map(str::to_owned) {
                                     cx.emit(WebWorkspaceEvent::MoveFilePromptRequested { path });
                                 }
@@ -465,19 +465,19 @@ impl WebWorkspace {
                             "editor:open-link-in-new-split" => {
                                 this.follow_editor_link(false, true, window, cx)
                             }
-                            "file-explorer:open" => this.open_files(false, window, cx),
-                            "file-explorer:reveal-active-file" => {
+                            "files:open" => this.open_files(false, window, cx),
+                            "files:reveal-active-file" => {
                                 this.open_files(true, window, cx)
                             }
-                            "file-explorer:new-file" => this.request_new_note(cx),
-                            "file-explorer:new-folder" => {
+                            "files:new-file" => this.request_new_note(cx),
+                            "files:new-folder" => {
                                 cx.emit(WebWorkspaceEvent::FileOperationRequested(
                                     FileOperationRequest::CreateFolder {
                                         parent: String::new(),
                                     },
                                 ));
                             }
-                            "file-explorer:duplicate-file" => {
+                            "files:duplicate-file" => {
                                 if let Some(path) = this.current_path().map(str::to_owned) {
                                     cx.emit(WebWorkspaceEvent::DuplicateFileRequested { path });
                                 }

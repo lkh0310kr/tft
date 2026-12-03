@@ -185,9 +185,6 @@ impl Workspace {
         {
             return;
         }
-        if !state.core_plugin_enabled("page-preview") {
-            return;
-        }
         if pending.source.requires_mod(&state.page_preview())
             && !crate::hover_preview::mod_held(&self.preview_state.model.modifiers)
         {

@@ -34,7 +34,7 @@ pub fn default_hotkeys() -> BTreeMap<&'static str, Vec<Hotkey>> {
     bind(&mut m, "switcher:open", &["Mod"], "P");
     bind(&mut m, "global-search:open", &["Mod", "Shift"], "F");
     bind(&mut m, "graph:open", &["Mod"], "G");
-    bind(&mut m, "file-explorer:new-file", &["Mod"], "N");
+    bind(&mut m, "files:new-file", &["Mod"], "N");
     bind(&mut m, "editor:save-file", &["Mod"], "S");
     bind(&mut m, "editor:open-search", &["Mod"], "F");
     bind(&mut m, "editor:open-search-replace", &["Mod"], "H");
@@ -182,22 +182,6 @@ impl CommandRegistry {
                 }),
             }
         }
-    }
-
-    /// Drops every command that belongs to a core plugin `enabled` says is
-    /// off, so the palette does not list it and no key is bound to it.
-    ///
-    /// Turning a plugin off in Obsidian takes its commands with it; this is
-    /// how the same toggle reaches the palette and the hotkeys at once.
-    pub fn retain_enabled(&mut self, enabled: impl Fn(&str) -> bool) {
-        self.commands
-            .retain(|c| plugin_of(&c.id).is_none_or(&enabled));
-        self.index = self
-            .commands
-            .iter()
-            .enumerate()
-            .map(|(ix, c)| (c.id.clone(), ix))
-            .collect();
     }
 
     pub fn register(&mut self, command: Command) {
@@ -483,22 +467,6 @@ mod tests {
     }
 }
 
-/// The core plugin a command id belongs to, if any.
-///
-/// An id's prefix is its plugin's own id almost everywhere — `graph:open`
-/// is the Graph view plugin's — so the prefix is what this looks up in
-/// [`tft_formats::config::CORE_PLUGINS`]. The exception is the one prefix
-/// belong to the app rather than to a plugin (`app:`, `editor:`,
-/// `workspace:`, `markdown:` and the rest), which answer `None` and are
-/// never taken away.
-pub fn plugin_of(id: &str) -> Option<&'static str> {
-    let prefix = id.split_once(':')?.0;
-    tft_formats::config::CORE_PLUGINS
-        .iter()
-        .find(|p| p.id == prefix)
-        .map(|p| p.id)
-}
-
 #[cfg(test)]
 mod plugin_tests {
     use super::*;
@@ -571,43 +539,11 @@ mod plugin_tests {
             "editor:cycle-list-checklist",
             "editor:set-heading-0",
             "workspace:copy-url",
-            "file-explorer:new-file-in-current-tab",
-            "file-explorer:new-file-in-new-pane",
+            "files:new-file-in-current-tab",
+            "files:new-file-in-new-pane",
         ] {
             assert!(!ids.contains(id), "{id} survived its feature's removal");
         }
     }
 
-    #[test]
-    fn a_command_belongs_to_the_plugin_its_prefix_names() {
-        assert_eq!(plugin_of("graph:open"), Some("graph"));
-        assert_eq!(plugin_of("file-explorer:new-file"), Some("file-explorer"));
-        // The app's own commands belong to no plugin and never go away.
-        assert_eq!(plugin_of("app:go-back"), None);
-        // Removed plugins take their ids with them.
-        assert_eq!(plugin_of("daily-notes:goto-prev"), None);
-        assert_eq!(plugin_of("insert-template"), None);
-        assert_eq!(plugin_of("zk-prefixer"), None);
-        assert_eq!(plugin_of("random-note"), None);
-        assert_eq!(plugin_of("editor:toggle-bold"), None);
-        assert_eq!(plugin_of("workspace:split-vertical"), None);
-        assert_eq!(plugin_of("markdown:add-alias"), None);
-        assert_eq!(plugin_of("no-colon-at-all"), None);
-    }
-
-    #[test]
-    fn a_disabled_plugin_takes_its_commands_with_it() {
-        let mut reg = CommandRegistry::with_known_ids();
-        let before = reg.iter().count();
-        assert!(reg.get("graph:open").is_some());
-        reg.retain_enabled(|id| id != "graph");
-        assert!(reg.get("graph:open").is_none(), "graph commands stayed");
-        assert!(reg.get("app:go-back").is_some(), "an app command went");
-        assert!(reg.iter().count() < before);
-        // The index still answers for what is left.
-        let ids: Vec<String> = reg.iter().map(|c| c.id.clone()).collect();
-        for id in ids {
-            assert_eq!(reg.get(&id).map(|g| g.id.clone()), Some(id));
-        }
-    }
 }

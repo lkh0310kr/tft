@@ -19,7 +19,7 @@ impl Source {
         match self {
             Self::Reading => config.preview.unwrap_or(false),
             Self::Editor => config.editor.unwrap_or(true),
-            Self::Files => config.file_explorer.unwrap_or(true),
+            Self::Files => config.files.unwrap_or(true),
             Self::TabHeader => config.tab_header.unwrap_or(true),
             Self::Graph => config.graph.unwrap_or(true),
         }

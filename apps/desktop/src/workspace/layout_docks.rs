@@ -40,7 +40,7 @@ pub(crate) fn default_dock_json(current: Option<&str>, tab: usize) -> Value {
         })
     };
     let children = vec![leaf(
-        "file-explorer",
+        "files",
         json!({"showSearch": false, "searchQuery": ""}),
         "lucide-folder-closed",
         "Files",

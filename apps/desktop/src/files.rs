@@ -323,7 +323,7 @@ impl FilesView {
     }
 
     /// Gives the tree the keyboard, on the row it had, else the open file's
-    /// row, else the first row: what `file-explorer:open` and Tab do.
+    /// row, else the first row: what `files:open` and Tab do.
     pub fn focus_tree(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.end_rename(cx);
         if self.focused_ix().is_none() {
@@ -341,7 +341,7 @@ impl FilesView {
     }
 
     /// Expands to `path`, puts the focus ring on its row and gives the tree
-    /// the keyboard: `file-explorer:reveal-active-file`.
+    /// the keyboard: `files:reveal-active-file`.
     pub fn reveal_and_focus(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.end_rename(cx);
         self.reveal(path, cx);
@@ -1237,7 +1237,7 @@ impl Render for FilesView {
                     }))
                     .on_drop(cx.listener(|this, drag: &FileDrag, _, cx| this.dropped(drag, cx)))
                     .child(
-                        uniform_list("file-explorer", count, cx.processor(Self::render_rows))
+                        uniform_list("files", count, cx.processor(Self::render_rows))
                             .track_scroll(&self.scroll)
                             .size_full(),
                     ),

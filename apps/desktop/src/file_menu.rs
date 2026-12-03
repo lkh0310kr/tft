@@ -915,7 +915,7 @@ pub fn render<V: 'static>(
             return None;
         }
         let id = match pick {
-            Pick::NewNote => Some("file-explorer:new-file"),
+            Pick::NewNote => Some("files:new-file"),
             Pick::Rename => Some("workspace:edit-file-title"),
             _ => None,
         }?;

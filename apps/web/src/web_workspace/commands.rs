@@ -393,7 +393,7 @@ impl WebWorkspace {
             "editor:open-search-replace",
             "editor:context-menu",
             "editor:focus",
-            "file-explorer:move-file",
+            "files:move-file",
             "open-with-default-app:open",
             "open-with-default-app:show",
             "editor:toggle-bold",
@@ -454,11 +454,11 @@ impl WebWorkspace {
             "editor:fold-less",
             "editor:add-cursor-above",
             "editor:add-cursor-below",
-            "file-explorer:open",
-            "file-explorer:reveal-active-file",
-            "file-explorer:new-file",
-            "file-explorer:new-folder",
-            "file-explorer:duplicate-file",
+            "files:open",
+            "files:reveal-active-file",
+            "files:new-file",
+            "files:new-folder",
+            "files:duplicate-file",
             "app:delete-file",
             "app:toggle-left-sidebar",
         ];
@@ -489,7 +489,7 @@ impl WebWorkspace {
                 "workspace:copy-path" => has_document,
                 "canvas:new-file" => true,
                 "app:switch-vault" => true,
-                "file-explorer:move-file" => has_document,
+                "files:move-file" => has_document,
                 "editor:context-menu" => can_edit_markdown,
                 "editor:focus" => has_document,
                 "open-with-default-app:open" | "open-with-default-app:show" => active_tab
@@ -549,10 +549,10 @@ impl WebWorkspace {
                 "graph:open-local" => active_tab
                     .and_then(|tab| tab.path.as_deref())
                     .is_some_and(|path| self.vault.lookup(path).is_ok()),
-                "file-explorer:reveal-active-file" => {
+                "files:reveal-active-file" => {
                     active_tab.and_then(|tab| tab.path.as_deref()).is_some()
                 }
-                "file-explorer:duplicate-file" | "app:delete-file" => has_document,
+                "files:duplicate-file" | "app:delete-file" => has_document,
                 "editor:open-search"
                 | "editor:open-search-replace"
                 | "editor:follow-link"
@@ -717,7 +717,7 @@ pub(super) const WEB_COMMANDS: &[&str] = &[
     "editor:toggle-checklist-status",
     "editor:toggle-comments",
     "editor:toggle-italics",
-    "file-explorer:new-file",
+    "files:new-file",
     "global-search:open",
     "graph:open",
     "markdown:add-metadata-property",

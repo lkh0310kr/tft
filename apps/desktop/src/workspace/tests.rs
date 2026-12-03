@@ -556,7 +556,7 @@ fn the_empty_tab_offers_references_four_pills() {
     let commands: Vec<&str> = actions.iter().map(|a| a.command).collect();
     assert_eq!(
         commands,
-        ["file-explorer:new-file", "canvas:new-file", "switcher:open"]
+        ["files:new-file", "canvas:new-file", "switcher:open"]
     );
     // Each pill runs its command, so each has to be one the workspace
     // will actually run.
@@ -567,21 +567,6 @@ fn the_empty_tab_offers_references_four_pills() {
             action.command
         );
     }
-}
-
-/// A pill whose command the registry does not have is not drawn: the
-/// registry holds the commands of the core plugins that are on, so
-/// turning Canvas off takes "New canvas" with it rather than leaving a
-/// pill that does nothing.
-#[test]
-fn a_pill_for_a_disabled_plugin_is_left_out() {
-    let mut registry = CommandRegistry::with_known_ids();
-    registry.retain_enabled(|plugin| plugin != "canvas");
-    let labels: Vec<&str> = empty_tab::empty_tab_actions(&registry)
-        .iter()
-        .map(|a| a.label)
-        .collect();
-    assert_eq!(labels, ["New note", "Go to file"]);
 }
 
 /// The status text is not hidden on an empty tab: with one active
@@ -963,7 +948,7 @@ fn a_docks_current_tab_is_the_leaf_current_tab_points_at() {
             "type": "tabs",
             "currentTab": 1,
             "children": [
-                {"type": "leaf", "state": {"type": "file-explorer"}},
+                {"type": "leaf", "state": {"type": "files"}},
                 {"type": "leaf", "state": {"type": "search"}},
             ],
         }]},

@@ -8,7 +8,7 @@ use tft_commands::{hotkey_label, CommandRegistry};
 /// What an empty tab offers, in Obsidian's order: element id, pill label and command.
 /// What must match is the text and that each pill runs the command it names.
 pub(super) const EMPTY_TAB_ACTIONS: [(&str, &str, &str); 3] = [
-    ("empty-new-note", "New note", "file-explorer:new-file"),
+    ("empty-new-note", "New note", "files:new-file"),
     ("empty-new-canvas", "New canvas", "canvas:new-file"),
     ("empty-go-to-file", "Go to file", "switcher:open"),
 ];

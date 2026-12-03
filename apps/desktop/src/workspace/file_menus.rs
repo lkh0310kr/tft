@@ -318,7 +318,7 @@ impl Workspace {
         .detach();
     }
 
-    /// The file menu's "Reveal file in navigation", and `file-explorer:reveal-active-file`:
+    /// The file menu's "Reveal file in navigation", and `files:reveal-active-file`:
     /// show Files expanded to `path`, ring its row and give it the keyboard.
     pub(super) fn reveal_in_navigation(
         &mut self,

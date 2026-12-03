@@ -280,11 +280,6 @@ impl VaultState {
         self.property_types.read().expect("property types lock")
     }
 
-    // Every core plugin is on; `core-plugins.json` is not read.
-    pub fn core_plugin_enabled(&self, _id: &str) -> bool {
-        true
-    }
-
     pub fn app(&self) -> RwLockReadGuard<'_, AppConfig> {
         self.app.read().unwrap_or_else(|e| e.into_inner())
     }

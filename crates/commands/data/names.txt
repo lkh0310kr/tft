@@ -58,10 +58,10 @@ app:open-file	Open file from outside the vault...
 window:zoom-in	Zoom in
 window:zoom-out	Zoom out
 window:reset-zoom	Reset zoom
-file-explorer:new-file	Create new note
+files:new-file	Create new note
 open-with-default-app:open	Open in default app
-file-explorer:move-file	Move current file to another folder
-file-explorer:duplicate-file	Make a copy of the current file
+files:move-file	Move current file to another folder
+files:duplicate-file	Make a copy of the current file
 open-with-default-app:show	Show in system explorer
 editor:toggle-source	Toggle Live Preview/Source mode
 editor:open-search	Search current file
@@ -126,9 +126,9 @@ editor:table-col-align-left	Table: Align left
 editor:table-col-align-center	Table: Align center
 editor:table-col-align-right	Table: Align right
 editor:context-menu	Show context menu under cursor
-file-explorer:open	Files: Show file explorer
-file-explorer:reveal-active-file	Files: Reveal current file in navigation
-file-explorer:new-folder	Files: Create new folder
+files:open	Files: Show file explorer
+files:reveal-active-file	Files: Reveal current file in navigation
+files:new-folder	Files: Create new folder
 global-search:open	Search: Search in all files
 switcher:open	Quick switcher: Open quick switcher
 graph:open	Graph view: Open graph view
