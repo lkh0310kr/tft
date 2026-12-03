@@ -686,6 +686,61 @@ impl Scrollbar {
     }
 }
 
+/// How many notes this editor keeps ready with their undo history while another note is on
+/// screen. Tabs reuse one editor, so without this a tab switch would reload the note from disk
+/// and Cmd+Z would find nothing to undo.
+const PARKED_BUFFERS: usize = 16;
+
+/// A note's buffer and undo history while a different note is on screen.
+struct ParkedBuffer {
+    name: SharedString,
+    buf: TextBuffer,
+}
+
+/// Buffers of notes this editor has shown and moved away from, oldest first.
+///
+/// Tabs reuse one editor, so a tab switch used to reload the note from disk and drop its
+/// undo history. Parking keeps that history: Cmd+Z and Cmd+Shift+Z still walk a note's
+/// edits after moving to another tab and back.
+#[derive(Default)]
+struct ParkedBuffers {
+    items: Vec<ParkedBuffer>,
+}
+
+impl ParkedBuffers {
+    /// Keeps `buf` for `name`, replacing an older copy: the live buffer is the newer one.
+    fn park(&mut self, name: SharedString, buf: TextBuffer) {
+        if name.is_empty() {
+            return;
+        }
+        if let Some(ix) = self.items.iter().position(|parked| parked.name == name) {
+            self.items.remove(ix);
+        }
+        self.items.push(ParkedBuffer { name, buf });
+        // Bound the notes kept ready; the oldest goes first.
+        if self.items.len() > PARKED_BUFFERS {
+            self.items.remove(0);
+        }
+    }
+
+    /// Takes `name`'s parked buffer back. A clean buffer whose file changed while it was
+    /// away is dropped: its edit offsets point into text that is no longer there. A dirty
+    /// buffer stays, because its edits exist nowhere else.
+    fn take(&mut self, name: &str, raw: &str) -> Option<TextBuffer> {
+        let ix = self.items.iter().position(|parked| parked.name == name)?;
+        let mut parked = self.items.remove(ix);
+        if !parked.buf.is_dirty() && !parked.buf.matches_file(raw) {
+            return None;
+        }
+        // The text is what the file holds now; refresh the fingerprint so a later save
+        // does not mistake the same bytes for a change it never saw.
+        if !parked.buf.is_dirty() {
+            parked.buf.mark_on_disk(raw);
+        }
+        Some(parked.buf)
+    }
+}
+
 pub struct Editor {
     focus_handle: FocusHandle,
     /// The vault-relative path of the file in the buffer, empty when no file is behind it; the
@@ -693,6 +748,10 @@ pub struct Editor {
     pub name: SharedString,
     /// The text, line index, selections and undo history; the bytes written back all come from here.
     buf: TextBuffer,
+    /// Buffers of notes this editor has shown and moved away from, oldest first. Bringing one
+    /// back keeps its undo and redo stacks, so Cmd+Z still walks back over edits made before a
+    /// tab switch.
+    parked: ParkedBuffers,
     scroll_line: usize,
     /// Pixels of `scroll_line` scrolled above the top of the view.
     scroll_px: Pixels,
@@ -866,6 +925,7 @@ impl Editor {
             // mount this editor on launch and take typing that nothing saves.
             name: SharedString::default(),
             buf: TextBuffer::new(),
+            parked: ParkedBuffers::default(),
             scroll_line: 0,
             scroll_px: px(0.),
             pending_reveal: false,
@@ -935,10 +995,41 @@ impl Editor {
         }
     }
 
+    /// Keeps the note on screen in `parked` so moving back to it restores the buffer rather
+    /// than reloading it. A blank name is no file and is not worth keeping.
+    fn park_buffer(&mut self) {
+        if self.name.is_empty() {
+            return;
+        }
+        let name = self.name.clone();
+        let buf = std::mem::replace(&mut self.buf, TextBuffer::new());
+        self.parked.park(name, buf);
+    }
+
+    /// Takes `name`'s parked buffer back, if it still describes the file on disk (or holds
+    /// edits nothing else has seen).
+    fn take_parked(&mut self, name: &str, raw: &str) -> Option<TextBuffer> {
+        self.parked.take(name, raw)
+    }
+
     /// Replaces the buffer with a file's raw text, remembering its BOM and line endings.
+    ///
+    /// A tab switch reuses this editor: the note being left keeps its buffer and undo history
+    /// in `parked`, and moving back to it restores them instead of reloading from disk.
     pub fn set_text(&mut self, name: impl Into<SharedString>, raw: String, cx: &mut Context<Self>) {
-        self.name = name.into();
-        self.buf.load(&raw);
+        let name = name.into();
+        if name != self.name {
+            self.park_buffer();
+            let buf = self.take_parked(&name, &raw);
+            self.name = name;
+            self.buf = buf.unwrap_or_else(|| {
+                let mut buf = TextBuffer::new();
+                buf.load(&raw);
+                buf
+            });
+        } else {
+            self.buf.load(&raw);
+        }
         self.suggest = None;
         self.table_field = None;
         self.title_edit = None;
@@ -956,8 +1047,10 @@ impl Editor {
         // line past this note's end would index the buffer out of bounds.
         self.layout = Layout::default();
         self.properties_folded = false;
-        self.buf.head = 0;
-        self.buf.anchor = 0;
+        // A restored parked buffer still holds the selections it had when it left the
+        // screen (and a fresh one has none); either way the caret starts at the top.
+        self.buf.set_cursor(0, None);
+        self.buf.forget_planted();
         self.widgets = Arc::new(Vec::new());
         self.flairs = Arc::new(Vec::new());
         self.fence_lines = Arc::new(HashSet::new());
@@ -8758,6 +8851,67 @@ mod tests {
         let d = display("plain line");
         assert_eq!(source_index(&d, 4), 4);
         assert_eq!(source_index(&d, d.text.len()), 10);
+    }
+
+    /// A parked buffer keeps its undo history, which is what makes Cmd+Z work after a
+    /// tab switch restored the note.
+    #[test]
+    fn a_parked_buffer_still_undoes_what_was_typed_before_the_switch() {
+        let mut parked = ParkedBuffers::default();
+        let mut note = TextBuffer::from_file("one\n");
+        note.set_cursor(3, None);
+        assert!(note.insert_at_cursors("two"));
+        parked.park(SharedString::from("Note.md"), note);
+
+        let mut back = parked
+            .take("Note.md", "onetwo\n")
+            .expect("the saved note comes back");
+        assert!(back.undo(), "the edit before the switch is undoable");
+        assert_eq!(back.text(), "one\n");
+        assert!(back.redo(), "and redo puts it back");
+        assert_eq!(back.text(), "onetwo\n");
+    }
+
+    #[test]
+    fn a_clean_parked_buffer_yields_to_a_file_that_changed_while_it_was_away() {
+        let mut parked = ParkedBuffers::default();
+        parked.park(
+            SharedString::from("Note.md"),
+            TextBuffer::from_file("old\n"),
+        );
+        assert!(parked.take("Note.md", "new\n").is_none());
+    }
+
+    #[test]
+    fn a_dirty_parked_buffer_survives_a_file_that_changed_while_it_was_away() {
+        let mut parked = ParkedBuffers::default();
+        let mut note = TextBuffer::from_file("old\n");
+        note.set_cursor(3, None);
+        assert!(note.insert_at_cursors(" draft"));
+        parked.park(SharedString::from("Note.md"), note);
+        let back = parked.take("Note.md", "new\n");
+        assert!(
+            back.is_some(),
+            "edits nothing else has seen must not be dropped"
+        );
+    }
+
+    #[test]
+    fn parking_a_note_twice_keeps_the_newer_buffer() {
+        let mut parked = ParkedBuffers::default();
+        let mut first = TextBuffer::from_file("first\n");
+        first.set_cursor(5, None);
+        assert!(first.insert_at_cursors("!"));
+        parked.park(SharedString::from("Note.md"), first);
+        parked.park(
+            SharedString::from("Note.md"),
+            TextBuffer::from_file("second\n"),
+        );
+        let back = parked
+            .take("Note.md", "second\n")
+            .expect("the newer buffer is the one kept");
+        assert_eq!(back.text(), "second\n");
+        assert!(!back.can_undo(), "the older copy's history went with it");
     }
 
     #[test]
