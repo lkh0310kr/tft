@@ -804,7 +804,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(
             "cmd-\\",
             RunWebCommand {
-                id: "web:toggle-dock".into(),
+                id: "web:toggle-sidebar".into(),
                 binding: None,
             },
             Some("Workspace"),
@@ -812,7 +812,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(
             "ctrl-\\",
             RunWebCommand {
-                id: "web:toggle-dock".into(),
+                id: "web:toggle-sidebar".into(),
                 binding: None,
             },
             Some("Workspace"),
@@ -836,7 +836,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(
             "cmd-\\",
             RunWebCommand {
-                id: "web:toggle-dock".into(),
+                id: "web:toggle-sidebar".into(),
                 binding: None,
             },
             Some("ReadingView"),
@@ -844,7 +844,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(
             "ctrl-\\",
             RunWebCommand {
-                id: "web:toggle-dock".into(),
+                id: "web:toggle-sidebar".into(),
                 binding: None,
             },
             Some("ReadingView"),

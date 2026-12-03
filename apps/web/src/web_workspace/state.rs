@@ -65,7 +65,7 @@ impl WebWorkspace {
                 "lastAction",
                 JsValue::from_str(self.last_web_action.as_str()),
             ),
-            ("narrowDock", JsValue::from_bool(self.narrow_dock_open)),
+            ("narrowDock", JsValue::from_bool(self.narrow_sidebar_open)),
             (
                 "tabDropZone",
                 JsValue::from_f64(self.tab_drop_zone.map_or(-1.0, |(group, zone)| {
@@ -235,7 +235,7 @@ impl WebWorkspace {
             })).collect::<Vec<_>>(),
             "layout": web_layout_value(&self.model.layout),
             "leftVisible": self.model.sidebar.visible,
-            "dockWidth": self.dock_width,
+            "dockWidth": self.sidebar_width,
             "leftTab": match self.model.sidebar.tab { SidebarTab::Files => "files", SidebarTab::Search => "search" },
             "sortOrder": self.tree.sort().as_str(),
             "recentFiles": self.recent_files,

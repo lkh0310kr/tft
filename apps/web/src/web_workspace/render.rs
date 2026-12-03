@@ -57,7 +57,7 @@ impl Render for WebWorkspace {
         }) {
             self.close_canvas_card_editor(window, cx);
         }
-        // Desktop has one Files pane in the left dock; Search is a main-area
+        // Desktop has one Files pane in the Sidebar; Search is a main-area
         // tab, not a dock tab. Keeping the dock on Files is the shell parity.
         if self.model.sidebar.tab != SidebarTab::Files {
             self.model.sidebar.select(SidebarTab::Files);
@@ -1225,7 +1225,7 @@ impl Render for WebWorkspace {
 
         let narrow_viewport = f32::from(window.bounds().size.width) < 510.;
         self.narrow_viewport = narrow_viewport;
-        let dock_header = tft_app::ui::workspace_sidebar_header(&theme)
+        let sidebar_header = tft_app::ui::workspace_sidebar_header(&theme)
             .gap(px(3.))
             .px_2()
             .child(div().flex_1())
@@ -1234,14 +1234,14 @@ impl Render for WebWorkspace {
                     .opacity(0.72)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if narrow_viewport {
-                            this.narrow_dock_open = false;
+                            this.narrow_sidebar_open = false;
                         }
                         this.set_sidebar_visible(false, cx);
                     })),
             );
         let dock_panel = div().flex().flex_col().size_full().child(files_content);
         let vault_popover = self.render_vault_popover(&theme, cx);
-        let dock_footer = tft_app::ui::workspace_sidebar_footer(&theme).child(
+        let sidebar_footer = tft_app::ui::workspace_sidebar_footer(&theme).child(
             tft_app::ui::workspace_sidebar_profile_button(
                 "web-vault-switcher",
                 self.vault_name.clone(),
@@ -1264,27 +1264,27 @@ impl Render for WebWorkspace {
                     .children(vault_popover),
             ),
         );
-        let dock_resize_handle = tft_app::ui::workspace_sidebar_resize_handle(
-            "web-left-dock-resize",
+        let sidebar_resize_handle = tft_app::ui::workspace_sidebar_resize_handle(
+            "web-left-sidebar-resize",
             true,
             self.dock_dragging,
             &theme,
         )
-        .on_drag(DockResizeDrag, |_, _, _, cx| cx.new(|_| EmptyDragPreview));
+        .on_drag(SidebarResizeDrag, |_, _, _, cx| cx.new(|_| EmptyDragPreview));
 
         let viewport_width = f32::from(window.bounds().size.width);
-        let dock_width =
-            tft_app::ui::workspace_sidebar_width_for_viewport(self.dock_width, viewport_width);
+        let sidebar_width =
+            tft_app::ui::workspace_sidebar_width_for_viewport(self.sidebar_width, viewport_width);
         let dock_visible = self.model.sidebar.visible
-            && (dock_width.is_some() || (narrow_viewport && self.narrow_dock_open));
-        let dock_width = if narrow_viewport {
-            if self.narrow_dock_open {
+            && (sidebar_width.is_some() || (narrow_viewport && self.narrow_sidebar_open));
+        let sidebar_width = if narrow_viewport {
+            if self.narrow_sidebar_open {
                 (viewport_width - 140.).clamp(150., 300.)
             } else {
                 0.
             }
         } else {
-            dock_width.unwrap_or(0.)
+            sidebar_width.unwrap_or(0.)
         };
         div()
             .size_full()
@@ -1303,7 +1303,7 @@ impl Render for WebWorkspace {
                     return;
                 }
                 match action.id.as_str() {
-                    "web:toggle-dock" => this.toggle_sidebar(cx),
+                    "web:toggle-sidebar" => this.toggle_sidebar(cx),
                     "web:reload" => {
                         let _ = js_sys::eval("window.location.reload()");
                     }
@@ -1509,8 +1509,8 @@ impl Render for WebWorkspace {
                     .min_h_0()
                     .relative()
                                         .flex()
-                    .on_drag_move(cx.listener(|this, event: &DragMoveEvent<DockResizeDrag>, _, cx| {
-                        this.dock_width = tft_app::ui::workspace_sidebar_width_at(
+                    .on_drag_move(cx.listener(|this, event: &DragMoveEvent<SidebarResizeDrag>, _, cx| {
+                        this.sidebar_width = tft_app::ui::workspace_sidebar_width_at(
                             f32::from(event.event.position.x),
                             f32::from(event.bounds.origin.x),
                             f32::from(event.bounds.size.width),
@@ -1518,18 +1518,18 @@ impl Render for WebWorkspace {
                         this.dock_dragging = true;
                         cx.notify();
                     }))
-                    .on_drop(cx.listener(|this, _: &DockResizeDrag, _, cx| {
+                    .on_drop(cx.listener(|this, _: &SidebarResizeDrag, _, cx| {
                         this.dock_dragging = false;
                         this.emit_workspace_state(cx);
                         cx.notify();
                     }))
                     .when(dock_visible, |layout| {
-                        let dock = tft_app::ui::workspace_sidebar_shell(
-                            px(dock_width),
-                            dock_header,
+                        let sidebar = tft_app::ui::workspace_sidebar_shell(
+                            px(sidebar_width),
+                            sidebar_header,
                             dock_panel,
-                            dock_footer,
-                            dock_resize_handle,
+                            sidebar_footer,
+                            sidebar_resize_handle,
                             &theme,
                         )
                         .border_r_1()
@@ -1554,13 +1554,13 @@ impl Render for WebWorkspace {
                                             MouseButton::Left,
                                             cx.listener(|this, _, _, cx| {
                                                 cx.stop_propagation();
-                                                this.narrow_dock_open = false;
+                                                this.narrow_sidebar_open = false;
                                                 this.set_sidebar_visible(false, cx);
                                             }),
                                         ),
                                 ))
                                 .child(gpui::deferred(
-                                    dock.absolute()
+                                    sidebar.absolute()
                                         .top_0()
                                         .left_0()
                                         .h_full()
@@ -1568,7 +1568,7 @@ impl Render for WebWorkspace {
                                         .shadow_lg(),
                                 ))
                         } else {
-                            layout.child(dock)
+                            layout.child(sidebar)
                         }
                     })
                     .child(
@@ -1595,7 +1595,7 @@ impl Render for WebWorkspace {
                                                     .on_click(cx.listener(
                                                         move |this, _, _, cx| {
                                                             if narrow_viewport {
-                                                                this.narrow_dock_open = true;
+                                                                this.narrow_sidebar_open = true;
                                                             }
                                                             this.set_sidebar_visible(true, cx);
                                                         },

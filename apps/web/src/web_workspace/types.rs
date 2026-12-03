@@ -81,7 +81,7 @@ pub(super) enum EditorContextAction {
 }
 
 #[derive(Clone)]
-pub(super) struct DockResizeDrag;
+pub(super) struct SidebarResizeDrag;
 
 #[derive(Clone)]
 pub(super) struct SplitResizeDrag {

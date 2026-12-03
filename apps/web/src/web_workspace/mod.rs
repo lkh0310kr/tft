@@ -40,7 +40,7 @@ use tft_formats::files::VaultFile;
 mod boot;
 mod canvas;
 mod commands;
-mod dock;
+mod sidebar;
 mod document;
 mod document_views;
 mod drive;
@@ -192,11 +192,11 @@ pub struct WebWorkspace {
     file_tree_context_menu: Option<FileTreeContextMenu>,
     tab_context_menu: Option<TabContextMenu>,
     editor_context_menu: Option<EditorContextMenu>,
-    dock_width: f32,
+    sidebar_width: f32,
     dock_dragging: bool,
     /// A narrow viewport shows the dock as an overlay instead of letting it
     /// squeeze the document.
-    narrow_dock_open: bool,
+    narrow_sidebar_open: bool,
     /// The last painted viewport was narrow, so opening a file closes the drawer.
     narrow_viewport: bool,
     tab_drop_boundary: Option<usize>,

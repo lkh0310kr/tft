@@ -754,7 +754,7 @@ impl Render for Workspace {
                             .child(format!("Indexing {done}/{total}")),
                     )
                 })
-                // The toggle sits at the right end, against the dock's edge.
+                // The toggle sits at the right end, against the Sidebar's edge.
                 .child(self.sidebar_toggle(&theme, cx)),
             left_body,
             self.render_vault_profile(&theme, window, cx),

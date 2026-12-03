@@ -249,7 +249,7 @@ pub struct Workspace {
     command_state: CommandState,
     /// The notes' fold records, kept outside the vault and opened on first use.
     fold_store: FoldStoreState,
-    /// Left sidebar state and focus, persisted as the left dock in workspace.json.
+    /// Left Sidebar state and focus, persisted as the Sidebar in workspace.json.
     sidebar: SidebarState,
     /// The workspace-wide graph view. Only one graph leaf is painted at a time;
     /// other groups show a placeholder, so this is intentionally not group-owned.

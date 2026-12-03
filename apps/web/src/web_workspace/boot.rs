@@ -103,7 +103,7 @@ impl WebWorkspace {
         let mut recent_files = Vec::new();
         let mut restored_active = None;
         let mut restored_tabs = false;
-        let mut dock_width = tft_app::theme::SIDEBAR_WIDTH;
+        let mut sidebar_width = tft_app::theme::SIDEBAR_WIDTH;
         if let Some(state) =
             saved_state.and_then(|state| serde_json::from_str::<serde_json::Value>(&state).ok())
         {
@@ -189,11 +189,11 @@ impl WebWorkspace {
                 .get("leftVisible")
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(true);
-            dock_width = state
+            sidebar_width = state
                 .get("dockWidth")
                 .and_then(serde_json::Value::as_f64)
                 .map(|width| width.clamp(150.0, 600.0) as f32)
-                .unwrap_or(dock_width);
+                .unwrap_or(sidebar_width);
             model.sidebar.tab = match state.get("leftTab").and_then(serde_json::Value::as_str) {
                 Some("search") => SidebarTab::Search,
                 _ => SidebarTab::Files,
@@ -788,9 +788,9 @@ impl WebWorkspace {
             file_tree_context_menu: None,
             tab_context_menu: None,
             editor_context_menu: None,
-            dock_width,
+            sidebar_width,
             dock_dragging: false,
-            narrow_dock_open: false,
+            narrow_sidebar_open: false,
             narrow_viewport: false,
             tab_drop_boundary: None,
             tab_drop_zone: None,

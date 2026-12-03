@@ -12,7 +12,7 @@ impl WebWorkspace {
         // On a phone the dock is a drawer over the editor; opening a file is
         // the end of that visit, so reveal the document it just opened.
         if self.narrow_viewport {
-            self.narrow_dock_open = false;
+            self.narrow_sidebar_open = false;
             self.set_sidebar_visible(false, cx);
         }
         self.radial_tree_active.remove(&self.model.active_group);
