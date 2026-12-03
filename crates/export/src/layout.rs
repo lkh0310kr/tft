@@ -1870,9 +1870,8 @@ pub fn layout(
     (pages, h)
 }
 
-/// One line of text in one face, unbroken: a canvas label, the product
-/// name in the logo strip. Its pen starts at `(0, 0)` on the baseline; the
-/// width comes back with it.
+/// One line of text in one face, unbroken: a canvas label. Its pen starts
+/// at `(0, 0)` on the baseline; the width comes back with it.
 pub fn label_run(
     fonts: &Fonts,
     text: &str,

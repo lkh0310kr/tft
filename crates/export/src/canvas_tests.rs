@@ -5,8 +5,6 @@ use crate::*;
 use std::collections::HashMap;
 use tft_formats::canvas::Canvas;
 
-const LOGO: &[u8] = include_bytes!("../../../assets/logo.svg");
-
 fn canvas_palette() -> CanvasPalette {
     CanvasPalette {
         background: Color::rgb(0x1e1e1e),
@@ -83,16 +81,9 @@ fn full_canvas_is_the_bounds_plus_a_hundred_and_the_strip_eighty() {
         palette: &palette,
         text: &text,
         fonts: &fonts,
-        logo: LOGO,
     };
     let (w, h, color, _) = decode(&export_image(&image, &opts).unwrap());
-    assert_eq!((w, h, color), (1050, 780, png::ColorType::Rgba));
-    let no_logo = ImageOptions {
-        show_logo: false,
-        ..opts
-    };
-    let (w, h, _, _) = decode(&export_image(&image, &no_logo).unwrap());
-    assert_eq!((w, h), (1050, 700));
+    assert_eq!((w, h, color), (1050, 700, png::ColorType::Rgba));
 }
 
 #[test]
@@ -123,14 +114,12 @@ fn viewport_only_is_the_panes_area_without_alpha() {
         palette: &palette,
         text: &text,
         fonts: &fonts,
-        logo: LOGO,
     };
     let opts = ImageOptions {
         area: Area::Viewport {
             viewport: tft_canvas::Viewport::default(),
             size: (870.0, 520.0),
         },
-        show_logo: false,
         ..ImageOptions::default()
     };
     let (w, h, color, _) = decode(&export_image(&image, &opts).unwrap());
@@ -153,7 +142,6 @@ fn the_canvas_is_drawn_in_its_colours_and_privacy_hides_text_under_bars() {
         palette: &palette,
         text: &text,
         fonts: &fonts,
-        logo: LOGO,
     };
     let opts = ImageOptions::default();
     let pixmap = render_image(&image, &opts).unwrap();
@@ -166,17 +154,6 @@ fn the_canvas_is_drawn_in_its_colours_and_privacy_hides_text_under_bars() {
     // Inside card `b` (at 500,100 + the margin), tinted red over the card.
     let (r, g, b) = at(&pixmap, 650 + 50 + 100 - 10, 200 + 90);
     assert!(r > g && r > b, "{:?}", (r, g, b));
-    // The logo strip has TFT's orange in it.
-    let mut orange = false;
-    for y in 700..780 {
-        for x in 0..200 {
-            let (r, g, b) = at(&pixmap, x, y);
-            if r > 200 && g < 120 && b < 60 {
-                orange = true;
-            }
-        }
-    }
-    assert!(orange, "no mark in the strip");
     // Privacy: the text's glyph shapes become one solid bar, so the band
     // through a text card's first line has more text-coloured pixels.
     let count = |p: &tiny_skia::Pixmap| {

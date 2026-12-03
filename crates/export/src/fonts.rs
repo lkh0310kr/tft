@@ -1,10 +1,10 @@
 //! The faces an export sets its text in, and the measurements the layout
 //! takes from them.
 //!
-//! The text faces are the app's own Inter (handed in as bytes, so this
-//! crate carries no copy of them); code is set in KaTeX's Typewriter, the
-//! one monospaced face the workspace already embeds (through
-//! `math`), with Inter standing in for whatever it lacks; math is
+//! The text faces are the app's own interface faces (handed in as bytes, so
+//! this crate carries no copy of them); code is set in KaTeX's Typewriter,
+//! the one monospaced face the workspace already embeds (through `math`),
+//! with the regular text face standing in for whatever it lacks; math is
 //! set in the KaTeX faces its metrics belong to. Advances come from
 //! `ab_glyph`, and both backends draw from the same glyph ids, so the PDF
 //! and the PNG place every glyph where the layout measured it.
@@ -21,8 +21,6 @@ pub struct FontFiles {
     pub bold: &'static [u8],
     pub bold_italic: &'static [u8],
     pub semibold: &'static [u8],
-    /// The face the logo strip's product name is set in.
-    pub display: &'static [u8],
 }
 
 /// A face, by role.
@@ -33,7 +31,6 @@ pub enum Face {
     Bold,
     BoldItalic,
     SemiBold,
-    Display,
     /// Code: KaTeX Typewriter.
     Mono,
     /// One of the KaTeX files, by file name.
@@ -91,7 +88,6 @@ impl Fonts {
             (Face::Bold, files.bold),
             (Face::BoldItalic, files.bold_italic),
             (Face::SemiBold, files.semibold),
-            (Face::Display, files.display),
         ] {
             if let Ok(font) = FontRef::try_from_slice(bytes) {
                 parsed.insert(face, font);
@@ -113,7 +109,6 @@ impl Fonts {
             Face::Bold => Some(self.files.bold),
             Face::BoldItalic => Some(self.files.bold_italic),
             Face::SemiBold => Some(self.files.semibold),
-            Face::Display => Some(self.files.display),
             Face::Mono => katex("KaTeX_Typewriter-Regular.ttf"),
             Face::Math(file) => katex(file),
         }
@@ -131,8 +126,8 @@ impl Fonts {
     }
 
     /// The face `ch` is drawn from when `face` is wanted: `face` when it has
-    /// the glyph, else the regular text face (Inter's coverage is the widest
-    /// the app carries), else `face` anyway, drawing its missing-glyph box.
+    /// the glyph, else the regular text face (its coverage is the widest the
+    /// app carries), else `face` anyway, drawing its missing-glyph box.
     pub fn resolve(&self, face: Face, ch: char) -> (Face, u16) {
         if let Some(font) = self.font(face) {
             let id = font.glyph_id(ch);
@@ -141,9 +136,9 @@ impl Fonts {
             }
         }
         // A mono or math face falls back to the upright, an italic or bold
-        // one keeps its look as near as Inter has it.
+        // one keeps its look as near as the regular face has it.
         let fallback = match face {
-            Face::Mono | Face::Math(_) | Face::Display => Face::Regular,
+            Face::Mono | Face::Math(_) => Face::Regular,
             other => other,
         };
         if fallback != face {

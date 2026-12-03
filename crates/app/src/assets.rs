@@ -1,5 +1,5 @@
-//! What the binary carries with it: the icons the shell draws, the logo it
-//! signs the window with, and the interface font it falls back to.
+//! What the binary carries with it: the icons the shell draws and the
+//! interface font it falls back to.
 //!
 //! The icons are Lucide's (ISC, `assets/icons/LICENSE`), fetched from the
 //! Lucide repository rather than from any Obsidian bundle; Obsidian names
@@ -7,24 +7,20 @@
 //! that name is what [`icon`] takes.
 //! `wand-2` is Lucide's `wand-sparkles` under the older name Obsidian's DOM
 //! gives it (the graph's timelapse button, 2026-11-11).
-//! `rectangle-vertical-double` is
-//! another of Obsidian's own names (the PDF view's two-page spreads,
-//! 2026-11-15), drawn here as two of Lucide's narrow rectangles side by side. The font is Inter (SIL OFL,
-//! `assets/fonts/LICENSE-Inter.txt`), the family at the head of Obsidian's
-//! own interface and text font stacks, in the static faces the pinned gpui
-//! can pick weights from (a variable font renders every weight as regular).
-//! Beside it rides one face of Rubik (SIL OFL, `assets/fonts/LICENSE-Rubik.txt`),
-//! the Black weight as a static instance of the variable file, chosen for the
-//! product name under the mark: as heavy as the Gibson Anya set the wordmark
-//! in, with rounder corners and a blockier set. It signs that name and nothing else.
-//! The logo is a flat SVG bundled with the app.
+//! `rectangle-vertical-double` is another of Obsidian's own names (the PDF
+//! view's two-page spreads, 2026-11-15), drawn here as two of Lucide's narrow
+//! rectangles side by side.
+//!
+//! The interface and text family is Noto Sans KR (SIL OFL,
+//! `assets/fonts/noto-sans-kr/LICENSE.txt`), in static Regular/Medium/
+//! SemiBold/Bold faces plus the two synthetic obliques, because gpui picks
+//! weights from static faces.
 
 use anyhow::Result;
-use gpui::{img, px, svg, AssetSource, Hsla, Img, SharedString, Styled, Svg};
+use gpui::{px, svg, AssetSource, Hsla, SharedString, Styled, Svg};
 use std::borrow::Cow;
 
-/// The asset source handed to gpui: every path `svg().path(..)` and
-/// `img(..)` can name.
+/// The asset source handed to gpui: every path `svg().path(..)` can name.
 pub struct Assets;
 
 macro_rules! icons {
@@ -177,21 +173,9 @@ icons!(
     "wand-2",
 );
 
-/// The logo, the one bundled asset that is not a monochrome icon. It is
-/// loaded through [`img`] rather than [`svg`] because gpui draws an `svg()`
-/// as a single-colour mask and rasterizes an `img()` through resvg, which is
-/// what keeps the mark's five colours apart.
-const LOGO: (&str, &[u8]) = ("logo.svg", include_bytes!("../../../assets/logo.svg"));
-
-/// The mark's width over its height. Setting both axes from it keeps the
-/// aspect ratio off the layout's hands. The `viewBox` it comes from is
-/// 603.3067 x 430.8733, which is finer than an `f32` holds, so the ratio
-/// is written out rather than divided here.
-const LOGO_ASPECT: f32 = 1.400_195_2;
-
 /// Every path [`Assets`] answers to.
 fn bundled() -> impl Iterator<Item = &'static (&'static str, &'static [u8])> {
-    ICONS.iter().chain(std::iter::once(&LOGO))
+    ICONS.iter()
 }
 
 impl AssetSource for Assets {
@@ -213,7 +197,6 @@ impl AssetSource for Assets {
 /// they resolve on machines without those fonts.
 pub fn fonts() -> Vec<Cow<'static, [u8]>> {
     vec![
-        Cow::Borrowed(RUBIK_BLACK),
         Cow::Borrowed(NOTO_REGULAR),
         Cow::Borrowed(NOTO_ITALIC),
         Cow::Borrowed(NOTO_MEDIUM),
@@ -223,7 +206,6 @@ pub fn fonts() -> Vec<Cow<'static, [u8]>> {
     ]
 }
 
-const RUBIK_BLACK: &[u8] = include_bytes!("../../../assets/fonts/Rubik-Black.ttf");
 const NOTO_REGULAR: &[u8] =
     include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-Regular.ttf");
 const NOTO_ITALIC: &[u8] =
@@ -245,7 +227,6 @@ pub fn export_fonts() -> tft_export::FontFiles {
         bold: NOTO_BOLD,
         bold_italic: NOTO_BOLD_ITALIC,
         semibold: NOTO_SEMIBOLD,
-        display: RUBIK_BLACK,
     }
 }
 
@@ -261,17 +242,8 @@ pub fn mermaid_fonts() -> tft_mermaid::Fonts {
     }
 }
 
-/// The mark's SVG, which Export as image draws in its logo strip.
-pub fn logo_svg() -> &'static [u8] {
-    LOGO.1
-}
-
 /// The interface family [`fonts`] registers.
 pub const FONT_FAMILY: &str = "Noto Sans KR";
-
-/// The display family [`fonts`] registers, in its Black weight only: the
-/// product name under the mark is set in it, the way Anya's wordmark is.
-pub const DISPLAY_FONT_FAMILY: &str = "Rubik";
 
 /// A Lucide icon by name, `size` pixels square, painted in `color`.
 /// Obsidian's icons are 16 px with a 2 px stroke on a 24-unit grid, which is
@@ -311,14 +283,6 @@ pub fn callout_icon(kind: &str) -> &'static str {
         "quote" => "quote",
         _ => "pencil",
     }
-}
-
-/// The TFT mark, `width` pixels wide and in its own colours.
-pub fn logo(width: f32) -> Img {
-    img(LOGO.0)
-        .w(px(width))
-        .h(px(width / LOGO_ASPECT))
-        .flex_shrink_0()
 }
 
 #[cfg(test)]
@@ -385,25 +349,6 @@ mod tests {
         for name in ["chevron-down", "chevron-right"] {
             assert!(Assets.load(&format!("icons/{name}.svg")).unwrap().is_some());
         }
-    }
-
-    #[test]
-    fn the_logo_loads_and_keeps_its_own_colours() {
-        let bytes = Assets.load(LOGO.0).unwrap().expect("logo.svg");
-        let text = std::str::from_utf8(&bytes).unwrap();
-        assert!(text.contains("<svg"), "the logo is not an svg");
-        // Five fills and no others, which is the whole reason it goes through
-        // img() instead of svg(): the two near-blacks are the outline and the
-        // vesicles, and neither is #000, so a mark drawn as a single-colour
-        // mask would lose the drawing.
-        for colour in ["#ee3300", "#ff5721", "#ff6f21", "#231f20", "#221f1f"] {
-            assert!(text.contains(colour), "the logo lost {colour}");
-        }
-        // Flat on purpose: nothing is stroked and nothing is shaded, so the
-        // mark is the same drawing at 16 px as at 1024.
-        assert!(!text.contains("linearGradient"), "the logo grew a gradient");
-        assert!(!text.contains("stroke="), "the logo grew a stroke");
-        assert!(Assets.list("").unwrap().iter().any(|p| p == LOGO.0));
     }
 
     #[test]

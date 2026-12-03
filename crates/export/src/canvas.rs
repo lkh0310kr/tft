@@ -3,16 +3,13 @@
 //! What the probe settled ([[Specification#Export as image]]): Full canvas
 //! is the nodes' bounds plus 100 px on every side at zoom 1, RGBA, in the
 //! canvas's own background with its dot grid, edges, labels and the
-//! groups' colours; Show logo adds an 80 px strip below with the product's
-//! mark at the bottom left; Viewport only is the pane's visible area, RGB
+//! groups' colours; Viewport only is the pane's visible area, RGB
 //! without alpha; Privacy mode draws each run of text as a rounded bar of
 //! its colour. The Zoom slider's value `z` scales the image by `2^z`.
 //!
 //! The pinned gpui cannot paint off screen, so the canvas is drawn here
 //! from its model with the view's own geometry (`canvas`) and the
-//! same colours the view paints with, which the app hands in. The mark is
-//! TFT's bundled logo,
-//! never Obsidian's.
+//! same colours the view paints with, which the app hands in.
 
 use crate::doc::{Block, Color, Palette};
 use crate::fonts::{Face, Fonts};
@@ -29,8 +26,6 @@ use tiny_skia::{FillRule, Mask, PathBuilder, Pixmap, Stroke, Transform};
 
 /// The margin around the nodes' bounds, canvas units.
 pub const MARGIN: f64 = 100.0;
-/// The logo strip's height at zoom 1.
-pub const LOGO_STRIP: f64 = 80.0;
 /// The longest side an export may have, pixels.
 pub const MAX_SIDE: f64 = 16384.0;
 /// A card's content padding, canvas units (the view's `CARD_PADDING`).
@@ -101,13 +96,12 @@ pub enum Area {
     },
 }
 
-/// The modal's four rows.
+/// The modal's three rows.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ImageOptions {
     pub area: Area,
     /// The Zoom slider, -1 to 1: the image is `2^zoom` times its size.
     pub zoom: f64,
-    pub show_logo: bool,
     pub privacy: bool,
 }
 
@@ -116,7 +110,6 @@ impl Default for ImageOptions {
         ImageOptions {
             area: Area::Full,
             zoom: 0.0,
-            show_logo: true,
             privacy: false,
         }
     }
@@ -152,8 +145,7 @@ fn frame(canvas: &Canvas, options: &ImageOptions) -> Frame {
     }
 }
 
-/// The image's size without the logo strip: the modal's "Estimated image
-/// dimensions".
+/// The image's size, the modal's "Estimated image dimensions".
 pub fn estimated_size(canvas: &Canvas, options: &ImageOptions) -> (u32, u32) {
     let f = frame(canvas, options);
     let s = f.view_scale * f.ratio;
@@ -192,20 +184,13 @@ pub struct CanvasImage<'a> {
     /// The colours a card's text is set in.
     pub text: &'a Palette,
     pub fonts: &'a Fonts,
-    /// The mark the logo strip shows, an SVG.
-    pub logo: &'a [u8],
 }
 
 /// Draws the canvas and returns the pixels.
 pub fn render_image(image: &CanvasImage<'_>, options: &ImageOptions) -> Result<Pixmap, String> {
     let f = frame(image.canvas, options);
     let (w, h) = estimated_size(image.canvas, options);
-    let strip = if options.show_logo {
-        (LOGO_STRIP * f.ratio).round() as u32
-    } else {
-        0
-    };
-    let pixmap = Pixmap::new(w, h + strip).ok_or("the image has no size")?;
+    let pixmap = Pixmap::new(w, h).ok_or("the image has no size")?;
     let mut r = Raster::new(pixmap, image.fonts);
     let p = image.palette;
     r.pixmap.fill(tiny_skia::Color::from_rgba8(
@@ -233,7 +218,7 @@ pub fn render_image(image: &CanvasImage<'_>, options: &ImageOptions) -> Result<P
         // square root, in pixels of the export.
         ls: (f.view_scale.sqrt() * f.ratio) as f32,
     };
-    let mut clip = Mask::new(w, h + strip).ok_or("the image has no size")?;
+    let mut clip = Mask::new(w, h).ok_or("the image has no size")?;
     if let Some(path) = rounded_rect(0.0, 0.0, w as f32, h as f32, 0.0) {
         clip.fill_path(&path, FillRule::Winding, false, Transform::identity());
     }
@@ -242,9 +227,6 @@ pub fn render_image(image: &CanvasImage<'_>, options: &ImageOptions) -> Result<P
     ctx.edges(&mut r, &clip);
     ctx.cards(&mut r, &clip, options.privacy);
     ctx.edge_labels(&mut r, &clip, options.privacy);
-    if options.show_logo {
-        logo_strip(&mut r, image, h as f32, strip as f32, f.ratio as f32)?;
-    }
     Ok(r.pixmap)
 }
 
@@ -674,36 +656,4 @@ impl Ctx<'_, '_> {
     }
 }
 
-/// The strip under the canvas: TFT's mark and its name at the bottom
-/// left, on the canvas's ground.
-fn logo_strip(
-    r: &mut Raster<'_>,
-    image: &CanvasImage<'_>,
-    top: f32,
-    height: f32,
-    ratio: f32,
-) -> Result<(), String> {
-    let p = image.palette;
-    let tree = resvg::usvg::Tree::from_data(image.logo, &resvg::usvg::Options::default())
-        .map_err(|e| e.to_string())?;
-    let size = tree.size();
-    let mark_h = 36.0 * ratio;
-    let scale = mark_h / size.height();
-    let left = 24.0 * ratio;
-    let mark_top = top + (height - mark_h) / 2.0;
-    resvg::render(
-        &tree,
-        Transform::from_row(scale, 0.0, 0.0, scale, left, mark_top),
-        &mut r.pixmap.as_mut(),
-    );
-    let font = 26.0 * ratio;
-    let (runs, _) = label_run(image.fonts, "TFT", Face::Display, font, p.text);
-    let x = left + size.width() * scale + 12.0 * ratio;
-    let baseline = top + height / 2.0 + font * 0.36;
-    for mut run in runs {
-        run.x += x;
-        run.y += baseline;
-        r.draw(&Item::Text(run), Transform::identity(), None);
-    }
-    Ok(())
-}
+

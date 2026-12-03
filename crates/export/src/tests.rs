@@ -7,7 +7,6 @@ const ITALIC: &[u8] = include_bytes!("../../../assets/fonts/Inter-Italic.ttf");
 const BOLD: &[u8] = include_bytes!("../../../assets/fonts/Inter-Bold.ttf");
 const BOLD_ITALIC: &[u8] = include_bytes!("../../../assets/fonts/Inter-BoldItalic.ttf");
 const SEMIBOLD: &[u8] = include_bytes!("../../../assets/fonts/Inter-SemiBold.ttf");
-const DISPLAY: &[u8] = include_bytes!("../../../assets/fonts/Rubik-Black.ttf");
 
 pub(crate) fn fonts() -> Fonts {
     Fonts::new(FontFiles {
@@ -16,7 +15,6 @@ pub(crate) fn fonts() -> Fonts {
         bold: BOLD,
         bold_italic: BOLD_ITALIC,
         semibold: SEMIBOLD,
-        display: DISPLAY,
     })
 }
 

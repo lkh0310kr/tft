@@ -527,7 +527,6 @@ impl ImageExport {
             "viewport": if self.viewport_only() { "Viewport only" } else { "Full canvas" },
             "zoom": format!("{:.2}", 2f64.powf(o.zoom)),
             "estimate": self.estimate(),
-            "show_logo": o.show_logo,
             "privacy": o.privacy,
             "buttons": ["Save"],
         })
@@ -661,21 +660,9 @@ impl Render for ImageExport {
         ))
         .child(row("Zoom", Some(self.estimate().into()), zoom, &theme))
         .child(row(
-            "Show logo",
-            // Obsidian's line names its own logo; the mark here is TFT's.
-            Some("This will add a TFT logo to the bottom left.".into()),
-            toggle(("image-export-toggle", 0), o.show_logo, &theme)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.options.show_logo = !this.options.show_logo;
-                    cx.notify();
-                }))
-                .into_any_element(),
-            &theme,
-        ))
-        .child(row(
             "Privacy mode",
             Some("This will obscure any text on your canvas.".into()),
-            toggle(("image-export-toggle", 1), o.privacy, &theme)
+            toggle(("image-export-toggle", 0), o.privacy, &theme)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.options.privacy = !this.options.privacy;
                     cx.notify();

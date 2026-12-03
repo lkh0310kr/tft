@@ -252,7 +252,6 @@ impl Workspace {
                         palette: &palette,
                         text: &text,
                         fonts: &fonts,
-                        logo: crate::assets::logo_svg(),
                     };
                     let bytes = ex::export_image(&image, &options)?;
                     std::fs::write(&out, bytes).map_err(|e| e.to_string())
@@ -784,22 +783,13 @@ mod tests {
             palette: &palette,
             text: &text,
             fonts: &fonts,
-            logo: crate::assets::logo_svg(),
         };
         let pixmap = ex::render_image(&image, &ex::ImageOptions::default()).unwrap();
-        // x -20..550 and y 0..320, plus 100 around, plus the 80 px strip.
-        assert_eq!((pixmap.width(), pixmap.height()), (770, 520 + 80));
+        // x -20..550 and y 0..320, plus 100 around.
+        assert_eq!((pixmap.width(), pixmap.height()), (770, 520));
         // The image card's blue is drawn.
         let px = pixmap.pixel(100 + 50, 100 + 250).unwrap().demultiply();
         assert!(px.blue() > 200 && px.red() < 60, "{px:?}");
-        // The strip carries the mark's orange.
-        let orange = (520..600).any(|y| {
-            (0..200).any(|x| {
-                let c = pixmap.pixel(x, y).unwrap().demultiply();
-                c.red() > 200 && c.green() < 120 && c.blue() < 60
-            })
-        });
-        assert!(orange);
     }
 
     #[test]

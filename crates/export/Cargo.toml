@@ -19,7 +19,6 @@ canvas.workspace = true
 krilla.workspace = true
 ab_glyph.workspace = true
 tiny-skia.workspace = true
-resvg.workspace = true
 png.workspace = true
 image.workspace = true
 
