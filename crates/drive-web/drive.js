@@ -8,6 +8,7 @@ let pending = null;
 let tokenRequest = null;
 let tokenClientGeneration = 0;
 let tokenClientId = "";
+let refreshTimer = null;
 const audioPlayers = new Map();
 let videoViewer = null;
 
@@ -168,9 +169,12 @@ window.__tftDriveCache = {
 };
 
 
-function restoreSessionToken(clientId) {
+function savedSessions(clientId) {
   // Check each store independently: a stale local copy must not erase a valid
   // session copy, and a blocked localStorage must not prevent session restore.
+  // An expired record is kept: its access token can still be renewed silently
+  // from the live Google session, and forgetting it would force a full sign-in
+  // after every token expiry.
   const candidates = [];
   try {
     candidates.push([window.localStorage, PERSISTED_TOKEN_KEY]);
@@ -178,7 +182,8 @@ function restoreSessionToken(clientId) {
   try {
     candidates.push([window.sessionStorage, SESSION_TOKEN_KEY]);
   } catch {}
-  let saved = null;
+  let valid = null;
+  let sawSession = false;
   for (const [storage, key] of candidates) {
     let raw = null;
     try {
@@ -191,27 +196,23 @@ function restoreSessionToken(clientId) {
     try {
       candidate = JSON.parse(raw);
     } catch {}
-    if (
+    const ours =
       candidate?.token &&
       candidate.clientId === clientId &&
       candidate.scope === DRIVE_SCOPE &&
-      Number.isFinite(candidate.expiresAt) &&
-      Date.now() < candidate.expiresAt
-    ) {
-      if (!saved || candidate.expiresAt > saved.expiresAt) saved = candidate;
-    } else {
+      Number.isFinite(candidate.expiresAt);
+    if (!ours) {
       try {
         storage.removeItem(key);
       } catch {}
+      continue;
+    }
+    sawSession = true;
+    if (Date.now() < candidate.expiresAt && (!valid || candidate.expiresAt > valid.expiresAt)) {
+      valid = candidate;
     }
   }
-  if (!saved) return false;
-  // Keep only the short-lived OAuth access token. It is scoped to the OAuth
-  // client that issued it and is never treated as a refresh token.
-  accessToken = saved.token;
-  accessTokenExpiresAt = saved.expiresAt;
-  rememberSessionToken(accessToken, accessTokenExpiresAt, clientId);
-  return true;
+  return { valid, sawSession };
 }
 
 function rememberSessionToken(token, expiresAt, clientId = tokenClientId) {
@@ -222,6 +223,71 @@ function rememberSessionToken(token, expiresAt, clientId = tokenClientId) {
   try {
     localStorage.setItem(PERSISTED_TOKEN_KEY, value);
   } catch {}
+  scheduleSilentRefresh();
+}
+
+function configuredClientId() {
+  try {
+    return JSON.parse(getConfig()).clientId || tokenClientId || "";
+  } catch {
+    return tokenClientId || "";
+  }
+}
+
+/** The live GIS token client, initialized on demand from the saved config. */
+function ensureTokenClient() {
+  if (tokenClient) return tokenClient;
+  const clientId = tokenClientId || configuredClientId();
+  if (!clientId || !window.google?.accounts?.oauth2) return null;
+  try {
+    initTokenClient(clientId);
+  } catch {
+    return null;
+  }
+  return tokenClient;
+}
+
+function messageOf(error) {
+  return error?.message || String(error);
+}
+
+/**
+ * Renew the access token shortly before it expires while the page stays open,
+ * so a reload (or the next Drive call) finds a live token instead of dropping
+ * the user back to the sign-in card. Background tabs throttle timers, so a
+ * failed renewal is retried and `visibilitychange` checks the deadline again.
+ */
+function scheduleSilentRefresh() {
+  if (refreshTimer) {
+    clearTimeout(refreshTimer);
+    refreshTimer = null;
+  }
+  if (!accessTokenExpiresAt) return;
+  const delay = accessTokenExpiresAt - Date.now();
+  // Already due: the resuming or failing request drives any retry, so a timer
+  // here would only spin while GIS keeps refusing.
+  if (delay <= 0) return;
+  refreshTimer = setTimeout(() => {
+    refreshTimer = null;
+    if (!ensureTokenClient()) return;
+    requestAccessToken({ prompt: "none" }).catch(() => {
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        if (ensureTokenClient()) requestAccessToken({ prompt: "none" }).catch(() => {});
+      }, 60 * 1000);
+    });
+  }, delay);
+}
+
+function renewWhenVisible() {
+  if (document.hidden || !accessTokenExpiresAt) return;
+  if (Date.now() < accessTokenExpiresAt - 30 * 1000) return;
+  if (!ensureTokenClient()) return;
+  requestAccessToken({ prompt: "none" }).catch(() => {});
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", renewWhenVisible);
 }
 
 export function getConfig() {
@@ -293,6 +359,8 @@ export function initTokenClient(clientId) {
       p?.reject(new Error(error?.type || "Google token request failed"));
     },
   });
+  // A token may already be in hand from storage; renew it before it expires.
+  scheduleSilentRefresh();
 }
 
 export function requestToken() {
@@ -302,20 +370,50 @@ export function requestToken() {
   return requestAccessToken({ prompt: "" });
 }
 
+/** Waits for the GIS script, which the page loads asynchronously. */
+async function waitForGis(ms) {
+  if (window.google?.accounts?.oauth2) return true;
+  return waitFor(() => window.google?.accounts?.oauth2, ms);
+}
+
 export async function tryResumeToken(clientId) {
-  // A token from this browser needs no network round trip and no GIS load:
-  // use it before waiting for the Google script. GIS is initialized only as
-  // a best effort so the token can be refreshed when it expires.
-  if (restoreSessionToken(clientId)) {
+  const { valid, sawSession } = savedSessions(clientId);
+  if (valid) {
+    // A token from this browser needs no network round trip and no GIS load:
+    // use it before waiting for the Google script. GIS is initialized only as
+    // a best effort so the token can be refreshed when it expires.
+    accessToken = valid.token;
+    accessTokenExpiresAt = valid.expiresAt;
+    rememberSessionToken(accessToken, accessTokenExpiresAt, clientId);
     try {
       initTokenClient(clientId);
     } catch {}
     return accessToken;
   }
-  // With no saved token, a silent `prompt: "none"` request on load has no
-  // user gesture behind it. Chrome blocks the popup and logs GSI_LOGGER
-  // noise; the sign-in click is the gesture GIS needs.
-  throw new Error("No saved Google session");
+  if (!sawSession) {
+    // A first visit has no consent to resume: a silent request cannot succeed
+    // without one, so the sign-in click is the only path.
+    throw new Error("No saved Google session");
+  }
+  // A session was saved but its access token expired. GIS can mint a new one
+  // from the live Google browser session without showing account or consent
+  // UI, which is what keeps a reload signed in for the token's lifetime.
+  // Third-party cookie blocking can still force interaction; the sign-in click
+  // remains the fallback.
+  if (!(await waitForGis(8000))) {
+    throw new Error("Google sign-in did not load");
+  }
+  try {
+    initTokenClient(clientId);
+  } catch (error) {
+    throw new Error(`Google sign-in could not start (${messageOf(error)})`);
+  }
+  try {
+    accessToken = await requestAccessToken({ prompt: "none" });
+    return accessToken;
+  } catch (error) {
+    throw new Error(`Google session expired (${messageOf(error)})`);
+  }
 }
 
 function requestAccessToken(options) {
@@ -456,9 +554,9 @@ async function authorizedFetch(url, init = {}) {
   };
   let response = await send();
   if (response.status === 401) {
-    // Only a live GIS client can mint a replacement token; a restored token
-    // still works for reads until it expires even when GIS did not load.
-    if (!tokenClient) throw new Error("The Google session expired; sign in again");
+    // A restored token still works for reads until it expires; once it does,
+    // the GIS client can mint a replacement from the live Google session.
+    if (!ensureTokenClient()) throw new Error("The Google session expired; sign in again");
     await requestAccessToken({ prompt: "none" });
     response = await send();
   }
@@ -467,7 +565,7 @@ async function authorizedFetch(url, init = {}) {
 
 async function refreshTokenIfExpired() {
   if (accessTokenExpiresAt && Date.now() >= accessTokenExpiresAt) {
-    if (!tokenClient) {
+    if (!ensureTokenClient()) {
       throw new Error("The Google session expired; sign in again");
     }
     await requestAccessToken({ prompt: "none" });

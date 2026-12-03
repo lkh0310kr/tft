@@ -139,6 +139,29 @@ def main():
             if page.evaluate("window.__tokenRequests") != 0:
                 raise AssertionError("Reload requested a new Google token instead of restoring the stored one")
             print("PASS stored Google token reopens the last Vault after reload")
+            # An expired access token must be renewed silently from the live
+            # Google session instead of dropping the user on the sign-in card.
+            page.evaluate(
+                """
+                for (const [storage, key] of [
+                  [localStorage, 'tft.drive-access-token'],
+                  [sessionStorage, 'tft.drive-session-token'],
+                ]) {
+                  const saved = JSON.parse(storage.getItem(key));
+                  saved.expiresAt = Date.now() - 1000;
+                  storage.setItem(key, JSON.stringify(saved));
+                }
+                """
+            )
+            page.reload(wait_until="domcontentloaded")
+            page.locator("canvas").wait_for(timeout=30000)
+            page.wait_for_function(
+                "window.__tftDriveAppState?.signedIn === true && window.__tftDriveAppState?.activePath === 'Welcome.md'",
+                timeout=15000,
+            )
+            if page.evaluate("window.__tokenRequests") != 1:
+                raise AssertionError("An expired Google token was not renewed silently on reload")
+            print("PASS expired Google token is renewed silently after reload")
             page.set_viewport_size({"width": 1400, "height": 900})
             page.wait_for_timeout(300)
             page.screenshot(path="/tmp/tft-drive-vault.png")
