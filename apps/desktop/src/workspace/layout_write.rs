@@ -142,7 +142,6 @@ pub(crate) fn floating_json(existing: Option<&Map<String, Value>>, windows: Vec<
 /// its state brought up to date, or a new one.
 pub(crate) fn leaf_json(tab: &Tab) -> Value {
     let (mode, source) = match tab.mode {
-        ViewMode::Reading => ("preview", false),
         ViewMode::Source => ("source", true),
         ViewMode::LivePreview
         | ViewMode::Graph

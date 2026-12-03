@@ -62,7 +62,6 @@ impl WebWorkspace {
                 (index, tab.path.clone(), tab_title, active, pinned, divider)
             })
             .collect::<Vec<_>>();
-        let mode_icon = tft_app::ui::workspace_document_mode_icon(mode);
         div()
             .flex_shrink_0()
             .flex()
@@ -352,28 +351,6 @@ impl WebWorkspace {
                         },
                     )
                     .when(
-                        tft_app::workspace::workspace_header_shows_mode_switch(
-                            active_tab.and_then(|tab| tab.path.as_deref()),
-                            mode,
-                        ),
-                        |tools| {
-                            tools.child(
-                                tft_app::ui::icon_button_with_id(
-                                    SharedString::from(format!("pane-mode-{group_id}")),
-                                    SharedString::from(format!("pane-mode-{group_id}")),
-                                    mode_icon,
-                                    theme,
-                                )
-                                .on_click(cx.listener(
-                                    move |this, _, window, cx| {
-                                        this.activate_group(group_id, cx);
-                                        this.toggle_view(window, cx);
-                                    },
-                                )),
-                            )
-                        },
-                    )
-                    .when(
                         self.drive_controls && active_document_is_markdown,
                         |tools| {
                             tools.child(
@@ -438,7 +415,7 @@ impl WebWorkspace {
                     } else if tab.node.is_some_and(|node| {
                         matches!(
                             tab.mode,
-                            ViewMode::Reading | ViewMode::LivePreview | ViewMode::Source
+                            ViewMode::LivePreview | ViewMode::Source
                         ) && !self.has_text(node)
                     }) {
                         // The lazy Drive read has not landed yet. Never mount
@@ -549,11 +526,6 @@ impl WebWorkspace {
                                     .child(tft_app::ui::workspace_empty_action_list(actions))
                                     .into_any_element()
                             }
-                            ViewMode::Reading => self
-                                .group_views
-                                .get(group_id)
-                                .map(|views| views.reading.clone().into_any_element())
-                                .unwrap_or_else(|| div().into_any_element()),
                             _ => self
                                 .group_views
                                 .get(group_id)

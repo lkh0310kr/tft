@@ -120,7 +120,6 @@ impl Render for WebWorkspace {
             &theme,
             cx,
         );
-        let mode_icon = tft_app::ui::workspace_document_mode_icon(active_mode);
         let active_title = tft_app::workspace::workspace_leaf_title(
             active_tab.and_then(|tab| tab.path.as_deref()),
             active_tab.map_or(ViewMode::default_editing(), |tab| tab.mode),
@@ -1427,7 +1426,6 @@ impl Render for WebWorkspace {
                     }
                     "app:go-back" => this.navigate_history(false, window, cx),
                     "app:go-forward" => this.navigate_history(true, window, cx),
-                    "markdown:toggle-preview" => this.toggle_view(window, cx),
                     "editor:toggle-source" => this.toggle_source_view(window, cx),
                     "workspace:edit-file-title" => this.edit_active_title(window, cx),
                     "editor:rename-heading" => this.request_rename_heading(cx),
@@ -1854,22 +1852,6 @@ impl Render for WebWorkspace {
                                                     )),
                                                 )
                                         })
-                                        .when(
-                                            tft_app::workspace::workspace_header_shows_mode_switch(
-                                                active_tab.and_then(|tab| tab.path.as_deref()),
-                                                active_tab.map_or(ViewMode::default_editing(), |tab| tab.mode),
-                                            ),
-                                            |tools| {
-                                                tools.child(
-                                                    tft_app::ui::icon_button(
-                                                        "web-mode", mode_icon, &theme,
-                                                    )
-                                                    .on_click(cx.listener(|this, _, window, cx| {
-                                                        this.toggle_view(window, cx)
-                                                    })),
-                                                )
-                                            },
-                                        )
                                         .when(drive_controls && active_document_is_markdown, |tools| {
                                             tools.child(
                                             tft_app::ui::header_button(

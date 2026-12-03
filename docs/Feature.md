@@ -42,7 +42,7 @@ crates/vault        Scan vault, 파일 종류, .tft 읽기/쓰기
 `app`, `domain`, `markdown`, `formats`, `cache`, `text`, `search`, `suggest`, `canvas`, `graph`, `commands`, `highlight`, `paste`, `pdf`, `math`, `mermaid`, `export`, `drive-web`는 `wasm32-unknown-unknown`으로 빌드됩니다. 해당 경로는 `cargo wasm-check`로 검사합니다.
 `vault`, `audio`, `control`, `cli`, `terminal`, `browser`, `browser-cef`, `cef-host`, `bench`, `radial-tree-explorer`, `apps/desktop`은 native 환경을 대상으로 합니다. Web 앱은 동일한 순수 crate를 사용합니다.
 
-브라우저 뷰포트 안에서 동일한 `crates/app`의 design token과 치수, file tree, tab group, Reading/Editing 모드, Editor 동작을 사용합니다. 브라우저 UI만 피할 수 없는 차이입니다. 공유 UI 데이터는 `crates/app`에 두고, DOM widget은 같은 명세를 따르는 두 번째 구현체이지 별개의 제품이 아닙니다.
+브라우저 뷰포트 안에서 동일한 `crates/app`의 design token과 치수, file tree, tab group, 편집 표시(Live Preview/Source), Editor 동작을 사용합니다. 브라우저 UI만 피할 수 없는 차이입니다. 공유 UI 데이터는 `crates/app`에 두고, DOM widget은 같은 명세를 따르는 두 번째 구현체이지 별개의 제품이 아닙니다.
 
 **모듈 제약**
 - **공유 crate에서 네이티브 플랫폼 API를 사용하지 않습니다.** GPUI 앱 진입점은 `apps/desktop`과 `apps/web`에 둡니다. `crates/app`과 `crates/domain`은 window에 종속되지 않으며 플랫폼 runner 없이 테스트할 수 있어야 합니다.
@@ -118,7 +118,7 @@ Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Se
 - Kitty keyboard protocol, 애플리케이션 마우스 리포트(SGR/X10), OSC 8 링크, OSC 7 작업 디렉터리, OSC 0/2 탭 제목을 지원합니다.
 - macOS 키는 Terminal.app/Zed를 따릅니다: `Cmd+←/→` 줄 시작/끝, `Option+←/→` 단어 이동, `Option+Backspace` 단어 삭제 등.
 - 입력·붙여넣기·키 입력은 스크롤을 맨 아래로 되돌립니다.
-- Terminal에 포커스가 있는 동안에는 Reading/Editing/Graph 전환이 탭을 대체하지 않습니다.
+- Terminal에 포커스가 있는 동안에는 편집/Graph 전환이 탭을 대체하지 않습니다.
 
 ### Graph View
 **목표**: 노트 사이의 연결을 한눈에 보고 탐색합니다.
@@ -163,14 +163,14 @@ Markdown Specification:
 - GitHub Flavored Markdown
 - Custom Markdown
 
-- Reading 모드: tree를 HTML로 렌더링
+- Embed·hover preview·이미지 표시: tree를 HTML로 렌더링
 	- 회귀 기준: `crates/markdown/tests/corpus`의 측정 결과
 
 ## 6. Editor - Editing Mode
 
 모듈: `tft-text`
 
-- **Reading / Editing** 두 모드: 새 탭은 Editing으로 시작합니다. Editing은 기본적으로 Live Preview로 표시되고, `editor:toggle-source`로 Source 표시로 전환할 수 있습니다.
+- **Editing** 모드만 있습니다. 새 탭은 Live Preview로 표시되고, `editor:toggle-source`로 Source 표시로 전환할 수 있습니다.
 - Find/replace, multiple cursor, 괄호와 Markdown 문법 자동 완성, 스마트 목록 이어쓰기, 폭 4의 tab 들여쓰기, 읽기 편한 줄 길이, heading/list 접기 기능을 제공합니다. 줄 번호는 끄고 들여쓰기 가이드는 켭니다. 오른쪽에서 왼쪽으로 쓰는 텍스트는 기본 비활성화합니다.
 - Table: 셀 편집, 행/열 명령, 정렬, 드래그 handle을 제공합니다.
 - Property는 노트 상단에 표시되는 편집 가능한 typed table입니다. 편집할 때 변경된 줄만 다시 씁니다. YAML type은 `types.json`에 저장합니다.

@@ -161,17 +161,7 @@ impl WebWorkspace {
         };
         self.stash_group_view_state(self.model.active_group, cx);
         self.activate_group(group_id, cx);
-        let mode = self
-            .model
-            .group(group_id)
-            .and_then(|group| group.active())
-            .map_or(ViewMode::default_editing(), |tab| tab.mode);
-        if mode == ViewMode::Reading {
-            let focus = self.active_reading().focus_handle(cx);
-            window.focus(&focus, cx);
-        } else {
-            self.focus_editor(window, cx);
-        }
+        self.focus_editor(window, cx);
     }
 
     pub(super) fn run_markdown_editor_command(
@@ -274,9 +264,6 @@ impl WebWorkspace {
             if mode.is_editing() {
                 self.active_editor()
                     .update(cx, |editor, cx| editor.toggle_properties_fold(cx));
-            } else if mode == ViewMode::Reading {
-                self.active_reading()
-                    .update(cx, |reading, cx| reading.toggle_properties_fold(cx));
             }
             return;
         }
@@ -380,7 +367,6 @@ impl WebWorkspace {
             "global-search:open",
             "app:go-back",
             "app:go-forward",
-            "markdown:toggle-preview",
             "editor:toggle-source",
             "markdown:add-metadata-property",
             "markdown:add-alias",
@@ -502,12 +488,6 @@ impl WebWorkspace {
                 "workspace:close-tab-group" => self.model.groups.len() > 1,
                 "app:go-back" => has_history_back,
                 "app:go-forward" => has_history_forward,
-                "markdown:toggle-preview" => active_tab.is_some_and(|tab| {
-                    tft_app::workspace::workspace_header_shows_mode_switch(
-                        tab.path.as_deref(),
-                        tab.mode,
-                    )
-                }),
                 "editor:toggle-source" => can_edit_markdown,
                 "markdown:add-metadata-property"
                 | "markdown:add-alias"
@@ -717,7 +697,6 @@ pub(super) const WEB_COMMANDS: &[&str] = &[
     "global-search:open",
     "graph:open",
     "markdown:add-metadata-property",
-    "markdown:toggle-preview",
     "switcher:open",
     "workspace:close",
     "workspace:edit-file-title",

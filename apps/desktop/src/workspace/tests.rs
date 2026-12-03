@@ -19,11 +19,11 @@ fn a_tab_opened_from_a_link_goes_after_the_active_one() {
     // At the end of the strip it is the last tab.
     assert_eq!(place_new_tab(&mut tabs, 3, note("End.md")), 4);
     // The background tab: the file, one entry to go back from.
-    let t = Tab::unloaded("Target.md".into(), ViewMode::Reading);
+    let t = Tab::unloaded("Target.md".into(), ViewMode::LivePreview);
     assert_eq!(t.path.as_deref(), Some("Target.md"));
     assert_eq!(t.history_ix, 1);
     assert_eq!(t.history[0].path, "Target.md");
-    assert_eq!(t.mode, ViewMode::Reading);
+    assert_eq!(t.mode, ViewMode::LivePreview);
     assert!(!t.pinned);
 }
 
@@ -313,7 +313,7 @@ fn a_mode_change_rewrites_only_the_mode_keys() {
     let tab = Tab {
         node: None,
         path: Some("Note.md".into()),
-        mode: ViewMode::Reading,
+        mode: ViewMode::LivePreview,
         history: Vec::new(),
         history_ix: 0,
         leaf: Some(read.clone()),
@@ -359,7 +359,7 @@ fn a_canvas_tab_is_written_as_a_canvas_leaf() {
     );
     assert!(written["state"]["state"].get("mode").is_none());
     let known = |_: &str| true;
-    let (_, restored) = tab_from_leaf(&written, ViewMode::Reading, &known).unwrap();
+    let (_, restored) = tab_from_leaf(&written, ViewMode::LivePreview, &known).unwrap();
     assert_eq!(restored.view_state, tab.view_state);
     assert_eq!(leaf_json(&restored), written);
 }
@@ -373,7 +373,7 @@ fn audio_and_video_tabs_are_written_as_reference_writes_them() {
     let tab = |path: &str| Tab {
         node: None,
         path: Some(path.into()),
-        mode: ViewMode::Reading,
+        mode: ViewMode::LivePreview,
         history: Vec::new(),
         history_ix: 0,
         leaf: None,
@@ -423,7 +423,7 @@ fn a_pdf_tab_is_written_as_a_file_only_pdf_leaf() {
     assert_eq!(tab.title(), "Field", "the strip shows no extension either");
     assert_eq!(tab_display_name("Field.PDF"), "Field");
     let known = |_: &str| true;
-    let (_, restored) = tab_from_leaf(&written, ViewMode::Reading, &known).unwrap();
+    let (_, restored) = tab_from_leaf(&written, ViewMode::LivePreview, &known).unwrap();
     assert_eq!(restored.view_state, None);
     assert_eq!(leaf_json(&restored), written);
     // A leaf somebody else wrote with keys of its own keeps them.
@@ -437,7 +437,7 @@ fn a_pdf_tab_is_written_as_a_file_only_pdf_leaf() {
             "title": "Field"
         }
     });
-    let (_, restored) = tab_from_leaf(&read, ViewMode::Reading, &known).unwrap();
+    let (_, restored) = tab_from_leaf(&read, ViewMode::LivePreview, &known).unwrap();
     assert_eq!(leaf_json(&restored), read, "never moved: written as read");
 }
 
@@ -516,10 +516,10 @@ fn an_empty_tab_and_a_graph_tab_write_their_own_leaf_types() {
 #[test]
 fn an_empty_leaf_is_called_new_tab_wherever_its_name_is_shown() {
     for mode in [
-        ViewMode::Reading,
+        ViewMode::LivePreview,
         ViewMode::LivePreview,
         ViewMode::Source,
-        ViewMode::Reading,
+        ViewMode::LivePreview,
     ] {
         assert_eq!(leaf_title(None, mode), "New tab");
         assert_eq!(Tab::empty(mode).title(), "New tab");
@@ -582,32 +582,6 @@ fn an_empty_tabs_status_text_reads_zero_rather_than_nothing() {
     );
 }
 
-/// The empty tab's header carries the two navigation buttons and no
-/// mode switch: there is nothing to read or edit. The graph keeps its
-/// own toggle instead, as it already did.
-#[test]
-fn the_empty_tabs_header_has_no_mode_switch() {
-    for mode in [
-        ViewMode::Reading,
-        ViewMode::LivePreview,
-        ViewMode::Source,
-        ViewMode::Graph,
-    ] {
-        assert!(
-            !view_header::header_shows_mode_switch(&None, mode),
-            "an empty tab in {mode:?} must not offer the mode switch"
-        );
-    }
-    assert!(view_header::header_shows_mode_switch(
-        &Some("Note.md".to_string()),
-        ViewMode::Reading
-    ));
-    assert!(!view_header::header_shows_mode_switch(
-        &Some("Note.md".to_string()),
-        ViewMode::Graph
-    ));
-}
-
 /// Reaching the empty tab by closing every tab gives the same view as
 /// a fresh vault's: [`Workspace::close_tab`] pushes a [`Tab::empty`] in
 /// the default mode, and every one of those is the same leaf -- no
@@ -615,8 +589,12 @@ fn the_empty_tabs_header_has_no_mode_switch() {
 /// bar -- however the window got there.
 #[test]
 fn closing_every_tab_leaves_the_tab_a_fresh_vault_opens_with() {
-    let fresh = Tab::empty(ViewMode::Reading);
-    for mode in [ViewMode::LivePreview, ViewMode::Source, ViewMode::Reading] {
+    let fresh = Tab::empty(ViewMode::LivePreview);
+    for mode in [
+        ViewMode::LivePreview,
+        ViewMode::Source,
+        ViewMode::LivePreview,
+    ] {
         let closed = Tab::empty(mode);
         assert_eq!(closed.path, fresh.path);
         assert_eq!(closed.title(), fresh.title());
@@ -628,10 +606,6 @@ fn closing_every_tab_leaves_the_tab_a_fresh_vault_opens_with() {
             Workspace::status_items(closed.path.as_deref(), ""),
             Workspace::status_items(fresh.path.as_deref(), "")
         );
-        assert!(!view_header::header_shows_mode_switch(
-            &closed.path,
-            closed.mode
-        ));
     }
 }
 
@@ -736,7 +710,7 @@ fn main_is_read_as_a_tree_of_groups_with_their_own_keys() {
         panic!("a group");
     };
     assert_eq!(bottom.active_tab, 1);
-    assert_eq!(bottom.tabs[1].1.mode, ViewMode::Reading);
+    assert_eq!(bottom.tabs[1].1.mode, ViewMode::LivePreview);
 }
 
 #[test]
@@ -1501,7 +1475,7 @@ fn the_main_area_paints_no_editor_without_a_file_behind_it() {
         );
     }
     assert_eq!(
-        Workspace::main_view_for(ViewMode::Reading, false, false, true, false, false),
+        Workspace::main_view_for(ViewMode::LivePreview, false, false, true, false, false),
         MainView::Empty,
         "a buffer is not a built note"
     );
@@ -1510,7 +1484,11 @@ fn the_main_area_paints_no_editor_without_a_file_behind_it() {
         MainView::Graph,
         "the graph needs no file"
     );
-    for mode in [ViewMode::Reading, ViewMode::LivePreview, ViewMode::Source] {
+    for mode in [
+        ViewMode::LivePreview,
+        ViewMode::LivePreview,
+        ViewMode::Source,
+    ] {
         assert_eq!(
             Workspace::main_view_for(mode, false, false, false, true, false),
             MainView::Canvas,

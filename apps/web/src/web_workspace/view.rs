@@ -60,57 +60,6 @@ impl WebWorkspace {
         self.emit_workspace_state(cx);
     }
 
-    pub(super) fn toggle_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((node, mode)) = self
-            .model
-            .active()
-            .and_then(|group| group.active())
-            .map(|tab| (tab.node, tab.mode))
-        else {
-            return;
-        };
-        // Terminal is a pane type, not a document view mode; match Desktop's
-        // guard so Cmd/Ctrl+E cannot replace a running terminal with Reading.
-        if mode == ViewMode::Terminal {
-            return;
-        }
-        let offset = self.document_view_offset(self.model.active_group, mode, cx);
-        self.store_editor_text(node, cx);
-        let next = mode.toggle_reading_editing(ViewMode::LivePreview);
-        if mode.is_editing() != next.is_editing() {
-            self.sync_group_folds(self.model.active_group, next.is_editing(), cx);
-        }
-        self.radial_tree_active.remove(&self.model.active_group);
-        if let Some(tab) = self.model.active_mut().and_then(|group| group.active_mut()) {
-            if let (Some(node), Some(path)) = (tab.node, tab.path.clone()) {
-                tab.open_node(node, path, next, offset);
-            } else {
-                tab.mode = next;
-            }
-        }
-        self.active_editor().update(cx, |editor, cx| {
-            editor.set_live_preview(next == ViewMode::LivePreview, cx)
-        });
-        if next == ViewMode::Reading {
-            self.refresh_reading(cx);
-            // Reading has no text caret, but it owns the keyboard. Without
-            // this the unmounted editor keeps the focus handle and every
-            // workspace shortcut stops dispatching.
-            if node.is_none_or(|node| self.has_text(node)) {
-                let focus = self.active_reading().read(cx).focus_handle(cx);
-                window.focus(&focus, cx);
-            }
-            if mode.is_editing() && node.is_some() {
-                cx.emit(WebWorkspaceEvent::SaveRequested);
-            }
-        } else {
-            self.focus_editor(window, cx);
-        }
-        cx.notify();
-        self.publish_test_state();
-        self.emit_workspace_state(cx);
-    }
-
     pub(super) fn toggle_source_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((node, path, mode)) = self
             .model

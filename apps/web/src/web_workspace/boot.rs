@@ -244,19 +244,6 @@ impl WebWorkspace {
                     editor.set_workspace_document(path.clone(), text.clone(), tab.mode, cx);
                     editor.reveal_offset(offset, cx);
                 });
-                if tab.mode == ViewMode::Reading {
-                    if let Some(node) = tab.node {
-                        let source = VaultEmbedSource::new(&vault);
-                        let model = reading::build_with(
-                            &path,
-                            &text,
-                            &source,
-                            reading::BuildOptions::default(),
-                        );
-                        reading.update(cx, |reader, cx| reader.set_note(Some(path), model, cx));
-                        let _ = node;
-                    }
-                }
             }
             group_views.insert(
                 group.id,
@@ -384,7 +371,6 @@ impl WebWorkspace {
                             }
                             "app:go-back" => this.navigate_history(false, window, cx),
                             "app:go-forward" => this.navigate_history(true, window, cx),
-                            "markdown:toggle-preview" => this.toggle_view(window, cx),
                             "editor:toggle-source" => this.toggle_source_view(window, cx),
                             "workspace:edit-file-title" => this.edit_active_title(window, cx),
                             "editor:rename-heading" => this.request_rename_heading(cx),

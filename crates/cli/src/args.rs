@@ -77,13 +77,6 @@ pub const FLAGS: &[Flag] = &[
         "Open it in the Source editing view",
     ),
     f(
-        "--reading",
-        None,
-        None,
-        OPENING,
-        "Open it in Reading",
-    ),
-    f(
         "--uri",
         Some("<uri>"),
         None,
@@ -247,8 +240,6 @@ pub struct Args {
     pub graph: Option<String>,
     /// Open the note in Source view.
     pub source: bool,
-    /// Open the note in Reading.
-    pub reading: bool,
     /// Open the find panel with this query.
     pub find: Option<String>,
     /// Open the find panel with this query and select every match (Find all).
@@ -304,15 +295,6 @@ impl Args {
                 std::env::var("TFT_SINGLE_INSTANCE").as_deref(),
                 Ok("0") | Ok("no") | Ok("false")
             )
-    }
-
-    /// The view mode the flags ask for, as the control protocol names it.
-    pub fn mode(&self) -> Option<&'static str> {
-        match (self.source, self.reading) {
-            (true, _) => Some("source"),
-            (_, true) => Some("reading"),
-            _ => None,
-        }
     }
 }
 
@@ -395,7 +377,6 @@ fn apply(args: &mut Args, spec: &Flag, value: Option<String>) -> Result<(), Stri
     match spec.name {
         "--note" => args.note = Some(text),
         "--source" => args.source = true,
-        "--reading" => args.reading = true,
         "--uri" => {
             if !is_uri(&text) {
                 return Err(format!("--uri wants a tft:// URI, not {text}"));
@@ -661,17 +642,5 @@ mod tests {
         assert!(!args(&["/v", "--control", "/run/x.sock"]).single_instance());
         assert!(!args(&["/v", "--synthetic"]).single_instance());
         assert!(!args(&["/v", "--stress", "10"]).single_instance());
-    }
-
-    #[test]
-    fn the_mode_flags_name_a_control_mode() {
-        assert_eq!(args(&["/v"]).mode(), None);
-        assert_eq!(args(&["/v", "--source"]).mode(), Some("source"));
-        assert_eq!(args(&["/v", "--reading"]).mode(), Some("reading"));
-        // Both is Source, as the startup order has always had it.
-        assert_eq!(
-            args(&["/v", "--reading", "--source"]).mode(),
-            Some("source")
-        );
     }
 }

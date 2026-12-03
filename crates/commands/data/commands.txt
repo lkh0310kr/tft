@@ -102,7 +102,6 @@ graph:open
 markdown:add-alias
 markdown:add-metadata-property
 markdown:clear-metadata-properties
-markdown:toggle-preview
 open-with-default-app:open
 open-with-default-app:show
 switcher:open

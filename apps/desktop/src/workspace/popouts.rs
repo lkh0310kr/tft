@@ -270,8 +270,7 @@ impl Workspace {
                     }),
                 )
                 .when(hotkeys_live, |d| {
-                    d.on_action(cx.listener(Self::toggle_mode))
-                        .on_action(cx.listener(Self::go_back))
+                    d.on_action(cx.listener(Self::go_back))
                         .on_action(cx.listener(Self::go_forward))
                         .on_action(cx.listener(Self::open_search_action))
                         .on_action(cx.listener(Self::open_graph_action))
@@ -326,7 +325,7 @@ impl Workspace {
                 let view = self.group_view(ix);
                 view.tabs.get(view.active_tab).map(|t| t.title())
             })
-            .unwrap_or_else(|| leaf_title(None, ViewMode::Reading))
+            .unwrap_or_else(|| leaf_title(None, ViewMode::default_editing()))
     }
 
     /// `workspace:move-to-new-window`: the active tab moves to a popout, which takes the

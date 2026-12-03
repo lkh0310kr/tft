@@ -449,15 +449,6 @@ pub fn workspace_view_header(theme: &Theme) -> Div {
         .text_color(theme.tokens.text_normal)
 }
 
-/// Icon used by the document header to switch between reading and editing.
-pub fn workspace_document_mode_icon(mode: crate::workspace::ViewMode) -> &'static str {
-    if mode == crate::workspace::ViewMode::Reading {
-        "book-open"
-    } else {
-        "pencil"
-    }
-}
-
 /// Shared document-header assembly. The host supplies the breadcrumb/title
 /// lane and the platform-specific tool lane.
 pub fn workspace_document_header(

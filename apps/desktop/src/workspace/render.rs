@@ -1,6 +1,6 @@
-use super::sidebar_controls::SidebarDrag;
 use super::group_layout::DividerDrag;
 use super::release_notes;
+use super::sidebar_controls::SidebarDrag;
 use super::tab_drag::{measure_for_drag, DragPart, DropZone, NoDragPreview, TabDrag};
 use super::window_frame::WindowFrame;
 use super::{
@@ -204,7 +204,6 @@ impl Workspace {
             ViewMode::Graph => MainView::Graph,
             _ if canvas => MainView::Canvas,
             _ if pdf => MainView::Pdf,
-            ViewMode::Reading if has_note => MainView::Reading,
             // An image has no source to edit, so it reads the same in every mode.
             ViewMode::LivePreview | ViewMode::Source if image && has_note => MainView::Reading,
             ViewMode::LivePreview | ViewMode::Source if has_buffer => MainView::Editor,
@@ -239,7 +238,7 @@ impl Workspace {
             tabs: g.state.tabs.clone(),
             active_tab: g.state.active_tab,
             current: tab.and_then(|t| t.path.clone()),
-            mode: tab.map(|t| t.mode).unwrap_or(ViewMode::Reading),
+            mode: tab.map(|t| t.mode).unwrap_or(ViewMode::default_editing()),
             history_len: tab.map(|t| t.history.len()).unwrap_or(0),
             history_ix: tab.map(|t| t.history_ix).unwrap_or(0),
             detached: g.state.detached.clone().map(Into::into),
@@ -799,8 +798,7 @@ impl Render for Workspace {
                 cx.listener(|this, _, window, cx| this.cross_window_drop(window, cx)),
             )
             .when(hotkeys_live, |d| {
-                d.on_action(cx.listener(Self::toggle_mode))
-                    .on_action(cx.listener(Self::go_back))
+                d.on_action(cx.listener(Self::go_back))
                     .on_action(cx.listener(Self::go_forward))
                     .on_action(cx.listener(Self::open_search_action))
                     .on_action(cx.listener(Self::open_graph_action))

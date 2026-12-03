@@ -12,11 +12,10 @@ pub enum FileOperationRequest {
     CreateFolder { parent: String },
 }
 
-/// How a Markdown tab is presented: Reading, or Editing. An Editing tab is
-/// shown as Live Preview or Source.
+/// How a Markdown tab is presented: an Editing tab is shown as Live Preview
+/// or Source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ViewMode {
-    Reading,
     LivePreview,
     Source,
     Graph,
@@ -47,7 +46,7 @@ impl ViewMode {
     /// default for empty tabs and non-document modes such as Graph or Search.
     pub fn markdown_document_mode(mode: Option<Self>) -> Self {
         match mode {
-            Some(mode @ (Self::Reading | Self::LivePreview | Self::Source)) => mode,
+            Some(mode @ (Self::LivePreview | Self::Source)) => mode,
             _ => Self::default_editing(),
         }
     }
@@ -56,18 +55,8 @@ impl ViewMode {
         matches!(self, ViewMode::LivePreview | ViewMode::Source)
     }
 
-    /// Toggles between Reading and the caller's preferred editing view.
-    /// Any non-Reading mode, including Graph, returns to Reading.
-    pub fn toggle_reading_editing(self, editing_view: Self) -> Self {
-        if self == Self::Reading {
-            editing_view
-        } else {
-            Self::Reading
-        }
-    }
-
-    /// Switches between the two Markdown editing presentations. Reading,
-    /// Graph, Search and Terminal are not source/live-preview states.
+    /// Switches between the two Markdown editing presentations. Graph,
+    /// Search and Terminal are not source/live-preview states.
     pub fn toggle_source_preview(self) -> Option<Self> {
         match self {
             Self::LivePreview => Some(Self::Source),
@@ -78,7 +67,6 @@ impl ViewMode {
 
     pub fn as_str(self) -> &'static str {
         match self {
-            ViewMode::Reading => "reading",
             ViewMode::LivePreview => "live",
             ViewMode::Source => "source",
             ViewMode::Graph => "graph",
@@ -90,7 +78,8 @@ impl ViewMode {
 
     pub fn parse(name: &str) -> Option<ViewMode> {
         match name {
-            "reading" => Some(ViewMode::Reading),
+            // Older workspace files saved Reading tabs; they open as editing.
+            "reading" => Some(ViewMode::default_editing()),
             "live" => Some(ViewMode::LivePreview),
             "source" => Some(ViewMode::Source),
             "graph" => Some(ViewMode::Graph),
@@ -159,16 +148,6 @@ pub fn workspace_breadcrumbs(path: Option<&str>) -> Vec<(String, String)> {
         .collect()
 }
 
-/// A document header can switch between reading and editing only when it
-/// represents an opened file view that supports those modes.
-pub fn workspace_header_shows_mode_switch(path: Option<&str>, mode: ViewMode) -> bool {
-    path.is_some()
-        && !matches!(
-            mode,
-            ViewMode::Graph | ViewMode::Search | ViewMode::Terminal | ViewMode::Browser
-        )
-}
-
 /// Opening a linked note from a special pane or a pinned tab uses a fresh tab.
 /// An explicit new-tab request always takes precedence; reopening the current
 /// pinned note stays in place, matching the Desktop workspace rule.
@@ -184,26 +163,20 @@ pub fn linked_note_opens_new_tab(
         || (active_tab_pinned && active_path != Some(target_path))
 }
 
-/// Chooses the position a document view stores in workspace history. Reading
-/// views store their top visible block; editing views store the caret/selection
-/// start. Graph tabs use the document mode they had before opening Graph.
+/// Chooses the position a document view stores in workspace history: editing
+/// views store the caret/selection start. Graph tabs use the document mode
+/// they had before opening Graph.
 pub fn document_history_state(
     mode: ViewMode,
     mode_before_graph: Option<ViewMode>,
-    reading_top_offset: Option<usize>,
     selection_start: usize,
 ) -> (ViewMode, usize) {
     let document_mode = if mode == ViewMode::Graph {
-        mode_before_graph.unwrap_or(ViewMode::Reading)
+        mode_before_graph.unwrap_or(ViewMode::default_editing())
     } else {
         mode
     };
-    let offset = if document_mode == ViewMode::Reading {
-        reading_top_offset.unwrap_or(0)
-    } else {
-        selection_start
-    };
-    (document_mode, offset)
+    (document_mode, selection_start)
 }
 
 /// Resolves a wikilink heading or block subpath to the start offset shared by
@@ -1033,7 +1006,7 @@ impl TabGroup {
             id,
             tabs: vec![Tab::empty(mode)],
             active_tab: 0,
-            mode_before_graph: ViewMode::Reading,
+            mode_before_graph: ViewMode::LivePreview,
             detached: None,
             node: Map::new(),
         }
@@ -1130,7 +1103,7 @@ impl TabGroup {
             return false;
         }
         if self.tabs.is_empty() {
-            self.tabs.push(Tab::empty(ViewMode::Reading));
+            self.tabs.push(Tab::empty(ViewMode::LivePreview));
         }
         true
     }
@@ -1407,9 +1380,9 @@ mod tests {
 
     #[test]
     fn tabs_open_after_active_and_close_without_losing_one() {
-        let mut group = TabGroup::new(1, ViewMode::Reading);
-        group.open("A.md".into(), ViewMode::Reading);
-        group.open("B.md".into(), ViewMode::Reading);
+        let mut group = TabGroup::new(1, ViewMode::LivePreview);
+        group.open("A.md".into(), ViewMode::LivePreview);
+        group.open("B.md".into(), ViewMode::LivePreview);
         assert_eq!(group.tabs.len(), 3);
         assert_eq!(group.active().unwrap().path.as_deref(), Some("B.md"));
         assert!(group.close(2));
@@ -1441,12 +1414,12 @@ mod tests {
 
     #[test]
     fn following_a_link_and_history_navigation_stay_in_the_active_tab() {
-        let mut group = TabGroup::new(1, ViewMode::Reading);
+        let mut group = TabGroup::new(1, ViewMode::LivePreview);
         group
             .active_mut()
             .unwrap()
-            .open_node(NodeId(1), "A.md".into(), ViewMode::Reading, 0);
-        assert!(group.navigate_node(NodeId(2), "B.md".into(), ViewMode::Reading));
+            .open_node(NodeId(1), "A.md".into(), ViewMode::LivePreview, 0);
+        assert!(group.navigate_node(NodeId(2), "B.md".into(), ViewMode::LivePreview));
 
         assert_eq!(group.tabs.len(), 1);
         assert_eq!(group.active().unwrap().path.as_deref(), Some("B.md"));
@@ -1456,8 +1429,8 @@ mod tests {
 
     #[test]
     fn history_back_and_forward_follow_the_model() {
-        let mut tab = Tab::empty(ViewMode::Reading);
-        tab.open("A.md".into(), ViewMode::Reading, 4);
+        let mut tab = Tab::empty(ViewMode::LivePreview);
+        tab.open("A.md".into(), ViewMode::LivePreview, 4);
         tab.open("B.md".into(), ViewMode::Source, 9);
         assert_eq!(tab.back().unwrap().path, "A.md");
         assert_eq!(tab.path.as_deref(), Some("A.md"));
@@ -1467,9 +1440,9 @@ mod tests {
 
     #[test]
     fn a_renamed_node_keeps_its_tab() {
-        let mut group = TabGroup::new(1, ViewMode::Reading);
-        group.open_node(NodeId(7), "A.md".into(), ViewMode::Reading);
-        group.open_node(NodeId(7), "B.md".into(), ViewMode::Reading);
+        let mut group = TabGroup::new(1, ViewMode::LivePreview);
+        group.open_node(NodeId(7), "A.md".into(), ViewMode::LivePreview);
+        group.open_node(NodeId(7), "B.md".into(), ViewMode::LivePreview);
         assert_eq!(group.tabs.len(), 2);
         assert_eq!(group.active().unwrap().path.as_deref(), Some("B.md"));
         assert_eq!(group.active().unwrap().node, Some(NodeId(7)));
@@ -1477,7 +1450,7 @@ mod tests {
 
     #[test]
     fn splitting_moves_the_new_group_into_the_layout() {
-        let mut workspace = WorkspaceModel::new(ViewMode::Reading);
+        let mut workspace = WorkspaceModel::new(ViewMode::LivePreview);
         let new = workspace
             .split(1, SplitDirection::Vertical, true)
             .expect("split");

@@ -3,16 +3,12 @@
 use super::release_notes;
 use super::render::GroupView;
 use super::tab_strip::TabTitle;
-use super::{leaf_title, ToggleMode, ViewMode, Workspace};
+use super::{leaf_title, ViewMode, Workspace};
 use crate::theme::Theme;
 use gpui::{div, prelude::*, px, Context};
 
 /// Whether the view header carries the mode switch: no on an empty tab (nothing to
 /// read or edit), and the graph has its own toggle.
-pub(super) fn header_shows_mode_switch(current: &Option<String>, mode: ViewMode) -> bool {
-    tft_app::workspace::workspace_header_shows_mode_switch(current.as_deref(), mode)
-}
-
 impl Workspace {
     /// The view header: the note's folder and name, the graph toggle and the
     /// mode toggle. The back/forward arrows live in the tab strip, as Zed
@@ -51,8 +47,6 @@ impl Workspace {
                 .collect::<Vec<_>>(),
             theme,
         );
-        // Obsidian's view action shows the current mode: a book while reading, a pencil while editing.
-        let mode_icon = crate::ui::workspace_document_mode_icon(view.mode);
         let release_notes_leaf = view
             .tabs
             .get(view.active_tab)
@@ -81,49 +75,27 @@ impl Workspace {
                 } else if view.mode == ViewMode::Graph {
                     // The radial tree is a second engine for a graph document,
                     // not a graph a note can switch into.
-                    div()
-                        .flex()
-                        .flex_row()
-                        .gap(px(2.))
-                        .child(
-                            crate::ui::workspace_graph_engine_button(
-                                "radial-tree",
-                                "radial-tree",
-                                true,
-                                self.radial_tree.active,
-                                theme,
-                            )
-                            .on_click(cx.listener(
-                                move |this, _, window, cx| {
-                                    this.activate_group(id, cx);
-                                    if this.radial_tree.active {
-                                        this.show_force_graph(window, cx)
-                                    } else {
-                                        this.show_radial_tree(window, cx)
-                                    }
-                                },
-                            )),
+                    div().flex().flex_row().gap(px(2.)).child(
+                        crate::ui::workspace_graph_engine_button(
+                            "radial-tree",
+                            "radial-tree",
+                            true,
+                            self.radial_tree.active,
+                            theme,
                         )
-                        .when(header_shows_mode_switch(&view.current, view.mode), |d| {
-                            d.child(crate::ui::icon_button("mode", mode_icon, theme).on_click(
-                                cx.listener(move |this, _, window, cx| {
-                                    this.activate_group(id, cx);
-                                    this.toggle_mode(&ToggleMode, window, cx)
-                                }),
-                            ))
-                        })
-                } else {
-                    div().flex().flex_row().gap(px(2.)).when(
-                        header_shows_mode_switch(&view.current, view.mode),
-                        |d| {
-                            d.child(crate::ui::icon_button("mode", mode_icon, theme).on_click(
-                                cx.listener(move |this, _, window, cx| {
-                                    this.activate_group(id, cx);
-                                    this.toggle_mode(&ToggleMode, window, cx)
-                                }),
-                            ))
-                        },
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                this.activate_group(id, cx);
+                                if this.radial_tree.active {
+                                    this.show_force_graph(window, cx)
+                                } else {
+                                    this.show_radial_tree(window, cx)
+                                }
+                            },
+                        )),
                     )
+                } else {
+                    div().flex().flex_row().gap(px(2.))
                 },
             ),
             theme,

@@ -54,38 +54,15 @@ impl WebWorkspace {
                 editor.set_workspace_document(path, text, mode, cx)
             });
         }
-        if self
+        let offset = self
             .model
             .active()
             .and_then(|group| group.active())
-            .is_some_and(|tab| tab.mode == ViewMode::Reading)
-        {
-            self.refresh_reading(cx);
-            let offset = self
-                .model
-                .active()
-                .and_then(|group| group.active())
-                .and_then(|tab| tab.history.get(tab.history_ix.saturating_sub(1)))
-                .map_or(0, |entry| entry.offset);
-            self.active_reading()
-                .update(cx, |reader, cx| reader.scroll_to_offset(offset, cx));
-        }
-        if self
-            .model
-            .active()
-            .and_then(|group| group.active())
-            .is_some_and(|tab| tab.mode != ViewMode::Reading)
-        {
-            let offset = self
-                .model
-                .active()
-                .and_then(|group| group.active())
-                .and_then(|tab| tab.history.get(tab.history_ix.saturating_sub(1)))
-                .map_or(0, |entry| entry.offset);
-            self.active_editor()
-                .update(cx, |editor, cx| editor.reveal_offset(offset, cx));
-            self.focus_editor(window, cx);
-        }
+            .and_then(|tab| tab.history.get(tab.history_ix.saturating_sub(1)))
+            .map_or(0, |entry| entry.offset);
+        self.active_editor()
+            .update(cx, |editor, cx| editor.reveal_offset(offset, cx));
+        self.focus_editor(window, cx);
         cx.notify();
         self.publish_test_state();
         self.emit_workspace_state(cx);
@@ -132,15 +109,9 @@ impl WebWorkspace {
             self.active_editor().update(cx, |editor, cx| {
                 editor.set_workspace_document(path, contents, mode, cx)
             });
-            if mode == ViewMode::Reading {
-                self.refresh_reading(cx);
-                self.active_reading()
-                    .update(cx, |reader, cx| reader.scroll_to_offset(offset, cx));
-            } else {
-                self.active_editor()
-                    .update(cx, |editor, cx| editor.reveal_offset(offset, cx));
-                self.focus_editor(window, cx);
-            }
+            self.active_editor()
+                .update(cx, |editor, cx| editor.reveal_offset(offset, cx));
+            self.focus_editor(window, cx);
         }
         cx.notify();
         self.publish_test_state();
@@ -260,21 +231,6 @@ impl WebWorkspace {
         views.editor.update(cx, |editor, cx| {
             editor.set_workspace_document(path.clone(), contents.clone(), mode, cx)
         });
-        if mode == ViewMode::Reading {
-            if let Some(node) = node {
-                let source = VaultEmbedSource::new(&self.vault);
-                let model = reading::build_with(
-                    &path,
-                    &contents,
-                    &source,
-                    reading::BuildOptions::default(),
-                );
-                views
-                    .reading
-                    .update(cx, |reader, cx| reader.set_note(Some(path), model, cx));
-                let _ = node;
-            }
-        }
     }
 
     pub(super) fn tab_drag_over_group(
@@ -441,11 +397,7 @@ impl WebWorkspace {
             self.active_editor().update(cx, |editor, cx| {
                 editor.set_workspace_document(path, text, tab.mode, cx)
             });
-            if tab.mode == ViewMode::Reading {
-                self.refresh_reading(cx);
-            } else {
-                self.focus_editor(window, cx);
-            }
+            self.focus_editor(window, cx);
         }
         cx.notify();
         self.publish_test_state();
@@ -555,11 +507,7 @@ impl WebWorkspace {
             self.active_editor().update(cx, |editor, cx| {
                 editor.set_workspace_document(path, text, tab.mode, cx)
             });
-            if tab.mode == ViewMode::Reading {
-                self.refresh_reading(cx);
-            } else {
-                self.focus_editor(window, cx);
-            }
+            self.focus_editor(window, cx);
         }
         cx.notify();
         self.publish_test_state();
@@ -595,9 +543,6 @@ impl WebWorkspace {
             self.active_editor()
                 .update(cx, |editor, cx| editor.reveal_offset(offset, cx));
             self.focus_editor(window, cx);
-        } else if mode == ViewMode::Reading {
-            self.active_reading()
-                .update(cx, |reader, cx| reader.scroll_to_offset(offset, cx));
         }
         cx.notify();
         self.publish_test_state();
@@ -659,14 +604,6 @@ impl WebWorkspace {
         editor.update(cx, |editor, cx| {
             editor.set_workspace_document(path.clone(), text.clone(), tab.mode, cx)
         });
-        if tab.mode == ViewMode::Reading {
-            if tab.node.is_some() {
-                let source = VaultEmbedSource::new(&self.vault);
-                let model =
-                    reading::build_with(&path, &text, &source, reading::BuildOptions::default());
-                reading.update(cx, |reader, cx| reader.set_note(Some(path), model, cx));
-            }
-        }
         self.register_group_views(group_id, editor.clone(), reading, pdf, cx);
         if let Some(node) = tab.node {
             if matches!(

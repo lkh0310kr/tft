@@ -1,6 +1,6 @@
 //! Desktop document mode, history, reader edits, and local-buffer save coordination.
 
-use super::{GoBack, GoForward, ToggleMode, VaultState, ViewMode, Workspace};
+use super::{GoBack, GoForward, VaultState, ViewMode, Workspace};
 use crate::editor::Editor;
 use crate::reading::{self, TaskMarker};
 use gpui::{Context, Entity, Task, Window};
@@ -198,19 +198,6 @@ impl Workspace {
 
     // ----- file operations -------------------------------------------------------
 
-    pub(super) fn toggle_mode(
-        &mut self,
-        _: &ToggleMode,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let mode = self
-            .active_group_state
-            .mode
-            .toggle_reading_editing(self.editing_view());
-        self.set_mode(mode, window, cx);
-    }
-
     pub(super) fn go_back(&mut self, _: &GoBack, _: &mut Window, cx: &mut Context<Self>) {
         self.record_history_state(cx);
         if let Some(history_ix) = history_step(
@@ -258,8 +245,8 @@ impl Workspace {
         self.request_focus_main(cx);
     }
 
-    /// Writes the view state into the entry the history stands on: the caret while
-    /// editing, the top block in Reading, where there is no caret.
+    /// Writes the view state into the entry the history stands on: the
+    /// caret or selection while editing.
     pub(super) fn record_history_state(&mut self, cx: &mut Context<Self>) {
         let Some(current) = self.active_group_state.current.clone() else {
             return;
@@ -267,7 +254,6 @@ impl Workspace {
         let (mode, offset) = tft_app::document_history_state(
             self.active_group_state.mode,
             Some(self.active_group_state.mode_before_graph),
-            self.active_reading().read(cx).top_offset(),
             self.active_editor().read(cx).selection().start,
         );
         update_history_entry_state(

@@ -4,9 +4,9 @@
 use crate::canvas::CanvasView;
 use crate::chooser::Chooser;
 use crate::copy_results::CopyResults;
-use crate::files::FilesView;
 use crate::export_modals::{ImageExport, PdfExport};
 use crate::file_menu::{self, Pick};
+use crate::files::FilesView;
 use crate::graph::GraphView;
 use crate::inline_field;
 use crate::pdf::view::PdfView;
@@ -15,7 +15,7 @@ use crate::reading::{LinkTarget, ReadingView};
 use crate::search::SearchPane;
 use crate::settings::SettingsView;
 use crate::switcher::QuickSwitcher;
-use crate::theme::{WINDOW_BUTTON_WIDTH, SIDEBAR_WIDTH};
+use crate::theme::{SIDEBAR_WIDTH, WINDOW_BUTTON_WIDTH};
 use gpui::{
     actions, prelude::*, App, Context, Entity, FocusHandle, Focusable, SharedString, Subscription,
     Window,
@@ -54,9 +54,9 @@ mod tab_drag;
 use layout_docks::default_dock_json;
 #[cfg(test)]
 use layout_docks::dock_current_view;
-use layout_read::{read_floating, read_main, LayoutSpec};
 #[cfg(test)]
 pub(crate) use layout_read::tab_from_leaf;
+use layout_read::{read_floating, read_main, LayoutSpec};
 use layout_write::{
     desktop_split, floating_json, set_dimension, split_node_json, tabs_node_json, window_node_json,
 };
@@ -150,7 +150,6 @@ use notices::Notice;
 actions!(
     workspace,
     [
-        ToggleMode,
         GoBack,
         GoForward,
         OpenSearch,
@@ -343,7 +342,7 @@ impl Workspace {
             reading.clone(),
             canvas.clone(),
             pdf.clone(),
-            ViewMode::Reading,
+            ViewMode::default_editing(),
         )];
         // Closing the window must not lose edits waiting for the autosave.
         let this = cx.entity().downgrade();
@@ -379,7 +378,7 @@ impl Workspace {
             sidebar: SidebarState::new(cx.focus_handle(), SIDEBAR_WIDTH as f64),
             graph,
             radial_tree: RadialTreeState::default(),
-            active_group_state: ActiveGroupState::new(ViewMode::Reading),
+            active_group_state: ActiveGroupState::new(ViewMode::default_editing()),
             closed_tab_history: groups::ClosedTabHistory::default(),
             groups,
             active_group: 0,

@@ -464,7 +464,6 @@ pub fn run() {
         let cell = args.cell;
         let command = args.command.clone();
         let menu = args.menu.clone();
-        let reading = args.reading;
         let find = args.find.clone();
         let find_all = args.find_all.clone();
         let rename = args.rename.clone();
@@ -505,8 +504,6 @@ pub fn run() {
                         // each in the mode it recorded.
                         let mode = if source {
                             Some(ViewMode::Source)
-                        } else if reading {
-                            Some(ViewMode::Reading)
                         } else if ws.layout_restored() {
                             None
                         } else {

@@ -47,7 +47,6 @@ app:go-forward	Navigate forward
 app:switch-vault	Change vault...
 theme:toggle-light-dark	Toggle light/dark mode
 app:open-settings	Open settings
-markdown:toggle-preview	Toggle Reading/Editing
 markdown:add-metadata-property	Add file property
 markdown:add-alias	Add alias
 markdown:clear-metadata-properties	Clear file properties

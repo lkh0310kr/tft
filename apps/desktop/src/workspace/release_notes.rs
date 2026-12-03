@@ -445,11 +445,11 @@ mod tests {
         assert_eq!(version_of(&tab).as_deref(), Some("0.5.0"));
         assert_eq!(leaf_json(&tab), leaf);
         // And a new one, written and read again.
-        let mut fresh = Tab::empty(ViewMode::Reading);
+        let mut fresh = Tab::empty(ViewMode::LivePreview);
         fresh.leaf = Some(super::leaf(VERSION));
         let written = leaf_json(&fresh);
         assert_eq!(written["state"]["type"], json!("release-notes"));
-        let (_, again) = tab_from_leaf(&written, ViewMode::Reading, &|_| true).unwrap();
+        let (_, again) = tab_from_leaf(&written, ViewMode::LivePreview, &|_| true).unwrap();
         assert_eq!(leaf_json(&again), written);
     }
 

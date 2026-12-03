@@ -173,7 +173,7 @@ pub(crate) fn tab_from_leaf(
                 return None;
             }
             let mode = match inner.and_then(|s| s.get("mode")).and_then(Value::as_str) {
-                Some("preview") => ViewMode::Reading,
+                Some("preview") => ViewMode::default_editing(),
                 Some("source")
                     if inner
                         .and_then(|s| s.get("source"))

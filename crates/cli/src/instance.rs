@@ -139,7 +139,7 @@ pub fn forward(args: &Args, vault_hint: Option<&str>) -> Result<Forward, String>
             .call_timeout("wait_loaded", json!({"timeout_ms": LOAD_MS}), CALL)
             .map_err(describe)?;
     }
-    let mode = args.mode();
+    let mode = args.source.then_some("source");
     if let Some(uri) = &args.uri {
         client
             .call_timeout("uri", json!({"uri": uri}), CALL)
@@ -428,12 +428,12 @@ mod tests {
         let env = Env::new();
         let (vault, socket) = env.vault("rocks");
         let seen = listen(&socket);
-        let args = args_for(&[&vault.to_string_lossy(), "--note", "Basalt", "--reading"]);
+        let args = args_for(&[&vault.to_string_lossy(), "--note", "Basalt", "--source"]);
         assert_eq!(forward(&args, None), Ok(Forward::Handled));
         let calls: Vec<(String, Value)> = seen.try_iter().collect();
         assert_eq!(calls[2].0, "open");
         assert_eq!(calls[2].1["name"], json!("Basalt"));
-        assert_eq!(calls[2].1["mode"], json!("reading"));
+        assert_eq!(calls[2].1["mode"], json!("source"));
         assert_eq!(calls.last().expect("a call").0, "window");
 
         // A note the vault has not got is reported rather than passed off as

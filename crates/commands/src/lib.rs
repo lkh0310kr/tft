@@ -59,7 +59,6 @@ pub fn default_hotkeys() -> BTreeMap<&'static str, Vec<Hotkey>> {
         &["Mod", "Alt", "Shift"],
         "Enter",
     );
-    bind(&mut m, "markdown:toggle-preview", &["Mod"], "E");
     bind(&mut m, "markdown:add-metadata-property", &["Mod"], ";");
     bind(&mut m, "workspace:new-tab", &["Mod"], "T");
     bind(&mut m, "workspace:close", &["Mod"], "W");

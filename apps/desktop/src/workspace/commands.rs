@@ -1,7 +1,7 @@
 use super::attachments::download_modal;
 use super::{
     FocusFiles, GoBack, GoForward, MainView, Modal, OpenCommandPalette, OpenGraph, OpenSearch,
-    ToggleMode, TreeActivate, TreeDown, TreeLeft, TreeRight, TreeUp, ViewMode, Workspace,
+    TreeActivate, TreeDown, TreeLeft, TreeRight, TreeUp, ViewMode, Workspace,
 };
 use crate::editor::Editor;
 use crate::zoom;
@@ -185,7 +185,6 @@ pub const RUNNABLE: &[&str] = &[
     "global-search:open",
     "graph:open",
     "canvas:new-file",
-    "markdown:toggle-preview",
     "markdown:add-metadata-property",
     "markdown:add-alias",
     "markdown:clear-metadata-properties",
@@ -439,7 +438,6 @@ impl Workspace {
             "global-search:open" => self.open_search_action(&OpenSearch, window, cx),
             "graph:open" => self.open_graph_action(&OpenGraph, window, cx),
             "canvas:new-file" => self.new_canvas("", cx),
-            "markdown:toggle-preview" => self.toggle_mode(&ToggleMode, window, cx),
             // The properties block is the same editable widget in reading
             // view, and `editor:toggle-fold-properties` was observed running
             // there with the preview leaf active (Specification.md, "Folding"),

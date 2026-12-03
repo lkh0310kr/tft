@@ -152,7 +152,7 @@ impl Workspace {
         // A click in another group's header makes that group active first.
         self.activate_group(group, cx);
         // The field holds the name without its extension, the same stem the rename prompt boxes.
-        let name = leaf_title(Some(&path), ViewMode::Reading).to_string();
+        let name = leaf_title(Some(&path), ViewMode::default_editing()).to_string();
         let mut edit = match self.title_editing.editing.take() {
             Some(edit) if edit.group == group && edit.path == path => edit,
             _ => TitleEdit {

@@ -184,7 +184,6 @@ impl WebWorkspace {
                 continue;
             };
             let editor = views.editor.clone();
-            let reading_view = views.reading.clone();
             let editor_is_dirty = editor.read(cx).is_dirty();
             if editor_is_dirty && !is_active {
                 // Never clobber a split the user is editing.
@@ -196,18 +195,6 @@ impl WebWorkspace {
             editor.update(cx, |editor, cx| {
                 editor.set_workspace_document(path.clone(), contents.clone(), mode, cx)
             });
-            if mode == ViewMode::Reading {
-                let source = VaultEmbedSource::new(&self.vault);
-                let model = reading::build_with(
-                    &path,
-                    &contents,
-                    &source,
-                    reading::BuildOptions::default(),
-                );
-                reading_view.update(cx, |reader, cx| {
-                    reader.set_note(Some(path.clone()), model, cx)
-                });
-            }
         }
         self.refresh_embed_source(cx);
         self.schedule_graph_rebuild(cx, false);

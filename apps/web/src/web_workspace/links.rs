@@ -138,18 +138,8 @@ impl WebWorkspace {
                     .get(number.saturating_sub(1))
                     .copied();
                 if let Some(offset) = offset {
-                    let reading_mode = self
-                        .model
-                        .active()
-                        .and_then(|group| group.active())
-                        .is_some_and(|tab| tab.mode == ViewMode::Reading);
-                    if reading_mode {
-                        self.active_reading()
-                            .update(cx, |reader, cx| reader.scroll_to_offset(offset, cx));
-                    } else {
-                        self.active_editor()
-                            .update(cx, |editor, cx| editor.reveal_offset(offset, cx));
-                    }
+                    self.active_editor()
+                        .update(cx, |editor, cx| editor.reveal_offset(offset, cx));
                 }
             }
         }

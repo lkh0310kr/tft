@@ -154,21 +154,17 @@ impl WebWorkspace {
 }
 
 impl WebWorkspace {
-    /// Captures the position owned by the visible document view. Reading mode
-    /// has no active caret, so its history position comes from the reader's
-    /// top block; editing views use the start of the shared Editor selection,
-    /// matching Desktop's history convention.
-    pub(super) fn document_view_offset(&self, group_id: u64, mode: ViewMode, cx: &App) -> usize {
+    /// Captures the position owned by the visible document view: the start
+    /// of the shared Editor selection, matching Desktop's history convention.
+    pub(super) fn document_view_offset(
+        &self,
+        group_id: u64,
+        _mode: ViewMode,
+        cx: &App,
+    ) -> usize {
         let Some(views) = self.group_views.get(&group_id) else {
             return 0;
         };
-        let mode_before_graph = None;
-        tft_app::document_history_state(
-            mode,
-            mode_before_graph,
-            views.reading.read(cx).top_offset(),
-            views.editor.read(cx).selection().start,
-        )
-        .1
+        views.editor.read(cx).selection().start
     }
 }

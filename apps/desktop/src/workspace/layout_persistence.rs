@@ -203,7 +203,7 @@ impl Workspace {
                     .tabs
                     .first()
                     .map(|(_, t)| t.mode)
-                    .unwrap_or(ViewMode::Reading);
+                    .unwrap_or(ViewMode::default_editing());
                 let id = self.new_group(mode, window, cx);
                 let ix = self.group_ix(id).expect("the group was just made");
                 for (tab_ix, (leaf, _)) in group.tabs.iter().enumerate() {
