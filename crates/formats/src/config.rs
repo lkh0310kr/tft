@@ -689,7 +689,7 @@ mod tests {
 
     #[test]
     fn pdf_export_settings_keep_references_order_a_string_margin_and_unknown_keys() {
-        let text = r#"{"spellcheck":true,"pdfExportSettings":{"includeName":true,"pageSize":"A4","landscape":false,"margin":"2","downscalePercent":80,"future":1}}"#;
+        let text = r#"{"pdfExportSettings":{"includeName":true,"pageSize":"A4","landscape":false,"margin":"2","downscalePercent":80,"future":1},"unmodeledKey":true}"#;
         let app: AppConfig = serde_json::from_str(text).unwrap();
         let pdf = app.pdf_export_settings.clone().unwrap();
         assert_eq!(pdf.page_size.as_deref(), Some("A4"));
