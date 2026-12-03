@@ -2,8 +2,7 @@
 //!
 //! `tests/corpus/reference-app-1.14.5.json` holds, per language, a sample of
 //! source and the exact `innerHTML` 기준 앱 1.14.5 rendered it to — read
-//! off a real 기준 앱 by `tools/reference-probe/code-highlight.mjs` on
-//! 2026-11-02. A ported grammar is correct when its HTML is identical, and
+//! off a real 기준 앱 on 2026-11-02. A ported grammar is correct when its HTML is identical, and
 //! that is a strong test: it compares every token's name, its aliases, its
 //! nesting and its boundaries at once.
 //!

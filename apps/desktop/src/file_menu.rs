@@ -246,20 +246,20 @@ pub enum Target {
     /// probe raised the same rows in Live Preview and in Source mode.
     Editor(EditorClick),
     /// The view header's **More options** over a base leaf
-    /// (`tools/reference-probe/results/2026-11-01-bases-ui.json`, `s02`
+    /// (2026-11-01, `s02`
     /// `moreOptions`): the file menu with the leaf's two splits in place
     /// of the open-in rows, Rename beside Move, and "Delete
     /// file" alone in the danger pair. The path is the leaf's file.
     View(String),
     /// A right click on a Search pane result: a file row (`file_row`) or
     /// one of its match rows, both standing for the file
-    /// (`tools/reference-probe/results/2026-11-16-bases-cells-search-menu.json`,
+    /// (2026-11-16,
     /// `s07`). The two menus are the same but for "Delete file", which only
     /// the file row draws; a match row's rows act on the file, never on the
     /// line.
     Search { path: String, file_row: bool },
     /// A right click on a tab header
-    /// (`tools/reference-probe/results/2026-11-09-tab-header-menu.json`):
+    /// (2026-11-09):
     /// the close rows, Pin, the leaf's window and split rows, then the
     /// view header's file rows. A right click does not make the tab
     /// active, and an inactive tab's menu stops after Move to new window.
@@ -1228,7 +1228,7 @@ mod tests {
     }
 
     /// The 2026-10-22 probe's `s13-context-menu`, read off a Links row of
-    /// the Outgoing links pane (`results/2026-10-22-outgoing-links.json`),
+    /// the Outgoing links pane (2026-10-22),
     /// whole: Rename sits with Move under one separator rather
     /// than in a `danger` pair, there is no Make a copy and no Delete, and
     /// "Reveal file in navigation" closes the list.
@@ -1254,7 +1254,7 @@ mod tests {
     }
 
     /// A Search pane result's two menus, as Obsidian 1.15.1 drew them on a
-    /// real right click (`2026-11-16-bases-cells-search-menu.json`, `s07`):
+    /// real right click (2026-11-16, `s07`):
     /// the file row's ends "Delete file" in the danger pair, then "Copy
     /// path"; a match row's is the same without Delete, and both act on
     /// the file.
@@ -1336,7 +1336,7 @@ mod tests {
     }
 
     /// The tab header's menu over the middle of three markdown tabs, the
-    /// active one (`2026-11-09-tab-header-menu.json`, cases 1 and 2), minus
+    /// active one (2026-11-09, cases 1 and 2), minus
     /// the rows `tab_items` names as left out — which takes the `view`
     /// section's separator with them.
     #[test]

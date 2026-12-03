@@ -16,7 +16,7 @@ use tft_formats::{validate_renamed_file, FileKind};
 use tft_vault::TrashOption;
 
 /// Obsidian's "Update links" modal, to the drag pass that caught it
-/// (`tools/reference-probe/results/2026-10-25-explorer-dnd.json`, step
+/// (2026-10-25, step
 /// `s05`): the title, two lines that name neither the file nor the new name,
 /// and three buttons in that order with no Cancel. The probe read the
 /// second line as "This will affect 1 link in 1 file.", so Obsidian

@@ -1,6 +1,6 @@
 //! Excluded files: the `userIgnoreFilters` list of `app.json`, as
 //! Obsidian 1.15.1's `metadataCache.isUserIgnored` reads it (observed
-//! 2026-11-16, `tools/reference-probe/excluded-files.mjs`).
+//! 2026-11-16).
 //!
 //! Each entry is trimmed first. One that then starts and ends with `/` and
 //! has something between is a regular expression, searched for anywhere in
@@ -186,7 +186,7 @@ mod tests {
         PATHS.iter().copied().filter(|p| f.is_excluded(p)).collect()
     }
 
-    /// Every row of `results/2026-11-16-excluded-files.json` step s01: the
+    /// Every row of the 2026-11-16 observation step s01: the
     /// filter list and the paths Obsidian 1.15.1 called ignored.
     #[test]
     fn matches_references_table() {

@@ -5,8 +5,7 @@
 //! a line's direction — are `tft_text::gutter` and `tft_text::bidi`;
 //! this module turns them into geometry and paint.
 //!
-//! Measured in Obsidian 1.15.0 (`tools/reference-probe/gutter-guides-rtl.mjs`,
-//! 2026-11-15): the gutter sits at the start edge of the text column (the
+//! Measured in Obsidian 1.15.0 (2026-11-15): the gutter sits at the start edge of the text column (the
 //! 700 px readable column, or the whole pane) and the text moves over by
 //! its width plus a 24 px margin, so the column keeps its width and the
 //! text loses that much; the inline title and the properties block stay

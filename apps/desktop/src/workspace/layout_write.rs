@@ -270,7 +270,7 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
 /// Obsidian writes a pinned leaf's `"pinned": true` twice — on the leaf
 /// after `type`, and in its `state` after the inner `state` — and an
 /// unpinned one without either key, never `false` (observed,
-/// `tools/reference-probe/results/2026-11-09-tab-header-menu.json`). A key
+/// 2026-11-09). A key
 /// already in place is left where it is.
 pub(crate) fn set_pinned(leaf: &mut Value, pinned: bool) {
     fn put_after(map: &mut serde_json::Map<String, Value>, after: &str, pinned: bool) {
@@ -299,11 +299,11 @@ pub(crate) fn set_pinned(leaf: &mut Value, pinned: bool) {
 
 /// The Lucide icon Obsidian records on a file's leaf: the dashboard for a
 /// canvas, the text file for a PDF (observed:
-/// `tools/reference-probe/results/2026-10-26-pdf.json`), the plain file
+/// 2026-10-26), the plain file
 /// otherwise.
 ///
 /// An audio file's is `lucide-file-audio` and a video's the plain file
-/// (observed: `tools/reference-probe/results/2026-11-15-embeds-media.json`,
+/// (observed: 2026-11-15,
 /// `s09`).
 ///
 /// OBSERVE: what it writes for images and the rest.

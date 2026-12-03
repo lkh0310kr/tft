@@ -352,7 +352,7 @@ impl FileExplorer {
 
     /// Turns a row's own label into a field with the whole name selected:
     /// what F2 on a focused row and the menu's "Rename..." both do in
-    /// Obsidian (`tools/reference-probe/results/2026-10-25-explorer-dnd.json`,
+    /// Obsidian (2026-10-25,
     /// steps `s09` and `s11`). The name is the one the row shows, so a
     /// file's extension is neither selected nor typed over.
     pub fn start_rename(&mut self, path: &str, cx: &mut Context<Self>) {

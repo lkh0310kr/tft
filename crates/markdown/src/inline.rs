@@ -570,7 +570,7 @@ impl<'a, 'o, 'c> Parser<'a, 'o, 'c> {
                 // `a_b_c`, `snake_case_word` and `CONST_NAME_HERE` stay literal
                 // -- a single `_` still cannot close before an alphanumeric,
                 // which is what keeps ordinary identifiers out of it. Observed
-                // against Obsidian 1.14.4 (tools/probe-gen, 2026-10-29).
+                // against Obsidian 1.14.4 (2026-10-29).
                 let can_close = if n >= 2 {
                     right
                 } else {

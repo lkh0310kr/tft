@@ -8458,9 +8458,8 @@ impl Element for EditorElement {
 /// Where `editor:context-menu` puts the menu's top-left corner for a caret
 /// at `left` on a line box from `top` to `bottom`. Obsidian 1.15.0 opened
 /// it 1 to 2 px right of and below the caret's left and its line's middle
-/// (not under the line), which over the five readings of
-/// `tools/reference-probe/results/2026-11-09-app-window-commands.json` is
-/// that point a pixel on, rounded up.
+/// (not under the line), which over the five readings of the 2026-11-09
+/// observation is that point a pixel on, rounded up.
 fn caret_menu_point(left: f32, top: f32, bottom: f32) -> (f32, f32) {
     let middle = (top + bottom) / 2.;
     ((left + 1.).ceil(), (middle + 1.).ceil())

@@ -1,6 +1,5 @@
 //! The canvas writer against what Obsidian 1.14.4 wrote, observed over CDP on
-//! 2026-10-19 (`tools/reference-probe/canvas.mjs`, raw run in
-//! `tools/reference-probe/results/2026-10-19-canvas.json`). Each `*.in.canvas`
+//! 2026-10-19 over CDP. Each `*.in.canvas`
 //! under `tests/canvas` is the file the probe wrote into a scratch vault, and
 //! the `*.out.canvas` beside it is what Obsidian wrote back. The edits the
 //! probe made in the app are repeated here on the parsed canvas, and the

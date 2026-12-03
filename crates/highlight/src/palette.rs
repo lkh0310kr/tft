@@ -5,16 +5,14 @@
 //! and both resolve to the same eleven `--code-*` custom properties the
 //! theme registry already carries.
 //!
-//! The table below is Obsidian 1.14.5's, read by
-//! `tools/reference-probe/code-highlight.mjs` (step s10) on 2026-11-02. Its
+//! The table below is Obsidian 1.14.5's, read (step s10) on 2026-11-02. Its
 //! `.token` rules are not reachable through `document.styleSheets` — a dump
 //! found 184 CodeMirror rules and none of Prism's, with 39 token spans on
 //! screen — so the question was put to the renderer instead: a span of each
 //! candidate class was placed inside a real rendered block and its computed
 //! colour read back and matched to the variable that holds it. **Thirty-three
 //! classes are styled; every other class inherits `--code-normal`**, which is
-//! what the block's `code` element carries. The record is
-//! `results/2026-11-02-code-highlight.json`.
+//! what the block's `code` element carries. The record is the 2026-11-02 run.
 //!
 //! TFT paints the editor from this same table. Obsidian's two views do
 //! not agree with each other — a JSON key is `--code-property` in the

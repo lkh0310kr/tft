@@ -254,7 +254,7 @@ impl<'r, 'a> Renderer<'r, 'a> {
                 // raw token kept on the `<code>` beside `language-none`.
                 // CommonMark has neither rule, and puts the token on the
                 // `<code>` as written. Observed against 기준 앱 1.14.4
-                // (tools/probe-gen, 2026-10-29).
+                // (2026-10-29).
                 let extended = self.tft();
                 let resolves = !lang.is_empty()
                     && lang
@@ -705,7 +705,7 @@ impl<'r, 'a> Renderer<'r, 'a> {
     /// wikilink's own anchor, then a bare ` link`; with two wikilinks the text
     /// between them is bare as well. A tag counts, since a tag is an anchor
     /// too; an embed or an image does not, being a `<span>`. Observed against
-    /// 기준 앱 1.14.4 (tools/probe-gen, 2026-10-29).
+    /// 기준 앱 1.14.4 (2026-10-29).
     fn anchor_body(&mut self, children: &'r [Inline<'a>]) {
         let split = if self.tft() {
             children.iter().position(renders_as_anchor)

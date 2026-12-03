@@ -1,8 +1,7 @@
 //! Text selection in a PDF: where a point falls among a page's text items,
 //! what a selection covers, the text it copies and the link it names.
 //!
-//! What it does is observed (`tools/reference-probe/results/2026-11-15-pdf-selection.json`,
-//! Obsidian 1.15.0, written up in
+//! What it does is observed (Obsidian 1.15.0, 2026-11-15, written up in
 //! [[Specification#Observed PDF text selection, Obsidian 1.15.0]]): pdf.js's
 //! text layer is one span per text item, so a drag selects characters of
 //! items, a double click a word, a triple click one item (one line of a

@@ -11,7 +11,7 @@ use tft_markdown::{parse, render_html};
 const MIN_PASSING: usize = 1008;
 
 /// `tests/corpus`, or whatever `CORPUS_DIR` names. A staging corpus of
-/// candidate probes (`tools/probe-gen`) is the same `vault/` + `expected/`
+/// candidate probes is the same `vault/` + `expected/`
 /// pair, and triaging one must use this comparator rather than a second
 /// implementation of it: canonicalizing Obsidian's HTML is subtle enough that
 /// a second one would disagree with the gate it is meant to predict.

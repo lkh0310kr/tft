@@ -1687,7 +1687,7 @@ pub(crate) fn parse_callout_header_raw(line: &str) -> Option<(&str, Option<bool>
     // Obsidian wants *something* between the brackets and then trims it, so
     // `[! bad]` is a `bad` callout and `[! ]` is one with an empty type (an
     // empty `data-callout` and no default title), while a bare `[!]` is not a
-    // callout at all. Observed against 1.14.4 (tools/probe-gen, 2026-10-29).
+    // callout at all. Observed against 1.14.4 (2026-10-29).
     if raw.is_empty() || raw.contains('[') {
         return None;
     }

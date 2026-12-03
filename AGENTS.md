@@ -14,8 +14,6 @@ Specification §2에 없는 항목:
   스크립트를 고친 뒤 다시 실행합니다.
 - `tools/plugin-spike` — wasmtime vs extism을 측정한 phase 5 runtime spike. Cargo workspace 밖에 있습니다.
 - `tools/writer-gate` — Writer gate baseline/diff. `gate.sh check`, `gate.sh baseline`, `gate.sh status`.
-- `tools/reference-probe` — probe 스크립트. `reference/observed-behavior.md`가 명세의 근거인 원시 관측
-  기록입니다.
 - `crates/browser` / `crates/cef-host` / `crates/browser-cef` — Desktop Browser pane. Chromium(CEF)은
   GPUI와 분리된 `tft-cef-host` 프로세스에서 돌고, Unix socket + 공유 frame 파일로 통신합니다. Web에는
   Browser가 없습니다. 빌드/패키징 요구사항은 `docs/Browser.md` §8을 따릅니다.

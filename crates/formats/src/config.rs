@@ -387,8 +387,7 @@ pub struct SwitcherConfig {
 }
 
 // The other core-plugin option files 기준 앱 1.14.5 writes from its own
-// options tabs, observed on 2026-10-30 (`tools/reference-probe/results/
-// 2026-10-30-editor-menus.json`, step `s04-plugin-tabs`: every toggle
+// options tabs, observed on 2026-10-30 (step `s04-plugin-tabs`: every toggle
 // clicked twice, every dropdown walked through its options and back, the
 // `.tft` folder diffed after each click).
 //

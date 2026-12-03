@@ -1,6 +1,5 @@
 //! Diagrams held to what 기준 앱 1.15.1 (Pele 1.13.0) drew for the same
-//! fences, read out of its DOM by `tools/reference-probe/mermaid.mjs` and
-//! reduced by `mermaid-fixture.py`: the size of each diagram, where each
+//! fences, read out of its DOM: the size of each diagram, where each
 //! text sits, the boxes of the shapes, the colours in both base themes, and
 //! the error each broken fence shows.
 

@@ -153,7 +153,7 @@ fn callouts() {
 /// The language is the first word, lowercased; a word holding anything but
 /// `[A-Za-z0-9_-]` does not resolve, and then the `pre` carries
 /// `language-none` while the `code` keeps the raw word beside it. Observed
-/// against Obsidian 1.14.4 (tools/probe-gen, 2026-10-29).
+/// against Obsidian 1.14.4 (2026-10-29).
 #[test]
 fn a_fence_info_string_resolves_to_a_language() {
     let classes = |src: &str| {
@@ -229,7 +229,7 @@ fn a_fence_info_string_resolves_to_a_language() {
 /// An underscore run may *open* inside a word, which CommonMark forbids, and a
 /// run of two or more may close there as well. A single `_` still cannot close
 /// before an alphanumeric, and that is what keeps ordinary identifiers out of
-/// it. Observed against Obsidian 1.14.4 (tools/probe-gen, 2026-10-29).
+/// it. Observed against Obsidian 1.14.4 (2026-10-29).
 #[test]
 fn underscore_emphasis_opens_inside_a_word() {
     // Emphasised, where CommonMark leaves all four literal.
@@ -276,7 +276,7 @@ fn underscore_emphasis_opens_inside_a_word() {
 /// Obsidian never nests `<a>`: it closes the outer link there and does not
 /// reopen it, so the text after that child is not part of the link. A tag
 /// counts, being an anchor too; an embed or an image does not, being a
-/// `<span>`. Observed against Obsidian 1.14.4 (tools/probe-gen, 2026-10-29).
+/// `<span>`. Observed against Obsidian 1.14.4 (2026-10-29).
 #[test]
 fn a_link_ends_at_a_link_inside_it() {
     // `md ` keeps its trailing space inside the anchor, the wikilink is a
@@ -328,7 +328,7 @@ fn a_link_ends_at_a_link_inside_it() {
 /// which is also why `[!note] -` is not a fold marker: the space ends the
 /// header and the lone `-` becomes an empty list. The ordinary one-paragraph
 /// title still renders as bare text, with no `<p>`. Observed against Obsidian
-/// 1.14.4 (tools/probe-gen, 2026-10-29).
+/// 1.14.4 (2026-10-29).
 #[test]
 fn a_callout_title_is_block_parsed() {
     fn title_blocks(src: &str) -> Vec<BlockKind<'_>> {
@@ -397,8 +397,7 @@ fn a_callout_title_is_block_parsed() {
 /// item's indentation than the first did, so they restarted the quote as a
 /// sibling of the whole list. Nothing to do with callouts -- it shows up with a
 /// plain quote -- but it is why a callout nested in a list item of a callout
-/// lost its body. Observed against Obsidian 1.14.4 (tools/probe-gen,
-/// 2026-10-29).
+/// lost its body. Observed against Obsidian 1.14.4 (2026-10-29).
 #[test]
 fn a_quote_in_a_list_item_keeps_its_later_lines() {
     fn item_children(src: &str) -> Vec<BlockKind<'_>> {
@@ -463,7 +462,7 @@ fn a_quote_in_a_list_item_keeps_its_later_lines() {
 
 /// What counts as a callout type, and the title derived from one.
 ///
-/// Observed against Obsidian 1.14.4 (tools/probe-gen, 2026-10-29): the type
+/// Observed against Obsidian 1.14.4 (2026-10-29): the type
 /// must have *something* between the brackets, which is then trimmed, and the
 /// default title turns `-` into a space but leaves `_` alone.
 #[test]
@@ -529,7 +528,7 @@ fn callout_type_and_its_default_title() {
 /// how many lines the open paragraph holds, and a header still sitting in it
 /// made the answer one too many -- so a table or a `---` underline on the line
 /// after the header used to come out as literal text. Observed against
-/// Obsidian 1.14.4 (tools/probe-gen, 2026-10-29).
+/// Obsidian 1.14.4 (2026-10-29).
 #[test]
 fn callout_body_starts_a_block_on_its_first_line() {
     fn first_child(src: &str) -> BlockKind<'_> {

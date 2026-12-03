@@ -367,7 +367,7 @@ fn a_canvas_tab_is_written_as_a_canvas_leaf() {
 /// Audio and video tabs are Obsidian's `audio` and `video` leaves:
 /// observed, `{"type":"audio","state":{"file":"tone.mp3"},"icon":
 /// "lucide-file-audio","title":"tone"}` and the video's with the plain
-/// file icon (`2026-11-15-embeds-media.json`, `s09`).
+/// file icon (2026-11-15, `s09`).
 #[test]
 fn audio_and_video_tabs_are_written_as_reference_writes_them() {
     let tab = |path: &str| Tab {
@@ -765,7 +765,7 @@ fn a_group_whose_files_are_all_gone_is_dropped_with_its_empty_split() {
 }
 
 /// Obsidian 1.15.0's `workspace.json` with four popouts open, as the
-/// probe recorded it (`tools/reference-probe/results/2026-11-09-popout-windows.json`,
+/// probe recorded it (2026-11-09,
 /// `s04-new-window`): the vault window holding one empty tab, a window
 /// each on Beta, Alpha and Gamma, and a fourth on an empty tab, which
 /// is the active leaf.
@@ -1445,7 +1445,7 @@ fn rename_without_updating_links_leaves_them_dangling() {
 
 /// `alwaysUpdateLinks` absent means **ask**, not rewrite. Obsidian
 /// rendered the toggle off on a vault whose `app.json` was `{}`
-/// (`tools/reference-probe/results/2026-10-25-ui-rules.json`), and its own
+/// (2026-10-25), and its own
 /// description is "Turn off to be prompted to update links after renaming
 /// a file". The gate's day 2 found this inverted, which made the
 /// "Update links?" prompt unreachable on every vault that has never
@@ -1471,7 +1471,7 @@ fn a_vault_with_no_always_update_links_key_asks_before_rewriting() {
 }
 
 /// Obsidian's modal, string for string and button for button
-/// (`tools/reference-probe/results/2026-10-25-explorer-dnd.json`, `s05`).
+/// (2026-10-25, `s05`).
 /// The counts there were both 1, which is why the singular is the case
 /// pinned to the probe and the plural is the inference.
 #[test]

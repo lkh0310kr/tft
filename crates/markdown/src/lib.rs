@@ -270,7 +270,7 @@ pub fn parse_callout_header(line: &str) -> Option<(&str, Option<bool>, &str)> {
 /// So `[!note]` shows "Note", `[!bad-type-two]` shows "Bad type two" and
 /// `[!NOTE-X]` shows "Note x". `_` is not touched, so `[!bad_type]` shows
 /// "Bad_type", and an empty type (which `[! ]` has) shows nothing. Observed
-/// against 기준 앱 1.14.4 (tools/probe-gen, 2026-10-29).
+/// against 기준 앱 1.14.4 (2026-10-29).
 ///
 /// Shared so that the reading view and Live Preview cannot drift apart on it,
 /// which they had: Live Preview used to leave the tail of the type as written.

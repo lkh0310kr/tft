@@ -1,6 +1,5 @@
 //! Slash commands against what Obsidian 1.15.0 did, over CDP with real key
-//! events (`tools/reference-probe/slash-commands.mjs`, results in
-//! `tools/reference-probe/results/2026-11-11-slash-commands.json`). See
+//! events (2026-11-11). See
 //! [[Specification#Observed Slash commands, Obsidian 1.15.0]].
 //!
 //! Three things are held to the probe: where `/` opens the popup, the rows
