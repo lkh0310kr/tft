@@ -1,6 +1,5 @@
-//! Prints the first difference between TFT's HTML and the corpus's, per
-//! language and per corpus (기준 앱's, then Prism's), which is how a
-//! ported grammar is debugged.
+//! Prints the first difference between TFT's HTML and Prism's, per
+//! language, which is how a ported grammar is debugged.
 //!
 //!     cargo run -p highlight --example diffcorpus [language]
 use std::collections::BTreeMap;
@@ -13,13 +12,10 @@ struct Sample {
 }
 
 fn main() {
-    let corpora = [
-        (
-            "reference",
-            include_str!("../tests/corpus/reference-app-1.14.5.json"),
-        ),
-        ("prism", include_str!("../tests/corpus/prism-1.29.0.json")),
-    ];
+    let corpora = [(
+        "prism",
+        include_str!("../tests/corpus/prism-1.29.0.json"),
+    )];
     let only = std::env::args().nth(1);
     for (name, text) in corpora {
         let corpus: BTreeMap<String, Sample> = serde_json::from_str(text).unwrap();

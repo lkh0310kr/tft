@@ -56,7 +56,7 @@ use layout_docks::default_dock_json;
 use layout_docks::dock_current_view;
 use layout_read::{read_floating, read_main, LayoutSpec};
 #[cfg(test)]
-pub(crate) use layout_read::{tab_from_leaf, WindowSpec};
+pub(crate) use layout_read::tab_from_leaf;
 use layout_write::{
     desktop_split, floating_json, set_dimension, split_node_json, tabs_node_json, window_node_json,
 };

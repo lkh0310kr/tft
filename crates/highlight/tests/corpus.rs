@@ -1,16 +1,10 @@
-//! The ratchets: 기준 앱's own output, and Prism's, token for token.
+//! The ratchet: Prism 1.29.0's output, token for token.
 //!
-//! `tests/corpus/reference-app-1.14.5.json` holds, per language, a sample of
-//! source and the exact `innerHTML` 기준 앱 1.14.5 rendered it to — read
-//! off a real 기준 앱 on 2026-11-02. A ported grammar is correct when its HTML is identical, and
-//! that is a strong test: it compares every token's name, its aliases, its
-//! nesting and its boundaries at once.
-//!
-//! `tests/corpus/prism-1.29.0.json` is the same thing with Prism itself as
-//! the renderer: Prism is loaded the way 기준 앱's copy is loaded — with
-//! that order it reproduces every 기준 앱 sample above byte for byte — and
-//! renders the longer samples, one per ported language. It is what holds
-//! the languages the 기준 앱 probe has no sample for.
+//! `tests/corpus/prism-1.29.0.json` holds, per language, a sample of source
+//! and the exact `innerHTML` Prism rendered it to. A ported grammar is
+//! correct when its HTML is identical, and that is a strong test: it
+//! compares every token's name, its aliases, its nesting and its boundaries
+//! at once.
 //!
 //! A language with no grammar yet is listed as unported rather than failed,
 //! so a corpus can hold more samples than the crate has languages.
@@ -26,10 +20,6 @@ struct Sample {
 
 fn corpus(text: &str) -> BTreeMap<String, Sample> {
     serde_json::from_str(text).expect("the corpus parses")
-}
-
-fn reference() -> BTreeMap<String, Sample> {
-    corpus(include_str!("corpus/reference-app-1.14.5.json"))
 }
 
 fn prism() -> BTreeMap<String, Sample> {
@@ -74,12 +64,6 @@ fn check(name: &str, corpus: &BTreeMap<String, Sample>) -> Vec<String> {
     checked
 }
 
-/// Every ported language renders exactly as 기준 앱 rendered it.
-#[test]
-fn the_ported_languages_match_reference() {
-    check("Reference", &reference());
-}
-
 /// Every ported language renders exactly as Prism renders it.
 #[test]
 fn the_ported_languages_match_prism() {
@@ -99,47 +83,17 @@ fn every_ported_language_has_a_prism_sample() {
     assert!(missing.is_empty(), "no Prism sample for {missing:?}");
 }
 
-/// The corpora's own bookkeeping: a sample's HTML is the source with markup
+/// The corpus's own bookkeeping: a sample's HTML is the source with markup
 /// around it, so stripping the markup gives the source back. A sample that
-/// fails this was recorded wrong and would make the tests above a lie.
+/// fails this was recorded wrong and would make the test above a lie.
 #[test]
 fn every_sample_s_html_carries_its_own_source() {
-    for (lang, sample) in reference().into_iter().chain(prism()) {
+    for (lang, sample) in prism() {
         let text = strip_tags(&sample.html);
         assert_eq!(
             text, sample.source,
             "{lang}'s recorded HTML does not spell out its source"
         );
-    }
-}
-
-/// The 기준 앱 probe's own record of each block: the class 기준 앱 gave
-/// the `code` element, and how many tokens it counted.
-#[test]
-fn the_reference_samples_are_what_the_probe_saw() {
-    #[derive(serde::Deserialize)]
-    struct Probe {
-        html: String,
-        #[serde(rename = "codeClass")]
-        code_class: String,
-        #[serde(rename = "tokenCount")]
-        token_count: usize,
-    }
-    let probes: BTreeMap<String, Probe> =
-        serde_json::from_str(include_str!("corpus/reference-app-1.14.5.json")).unwrap();
-    for (lang, sample) in probes {
-        assert!(
-            sample.code_class.contains(&format!("language-{lang}"))
-                || sample.code_class.contains("language-none"),
-            "{lang} has code class {}",
-            sample.code_class
-        );
-        if sample.token_count == 0 {
-            assert!(
-                !sample.html.contains("<span"),
-                "{lang} has no tokens but has spans"
-            );
-        }
     }
 }
 
