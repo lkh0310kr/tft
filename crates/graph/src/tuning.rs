@@ -25,7 +25,7 @@ pub fn layout_options(
 }
 
 /// The same options from a bare degree list and edge list, for a partial
-/// graph such as the timelapse's first steps.
+/// graph such as a local graph's nodes.
 pub fn layout_options_for_degrees(
     degrees: &[usize],
     edges: &[(u32, u32)],

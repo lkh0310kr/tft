@@ -121,7 +121,7 @@ Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Se
 **목표**: 노트 사이의 연결을 한눈에 보고 탐색합니다.
 
 - `.graph` 문서의 설정으로 force graph를 엽니다.
-- filter, group, force, timelapse로 표시를 조정합니다.
+- filter, group, force로 표시를 조정합니다.
 - 폴더 `scope`로 대상만 제한하고 layout은 나누지 않습니다.
 - 존재하지 않는 노트로 가는 링크는 노드로 만들지 않습니다.
 - `graph:open`은 기존 `.graph`를 열고, 없으면 `Graph.graph`를 만듭니다.

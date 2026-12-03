@@ -5,9 +5,7 @@
 //! Lucide repository rather than from any Obsidian bundle; Obsidian names
 //! the Lucide icon each control uses in its DOM (`svg.lucide-search`), and
 //! that name is what [`icon`] takes.
-//! `wand-2` is Lucide's `wand-sparkles` under the older name Obsidian's DOM
-//! gives it (the graph's timelapse button, 2026-11-11).
-//! `rectangle-vertical-double` is another of Obsidian's own names (the PDF
+//! `rectangle-vertical-double` is one of Obsidian's own names (the PDF
 //! view's two-page spreads, 2026-11-15), drawn here as two of Lucide's narrow
 //! rectangles side by side.
 //!
@@ -170,7 +168,6 @@ icons!(
     "toy-brick",
     "wrench",
     "grip-horizontal",
-    "wand-2",
 );
 
 /// Every path [`Assets`] answers to.
