@@ -6,6 +6,7 @@
 #   TFT_APP_DIR="$HOME/Applications" tools/macos-install.sh
 #   TFT_BUNDLE_ID=com.example.tft tools/macos-install.sh
 #   TFT_KEEP_RUNNING=1 tools/macos-install.sh   # do not close other running TFTs
+#   CEF_PATH=<cef-dir> tools/macos-install.sh   # Browser, when not in ~/.local/share/cef156
 #
 # The binary is ad-hoc signed with the hardened runtime. Apple Color Emoji is
 # painted through CoreText, which SIGBUSes on Apple Silicon when that flag is
@@ -120,6 +121,16 @@ plutil -lint "$STAGE/Contents/Info.plist" >/dev/null
 # must be named for that executable, not for TFT; `bundle-cef-app` generates
 # the framework and `tft-cef-host Helper*` apps for us.
 CEF_ROOT="${TFT_CEF_PATH:-${CEF_PATH:-}}"
+if [ -z "$CEF_ROOT" ]; then
+  # The local CEF download this repo develops against. A release machine can
+  # still point CEF_PATH or TFT_CEF_PATH elsewhere.
+  for candidate in "$HOME/.local/share/cef156" "$HOME/.local/share/cef"; do
+    if [ -d "$candidate/Chromium Embedded Framework.framework" ]; then
+      CEF_ROOT="$candidate"
+      break
+    fi
+  done
+fi
 if [ "${TFT_BROWSER:-1}" = "1" ] && [ -n "$CEF_ROOT" ] \
   && command -v bundle-cef-app >/dev/null 2>&1; then
   printf '==> Bundling the CEF browser host\n'

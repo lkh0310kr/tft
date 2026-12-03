@@ -305,8 +305,9 @@ Acceptance
   Chromium이 host에서 만드는 NSApplication이 TFT의 bundle id로 일반 앱 등록되면 Dock/앱 전환기에
   창 없는 두 번째 "TFT"(응답 없음)가 생긴다. accessory 정책은 메시지 루프는 유지하면서 Dock 타일과
   앱 전환기 항목만 없앤다(검증 `UI-023`).
-- `tools/macos-install.sh`는 `CEF_PATH`와 `bundle-cef-app`이 있으면 이 단계를 수행한다.
-  없으면 browser host 없이 앱을 만들고, Browser pane은 오류를 보여준다.
+- `tools/macos-install.sh`는 `CEF_PATH`/`TFT_CEF_PATH`가 있으면 이 단계를 수행하고, 없으면
+  `~/.local/share/cef156`, `~/.local/share/cef` 순서로 CEF 배포본을 찾는다. `bundle-cef-app`도
+  필요하다. CEF를 찾지 못하면 browser host 없이 앱을 만들고, Browser pane은 오류를 보여준다.
 - `cargo run`처럼 bundle 밖에서 실행하면 같은 `target/`의 마지막 staged
   `target/macos/TFT.app/Contents/MacOS/tft-cef-host`를 쓴다(framework/helper가 그 bundle 안에 있으므로).
   다른 위치를 쓰려면 `TFT_CEF_HOST`로 host 실행 파일을 지정한다.
