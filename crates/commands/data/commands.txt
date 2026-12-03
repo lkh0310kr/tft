@@ -1,4 +1,4 @@
-# Command ids Obsidian 1.12.7 registers, as they appear in hotkeys.json and the command palette. Templated ids are expanded.
+# TFT command ids, as they appear in hotkeys.json and the command palette. Templated ids are expanded.
 app:delete-file
 app:go-back
 app:go-forward
@@ -12,7 +12,6 @@ editor:add-cursor-above
 editor:add-cursor-below
 editor:attach-file
 editor:clear-formatting
-editor:configure-toolbar
 editor:context-menu
 editor:copy
 editor:cut
@@ -67,13 +66,11 @@ editor:table-row-after
 editor:table-row-up
 editor:table-row-down
 editor:table-row-delete
-editor:table-row-duplicate
 editor:table-col-before
 editor:table-col-after
 editor:table-col-left
 editor:table-col-right
 editor:table-col-delete
-editor:table-col-duplicate
 editor:table-col-align-left
 editor:table-col-align-center
 editor:table-col-align-right
@@ -88,7 +85,6 @@ editor:toggle-fold-properties
 editor:toggle-highlight
 editor:toggle-inline-math
 editor:toggle-italics
-editor:toggle-keyboard
 editor:toggle-numbered-list
 editor:toggle-source
 editor:toggle-strikethrough
@@ -104,12 +100,10 @@ files:reveal-active-file
 global-search:open
 graph:open
 graph:open-local
-markdown-importer:open
 markdown:add-alias
 markdown:add-metadata-property
 markdown:clear-metadata-properties
 markdown:toggle-preview
-mobile:quick-action
 open-with-default-app:open
 open-with-default-app:show
 switcher:open

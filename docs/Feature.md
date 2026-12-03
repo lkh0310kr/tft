@@ -182,10 +182,10 @@ Markdown Specification:
 - 제거된 기능의 command ID는 목록에서 제외합니다.
 
 ### Modifier 정책
-`hotkeys.json`과 command 데이터는 Obsidian 표기(`Mod`, `Ctrl`, `Alt`, `Shift`, `Meta`)를 씁니다.
+`hotkeys.json`과 command 데이터는 `Mod`, `Ctrl`, `Alt`, `Shift`, `Meta` 표기를 씁니다.
 
 - `Mod` = macOS `Cmd`, Windows/Linux `Ctrl`. 런타임 binding은 `crates/app/src/keymap.rs`에서 GPUI `secondary`로만 겁니다.
-- 리터럴 `Ctrl`은 Obsidian이 모든 플랫폼에서 Ctrl로 쓰는 키에만 남깁니다: `Ctrl+Tab`, `Ctrl+PageUp`, `Ctrl+PageDown`, 제안 팝업 `Ctrl+N`/`Ctrl+P`, 입력 필드 `Ctrl+E`/`Ctrl+U`.
+- 리터럴 `Ctrl`은 플랫폼과 무관하게 Ctrl인 키에만 남깁니다: `Ctrl+Tab`, `Ctrl+PageUp`, `Ctrl+PageDown`, 제안 팝업 `Ctrl+N`/`Ctrl+P`, 입력 필드 `Ctrl+E`/`Ctrl+U`.
 - 단어 이동/삭제: macOS `Option`, 그 외 `Ctrl`.
 - 줄 끝: `Home`/`End`, macOS `Cmd+←/→`.
 - 문서 끝: macOS `Cmd+↑/↓`, 그 외 `Ctrl+Home`/`Ctrl+End`.

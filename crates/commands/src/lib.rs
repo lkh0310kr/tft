@@ -8,12 +8,12 @@ use tft_formats::config::{Hotkey, Hotkeys};
 /// Every known command id, one per line, `#` comments allowed.
 pub const COMMAND_IDS: &str = include_str!("../data/commands.txt");
 
-/// `id<TAB>name` per line in Obsidian's registration order.
+/// `id<TAB>name` per line in registration order.
 pub const COMMAND_NAMES: &str = include_str!("../data/names.txt");
 
-/// Default bindings observed in Obsidian 1.14.4, except where a comment says
-/// TFT chose its own. `Mod` is Ctrl on Windows and Linux and Cmd on macOS;
-/// macOS-only alternates are omitted here.
+/// TFT's default bindings, except where a comment says otherwise. `Mod` is
+/// Ctrl on Windows and Linux and Cmd on macOS; macOS-only alternates are
+/// omitted here.
 pub fn default_hotkeys() -> BTreeMap<&'static str, Vec<Hotkey>> {
     fn hk(mods: &[&str], key: &str) -> Hotkey {
         Hotkey {
@@ -105,8 +105,7 @@ pub fn default_hotkeys() -> BTreeMap<&'static str, Vec<Hotkey>> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Command {
     pub id: String,
-    /// The palette name; the id itself when Obsidian does not register the
-    /// command on desktop.
+    /// The palette name; the id itself when the command has no name.
     pub name: String,
     /// Effective bindings: the user's `hotkeys.json` entry when present
     /// (an empty list unbinds), else the defaults.
@@ -135,8 +134,8 @@ impl CommandRegistry {
         CommandRegistry::default()
     }
 
-    /// Seeds the registry with every known id in Obsidian's registration
-    /// order (named commands first, the rest after them), with default hotkeys.
+    /// Seeds the registry with every known id in registration order (named
+    /// commands first, the rest after them), with default hotkeys.
     pub fn with_known_ids() -> CommandRegistry {
         let defaults = default_hotkeys();
         let names = known_names();

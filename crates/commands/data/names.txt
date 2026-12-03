@@ -1,7 +1,7 @@
-# Command names as Obsidian 1.14.4 shows them in the command palette and the Hotkeys tab,
-# one `id<TAB>name` per line in registration order (observed with every core plugin enabled).
-# Ids in commands.txt that are missing here are not registered on desktop (mobile toolbar, caret
-# movement, clipboard) or were dropped between 1.12.7 and 1.14.4.
+# TFT command names for the command palette and the Hotkeys tab, one
+# `id<TAB>name` per line in registration order. Ids in commands.txt that are
+# missing here have no palette name: they are driven by native key handling
+# (caret movement, clipboard) rather than the palette.
 editor:save-file	Save current file
 editor:download-attachments	Download attachments for current file
 editor:follow-link	Follow link under cursor
@@ -42,13 +42,12 @@ workspace:close-others	Close all other tabs
 workspace:close-tab-group	Close this tab group
 workspace:close-others-tab-group	Close others in tab group
 workspace:show-trash	Show trash
-mobile:quick-action	Configure mobile Quick Action
 app:go-back	Navigate back
 app:go-forward	Navigate forward
 app:switch-vault	Change vault...
 theme:toggle-light-dark	Toggle light/dark mode
 app:open-settings	Open settings
-markdown:toggle-preview	Toggle reading view
+markdown:toggle-preview	Toggle Reading/Editing
 markdown:add-metadata-property	Add file property
 markdown:add-alias	Add alias
 markdown:clear-metadata-properties	Clear file properties
@@ -63,7 +62,7 @@ open-with-default-app:open	Open in default app
 files:move-file	Move current file to another folder
 files:duplicate-file	Make a copy of the current file
 open-with-default-app:show	Show in system explorer
-editor:toggle-source	Toggle Live Preview/Source mode
+editor:toggle-source	Toggle Live Preview/Source display
 editor:open-search	Search current file
 editor:open-search-replace	Search & replace in current file
 editor:focus	Focus on last note
@@ -126,7 +125,7 @@ editor:table-col-align-left	Table: Align left
 editor:table-col-align-center	Table: Align center
 editor:table-col-align-right	Table: Align right
 editor:context-menu	Show context menu under cursor
-files:open	Files: Show file explorer
+files:open	Files: Show Files panel
 files:reveal-active-file	Files: Reveal current file in navigation
 files:new-folder	Files: Create new folder
 global-search:open	Search: Search in all files
