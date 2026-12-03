@@ -48,6 +48,10 @@ pub(super) fn update_links_prompt(files: usize, links: usize) -> PromptSpec {
 pub(super) enum PendingOp {
     Rename(String),
     Move(String),
+    /// Move every chosen row to the folder typed into the prompt.
+    MoveMany(Vec<String>),
+    /// The same moves after the update-links question was answered yes.
+    MoveManyLinks(Vec<(String, String)>),
     Delete(String),
     NewFolder {
         parent: String,
@@ -456,6 +460,124 @@ impl Workspace {
         );
     }
 
+    /// "Move to..." for every row selected in the Files tree.
+    pub(super) fn start_move_many(
+        &mut self,
+        paths: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(state) = self.vault_session.state.clone() else {
+            return;
+        };
+        let paths: Vec<String> = paths
+            .into_iter()
+            .filter(|path| state.vault().absolute(path).exists())
+            .collect();
+        if paths.is_empty() {
+            return;
+        }
+        if paths.len() == 1 {
+            self.start_move(&paths[0], window, cx);
+            return;
+        }
+        let folders = state.vault().folders().to_vec();
+        let suggestions: Vec<String> = folders
+            .into_iter()
+            .filter(|folder| {
+                !paths
+                    .iter()
+                    .any(|path| path == folder || folder.starts_with(&format!("{path}/")))
+            })
+            .collect();
+        self.open_prompt(
+            PendingOp::MoveMany(paths.clone()),
+            PromptSpec {
+                title: format!("Move {} items to...", paths.len()).into(),
+                detail: paths.iter().take(4).map(|p| p.clone().into()).collect(),
+                input: Some(String::new()),
+                placeholder: "Type a folder".into(),
+                suggestions,
+                confirm: "Move".into(),
+                ..PromptSpec::default()
+            },
+            window,
+            cx,
+        );
+    }
+
+    fn move_many_to(
+        &mut self,
+        paths: &[String],
+        folder: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(state) = self.vault_session.state.clone() else {
+            return;
+        };
+        let folder = folder.trim_matches('/');
+        let mut moves = Vec::new();
+        for from in paths {
+            let name = from.rsplit('/').next().unwrap_or(from);
+            let to = if folder.is_empty() {
+                name.to_string()
+            } else {
+                format!("{folder}/{name}")
+            };
+            if &to != from && !moves.iter().any(|(_, existing)| existing == &to) {
+                moves.push((from.clone(), to));
+            }
+        }
+        if moves.is_empty() {
+            self.prompt.pending = None;
+            self.close_modal(window, cx);
+            return;
+        }
+        if state.update_links_automatically() {
+            self.prompt.pending = None;
+            self.close_modal(window, cx);
+            self.move_many(&moves, true, window, cx);
+            return;
+        }
+        let (files, links) = moves.iter().fold((0, 0), |(files, links), (from, to)| {
+            let (f, l) = state.rename_preview(from, to);
+            (files + f, links + l)
+        });
+        if links == 0 {
+            self.prompt.pending = None;
+            self.close_modal(window, cx);
+            self.move_many(&moves, false, window, cx);
+            return;
+        }
+        self.open_prompt(
+            PendingOp::MoveManyLinks(moves),
+            update_links_prompt(files, links),
+            window,
+            cx,
+        );
+    }
+
+    fn move_many(
+        &mut self,
+        moves: &[(String, String)],
+        update_links: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(state) = self.vault_session.state.clone() else {
+            return;
+        };
+        self.flush_save(cx);
+        for (from, to) in moves {
+            match state.rename(from, to, update_links) {
+                Ok(outcome) => self.apply_rename(outcome, cx),
+                Err(err) => self.report(err, cx),
+            }
+        }
+        let _ = window;
+    }
+
     pub(super) fn start_new_folder(
         &mut self,
         parent: &str,
@@ -612,6 +734,14 @@ impl Workspace {
                     format!("{folder}/{name}")
                 };
                 self.rename_with_links(&from, &to, window, cx);
+            }
+            PendingOp::MoveMany(paths) => {
+                self.move_many_to(&paths, value, window, cx);
+            }
+            PendingOp::MoveManyLinks(moves) => {
+                self.prompt.pending = None;
+                self.close_modal(window, cx);
+                self.move_many(&moves, true, window, cx);
             }
             PendingOp::Delete(path) => {
                 self.prompt.pending = None;

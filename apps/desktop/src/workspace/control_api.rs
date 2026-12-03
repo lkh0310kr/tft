@@ -397,6 +397,10 @@ impl Workspace {
                 None => Value::Null,
                 Some(PendingOp::Rename(path)) => json!({"op": "rename", "path": path}),
                 Some(PendingOp::Move(path)) => json!({"op": "move", "path": path}),
+                Some(PendingOp::MoveMany(paths)) => json!({"op": "move-many", "paths": paths}),
+                Some(PendingOp::MoveManyLinks(moves)) => {
+                    json!({"op": "move-many-links", "moves": moves})
+                }
                 Some(PendingOp::Delete(path)) => json!({"op": "delete", "path": path}),
                 Some(PendingOp::NewFolder { parent }) => {
                     json!({"op": "new-folder", "parent": parent})

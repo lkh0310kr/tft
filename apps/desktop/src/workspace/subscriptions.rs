@@ -96,6 +96,7 @@ pub(super) fn workspace_subscriptions(
                     this.commit_row_rename(path.clone(), name, window, cx)
                 }
                 FilesEvent::Move(path) => this.start_move(path, window, cx),
+                FilesEvent::MoveMany(paths) => this.start_move_many(paths.clone(), window, cx),
                 FilesEvent::MoveInto { path, folder } => {
                     this.drop_into_folder(path, folder, window, cx)
                 }

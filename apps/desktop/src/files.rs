@@ -180,6 +180,9 @@ pub enum FilesEvent {
     },
     Rename(String),
     Move(String),
+    /// "Move to..." on a row that is part of a multi-selection: every
+    /// selected path goes to the folder typed into the prompt.
+    MoveMany(Vec<String>),
     Duplicate(String),
     Delete(String),
     /// "Open to the right": a new tab group beside the active one showing
@@ -813,6 +816,7 @@ impl FilesView {
         let menu = self.menu.as_ref()?;
         let theme = cx.global::<Theme>().clone();
         let target = menu.target.clone();
+        let selection: Vec<String> = self.selection.paths().cloned().collect();
         let focus = self.menu_focus.handle.clone();
         // The Files view sits at the window's left, so its submenus open to
         // the right; no window is at hand here and none is needed.
@@ -824,6 +828,13 @@ impl FilesView {
             cx,
             |this, cx| this.close_menu(cx),
             move |_, pick, _, cx| {
+                if pick == Pick::Move
+                    && selection.len() > 1
+                    && selection.iter().any(|path| path == target.path())
+                {
+                    cx.emit(FilesEvent::MoveMany(selection.clone()));
+                    return;
+                }
                 if let Some(event) = event_for(pick, &target) {
                     cx.emit(event);
                 }
@@ -1344,7 +1355,7 @@ mod menu_tests {
             | FilesEvent::NewGraph { folder } => Some(folder),
             FilesEvent::NewFolder { parent } => Some(parent),
             FilesEvent::RenameTo { path, .. } | FilesEvent::MoveInto { path, .. } => Some(path),
-            FilesEvent::LeaveFocus | FilesEvent::Hover { .. } => None,
+            FilesEvent::LeaveFocus | FilesEvent::Hover { .. } | FilesEvent::MoveMany(_) => None,
         }
     }
 
