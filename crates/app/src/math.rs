@@ -63,6 +63,7 @@ pub fn paint(
     em: Pixels,
     color: Hsla,
     window: &mut Window,
+    cx: &mut App,
 ) {
     let origin = point(baseline.x, baseline.y - height_px(formula, em));
     let scale = |v: f64| em * v as f32;
@@ -87,7 +88,12 @@ pub fn paint(
                 ch,
                 color,
             } => {
-                paint_glyph(window, *face, *ch, at(*x, *y), scale(*size), colour(color));
+                let colour = colour(color);
+                if needs_fallback(*ch) {
+                    paint_fallback(window, cx, *face, *ch, at(*x, *y), scale(*size), colour);
+                } else {
+                    paint_glyph(window, *face, *ch, at(*x, *y), scale(*size), colour);
+                }
             }
             Item::Line {
                 x,
@@ -179,6 +185,67 @@ pub fn paint(
             }
         }
     }
+}
+
+/// Whether a character comes from the host fallback face rather than a
+/// KaTeX face: Hangul, CJK, kana, fullwidth forms and emoji are not in the
+/// bundled fonts, and RaTeX reserves a fallback-width slot for them.
+fn needs_fallback(ch: char) -> bool {
+    matches!(ch as u32,
+        0x3040..=0x30FF
+            | 0x31F0..=0x31FF
+            | 0x3400..=0x4DBF
+            | 0x4E00..=0x9FFF
+            | 0xF900..=0xFAFF
+            | 0xAC00..=0xD7AF
+            | 0xFF01..=0xFF60
+            | 0xFFE0..=0xFFEE
+            | 0x1F000..=0x1FAFF
+            | 0x2600..=0x27BF
+            | 0x2B00..=0x2BFF
+    )
+}
+
+/// Paints a glyph the KaTeX faces lack with the interface face, on the
+/// formula's baseline. RaTeX measured it with the same fallback width, so
+/// the advance is already in the drawing list.
+fn paint_fallback(
+    window: &mut Window,
+    cx: &mut App,
+    face: Face,
+    ch: char,
+    baseline: Point<Pixels>,
+    size: Pixels,
+    color: Hsla,
+) {
+    let font = Font {
+        family: crate::assets::FONT_FAMILY.into(),
+        style: if face.italic {
+            gpui::FontStyle::Italic
+        } else {
+            gpui::FontStyle::Normal
+        },
+        weight: if face.bold {
+            gpui::FontWeight::BOLD
+        } else {
+            gpui::FontWeight::NORMAL
+        },
+        ..Font::default()
+    };
+    let run = gpui::TextRun {
+        len: ch.len_utf8(),
+        font,
+        color,
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line =
+        window
+            .text_system()
+            .shape_line(SharedString::from(ch.to_string()), size, &[run], None);
+    let at = point(baseline.x, baseline.y - line.ascent);
+    let _ = line.paint(at, size, gpui::TextAlign::Left, None, window, cx);
 }
 
 /// The bitmap of one glyph at one device size, subpixel offset and colour:
@@ -470,13 +537,13 @@ impl Element for FormulaElement {
         _request_layout: &mut (),
         _prepaint: &mut (),
         window: &mut Window,
-        _cx: &mut App,
+        cx: &mut App,
     ) {
         let baseline = point(
             bounds.origin.x,
             bounds.origin.y + height_px(&self.formula, self.em),
         );
-        paint(&self.formula, baseline, self.em, self.color, window);
+        paint(&self.formula, baseline, self.em, self.color, window, cx);
     }
 }
 
@@ -664,7 +731,7 @@ impl Element for Overlay {
                 start.x + slack / 2.,
                 start.y + (line_height - ascent - descent) / 2. + ascent,
             );
-            paint(&inline.formula, baseline, self.em, self.color, window);
+            paint(&inline.formula, baseline, self.em, self.color, window, cx);
         }
         if self.texts.is_empty() {
             return;

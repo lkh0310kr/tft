@@ -8366,7 +8366,7 @@ impl Element for EditorElement {
                             + (rh - layout.ascent - layout.descent) / 2.
                             + layout.ascent,
                     );
-                    crate::math::paint(&formula, baseline, em, text_color, window);
+                    crate::math::paint(&formula, baseline, em, text_color, window, cx);
                 }
                 // Scripted runs of inline HTML over their placeholders, at
                 // their own size, raised or lowered from the text baseline.
