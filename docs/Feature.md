@@ -54,6 +54,7 @@ crates/vault        Scan vault, 파일 종류, .tft 읽기/쓰기
 - Vault는 폴더입니다. `.tft/`이 있으면 읽고, 없으면 기본값을 사용합니다.
 - 모델링한 config 파일의 알 수 없는 key를 모두 보존합니다. 설정을 쓸 때는 해당 동작으로 바뀐 key만 수정합니다.
 - 모델링 대상 파일: `app.json`, `appearance.json`, `workspace.json`, `hotkeys.json`, `graph.json`, `types.json`, `switcher.json`, `page-preview.json`, `canvas.json`.
+- `app.json`의 `userIgnoreFilters`로 폴더·파일을 제외합니다. 항목은 대소문자를 무시하는 경로 prefix(`Archive/`) 또는 `/regex/`이고, Search·Graph·unlinked mentions·tag pane에서 빠지며 switcher에서는 뒤로 밀립니다. Files 트리에는 그대로 보입니다.
 - `workspace.json`은 탭/분할 트리를 기록합니다. `"stacked": true`인 group은 가로 탭으로 읽고, 다음 저장 때 해당 key를 제거합니다.
 - Theme은 dark/light 두 팔레트로 고정합니다. `theme.css`, community theme, snippet, accent, font, app icon 사용자 지정은 지원하지 않습니다. Appearance 페이지는 Light/Dark/System만 제공합니다.
 

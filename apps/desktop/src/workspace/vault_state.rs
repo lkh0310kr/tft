@@ -118,6 +118,7 @@ impl VaultState {
         let app = vault.app_config();
         note("app.json", app.as_ref().err());
         let app = app.unwrap_or_default();
+        let excluded = ExcludeFilters::new(app.ignore_filters());
         let appearance = vault.appearance_config();
         note("appearance.json", appearance.as_ref().err());
         let appearance = appearance.unwrap_or_default();
@@ -145,7 +146,7 @@ impl VaultState {
             data: RwLock::new(data),
             cache: RwLock::new(cache),
             texts: RwLock::new(HashMap::new()),
-            excluded: RwLock::new(ExcludeFilters::new(&[] as &[String])),
+            excluded: RwLock::new(excluded),
             app: RwLock::new(app),
             appearance: RwLock::new(appearance),
             switcher: RwLock::new(switcher),
@@ -338,6 +339,8 @@ impl VaultState {
             SettingChange::App(config) => {
                 self.write_config("app.json", config)?;
                 *self.app.write().unwrap_or_else(|e| e.into_inner()) = config.clone();
+                *self.excluded.write().unwrap_or_else(|e| e.into_inner()) =
+                    ExcludeFilters::new(config.ignore_filters());
             }
             SettingChange::Appearance(config) => {
                 self.write_config("appearance.json", config)?;

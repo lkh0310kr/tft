@@ -2552,16 +2552,7 @@ mod tests {
             v
         };
         let global = build(&state, &config, None, None, &LocalOptions::default());
-        assert_eq!(
-            ids(&global),
-            [
-                "Archive/Lonely.md",
-                "Archive/Old.md",
-                "Archive/pic.png",
-                "Keep.md",
-                "Target.md"
-            ]
-        );
+        assert_eq!(ids(&global), ["Keep.md", "Target.md"]);
         let local = build(
             &state,
             &config,
@@ -2569,7 +2560,7 @@ mod tests {
             Some("Target.md"),
             &LocalOptions::default(),
         );
-        assert_eq!(ids(&local), ["Archive/Old.md", "Keep.md", "Target.md"]);
+        assert_eq!(ids(&local), ["Keep.md", "Target.md"]);
     }
 
     #[test]

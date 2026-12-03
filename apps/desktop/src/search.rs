@@ -1528,12 +1528,9 @@ mod tests {
         };
         assert_eq!(
             paths("zebra"),
-            ["Archived note.md", "Keep.md", "Archive/Old.md"]
+            ["Archived note.md", "Keep.md"]
         );
-        assert_eq!(
-            paths("path:Archive zebra"),
-            ["Archived note.md", "Archive/Old.md"]
-        );
+        assert_eq!(paths("path:Archive zebra"), ["Archived note.md"]);
     }
 
     fn result(path: &str) -> FileResult {
