@@ -2,11 +2,15 @@ use super::*;
 use crate::layout::Item;
 use std::sync::Arc;
 
-const REGULAR: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
-const ITALIC: &[u8] = include_bytes!("../../../assets/fonts/Inter-Italic.ttf");
-const BOLD: &[u8] = include_bytes!("../../../assets/fonts/Inter-Bold.ttf");
-const BOLD_ITALIC: &[u8] = include_bytes!("../../../assets/fonts/Inter-BoldItalic.ttf");
-const SEMIBOLD: &[u8] = include_bytes!("../../../assets/fonts/Inter-SemiBold.ttf");
+const REGULAR: &[u8] =
+    include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-Regular.ttf");
+const ITALIC: &[u8] =
+    include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-Italic.ttf");
+const BOLD: &[u8] = include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-Bold.ttf");
+const BOLD_ITALIC: &[u8] =
+    include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-BoldItalic.ttf");
+const SEMIBOLD: &[u8] =
+    include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-SemiBold.ttf");
 
 pub(crate) fn fonts() -> Fonts {
     Fonts::new(FontFiles {
