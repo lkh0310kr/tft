@@ -4,7 +4,7 @@ use super::render::GroupView;
 use super::tab_drag::{measure_for_drag, DragPart, TabDrag, TabDragPreview, DROP_BAR_WIDTH};
 use super::{
     file_menu, release_notes, window_handle, GoBack, GoForward, Pick, Tab, ViewMode, WindowFrame,
-    Workspace, RIBBON_WIDTH, WINDOW_RADIUS,
+    Workspace, WINDOW_BUTTON_WIDTH, WINDOW_RADIUS,
 };
 use crate::theme::Theme;
 use gpui::{
@@ -60,7 +60,7 @@ impl Workspace {
         let can_forward = view.history_ix < view.history_len;
         let frameless = frame.frameless;
         let mac = frame.mac_frame();
-        // A popout has no sidebars or ribbon: its corner strips draw no toggle (observed).
+        // A popout has no Sidebar: its corner strips draw no toggle (observed).
         let popout = window.is_some();
         let left_open = !popout && self.sidebar.visible;
         // The window buttons overlay the right end of the last group's header; macOS has none.
@@ -80,7 +80,7 @@ impl Workspace {
             })
             .pl(px(left_space))
             .pr(if under_controls {
-                px(3. * RIBBON_WIDTH)
+                px(3. * WINDOW_BUTTON_WIDTH)
             } else {
                 px(8.)
             })
@@ -98,7 +98,7 @@ impl Workspace {
                     DragPart::Strip(group),
                 ))
             })
-            // Without the ribbon a collapsed left sidebar would have no way back;
+            // A collapsed Sidebar would have no way back;
             // macOS keeps the toggle here, after the traffic lights.
             .when(first && !popout && !left_open, |d| {
                 d.child(self.sidebar_toggle(theme, cx).mb(px(8.)).mr(px(2.)))

@@ -584,11 +584,11 @@ fn a_pill_for_a_disabled_plugin_is_left_out() {
     assert_eq!(labels, ["New note", "Go to file"]);
 }
 
-/// The status bar is not hidden on an empty tab: with one active
+/// The status text is not hidden on an empty tab: with one active
 /// Obsidian's reads `0 properties`. A canvas and a base show nothing,
 /// and a note shows its caret.
 #[test]
-fn an_empty_tabs_status_bar_reads_zero_rather_than_nothing() {
+fn an_empty_tabs_status_text_reads_zero_rather_than_nothing() {
     assert_eq!(Workspace::status_items(None, ""), ["0 properties"]);
     assert!(Workspace::status_items(Some("Board.canvas"), "").is_empty());
     assert_eq!(

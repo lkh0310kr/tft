@@ -55,7 +55,7 @@ impl Workspace {
     }
 
     /// Shows a message that expires on its own, the way Obsidian's Notice does; the
-    /// status bar keeps only what stays true.
+    /// status text keeps only what stays true.
     pub(super) fn report(&mut self, message: impl Into<SharedString>, cx: &mut Context<Self>) {
         let home = self.window_of_group(self.active_group_id());
         let id = self.feedback.notices.push(message.into(), home);
@@ -103,9 +103,9 @@ impl Workspace {
     }
 
     /// The notices window `here` draws, stacked in its bottom-right corner
-    /// (`bottom` above the edge: the vault window clears its status bar).
+    /// (`bottom` above the edge: the vault window clears its status text).
     /// Obsidian reports an outcome with a Notice in the corner rather
-    /// than in the status bar, and the probe notes put it bottom right.
+    /// than in the status text, and the probe notes put it bottom right.
     pub(super) fn render_notices(
         &self,
         here: Option<u64>,

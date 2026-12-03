@@ -150,7 +150,7 @@ pub const METHODS: &[MethodSpec] = &[
     m(
         "state",
         "Dump the whole window as JSON: vault, open file, docks, modal, editor, reading view, \
-         graph, canvas, status bar, focus and window size.",
+         graph, canvas, status text, focus and window size.",
         &[
             p(
                 "text",
@@ -227,7 +227,7 @@ pub const METHODS: &[MethodSpec] = &[
     ),
     m(
         "command",
-        "Run a TFT command by its ID and return the status bar text it left.",
+        "Run a TFT command by its ID and return the status text text it left.",
         &[p(
             "id",
             ParamType::Str,
@@ -548,7 +548,7 @@ pub const METHODS: &[MethodSpec] = &[
     ),
     m(
         "notice_clear",
-        "Clear the status bar text, so the next command's notice is unambiguous.",
+        "Clear the status text text, so the next command's notice is unambiguous.",
         NONE,
     ),
     m(

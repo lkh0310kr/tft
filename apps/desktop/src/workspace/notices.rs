@@ -63,7 +63,7 @@ impl FeedbackState {
 }
 
 impl Workspace {
-    /// Empties the status bar and takes down every notice, so a caller
+    /// Empties the status text and takes down every notice, so a caller
     /// can tell the next notice from the one already there.
     pub fn clear_status(&mut self, cx: &mut Context<Self>) {
         self.feedback.clear();

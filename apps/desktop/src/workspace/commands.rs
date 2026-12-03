@@ -413,7 +413,7 @@ impl Workspace {
     }
 
     /// Runs a command by its Obsidian id; unknown or not-yet-implemented
-    /// ids are reported in the status bar.
+    /// ids are reported in the status text.
     pub fn run_command(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         if RUNNABLE.contains(&id) && !self.command_state.running_from_slash {
             self.command_state.recent.retain(|r| r != id);

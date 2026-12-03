@@ -171,7 +171,7 @@ impl Workspace {
                             .update(cx, |e, cx| e.set_text(path.to_string(), text.clone(), cx));
                         self.restore_folds(path, &text, state, cx);
                     }
-                    // Build times stay off the status bar unless `TFT_DEBUG_STATUS` is set.
+                    // Build times stay off the status text unless `TFT_DEBUG_STATUS` is set.
                     self.feedback.set_status(if debug_status() {
                         format!("{path}  ·  reading view built in {build_ms:.1} ms")
                     } else {

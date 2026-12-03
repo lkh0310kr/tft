@@ -289,8 +289,8 @@ impl Workspace {
             "pdf": self.active_pdf().read(cx).state_json(cx),
             "browser": self.browser.state_json(cx),
             "status": self.feedback.status_text(),
-            "status_bar": self.status_bar_text(cx),
-            "status_bar_items": self.status_bar_items(cx),
+            "status_bar": self.leaf_status_text(cx),
+            "status_items": self.leaf_status_items(cx),
             // The empty tab's pills, by the text they carry, while that is
             // what the main area shows.
             "empty_tab": (self.active_group_state.current.is_none() && self.main_view(cx) == MainView::Empty).then(|| {

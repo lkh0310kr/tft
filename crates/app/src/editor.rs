@@ -236,7 +236,7 @@ pub enum EditorEvent {
     },
     /// Enter in the note's inline title: the file takes the typed name; the workspace renames.
     RenameTo(String),
-    /// Something the editor could not do, for the status bar.
+    /// Something the editor could not do, for the status text.
     Reported(SharedString),
     /// A `/` opened the slash popup: the workspace answers with the commands it can run here.
     SlashCommands,
@@ -281,7 +281,7 @@ struct CellEdit {
     field: Field,
 }
 
-/// Results of the last decoration pass, shown in the status bar.
+/// Results of the last decoration pass, shown in the status text.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ParseStats {
     pub parse_ms: f64,

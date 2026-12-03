@@ -35,7 +35,7 @@ fn shown_as_embed(kind: FileKind) -> bool {
     matches!(kind, FileKind::Image | FileKind::Audio | FileKind::Video)
 }
 
-/// What the status bar reads on an empty tab; it stays and reads as zero.
+/// What the status text reads on an empty tab; it stays and reads as zero.
 pub(super) const EMPTY_TAB_STATUS: [&str; 1] = ["0 properties"];
 
 /// What one group's rendering reads: live fields for the active group, stashed for others.
@@ -56,8 +56,8 @@ pub(super) struct GroupView {
 }
 
 impl Workspace {
-    /// The items [`Workspace::status_items`] gives the open leaf.
-    pub fn status_bar_items(&self, cx: &App) -> Vec<String> {
+    /// The items [`Workspace::leaf_status_items`] gives the open leaf.
+    pub fn leaf_status_items(&self, cx: &App) -> Vec<String> {
         if matches!(
             self.active_group_state.mode,
             ViewMode::Search | ViewMode::Terminal
@@ -94,8 +94,8 @@ impl Workspace {
 
     /// The same items as one string, for the socket's state dump: the
     /// separator is the one the bar itself puts between them.
-    pub fn status_bar_text(&self, cx: &App) -> Option<String> {
-        let items = self.status_bar_items(cx);
+    pub fn leaf_status_text(&self, cx: &App) -> Option<String> {
+        let items = self.leaf_status_items(cx);
         (!items.is_empty()).then(|| items.join("  ·  "))
     }
 
@@ -137,9 +137,9 @@ impl Workspace {
         })
     }
 
-    /// The status bar's items, left to right, for what a leaf holds.
+    /// The status items, left to right, for what a leaf holds.
     ///
-    /// An **empty** tab is not a blank status bar: with one active
+    /// An **empty** tab is not a blank status text: with one active
     /// Obsidian's reads `0 properties` (see [[Specification#The empty tab]]),
     /// so the item stays and reads as zero. A canvas tab shows nothing. The
     /// caret position is TFT's own; the parse and shape numbers behind it

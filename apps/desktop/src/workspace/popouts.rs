@@ -139,7 +139,7 @@ impl Workspace {
     }
 
     /// One popout's content: its groups through the main area's renderers, under the
-    /// window buttons, with no ribbon, docks or status bar (see [[Specification#Observed popout windows]]).
+    /// window buttons, with no Sidebar or status text (see [[Specification#Observed popout windows]]).
     /// `None` once the node is gone, which tells the view to close. Nothing here may `notify`.
     pub(crate) fn render_popout(
         &mut self,
@@ -219,7 +219,7 @@ impl Workspace {
         self.sync_menu_focus(Some(id), window, cx);
         let overlay = self.render_modal_overlay(Some(id));
         let file_menu = self.render_file_menu(Some(id), theme, window, cx);
-        // So do notices that went up while it was active; it has no status bar to clear.
+        // So do notices that went up while it was active; it has no status text to clear.
         let notices = self.render_notices(Some(id), px(16.), theme, cx);
         let preview = self.render_hover_preview(Some(id), theme, window, cx);
         let tree = self.windows[wix].tree.clone();

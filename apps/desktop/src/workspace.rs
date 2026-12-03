@@ -15,7 +15,7 @@ use crate::reading::{LinkTarget, ReadingView};
 use crate::search::SearchPane;
 use crate::settings::SettingsView;
 use crate::switcher::QuickSwitcher;
-use crate::theme::{RIBBON_WIDTH, SIDEBAR_WIDTH};
+use crate::theme::{WINDOW_BUTTON_WIDTH, SIDEBAR_WIDTH};
 use gpui::{
     actions, prelude::*, App, Context, Entity, FocusHandle, Focusable, SharedString, Subscription,
     Window,
@@ -411,7 +411,7 @@ impl Workspace {
     }
 
     /// What the last command said, which is how every command reports:
-    /// the newest notice while one is up, the status bar otherwise.
+    /// the newest notice while one is up, the status text otherwise.
     pub fn status_text(&self) -> String {
         self.feedback.status_text()
     }

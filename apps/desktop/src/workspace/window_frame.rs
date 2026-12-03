@@ -1,5 +1,5 @@
 use crate::assets::icon;
-use crate::theme::{Theme, FONT_UI_SMALLER, HEADER_HEIGHT, RIBBON_WIDTH};
+use crate::theme::{Theme, FONT_UI_SMALLER, HEADER_HEIGHT, WINDOW_BUTTON_WIDTH};
 use gpui::{
     canvas, div, point, prelude::*, px, rgb, rgba, transparent_black, App, BoxShadow, CursorStyle,
     Decorations, HitboxBehavior, Hsla, MouseButton, Pixels, ResizeEdge, Tiling, Window,
@@ -26,7 +26,7 @@ const FRAME_SHADOW_COLOR: u32 = 0x00000052;
 pub(super) const WINDOW_RADIUS: Pixels = px(10.);
 
 /// Obsidian's `--frame-left-space` on macOS: room for the traffic lights (19, 12)
-/// past the ribbon in the window's top-left header.
+/// past the window controls in the window's top-left header.
 pub(super) const MAC_FRAME_LEFT_SPACE: f32 = 80.;
 
 /// Which window corners are rounded: each that meets no tiled or maximised edge,
@@ -85,7 +85,7 @@ impl WindowCorners {
         }
     }
 
-    /// The left edge's corners only, for the ribbon or the left sidebar.
+    /// The left edge's corners only, for the window controls or the left Sidebar.
     pub(crate) fn left(self) -> WindowCorners {
         WindowCorners {
             tr: false,
@@ -375,7 +375,7 @@ pub(crate) fn frame_window_options(title: &'static str) -> gpui::WindowOptions {
 }
 
 /// The three window buttons at the top right of a frameless window:
-/// minimise, maximise or restore, and close, each `RIBBON_WIDTH` wide
+/// minimise, maximise or restore, and close, each `WINDOW_BUTTON_WIDTH` wide
 /// and `HEADER_HEIGHT` tall, the close one red on hover and rounded with
 /// the window's corner. `close` is what the close button does, since a
 /// window with an open text field has a write to make on the way out.
@@ -401,7 +401,7 @@ pub(crate) fn window_controls(
             div()
                 .id(id)
                 .group(id)
-                .w(px(RIBBON_WIDTH))
+                .w(px(WINDOW_BUTTON_WIDTH))
                 .h(px(HEADER_HEIGHT))
                 .flex()
                 .items_center()
@@ -510,7 +510,7 @@ pub(crate) fn window_title_row(
                     div()
                         .relative()
                         .flex_shrink_0()
-                        .w(px(3. * RIBBON_WIDTH))
+                        .w(px(3. * WINDOW_BUTTON_WIDTH))
                         .h_full()
                         .child(window_controls(theme, window, corners, close)),
                 )
