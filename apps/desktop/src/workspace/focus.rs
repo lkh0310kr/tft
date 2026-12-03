@@ -322,7 +322,7 @@ impl Workspace {
     ) -> Result<(), String> {
         // The tree is in the left dock, not the main area: showing the
         // dock's Files tab is what puts its handle on screen.
-        if name == "files" || name == "explorer" {
+        if name == "files" {
             self.leave_search_field(window, cx);
             self.sidebar.set_visible(true);
             self.files.update(cx, |e, cx| e.focus_tree(window, cx));

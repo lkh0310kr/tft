@@ -28,7 +28,8 @@ pub use protocol::{Request, Response};
 /// method's params or result change shape, not when one is added.
 /// 2: `state` gained `status_bar` and `window.title`, `state.modal` gained
 /// the Settings tab's rows, and `window`'s result gained `title`.
-pub const PROTOCOL: u32 = 2;
+/// 3: `state`'s `status_bar` is now `status_text`.
+pub const PROTOCOL: u32 = 3;
 
 /// This crate's version, which is the app's: `ping` reports it so a client can
 /// tell which build it is driving.

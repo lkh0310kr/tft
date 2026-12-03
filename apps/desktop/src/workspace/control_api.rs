@@ -289,7 +289,7 @@ impl Workspace {
             "pdf": self.active_pdf().read(cx).state_json(cx),
             "browser": self.browser.state_json(cx),
             "status": self.feedback.status_text(),
-            "status_bar": self.leaf_status_text(cx),
+            "status_text": self.leaf_status_text(cx),
             "status_items": self.leaf_status_items(cx),
             // The empty tab's pills, by the text they carry, while that is
             // what the main area shows.
