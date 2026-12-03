@@ -1,6 +1,5 @@
 //! The colours and metrics the shell paints with, fixed for the dark
-//! and light base themes. Surface and semantic values follow the measured
-//! theme; TFT's primary interactive accent is `#0083f0`.
+//! and light base themes. TFT's primary interactive accent is `#0083f0`.
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Color {
@@ -33,16 +32,6 @@ impl Color {
         l: 1.,
         a: 1.,
     };
-
-    pub fn css(self) -> String {
-        format!(
-            "hsla({}, {}%, {}%, {})",
-            (self.h * 360.).round(),
-            (self.s * 100.).round(),
-            (self.l * 100.).round(),
-            self.a
-        )
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -114,7 +103,6 @@ pub struct Tokens<C = Color> {
     pub graph_node_unresolved: C,
     pub graph_text: C,
     pub highlight_background: C,
-    pub hotkey_background: C,
     pub hr_color: C,
     pub icon_color: C,
     pub icon_color_active: C,
@@ -135,7 +123,6 @@ pub struct Tokens<C = Color> {
     pub menu_border_color: C,
     pub metadata_border_color: C,
     pub modal_background: C,
-    pub modal_sidebar_background: C,
     pub nav_collapse_icon_color: C,
     pub nav_item_background_active: C,
     pub nav_item_background_hover: C,
@@ -176,7 +163,6 @@ pub struct Tokens<C = Color> {
     pub table_header_color: C,
     pub tag_color: C,
     pub text_accent: C,
-    pub text_accent_hover: C,
     pub text_error: C,
     pub text_faint: C,
     pub text_muted: C,
@@ -250,7 +236,6 @@ pub fn dark() -> Tokens<Color> {
         graph_node_unresolved: Hsla { h: 0.0, s: 0.0, l: 0.4, a: 1.0 },
         graph_text: Hsla { h: 0.0, s: 0.0, l: 0.85490197, a: 1.0 },
         highlight_background: Hsla { h: 0.16366369, s: 0.64161855, l: 0.6607841, a: 0.3 },
-        hotkey_background: Hsla { h: 0.0, s: 0.0, l: 0.99999994, a: 0.067 },
         hr_color: Hsla { h: 0.0, s: 0.0, l: 0.2, a: 1.0 },
         icon_color: Hsla { h: 0.0, s: 0.0, l: 0.7019608, a: 1.0 },
         icon_color_active: PRIMARY_ACCENT,
@@ -271,7 +256,6 @@ pub fn dark() -> Tokens<Color> {
         menu_border_color: Hsla { h: 0.0, s: 0.0, l: 0.24705882, a: 1.0 },
         metadata_border_color: Hsla { h: 0.0, s: 0.0, l: 0.2, a: 1.0 },
         modal_background: Hsla { h: 0.0, s: 0.0, l: 0.10980392, a: 1.0 },
-        modal_sidebar_background: Hsla { h: 0.0, s: 0.0, l: 0.10980392, a: 1.0 },
         nav_collapse_icon_color: Hsla { h: 0.0, s: 0.0, l: 0.4, a: 1.0 },
         nav_item_background_active: Hsla { h: 0.0, s: 0.0, l: 0.99999994, a: 0.067 },
         nav_item_background_hover: Hsla { h: 0.0, s: 0.0, l: 0.99999994, a: 0.067 },
@@ -312,7 +296,6 @@ pub fn dark() -> Tokens<Color> {
         table_header_color: Hsla { h: 0.0, s: 0.0, l: 0.85490197, a: 1.0 },
         tag_color: PRIMARY_ACCENT,
         text_accent: PRIMARY_ACCENT,
-        text_accent_hover: PRIMARY_ACCENT,
         text_error: Hsla { h: 0.9944751, s: 0.95767194, l: 0.62941176, a: 1.0 },
         text_faint: Hsla { h: 0.0, s: 0.0, l: 0.4, a: 1.0 },
         text_muted: Hsla { h: 0.0, s: 0.0, l: 0.7019608, a: 1.0 },
@@ -386,7 +369,6 @@ pub fn light() -> Tokens<Color> {
         graph_node_unresolved: Hsla { h: 0.0, s: 0.0, l: 0.67058825, a: 1.0 },
         graph_text: Hsla { h: 0.0, s: 0.0, l: 0.13333334, a: 1.0 },
         highlight_background: Hsla { h: 0.1279762, s: 1.0, l: 0.43921575, a: 0.3 },
-        hotkey_background: Hsla { h: 0.0, s: 0.0, l: 0.0, a: 0.067 },
         hr_color: Hsla { h: 0.0, s: 0.0, l: 0.89411765, a: 1.0 },
         icon_color: Hsla { h: 0.0, s: 0.0, l: 0.36078432, a: 1.0 },
         icon_color_active: PRIMARY_ACCENT,
@@ -407,7 +389,6 @@ pub fn light() -> Tokens<Color> {
         menu_border_color: Hsla { h: 0.0, s: 0.0, l: 0.85490197, a: 1.0 },
         metadata_border_color: Hsla { h: 0.0, s: 0.0, l: 0.89411765, a: 1.0 },
         modal_background: Hsla { h: 0.0, s: 0.0, l: 1.0, a: 1.0 },
-        modal_sidebar_background: Hsla { h: 0.0, s: 0.0, l: 1.0, a: 1.0 },
         nav_collapse_icon_color: Hsla { h: 0.0, s: 0.0, l: 0.67058825, a: 1.0 },
         nav_item_background_active: Hsla { h: 0.0, s: 0.0, l: 0.0, a: 0.067 },
         nav_item_background_hover: Hsla { h: 0.0, s: 0.0, l: 0.0, a: 0.067 },
@@ -448,7 +429,6 @@ pub fn light() -> Tokens<Color> {
         table_header_color: Hsla { h: 0.0, s: 0.0, l: 0.13333334, a: 1.0 },
         tag_color: PRIMARY_ACCENT,
         text_accent: PRIMARY_ACCENT,
-        text_accent_hover: PRIMARY_ACCENT,
         text_error: Hsla { h: 0.9800725, s: 0.8070176, l: 0.5529412, a: 1.0 },
         text_faint: Hsla { h: 0.0, s: 0.0, l: 0.67058825, a: 1.0 },
         text_muted: Hsla { h: 0.0, s: 0.0, l: 0.36078432, a: 1.0 },
@@ -523,7 +503,6 @@ impl<C> Tokens<C> {
             graph_node_unresolved: f(self.graph_node_unresolved),
             graph_text: f(self.graph_text),
             highlight_background: f(self.highlight_background),
-            hotkey_background: f(self.hotkey_background),
             hr_color: f(self.hr_color),
             icon_color: f(self.icon_color),
             icon_color_active: f(self.icon_color_active),
@@ -541,7 +520,6 @@ impl<C> Tokens<C> {
             menu_border_color: f(self.menu_border_color),
             metadata_border_color: f(self.metadata_border_color),
             modal_background: f(self.modal_background),
-            modal_sidebar_background: f(self.modal_sidebar_background),
             nav_collapse_icon_color: f(self.nav_collapse_icon_color),
             nav_item_background_active: f(self.nav_item_background_active),
             nav_item_background_hover: f(self.nav_item_background_hover),
@@ -579,7 +557,6 @@ impl<C> Tokens<C> {
             table_header_color: f(self.table_header_color),
             tag_color: f(self.tag_color),
             text_accent: f(self.text_accent),
-            text_accent_hover: f(self.text_accent_hover),
             text_error: f(self.text_error),
             text_faint: f(self.text_faint),
             text_muted: f(self.text_muted),
@@ -615,375 +592,5 @@ impl<C> ShadowLayer<C> {
             color: f(self.color),
             inset: self.inset,
         }
-    }
-}
-
-impl Tokens<Color> {
-    pub fn css_vars(&self) -> String {
-        let mut css = String::from(":root{");
-        css.push_str(&format!(
-            "--background-modifier-active-hover:{};",
-            self.background_modifier_active_hover.css()
-        ));
-        css.push_str(&format!(
-            "--background-modifier-border:{};",
-            self.background_modifier_border.css()
-        ));
-        css.push_str(&format!(
-            "--background-modifier-border-focus:{};",
-            self.background_modifier_border_focus.css()
-        ));
-        css.push_str(&format!(
-            "--background-modifier-border-hover:{};",
-            self.background_modifier_border_hover.css()
-        ));
-        css.push_str(&format!(
-            "--background-modifier-error:{};",
-            self.background_modifier_error.css()
-        ));
-        css.push_str(&format!(
-            "--background-modifier-form-field:{};",
-            self.background_modifier_form_field.css()
-        ));
-        css.push_str(&format!(
-            "--background-modifier-hover:{};",
-            self.background_modifier_hover.css()
-        ));
-        css.push_str(&format!(
-            "--background-primary:{};",
-            self.background_primary.css()
-        ));
-        css.push_str(&format!(
-            "--background-primary-alt:{};",
-            self.background_primary_alt.css()
-        ));
-        css.push_str(&format!(
-            "--background-secondary:{};",
-            self.background_secondary.css()
-        ));
-        css.push_str(&format!(
-            "--blockquote-border-color:{};",
-            self.blockquote_border_color.css()
-        ));
-        css.push_str(&format!(
-            "--canvas-background:{};",
-            self.canvas_background.css()
-        ));
-        css.push_str(&format!(
-            "--canvas-card-label-color:{};",
-            self.canvas_card_label_color.css()
-        ));
-        css.push_str(&format!("--canvas-color:{};", self.canvas_color.css()));
-        css.push_str(&format!("--canvas-color-1:{};", self.canvas_color_1.css()));
-        css.push_str(&format!("--canvas-color-2:{};", self.canvas_color_2.css()));
-        css.push_str(&format!("--canvas-color-3:{};", self.canvas_color_3.css()));
-        css.push_str(&format!("--canvas-color-4:{};", self.canvas_color_4.css()));
-        css.push_str(&format!("--canvas-color-5:{};", self.canvas_color_5.css()));
-        css.push_str(&format!("--canvas-color-6:{};", self.canvas_color_6.css()));
-        css.push_str(&format!(
-            "--canvas-dot-pattern:{};",
-            self.canvas_dot_pattern.css()
-        ));
-        css.push_str(&format!(
-            "--checkbox-border-color:{};",
-            self.checkbox_border_color.css()
-        ));
-        css.push_str(&format!("--checkbox-color:{};", self.checkbox_color.css()));
-        css.push_str(&format!(
-            "--checkbox-marker-color:{};",
-            self.checkbox_marker_color.css()
-        ));
-        css.push_str(&format!(
-            "--checklist-done-color:{};",
-            self.checklist_done_color.css()
-        ));
-        css.push_str(&format!(
-            "--code-background:{};",
-            self.code_background.css()
-        ));
-        css.push_str(&format!("--code-comment:{};", self.code_comment.css()));
-        css.push_str(&format!("--code-function:{};", self.code_function.css()));
-        css.push_str(&format!("--code-important:{};", self.code_important.css()));
-        css.push_str(&format!("--code-keyword:{};", self.code_keyword.css()));
-        css.push_str(&format!("--code-normal:{};", self.code_normal.css()));
-        css.push_str(&format!("--code-operator:{};", self.code_operator.css()));
-        css.push_str(&format!("--code-property:{};", self.code_property.css()));
-        css.push_str(&format!(
-            "--code-punctuation:{};",
-            self.code_punctuation.css()
-        ));
-        css.push_str(&format!("--code-string:{};", self.code_string.css()));
-        css.push_str(&format!("--code-tag:{};", self.code_tag.css()));
-        css.push_str(&format!("--code-value:{};", self.code_value.css()));
-        css.push_str(&format!(
-            "--collapse-icon-color:{};",
-            self.collapse_icon_color.css()
-        ));
-        css.push_str(&format!("--color-accent:{};", self.color_accent.css()));
-        css.push_str(&format!("--color-blue:{};", self.color_blue.css()));
-        css.push_str(&format!("--color-cyan:{};", self.color_cyan.css()));
-        css.push_str(&format!("--color-green:{};", self.color_green.css()));
-        css.push_str(&format!("--color-orange:{};", self.color_orange.css()));
-        css.push_str(&format!("--color-pink:{};", self.color_pink.css()));
-        css.push_str(&format!("--color-purple:{};", self.color_purple.css()));
-        css.push_str(&format!("--color-red:{};", self.color_red.css()));
-        css.push_str(&format!("--color-yellow:{};", self.color_yellow.css()));
-        css.push_str(&format!("--divider-color:{};", self.divider_color.css()));
-        css.push_str(&format!(
-            "--dropdown-background:{};",
-            self.dropdown_background.css()
-        ));
-        css.push_str(&format!("--graph-line:{};", self.graph_line.css()));
-        css.push_str(&format!("--graph-node:{};", self.graph_node.css()));
-        css.push_str(&format!(
-            "--graph-node-attachment:{};",
-            self.graph_node_attachment.css()
-        ));
-        css.push_str(&format!(
-            "--graph-node-focused:{};",
-            self.graph_node_focused.css()
-        ));
-        css.push_str(&format!("--graph-node-tag:{};", self.graph_node_tag.css()));
-        css.push_str(&format!(
-            "--graph-node-unresolved:{};",
-            self.graph_node_unresolved.css()
-        ));
-        css.push_str(&format!("--graph-text:{};", self.graph_text.css()));
-        css.push_str(&format!(
-            "--highlight-background:{};",
-            self.highlight_background.css()
-        ));
-        css.push_str(&format!(
-            "--hotkey-background:{};",
-            self.hotkey_background.css()
-        ));
-        css.push_str(&format!("--hr-color:{};", self.hr_color.css()));
-        css.push_str(&format!("--icon-color:{};", self.icon_color.css()));
-        css.push_str(&format!(
-            "--icon-color-active:{};",
-            self.icon_color_active.css()
-        ));
-        css.push_str(&format!(
-            "--icon-color-focused:{};",
-            self.icon_color_focused.css()
-        ));
-        css.push_str(&format!(
-            "--icon-color-hover:{};",
-            self.icon_color_hover.css()
-        ));
-        css.push_str(&format!("--icon-opacity:{};", self.icon_opacity));
-        css.push_str(&format!(
-            "--icon-opacity-active:{};",
-            self.icon_opacity_active
-        ));
-        css.push_str(&format!(
-            "--icon-opacity-hover:{};",
-            self.icon_opacity_hover
-        ));
-        css.push_str(&format!(
-            "--indentation-guide-color:{};",
-            self.indentation_guide_color.css()
-        ));
-        css.push_str(&format!(
-            "--indentation-guide-color-active:{};",
-            self.indentation_guide_color_active.css()
-        ));
-        css.push_str(&format!(
-            "--interactive-accent:{};",
-            self.interactive_accent.css()
-        ));
-        css.push_str(&format!(
-            "--interactive-accent-hover:{};",
-            self.interactive_accent_hover.css()
-        ));
-        css.push_str(&format!(
-            "--interactive-hover:{};",
-            self.interactive_hover.css()
-        ));
-        css.push_str(&format!(
-            "--interactive-normal:{};",
-            self.interactive_normal.css()
-        ));
-        css.push_str(&format!("--link-color:{};", self.link_color.css()));
-        css.push_str(&format!(
-            "--list-marker-color:{};",
-            self.list_marker_color.css()
-        ));
-        css.push_str(&format!(
-            "--menu-background:{};",
-            self.menu_background.css()
-        ));
-        css.push_str(&format!(
-            "--menu-border-color:{};",
-            self.menu_border_color.css()
-        ));
-        css.push_str(&format!(
-            "--metadata-border-color:{};",
-            self.metadata_border_color.css()
-        ));
-        css.push_str(&format!(
-            "--modal-background:{};",
-            self.modal_background.css()
-        ));
-        css.push_str(&format!(
-            "--modal-sidebar-background:{};",
-            self.modal_sidebar_background.css()
-        ));
-        css.push_str(&format!(
-            "--nav-collapse-icon-color:{};",
-            self.nav_collapse_icon_color.css()
-        ));
-        css.push_str(&format!(
-            "--nav-item-background-active:{};",
-            self.nav_item_background_active.css()
-        ));
-        css.push_str(&format!(
-            "--nav-item-background-hover:{};",
-            self.nav_item_background_hover.css()
-        ));
-        css.push_str(&format!("--nav-item-color:{};", self.nav_item_color.css()));
-        css.push_str(&format!(
-            "--nav-item-color-active:{};",
-            self.nav_item_color_active.css()
-        ));
-        css.push_str(&format!(
-            "--nav-item-color-hover:{};",
-            self.nav_item_color_hover.css()
-        ));
-        css.push_str(&format!("--nav-tag-color:{};", self.nav_tag_color.css()));
-        css.push_str(&format!("--pdf-background:{};", self.pdf_background.css()));
-        css.push_str(&format!(
-            "--pdf-sidebar-background:{};",
-            self.pdf_sidebar_background.css()
-        ));
-        css.push_str(&format!(
-            "--pill-background:{};",
-            self.pill_background.css()
-        ));
-        css.push_str(&format!(
-            "--pill-border-color:{};",
-            self.pill_border_color.css()
-        ));
-        css.push_str(&format!("--pill-color:{};", self.pill_color.css()));
-        css.push_str(&format!(
-            "--prompt-background:{};",
-            self.prompt_background.css()
-        ));
-        css.push_str(&format!(
-            "--prompt-border-color:{};",
-            self.prompt_border_color.css()
-        ));
-        css.push_str(&format!(
-            "--search-clear-button-color:{};",
-            self.search_clear_button_color.css()
-        ));
-        css.push_str(&format!(
-            "--search-icon-color:{};",
-            self.search_icon_color.css()
-        ));
-        css.push_str(&format!(
-            "--search-result-background:{};",
-            self.search_result_background.css()
-        ));
-        css.push_str(&format!(
-            "--setting-item-name-color:{};",
-            self.setting_item_name_color.css()
-        ));
-        css.push_str(&format!(
-            "--sidebar-tab-container-background:{};",
-            self.sidebar_tab_container_background.css()
-        ));
-        css.push_str(&format!(
-            "--slider-fill-background:{};",
-            self.slider_fill_background.css()
-        ));
-        css.push_str(&format!(
-            "--slider-thumb-background:{};",
-            self.slider_thumb_background.css()
-        ));
-        css.push_str(&format!(
-            "--slider-track-background:{};",
-            self.slider_track_background.css()
-        ));
-        css.push_str(&format!(
-            "--suggestion-background:{};",
-            self.suggestion_background.css()
-        ));
-        css.push_str(&format!(
-            "--tab-background-active:{};",
-            self.tab_background_active.css()
-        ));
-        css.push_str(&format!(
-            "--tab-container-background:{};",
-            self.tab_container_background.css()
-        ));
-        css.push_str(&format!(
-            "--tab-divider-color:{};",
-            self.tab_divider_color.css()
-        ));
-        css.push_str(&format!(
-            "--tab-inner-background-hover:{};",
-            self.tab_inner_background_hover.css()
-        ));
-        css.push_str(&format!(
-            "--tab-outline-color:{};",
-            self.tab_outline_color.css()
-        ));
-        css.push_str(&format!(
-            "--tab-text-color-focused:{};",
-            self.tab_text_color_focused.css()
-        ));
-        css.push_str(&format!(
-            "--tab-text-color-focused-active:{};",
-            self.tab_text_color_focused_active.css()
-        ));
-        css.push_str(&format!(
-            "--tab-text-color-focused-active-current:{};",
-            self.tab_text_color_focused_active_current.css()
-        ));
-        css.push_str(&format!(
-            "--table-border-color:{};",
-            self.table_border_color.css()
-        ));
-        css.push_str(&format!(
-            "--table-header-background:{};",
-            self.table_header_background.css()
-        ));
-        css.push_str(&format!(
-            "--table-header-border-color:{};",
-            self.table_header_border_color.css()
-        ));
-        css.push_str(&format!(
-            "--table-header-color:{};",
-            self.table_header_color.css()
-        ));
-        css.push_str(&format!("--tag-color:{};", self.tag_color.css()));
-        css.push_str(&format!("--text-accent:{};", self.text_accent.css()));
-        css.push_str(&format!(
-            "--text-accent-hover:{};",
-            self.text_accent_hover.css()
-        ));
-        css.push_str(&format!("--text-error:{};", self.text_error.css()));
-        css.push_str(&format!("--text-faint:{};", self.text_faint.css()));
-        css.push_str(&format!("--text-muted:{};", self.text_muted.css()));
-        css.push_str(&format!("--text-normal:{};", self.text_normal.css()));
-        css.push_str(&format!("--text-on-accent:{};", self.text_on_accent.css()));
-        css.push_str(&format!("--text-selection:{};", self.text_selection.css()));
-        css.push_str(&format!("--text-warning:{};", self.text_warning.css()));
-        css.push_str(&format!(
-            "--toggle-thumb-color:{};",
-            self.toggle_thumb_color.css()
-        ));
-        css.push_str(&format!(
-            "--tooltip-background:{};",
-            self.tooltip_background.css()
-        ));
-        css.push_str(&format!("--tooltip-color:{};", self.tooltip_color.css()));
-        css.push_str(&format!(
-            "--vault-profile-color:{};",
-            self.vault_profile_color.css()
-        ));
-        css.push('}');
-        css
     }
 }
