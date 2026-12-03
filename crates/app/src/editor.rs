@@ -6253,6 +6253,9 @@ impl EntityInputHandler for Editor {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<String> {
+        if let Some(edit) = self.title_edit.as_ref() {
+            return inline_field::text_for_range(edit, range_utf16, adjusted_range);
+        }
         let line = self.buf.line_text(self.cursor().line);
         let start = Self::utf16_to_byte(line, range_utf16.start);
         let end = Self::utf16_to_byte(line, range_utf16.end);
@@ -6266,6 +6269,9 @@ impl EntityInputHandler for Editor {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<UTF16Selection> {
+        if let Some(edit) = self.title_edit.as_ref() {
+            return Some(inline_field::selected_text_range(edit));
+        }
         let c = self.cursor();
         let range = self.buf.line_range(c.line);
         let line = &self.buf.text()[range.clone()];
@@ -6286,6 +6292,9 @@ impl EntityInputHandler for Editor {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Range<usize>> {
+        if let Some(edit) = self.title_edit.as_ref() {
+            return inline_field::marked_text_range(edit);
+        }
         let c = self.cursor();
         let range = self.buf.line_range(c.line);
         let marked = self.buf.marked.clone()?;
@@ -6300,6 +6309,10 @@ impl EntityInputHandler for Editor {
     }
 
     fn unmark_text(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
+        if let Some(edit) = self.title_edit.as_mut() {
+            edit.marked = None;
+            return;
+        }
         self.buf.marked = None;
     }
 
@@ -6348,6 +6361,16 @@ impl EntityInputHandler for Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(edit) = self.title_edit.as_mut() {
+            inline_field::replace_and_mark_text_in_range(
+                edit,
+                range_utf16,
+                new_text,
+                new_selected_range,
+            );
+            cx.notify();
+            return;
+        }
         let range = range_utf16
             .map(|r| self.line_relative(r))
             .or_else(|| self.buf.marked.clone())
@@ -6369,6 +6392,17 @@ impl EntityInputHandler for Editor {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
+        if let Some(edit) = self.title_edit.as_ref() {
+            let layout = self.title_layout.borrow();
+            let layout = layout.as_ref()?;
+            let bounds = self.title_hit.get()?;
+            return Some(inline_field::bounds_for_range(
+                edit,
+                layout,
+                range_utf16,
+                bounds,
+            ));
+        }
         let shaped = self.layout.cursor_line.clone()?;
         let line = self.buf.line_text(self.cursor().line);
         let start = Self::utf16_to_byte(line, range_utf16.start);
@@ -6386,11 +6420,16 @@ impl EntityInputHandler for Editor {
 
     fn character_index_for_point(
         &mut self,
-        _point: Point<Pixels>,
+        point: Point<Pixels>,
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<usize> {
-        None
+        let edit = self.title_edit.as_ref()?;
+        let layout = self.title_layout.borrow();
+        let layout = layout.as_ref()?;
+        self.title_hit.get()?;
+        let at = layout.offset_for(point, edit.field.text())?;
+        Some(crate::title_field::byte_to_utf16(edit.field.text(), at))
     }
 }
 
