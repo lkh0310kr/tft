@@ -214,24 +214,43 @@ pub fn ltr_rows(
     loop {
         let mut end = text.len();
         let mut candidate: Option<usize> = None;
+        let mut content_started = false;
         for (ix, &(byte, x)) in placed.iter().enumerate() {
             if byte < start {
                 continue;
             }
             if text[byte..].starts_with(' ') {
-                if let Some(next) = placed[ix + 1..]
-                    .iter()
-                    .find(|(b, _)| !text[*b..].starts_with(' '))
-                    .map(|(b, _)| *b)
-                {
-                    if next > start {
-                        candidate = Some(next);
+                // Leading indentation is not a word break: a long
+                // unbroken first word must fill the row instead of
+                // leaving the marker alone.
+                if content_started {
+                    if let Some(next) = placed[ix + 1..]
+                        .iter()
+                        .find(|(b, _)| !text[*b..].starts_with(' '))
+                        .map(|(b, _)| *b)
+                    {
+                        if next > start {
+                            candidate = Some(next);
+                        }
                     }
                 }
                 continue;
             }
+            content_started = true;
             if x - row_x > f32::from(limit) && byte > start {
-                end = candidate.unwrap_or(byte);
+                // CJK has no spaces to wrap at: a Korean or symbol run
+                // fills the row and breaks between characters, while a
+                // Latin word moves whole to the next row.
+                let latin = candidate.is_some_and(|at| {
+                    text.get(at..)
+                        .and_then(|rest| rest.chars().next())
+                        .is_some_and(|ch| ch.is_ascii())
+                });
+                end = if latin {
+                    candidate.unwrap_or(byte)
+                } else {
+                    byte
+                };
                 break;
             }
         }

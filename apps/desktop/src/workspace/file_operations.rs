@@ -538,7 +538,15 @@ impl Workspace {
         self.forget_history(path);
         match state.trash(path) {
             // Obsidian shows nothing for a delete that worked.
-            Ok(changes) => self.after_changes(changes, cx),
+            Ok(changes) => {
+                // An empty folder changes no file, so `after_changes` would
+                // leave the tree as it was; the folder itself is the change.
+                let empty_folder = changes.files.is_empty();
+                self.after_changes(changes, cx);
+                if empty_folder {
+                    self.refresh_vault_views(cx);
+                }
+            }
             Err(err) => self.report(err, cx),
         }
     }
