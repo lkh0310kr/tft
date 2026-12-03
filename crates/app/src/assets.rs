@@ -209,53 +209,54 @@ impl AssetSource for Assets {
     }
 }
 
-/// The bundled interface and Korean font faces, registered with the text
-/// system at startup so they resolve on machines without those fonts.
+/// The bundled interface faces, registered with the text system at startup so
+/// they resolve on machines without those fonts.
 pub fn fonts() -> Vec<Cow<'static, [u8]>> {
     vec![
         Cow::Borrowed(RUBIK_BLACK),
-        Cow::Borrowed(INTER_REGULAR),
-        Cow::Borrowed(INTER_ITALIC),
-        Cow::Borrowed(include_bytes!("../../../assets/fonts/Inter-Medium.ttf")),
-        Cow::Borrowed(INTER_SEMIBOLD),
-        Cow::Borrowed(INTER_BOLD),
-        Cow::Borrowed(INTER_BOLD_ITALIC),
-        Cow::Borrowed(include_bytes!(
-            "../../../assets/fonts/ibm-plex-sans-kr/IBMPlexSansKR-Regular.ttf"
-        )),
-        Cow::Borrowed(include_bytes!(
-            "../../../assets/fonts/ibm-plex-sans-kr/IBMPlexSansKR-SemiBold.ttf"
-        )),
+        Cow::Borrowed(NOTO_REGULAR),
+        Cow::Borrowed(NOTO_ITALIC),
+        Cow::Borrowed(NOTO_MEDIUM),
+        Cow::Borrowed(NOTO_SEMIBOLD),
+        Cow::Borrowed(NOTO_BOLD),
+        Cow::Borrowed(NOTO_BOLD_ITALIC),
     ]
 }
 
 const RUBIK_BLACK: &[u8] = include_bytes!("../../../assets/fonts/Rubik-Black.ttf");
-const INTER_ITALIC: &[u8] = include_bytes!("../../../assets/fonts/Inter-Italic.ttf");
-const INTER_SEMIBOLD: &[u8] = include_bytes!("../../../assets/fonts/Inter-SemiBold.ttf");
-const INTER_BOLD: &[u8] = include_bytes!("../../../assets/fonts/Inter-Bold.ttf");
-const INTER_BOLD_ITALIC: &[u8] = include_bytes!("../../../assets/fonts/Inter-BoldItalic.ttf");
+const NOTO_REGULAR: &[u8] =
+    include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-Regular.ttf");
+const NOTO_ITALIC: &[u8] =
+    include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-Italic.ttf");
+const NOTO_MEDIUM: &[u8] =
+    include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-Medium.ttf");
+const NOTO_SEMIBOLD: &[u8] =
+    include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-SemiBold.ttf");
+const NOTO_BOLD: &[u8] = include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-Bold.ttf");
+const NOTO_BOLD_ITALIC: &[u8] =
+    include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-BoldItalic.ttf");
 
 /// The faces the exports set their text in: the same files the text
 /// system has, handed to `export` as bytes.
 pub fn export_fonts() -> tft_export::FontFiles {
     tft_export::FontFiles {
-        regular: INTER_REGULAR,
-        italic: INTER_ITALIC,
-        bold: INTER_BOLD,
-        bold_italic: INTER_BOLD_ITALIC,
-        semibold: INTER_SEMIBOLD,
+        regular: NOTO_REGULAR,
+        italic: NOTO_ITALIC,
+        bold: NOTO_BOLD,
+        bold_italic: NOTO_BOLD_ITALIC,
+        semibold: NOTO_SEMIBOLD,
         display: RUBIK_BLACK,
     }
 }
 
-/// The faces Mermaid diagrams are measured in (`mermaid`): Inter,
-/// as Obsidian draws them, its bold at the `--bold-weight` of 600.
+/// The faces Mermaid diagrams are measured in (`mermaid`): Noto Sans KR,
+/// its bold at the `--bold-weight` of 600.
 pub fn mermaid_fonts() -> tft_mermaid::Fonts {
     tft_mermaid::Fonts {
-        regular: INTER_REGULAR,
-        bold: Some(INTER_SEMIBOLD),
-        italic: Some(INTER_ITALIC),
-        bold_italic: Some(INTER_BOLD_ITALIC),
+        regular: NOTO_REGULAR,
+        bold: Some(NOTO_SEMIBOLD),
+        italic: Some(NOTO_ITALIC),
+        bold_italic: Some(NOTO_BOLD_ITALIC),
         mono: None,
     }
 }
@@ -265,12 +266,8 @@ pub fn logo_svg() -> &'static [u8] {
     LOGO.1
 }
 
-/// Inter Regular's bytes: registered by [`fonts`], and outlined by hand for
-/// a stacked tab's title, which is drawn on its side.
-pub const INTER_REGULAR: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
-
 /// The interface family [`fonts`] registers.
-pub const FONT_FAMILY: &str = "Inter";
+pub const FONT_FAMILY: &str = "Noto Sans KR";
 
 /// The display family [`fonts`] registers, in its Black weight only: the
 /// product name under the mark is set in it, the way Anya's wordmark is.
