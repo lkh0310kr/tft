@@ -1363,6 +1363,9 @@ impl<'a> Flow<'a> {
         theme.text = rgba(palette.text);
         theme.line = rgba(palette.text);
         theme.muted = rgba(palette.muted);
+        theme.accent = rgba(palette.accent);
+        theme.critical = rgba(palette.math_error);
+        theme.error = rgba(palette.math_error);
         let width = self.inner_width();
         let d = match tft_mermaid::render(source, f64::from(width), &theme) {
             Ok(d) => d,

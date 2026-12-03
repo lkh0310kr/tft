@@ -8,7 +8,7 @@ fn only_a_mermaid_info_string_is_a_diagram() {
 }
 
 #[test]
-fn errors_carry_peles_messages() {
+fn errors_carry_the_engines_messages() {
     let t = Theme::light();
     // Observed in Obsidian 1.15.1, byte for byte.
     let e = render("notADiagram\n    A --> B", 700.0, &t).unwrap_err();

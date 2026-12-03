@@ -1,5 +1,5 @@
-//! Mermaid diagrams laid out by limu, a Rust port of Obsidian's Pele, into
-//! a drawing list of paths and anchored text runs. Results are cached.
+//! Mermaid diagrams laid out by limu into a drawing list of paths and
+//! anchored text runs. Results are cached.
 
 use std::collections::HashMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -13,7 +13,7 @@ use limu::layout::Options as LayoutOptions;
 use limu::scene::style::{Cap, Color, Ink, Join, Look, Theme as LimuTheme};
 use limu::scene::{Align, Canvas, Path, Pen, Point, Run, Step, TextPaint};
 
-/// The size text is set at in a diagram with no size of its own: Pele's 16.
+/// The size text is set at in a diagram with no size of its own: 16.
 pub const FONT_SIZE: f64 = 16.0;
 
 /// Keep hostile or accidental fences from consuming unbounded parser/layout
@@ -55,24 +55,24 @@ impl Rgba {
     }
 }
 
-/// The colours a diagram is drawn in: Obsidian's `--mermaid-*` variables,
-/// which it hands Pele as `--pele-*`. Each is one of the theme's own
-/// variables (observed declarations, Obsidian 1.15.1):
+/// The colours a diagram is drawn in. The app fills it from its own theme
+/// tokens; [`Theme::light`] and [`Theme::dark`] are the standalone palettes
+/// used when no theme is supplied (exports and tests):
 ///
-/// | field | variable | Obsidian's |
-/// | --- | --- | --- |
-/// | `background` | `--mermaid-background` | `--background-primary` |
-/// | `text` | `--mermaid-text-color` | `--text-normal` |
-/// | `muted` | `--mermaid-muted-color` | `--text-muted` |
-/// | `line` | `--mermaid-line-color` | `--text-normal` |
-/// | `surface` | `--mermaid-surface` | `--background-secondary` |
-/// | `surface_alt` | `--mermaid-surface-alt` | `--background-primary-alt` |
-/// | `border` | `--mermaid-border-color` | `--background-modifier-border-hover` |
-/// | `accent` | `--mermaid-accent` | `--interactive-accent` |
-/// | `critical` | `--mermaid-critical` | `--color-red` |
-/// | `error` | `--mermaid-error` | `--text-error` |
-/// | `series` | `--mermaid-color-1..8` | `--color-blue`, `-orange`, `-green`, `-red`, `-cyan`, `-yellow`, `-purple`, `-pink` |
-/// | `radius` | `--mermaid-radius` | `--radius-s` |
+/// | field | app token |
+/// | --- | --- |
+/// | `background` | `background_primary` |
+/// | `text` | `text_normal` |
+/// | `muted` | `text_muted` |
+/// | `line` | `text_normal` |
+/// | `surface` | `background_secondary` |
+/// | `surface_alt` | `background_primary_alt` |
+/// | `border` | `background_modifier_border_hover` |
+/// | `accent` | `interactive_accent` |
+/// | `critical` | `color_red` |
+/// | `error` | `text_error` |
+/// | `series` | `color_blue`, `-orange`, `-green`, `-red`, `-cyan`, `-yellow`, `-purple`, `-pink` |
+/// | `radius` | 4 px |
 #[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
     pub background: Rgba,
@@ -90,7 +90,7 @@ pub struct Theme {
 }
 
 impl Theme {
-    /// Obsidian's light base theme, as its computed variables read.
+    /// The standalone light palette, used when no theme is supplied.
     pub fn light() -> Theme {
         Theme {
             background: Rgba::hex(0xffffff),
@@ -100,7 +100,7 @@ impl Theme {
             surface: Rgba::hex(0xf6f6f6),
             surface_alt: Rgba::hex(0xfafafa),
             border: Rgba::hex(0xdadada),
-            accent: Rgba::hex(0x9873f7),
+            accent: Rgba::hex(0x0083f0),
             critical: Rgba::hex(0xe93147),
             error: Rgba::hex(0xe93147),
             series: [
@@ -117,7 +117,7 @@ impl Theme {
         }
     }
 
-    /// Obsidian's dark base theme.
+    /// The standalone dark palette, used when no theme is supplied.
     pub fn dark() -> Theme {
         Theme {
             background: Rgba::hex(0x1c1c1c),
@@ -127,7 +127,7 @@ impl Theme {
             surface: Rgba::hex(0x282828),
             surface_alt: Rgba::hex(0x232323),
             border: Rgba::hex(0x3f3f3f),
-            accent: Rgba::hex(0x8a5cf5),
+            accent: Rgba::hex(0x0083f0),
             critical: Rgba::hex(0xfb464c),
             error: Rgba::hex(0xfb464c),
             series: [
