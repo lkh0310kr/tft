@@ -99,7 +99,6 @@ files:open
 files:reveal-active-file
 global-search:open
 graph:open
-graph:open-local
 markdown:add-alias
 markdown:add-metadata-property
 markdown:clear-metadata-properties

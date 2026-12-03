@@ -300,7 +300,6 @@ impl Workspace {
         });
         self.active_group_state.current = None;
         self.files.update(cx, |e, cx| e.clear_active(cx));
-        self.graph.update(cx, |g, cx| g.set_current(None, cx));
         self.feedback.clear_status_text();
     }
 
@@ -613,8 +612,6 @@ impl Workspace {
             (Some(path), Some(state)) => {
                 if state.vault().absolute(&path).is_file() {
                     self.files.update(cx, |e, cx| e.follow(&path, cx));
-                    self.graph
-                        .update(cx, |g, cx| g.set_current(Some(path.clone()), cx));
                     self.feedback.set_status(path);
                 } else {
                     self.detach_current(true, &state, cx);

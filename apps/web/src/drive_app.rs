@@ -29,8 +29,6 @@ struct PendingVault {
     app_config: AppConfig,
     switcher_config: SwitcherConfig,
     page_preview_config: PagePreviewConfig,
-    graph_config: GraphConfig,
-    graph_config_disk_json: Option<String>,
     hotkeys: Hotkeys,
     workspace_state: Option<String>,
 }
@@ -132,7 +130,6 @@ pub struct DriveApp {
     pending_workspace_state: Option<String>,
     workspace_saving: bool,
     vault_workspace_epoch: u64,
-    last_graph_config: Option<String>,
     pending_heading_rename: Option<(String, u32, String)>,
 }
 
@@ -190,7 +187,6 @@ impl DriveApp {
             pending_workspace_state: None,
             workspace_saving: false,
             vault_workspace_epoch: 0,
-            last_graph_config: None,
             pending_heading_rename: None,
         };
         if !client_id.trim().is_empty() {
@@ -383,40 +379,10 @@ impl DriveApp {
         }
         let root_id = self.vault_id.clone();
         let saved_state = state.clone();
-        let graph_config = serde_json::from_str::<serde_json::Value>(&state)
-            .ok()
-            .and_then(|value| value.get("graphConfig").cloned())
-            .and_then(|value| serde_json::from_value::<GraphConfig>(value).ok());
-        let graph_config_json = graph_config
-            .as_ref()
-            .and_then(|config| serde_json::to_string(config).ok());
-        let save_graph_config = graph_config_json
-            .as_ref()
-            .is_some_and(|config| self.last_graph_config.as_ref() != Some(config));
-        let has_graph_config = graph_config.is_some();
-        let graph_config_to_save = save_graph_config.then_some(graph_config).flatten();
-        let graph_config_json_to_save = save_graph_config.then_some(graph_config_json).flatten();
         let epoch = self.vault_workspace_epoch;
         self.workspace_saving = true;
         cx.spawn(async move |this, cx| {
-            let graph_result = if let Some(config) = graph_config_to_save.as_ref() {
-                Some(drive::write_graph_config(&root_id, config).await)
-            } else {
-                None
-            };
-            let graph_saved = graph_result.as_ref().is_none_or(Result::is_ok);
-            let state_for_drive = if graph_saved && has_graph_config {
-                let mut value = serde_json::from_str::<serde_json::Value>(&state).ok();
-                if let Some(object) = value.as_mut().and_then(serde_json::Value::as_object_mut) {
-                    object.remove("graphConfig");
-                }
-                value
-                    .and_then(|value| serde_json::to_string(&value).ok())
-                    .unwrap_or_else(|| state.clone())
-            } else {
-                state.clone()
-            };
-            let result = drive::write_web_workspace_state(&root_id, &state_for_drive).await;
+            let result = drive::write_web_workspace_state(&root_id, &state).await;
             this.update(cx, |app, cx| {
                 if app.vault_workspace_epoch != epoch {
                     return;
@@ -424,25 +390,8 @@ impl DriveApp {
                 app.workspace_saving = false;
                 match result {
                     Ok(()) => {
-                        if graph_saved {
-                            drive::clear_local_workspace_state(&root_id, &saved_state);
-                        }
-                        if let (Some(config_json), Some(Ok(()))) =
-                            (graph_config_json_to_save, graph_result.as_ref())
-                        {
-                            app.last_graph_config = Some(config_json);
-                        }
-                        match graph_result {
-                            Some(Err(error)) => {
-                                app.status = format!(
-                                    "Workspace saved, but Graph settings could not be saved: {error}"
-                                );
-                            }
-                            Some(Ok(())) => {
-                                app.status = "Workspace and Graph settings saved to Google Drive.".into();
-                            }
-                            None => app.status = "Workspace saved to Google Drive.".into(),
-                        }
+                        drive::clear_local_workspace_state(&root_id, &saved_state);
+                        app.status = "Workspace saved to Google Drive.".into();
                     }
                     Err(error) => {
                         app.status = format!("Workspace state could not be saved: {error}");
@@ -1501,6 +1450,68 @@ impl DriveApp {
         .detach();
     }
 
+    fn create_graph(&mut self, parent_path: &str, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
+        let Some(workspace) = self.workspace.as_ref() else {
+            return;
+        };
+        let (parent, name, path) = {
+            let workspace = workspace.read(cx);
+            let Some(parent) = workspace.drive_folder_id(parent_path) else {
+                self.status = format!("Could not find Drive folder: {parent_path}");
+                cx.notify();
+                return;
+            };
+            let mut index = 0usize;
+            let (name, path) = loop {
+                let stem = if index == 0 {
+                    "Graph".to_owned()
+                } else {
+                    format!("Graph {index}")
+                };
+                let name = format!("{stem}.graph");
+                if workspace.can_create_note(parent_path, &name).is_ok() {
+                    let path = if parent_path.is_empty() {
+                        name.clone()
+                    } else {
+                        format!("{parent_path}/{name}")
+                    };
+                    break (name, path);
+                }
+                index += 1;
+            };
+            (parent, name, path)
+        };
+        let contents = tft_graph::GraphDocument::default().to_json();
+        self.busy = true;
+        self.status = format!("Creating {path} in Drive…");
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = drive::create_empty_file_with_id(&parent, &name).await;
+            this.update(cx, |app, cx| {
+                app.busy = false;
+                match result {
+                    Ok(id) => {
+                        app.pending_note = Some(CreatedDriveNote {
+                            id,
+                            name: name.clone(),
+                            path: path.clone(),
+                            contents,
+                            kind: tft_formats::FileKind::Graph,
+                        });
+                        app.status = format!("Created {} in Drive.", path);
+                    }
+                    Err(error) => app.status = format!("Could not create graph: {error}"),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn create_canvas_with_initial(
         &mut self,
         parent_path: &str,
@@ -1919,7 +1930,6 @@ impl DriveApp {
         self.vault_workspace_epoch = self.vault_workspace_epoch.wrapping_add(1);
         self.pending_workspace_state = None;
         self.workspace_saving = false;
-        self.last_graph_config = None;
         self.workspace = None;
         self.workspace_subscription = None;
         self.entries.clear();
@@ -1955,7 +1965,6 @@ async fn load_vault(id: String, name: String) -> Result<PendingVault, String> {
         page_preview_config,
         hotkeys,
         drive_workspace_result,
-        graph_config_from_file,
     ) = futures::join!(
         drive::index_vault(&id),
         drive::read_appearance_config(&id),
@@ -1964,7 +1973,6 @@ async fn load_vault(id: String, name: String) -> Result<PendingVault, String> {
         drive::read_page_preview_config(&id),
         drive::read_hotkeys_config(&id),
         drive::read_web_workspace_state(&id),
-        drive::read_graph_config(&id),
     );
     let index: VaultIndex = index?;
     let appearance = appearance.unwrap_or_default();
@@ -1972,7 +1980,6 @@ async fn load_vault(id: String, name: String) -> Result<PendingVault, String> {
     let switcher_config = switcher_config.unwrap_or_default();
     let page_preview_config = page_preview_config.unwrap_or_default();
     let hotkeys = hotkeys.unwrap_or_default();
-    let graph_config_from_file = graph_config_from_file?;
     let local_workspace_state = drive::local_workspace_state(&id);
     let workspace_state = match (local_workspace_state, drive_workspace_result) {
         (Some(local_state), drive_result) => {
@@ -1998,19 +2005,6 @@ async fn load_vault(id: String, name: String) -> Result<PendingVault, String> {
             return Err(format!("Could not restore the saved workspace: {error}"));
         }
     };
-    let workspace_graph_config = || {
-        workspace_state
-            .as_deref()
-            .and_then(|state| serde_json::from_str::<serde_json::Value>(state).ok())
-            .and_then(|state| state.get("graphConfig").cloned())
-            .and_then(|value| serde_json::from_value(value).ok())
-    };
-    // A graphConfig still present in tftWeb is either a local recovery copy
-    // or a legacy Web setting not yet migrated to graph.json. Successful
-    // graph.json syncs remove this duplicate, making that file canonical.
-    let graph_config = workspace_graph_config()
-        .or_else(|| graph_config_from_file.clone())
-        .unwrap_or_default();
     // Metadata alone opens the workspace; the active note's body arrives
     // through the same on-demand read every other file uses.
     let initial_node = index
@@ -2029,10 +2023,6 @@ async fn load_vault(id: String, name: String) -> Result<PendingVault, String> {
         app_config,
         switcher_config,
         page_preview_config,
-        graph_config,
-        graph_config_disk_json: graph_config_from_file
-            .as_ref()
-            .and_then(|config| serde_json::to_string(config).ok()),
         hotkeys,
         workspace_state,
     })
@@ -2064,13 +2054,12 @@ impl Render for DriveApp {
                 self.vault_id = vault.id;
                 self.vault_name = vault.name;
                 self.entries = vault.entries;
-                self.last_graph_config = vault.graph_config_disk_json;
                 let vault_name = self.vault_name.clone();
                 let workspace_state = vault.workspace_state;
                 let app_config = vault.app_config;
                 let switcher_config = vault.switcher_config;
                 let page_preview_config = vault.page_preview_config;
-                let graph_config = vault.graph_config;
+                let graph_config = GraphConfig::default();
                 let hotkeys = vault.hotkeys;
                 let workspace = cx.new(|cx| {
                     let mut workspace = WebWorkspace::from_vault_with_state(
@@ -2110,6 +2099,12 @@ impl Render for DriveApp {
                         ) => this.create_folder(parent, window, cx),
                         WebWorkspaceEvent::CreateCanvasRequested { parent } => {
                             this.create_canvas(parent, cx)
+                        }
+                        WebWorkspaceEvent::CreateGraphRequested { parent } => {
+                            this.create_graph(parent, cx)
+                        }
+                        WebWorkspaceEvent::GraphConfigChanged { node, contents } => {
+                            this.schedule_auto_save(*node, contents.clone(), cx)
                         }
                         WebWorkspaceEvent::CreateFileFromLink { parent, name, kind } => {
                             if *kind == tft_formats::FileKind::Canvas {
@@ -2326,24 +2321,31 @@ impl Render for DriveApp {
         if let Some(note) = self.pending_note.take() {
             if let Some(workspace) = self.workspace.clone() {
                 let result = workspace.update(cx, |workspace, cx| {
-                    if note.kind == tft_formats::FileKind::Canvas {
-                        workspace.insert_drive_canvas(
+                    match note.kind {
+                        tft_formats::FileKind::Canvas => workspace.insert_drive_canvas(
                             note.id.clone(),
                             note.name.clone(),
                             note.path.clone(),
                             note.contents.clone(),
                             window,
                             cx,
-                        )
-                    } else {
-                        workspace.insert_drive_note(
+                        ),
+                        tft_formats::FileKind::Graph => workspace.insert_drive_graph(
                             note.id.clone(),
                             note.name.clone(),
                             note.path.clone(),
                             note.contents.clone(),
                             window,
                             cx,
-                        )
+                        ),
+                        _ => workspace.insert_drive_note(
+                            note.id.clone(),
+                            note.name.clone(),
+                            note.path.clone(),
+                            note.contents.clone(),
+                            window,
+                            cx,
+                        ),
                     }
                 });
                 match result {

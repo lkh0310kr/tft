@@ -12,8 +12,8 @@ use serde::de::DeserializeOwned;
 use std::path::{Path, PathBuf};
 use tft_cache::LinkResolver;
 use tft_formats::config::{
-    merge_config, AppConfig, AppearanceConfig, CanvasConfig, GraphConfig, Hotkeys,
-    PagePreviewConfig, PropertyTypes, SwitcherConfig, DEFAULT_CONFIG_DIR,
+    merge_config, AppConfig, AppearanceConfig, CanvasConfig, Hotkeys, PagePreviewConfig,
+    PropertyTypes, SwitcherConfig, DEFAULT_CONFIG_DIR,
 };
 use tft_formats::FileKind;
 
@@ -485,10 +485,6 @@ impl Vault {
         Ok(self.read_config("types.json")?.unwrap_or_default())
     }
 
-    pub fn graph_config(&self) -> Result<GraphConfig, VaultError> {
-        Ok(self.read_config("graph.json")?.unwrap_or_default())
-    }
-
     pub fn switcher_config(&self) -> Result<SwitcherConfig, VaultError> {
         Ok(self.read_config("switcher.json")?.unwrap_or_default())
     }
@@ -600,70 +596,6 @@ mod tests {
         fs::create_dir_all(r.join("Empty")).unwrap();
         assert!(vault.refresh_path(&r.join("Empty")).is_empty());
         assert_eq!(vault.folders(), ["Empty", "Moved", "Moved/in"]);
-    }
-
-    /// Obsidian's `graph.json`, as it writes it: `collapse-*` keys among the
-    /// others, integers without a decimal point, and more digits of
-    /// `centerStrength` than an `f32` field can hold.
-    const GRAPH_JSON: &str = r#"{
-  "collapse-filter": true,
-  "search": "",
-  "showTags": false,
-  "colorGroups": [],
-  "showArrow": false,
-  "textFadeMultiplier": 0,
-  "nodeSizeMultiplier": 1,
-  "centerStrength": 0.518713248970312,
-  "linkDistance": 250,
-  "close": true
-}"#;
-
-    #[test]
-    fn writing_a_config_value_nothing_changed_rewrites_nothing() {
-        let dir = sample_vault();
-        fs::write(dir.path().join(".tft/graph.json"), GRAPH_JSON).unwrap();
-        let vault = Vault::open(dir.path()).unwrap();
-        let graph = vault.graph_config().unwrap();
-        vault.write_config("graph.json", &graph).unwrap();
-        assert_eq!(
-            fs::read_to_string(dir.path().join(".tft/graph.json")).unwrap(),
-            GRAPH_JSON,
-            "a value read and written back changed the file"
-        );
-    }
-
-    #[test]
-    fn writing_a_changed_setting_leaves_the_other_keys_alone() {
-        let dir = sample_vault();
-        fs::write(dir.path().join(".tft/graph.json"), GRAPH_JSON).unwrap();
-        let vault = Vault::open(dir.path()).unwrap();
-        let mut graph = vault.graph_config().unwrap();
-        graph.show_tags = Some(true);
-        vault.write_config("graph.json", &graph).unwrap();
-        let after = fs::read_to_string(dir.path().join(".tft/graph.json")).unwrap();
-        assert_eq!(
-            after,
-            GRAPH_JSON.replace("\"showTags\": false", "\"showTags\": true"),
-            "changing one setting rewrote more than its line"
-        );
-    }
-
-    #[test]
-    fn a_key_the_model_does_not_write_is_kept() {
-        let dir = sample_vault();
-        // `colorGroups` is skipped when empty, and `theme` is a key no
-        // graph config models at all. Both have to survive a write.
-        fs::write(
-            dir.path().join(".tft/graph.json"),
-            "{\n  \"colorGroups\": [],\n  \"theme\": \"moonstone\",\n  \"scale\": 1\n}",
-        )
-        .unwrap();
-        let vault = Vault::open(dir.path()).unwrap();
-        let graph = vault.graph_config().unwrap();
-        vault.write_config("graph.json", &graph).unwrap();
-        let after = fs::read_to_string(dir.path().join(".tft/graph.json")).unwrap();
-        assert!(after.contains("\"colorGroups\": []"), "{after}");
-        assert!(after.contains("\"theme\": \"moonstone\""), "{after}");
     }
 
     #[test]

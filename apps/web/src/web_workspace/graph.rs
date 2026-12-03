@@ -58,7 +58,6 @@ impl WebWorkspace {
         let layout = self.graph_layout.clone();
         let node_count = data.nodes.len();
         let edge_count = data.edges.len();
-        let is_local_graph = self.graph_local_center.is_some();
         let hovered_label = self
             .graph_hovered
             .get()
@@ -556,28 +555,6 @@ impl WebWorkspace {
                     )
                     .child(
                         div()
-                            .id("web-graph-toggle-local")
-                            .px_2()
-                            .py_1()
-                            .rounded(px(4.))
-                            .bg(if is_local_graph {
-                                theme.tokens.interactive_accent
-                            } else {
-                                theme.tokens.background_secondary
-                            })
-                            .text_color(theme.tokens.text_normal)
-                            .cursor_pointer()
-                            .child(if is_local_graph {
-                                "Local"
-                            } else {
-                                "Local graph"
-                            })
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.toggle_graph_local(group_id, cx)
-                            })),
-                    )
-                    .child(
-                        div()
                             .id("web-graph-zoom-out")
                             .px_2()
                             .py_1()
@@ -665,39 +642,6 @@ impl WebWorkspace {
                             ),
                     )
                     .child(div().px_2().py_2().child(self.graph_search_input.clone()))
-                    .when(self.graph_local_center.is_some(), |panel| {
-                        panel
-                            .child(
-                                div()
-                                    .px_2()
-                                    .pt_1()
-                                    .pb_1()
-                                    .text_color(theme.tokens.text_muted)
-                                    .child("Local graph"),
-                            )
-                            .child(self.graph_slider_row(WebGraphSlider::Depth, &theme, cx))
-                            .child(self.graph_local_option_row(
-                                "Incoming links",
-                                "localBacklinks",
-                                self.graph_local_options.backlinks,
-                                &theme,
-                                cx,
-                            ))
-                            .child(self.graph_local_option_row(
-                                "Outgoing links",
-                                "localForelinks",
-                                self.graph_local_options.forelinks,
-                                &theme,
-                                cx,
-                            ))
-                            .child(self.graph_local_option_row(
-                                "Neighbor links",
-                                "localInterlinks",
-                                self.graph_local_options.interlinks,
-                                &theme,
-                                cx,
-                            ))
-                    })
                     .child(
                         div()
                             .px_2()
@@ -720,15 +664,13 @@ impl WebWorkspace {
                         &theme,
                         cx,
                     ))
-                    .when(self.graph_local_center.is_none(), |panel| {
-                        panel.child(self.graph_setting_row(
-                            "Orphans",
-                            "showOrphans",
-                            self.graph_config.show_orphans.unwrap_or(true),
-                            &theme,
-                            cx,
-                        ))
-                    })
+                    .child(self.graph_setting_row(
+                        "Orphans",
+                        "showOrphans",
+                        self.graph_config.show_orphans.unwrap_or(true),
+                        &theme,
+                        cx,
+                    ))
                     .child(
                         div()
                             .px_2()
@@ -762,9 +704,6 @@ impl WebWorkspace {
                             .text_color(theme.tokens.text_muted)
                             .child("Display"),
                     )
-                    .when(self.graph_local_center.is_none(), |panel| {
-                        panel.child(self.graph_scope_row(&theme, cx))
-                    })
                     .child(self.graph_setting_row(
                         "Arrows",
                         "showArrow",
@@ -828,8 +767,6 @@ impl WebWorkspace {
                     &this.excluded,
                     &this.graph_config,
                     this.graph_scope.as_deref(),
-                    this.graph_local_center.as_deref(),
-                    this.graph_local_options,
                 );
                 this.graph_data = Arc::new(data);
                 this.graph_layout = Arc::new(Mutex::new(layout));
@@ -838,6 +775,7 @@ impl WebWorkspace {
                 this.graph_scale.set(1.0);
                 this.graph_offset.set((0.0, 0.0));
                 if persist {
+                    this.save_graph_document(cx);
                     this.emit_workspace_state(cx);
                 }
                 cx.notify();
@@ -845,6 +783,25 @@ impl WebWorkspace {
             .ok();
         })
         .detach();
+    }
+
+    /// Writes the panel's settings back to the open `.graph` file. The
+    /// settings live in the file, not in the workspace state.
+    pub(super) fn save_graph_document(&mut self, cx: &mut Context<Self>) {
+        let Some(node) = self
+            .model
+            .active()
+            .and_then(|group| group.active())
+            .filter(|tab| tab.mode == ViewMode::Graph)
+            .and_then(|tab| tab.node)
+        else {
+            return;
+        };
+        let contents = tft_graph::GraphDocument {
+            config: self.graph_config.clone(),
+        }
+        .to_json();
+        cx.emit(WebWorkspaceEvent::GraphConfigChanged { node, contents });
     }
 
     pub(super) fn toggle_graph_flag(&mut self, key: &'static str, cx: &mut Context<Self>) {
@@ -859,6 +816,7 @@ impl WebWorkspace {
         if key != "showArrow" {
             self.rebuild_graph_data();
         }
+        self.save_graph_document(cx);
         self.emit_workspace_state(cx);
         cx.notify();
     }
@@ -870,93 +828,11 @@ impl WebWorkspace {
             &self.excluded,
             &self.graph_config,
             self.graph_scope.as_deref(),
-            self.graph_local_center.as_deref(),
-            self.graph_local_options,
         );
         self.graph_data = Arc::new(data);
         self.graph_layout = Arc::new(Mutex::new(layout));
         self.graph_simulation_started.set(false);
         self.graph_hovered.set(None);
-    }
-
-    pub(super) fn open_local_graph(
-        &mut self,
-        group_id: u64,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(path) = self
-            .model
-            .group(group_id)
-            .and_then(|group| group.active())
-            .and_then(|tab| tab.path.clone())
-            .filter(|path| self.vault.lookup(path).is_ok())
-        else {
-            return;
-        };
-        let graph_is_open = self
-            .model
-            .group(group_id)
-            .and_then(|group| group.active())
-            .is_some_and(|tab| tab.mode == ViewMode::Graph);
-        self.graph_local_center = Some(path);
-        self.rebuild_graph_data();
-        if !graph_is_open {
-            self.toggle_graph_view(group_id, window, cx);
-        } else {
-            self.radial_tree_active.remove(&group_id);
-            self.activate_group(group_id, cx);
-            self.publish_test_state();
-            self.emit_workspace_state(cx);
-            cx.notify();
-        }
-    }
-
-    pub(super) fn toggle_graph_local(&mut self, group_id: u64, cx: &mut Context<Self>) {
-        if self.graph_local_center.is_some() {
-            self.graph_local_center = None;
-        } else {
-            let Some(center) = self
-                .model
-                .group(group_id)
-                .and_then(|group| group.active())
-                .and_then(|tab| tab.path.clone())
-                .filter(|path| self.vault.lookup(path).is_ok())
-            else {
-                return;
-            };
-            self.graph_local_center = Some(center);
-        }
-        self.rebuild_graph_data();
-        self.emit_workspace_state(cx);
-        cx.notify();
-    }
-
-    pub(super) fn follow_local_graph_center(&mut self, path: &str) {
-        if self.graph_local_center.is_some() && self.graph_local_center.as_deref() != Some(path) {
-            self.graph_local_center = Some(path.to_owned());
-            self.rebuild_graph_data();
-        }
-    }
-
-    pub(super) fn toggle_local_graph_option(&mut self, key: &'static str, cx: &mut Context<Self>) {
-        match key {
-            "localBacklinks" => {
-                self.graph_local_options.backlinks = !self.graph_local_options.backlinks
-            }
-            "localForelinks" => {
-                self.graph_local_options.forelinks = !self.graph_local_options.forelinks
-            }
-            "localInterlinks" => {
-                self.graph_local_options.interlinks = !self.graph_local_options.interlinks
-            }
-            _ => return,
-        }
-        if self.graph_local_center.is_some() {
-            self.rebuild_graph_data();
-        }
-        self.emit_workspace_state(cx);
-        cx.notify();
     }
 
     pub(super) fn add_graph_group(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -970,6 +846,7 @@ impl WebWorkspace {
                 extra: Default::default(),
             });
         self.edit_graph_group(index, window, cx);
+        self.save_graph_document(cx);
         self.emit_workspace_state(cx);
     }
 
@@ -1011,6 +888,7 @@ impl WebWorkspace {
         }
         group.query = query;
         self.rebuild_graph_data();
+        self.save_graph_document(cx);
         self.emit_workspace_state(cx);
         cx.notify();
     }
@@ -1026,6 +904,7 @@ impl WebWorkspace {
             .unwrap_or(0);
         group.color.rgb = WEB_GRAPH_GROUP_COLORS[next];
         self.rebuild_graph_data();
+        self.save_graph_document(cx);
         self.emit_workspace_state(cx);
         cx.notify();
     }
@@ -1037,74 +916,7 @@ impl WebWorkspace {
         self.graph_config.color_groups.remove(index);
         self.graph_editing_group = None;
         self.rebuild_graph_data();
-        self.emit_workspace_state(cx);
-        cx.notify();
-    }
-
-    /// The folders the graph can be limited to: the whole vault or one of
-    /// its top-level folders. Folders filter the graph; they do not shape
-    /// the layout.
-    pub(super) fn graph_scope_row(&self, theme: &Theme, cx: &mut Context<Self>) -> gpui::Div {
-        let current = self.graph_scope.as_deref().unwrap_or("");
-        let mut folders: Vec<String> = self
-            .vault
-            .folders()
-            .into_iter()
-            .filter(|folder| !folder.contains('/'))
-            .collect();
-        folders.sort();
-        let mut chips = div().flex().flex_row().flex_wrap().gap_1();
-        for scope in std::iter::once(String::new()).chain(folders) {
-            let label = if scope.is_empty() {
-                "Vault".to_string()
-            } else {
-                scope.clone()
-            };
-            let active = scope == current;
-            let value = (!scope.is_empty()).then_some(scope.clone());
-            chips = chips.child(
-                div()
-                    .id(SharedString::from(format!(
-                        "web-graph-scope-{}",
-                        if scope.is_empty() {
-                            "vault"
-                        } else {
-                            scope.as_str()
-                        }
-                    )))
-                    .px_1()
-                    .py(px(1.))
-                    .rounded(px(3.))
-                    .cursor_pointer()
-                    .when(active, |cell| cell.bg(theme.tokens.interactive_normal))
-                    .text_color(if active {
-                        theme.tokens.text_normal
-                    } else {
-                        theme.tokens.text_muted
-                    })
-                    .hover(|cell| cell.bg(theme.tokens.background_modifier_hover))
-                    .on_click(
-                        cx.listener(move |this, _, _, cx| this.set_graph_scope(value.clone(), cx)),
-                    )
-                    .child(label),
-            );
-        }
-        div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .px_2()
-            .py_1()
-            .child(div().text_color(theme.tokens.text_muted).child("Folder"))
-            .child(chips)
-    }
-
-    pub(super) fn set_graph_scope(&mut self, scope: Option<String>, cx: &mut Context<Self>) {
-        if self.graph_scope == scope {
-            return;
-        }
-        self.graph_scope = scope;
-        self.rebuild_graph_data();
+        self.save_graph_document(cx);
         self.emit_workspace_state(cx);
         cx.notify();
     }
@@ -1132,29 +944,6 @@ impl WebWorkspace {
             .on_click(cx.listener(move |this, _, _, cx| this.toggle_graph_flag(key, cx)))
     }
 
-    pub(super) fn graph_local_option_row(
-        &self,
-        label: &'static str,
-        key: &'static str,
-        enabled: bool,
-        theme: &Theme,
-        cx: &mut Context<Self>,
-    ) -> gpui::Stateful<gpui::Div> {
-        div()
-            .id(SharedString::from(format!("web-graph-setting-{key}")))
-            .flex()
-            .items_center()
-            .justify_between()
-            .px_2()
-            .py_1()
-            .cursor_pointer()
-            .hover(|style| style.bg(theme.tokens.background_modifier_hover))
-            .text_color(theme.tokens.text_normal)
-            .child(label)
-            .child(if enabled { "On" } else { "Off" })
-            .on_click(cx.listener(move |this, _, _, cx| this.toggle_local_graph_option(key, cx)))
-    }
-
     pub(super) fn graph_slider_to(
         &mut self,
         slider: WebGraphSlider,
@@ -1165,10 +954,7 @@ impl WebWorkspace {
         let width = bounds.size.width.as_f32().max(1.0);
         let fraction = (x.as_f32() - bounds.left().as_f32()) / width;
         let value = slider.value_at(fraction);
-        slider.set(&mut self.graph_config, &mut self.graph_local_options, value);
-        if slider == WebGraphSlider::Depth {
-            self.rebuild_graph_data();
-        }
+        slider.set(&mut self.graph_config, value);
         if matches!(
             slider,
             WebGraphSlider::Center
@@ -1205,7 +991,7 @@ impl WebWorkspace {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
-        let value = slider.value(&self.graph_config, self.graph_local_options);
+        let value = slider.value(&self.graph_config);
         let (min, max, _) = slider.range();
         let fraction = ((value - min) / (max - min)).clamp(0.0, 1.0);
         let entity = cx.entity();
@@ -1268,6 +1054,7 @@ impl WebWorkspace {
                     {
                         up_entity.update(cx, |this, cx| {
                             this.graph_slider_drag.set(None);
+                            this.save_graph_document(cx);
                             this.emit_workspace_state(cx);
                         });
                     }
@@ -1307,68 +1094,24 @@ impl WebWorkspace {
             )
     }
 
-    pub(super) fn toggle_graph_view(
-        &mut self,
-        group_id: u64,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.model.group(group_id).is_none() {
-            return;
-        }
-        self.activate_group(group_id, cx);
-        let Some((node, path, mode)) = self
-            .model
-            .group(group_id)
-            .and_then(|group| group.active())
-            .map(|tab| (tab.node, tab.path.clone(), tab.mode))
-        else {
-            return;
-        };
-        if mode == ViewMode::Terminal {
-            return;
-        }
-        if mode.is_editing() {
-            self.store_editor_text(node, cx);
-        }
-        if mode == ViewMode::Graph && self.radial_tree_active.remove(&group_id) {
-            cx.notify();
-            return;
-        }
-        let offset = self.document_view_offset(group_id, mode, cx);
-        let next = if mode == ViewMode::Graph {
-            self.graph_previous_modes
-                .remove(&group_id)
-                .filter(|(previous_node, previous_path, _)| {
-                    *previous_node == node && previous_path == &path
-                })
-                .map(|(_, _, previous_mode)| previous_mode)
-                .unwrap_or(ViewMode::Reading)
-        } else {
-            self.radial_tree_active.remove(&group_id);
-            self.graph_previous_modes
-                .insert(group_id, (node, path.clone(), mode));
-            ViewMode::Graph
-        };
-        if let Some(tab) = self
-            .model
-            .group_mut(group_id)
-            .and_then(|group| group.active_mut())
-        {
-            if let (Some(node), Some(path)) = (node, path) {
-                tab.open_node(node, path, next, offset);
-            } else {
-                tab.mode = next;
+    /// Opens the vault's first `.graph` file; with none, the host is asked to
+    /// create one at the root. A `.graph` file is the only way into the view.
+    pub(super) fn open_graph_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let path = self
+            .vault
+            .files()
+            .into_iter()
+            .find(|file| file.kind == tft_formats::FileKind::Graph)
+            .map(|file| file.path);
+        if let Some(path) = path {
+            if let Ok(node) = self.vault.lookup(&path) {
+                self.open(node, path, false, window, cx);
             }
+        } else {
+            cx.emit(WebWorkspaceEvent::CreateGraphRequested {
+                parent: String::new(),
+            });
         }
-        if next == ViewMode::Reading {
-            self.refresh_reading(cx);
-        } else if next.is_editing() {
-            self.focus_editor(window, cx);
-        }
-        cx.notify();
-        self.publish_test_state();
-        self.emit_workspace_state(cx);
     }
 }
 

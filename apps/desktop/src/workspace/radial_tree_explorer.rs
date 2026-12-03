@@ -44,13 +44,12 @@ impl super::Workspace {
                 }
             }));
         self.radial_tree.view = Some(view);
-        self.show_graph(false, window, cx);
         self.radial_tree.active = true;
         cx.notify();
     }
 
-    pub(super) fn show_force_graph(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_force_graph(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.radial_tree.active = false;
-        self.show_graph(false, window, cx);
+        cx.notify();
     }
 }

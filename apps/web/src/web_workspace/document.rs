@@ -35,9 +35,8 @@ impl WebWorkspace {
         if is_graph {
             if let Some(text) = self.vault.text(node) {
                 if let Ok(document) = tft_graph::GraphDocument::parse(&text) {
-                    let scope = document.scope.trim().trim_matches('/').to_owned();
                     self.graph_config = document.config;
-                    self.graph_scope = (!scope.is_empty()).then_some(scope);
+                    self.graph_scope = tft_graph::GraphDocument::root_of(&path).map(str::to_owned);
                     self.rebuild_graph_data();
                 }
             }
@@ -76,20 +75,11 @@ impl WebWorkspace {
                 let active_index = self.model.active().map(|group| group.active_tab);
                 if active_index != Some(index) {
                     self.activate_tab(index, window, cx);
-                } else if self
-                    .model
-                    .active()
-                    .and_then(|group| group.active())
-                    .is_some_and(|tab| tab.mode == ViewMode::Graph)
-                    && !is_graph
-                {
-                    self.toggle_graph_view(self.model.active_group, window, cx);
                 } else {
                     // Re-opening the already active note still changes the
                     // persisted recent-files ordering even though no tab moves.
                     self.emit_workspace_state(cx);
                 }
-                self.follow_local_graph_center(&path);
                 self.emit_workspace_state(cx);
                 return;
             }
@@ -100,19 +90,16 @@ impl WebWorkspace {
             .and_then(|group| group.active())
             .and_then(|tab| tab.node);
         let active_tab = self.model.active().and_then(|group| group.active());
-        let graph_previous_mode = active_tab.and_then(|tab| {
-            (tab.mode == ViewMode::Graph)
-                .then(|| self.graph_previous_modes.get(&self.model.active_group))
-                .flatten()
-                .filter(|(node, path, _)| *node == tab.node && path == &tab.path)
-                .map(|(_, _, mode)| *mode)
-        });
         let mode = if is_markdown {
             if new_tab {
                 ViewMode::markdown_document_mode(None)
             } else {
+                // A note opened over a graph document starts in the editor:
+                // the graph is its own file, not a mode a note can wear.
                 ViewMode::markdown_document_mode(
-                    graph_previous_mode.or_else(|| active_tab.map(|tab| tab.mode)),
+                    active_tab
+                        .map(|tab| tab.mode)
+                        .filter(|mode| *mode != ViewMode::Graph),
                 )
             }
         } else if is_graph {
@@ -131,7 +118,6 @@ impl WebWorkspace {
                 self.model
                     .navigate_node(self.model.active_group, node, path.clone(), mode);
             }
-            self.follow_local_graph_center(&path);
             if is_markdown {
                 let text = document_text(&self.vault, node);
                 self.active_editor().update(cx, |editor, cx| {
@@ -176,10 +162,7 @@ impl WebWorkspace {
         let Some(views) = self.group_views.get(&group_id) else {
             return 0;
         };
-        let mode_before_graph = self
-            .graph_previous_modes
-            .get(&group_id)
-            .map(|(_, _, mode)| *mode);
+        let mode_before_graph = None;
         tft_app::document_history_state(
             mode,
             mode_before_graph,

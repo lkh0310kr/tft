@@ -377,7 +377,6 @@ impl WebWorkspace {
             "workspace:copy-path",
             "canvas:new-file",
             "app:switch-vault",
-            "graph:open-local",
             "global-search:open",
             "app:go-back",
             "app:go-forward",
@@ -546,9 +545,6 @@ impl WebWorkspace {
                             self.active_editor().read(cx).table_command_applies(command)
                         })
                 }
-                "graph:open-local" => active_tab
-                    .and_then(|tab| tab.path.as_deref())
-                    .is_some_and(|path| self.vault.lookup(path).is_ok()),
                 "files:reveal-active-file" => {
                     active_tab.and_then(|tab| tab.path.as_deref()).is_some()
                 }

@@ -1,5 +1,5 @@
 //! Shared graph construction from the vault's canonical metadata and links.
-use std::collections::{hash_map::Entry, HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use tft_cache::{all_tags, MetadataCache};
 use tft_domain::VaultData;
 use tft_formats::{
@@ -25,14 +25,6 @@ pub struct GraphNode {
     pub color: Option<GraphColor>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LocalGraphOptions {
-    pub jumps: u32,
-    pub backlinks: bool,
-    pub forelinks: bool,
-    pub interlinks: bool,
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct GraphData {
     pub nodes: Vec<GraphNode>,
@@ -40,21 +32,20 @@ pub struct GraphData {
     pub neighbors: Vec<Vec<usize>>,
 }
 
-/// Builds the filtered global or local graph. Both hosts pass their own
-/// workspace state, while link resolution, filters, tags, and node ordering
-/// stay identical here.
+/// Builds the filtered graph. Both hosts pass their own workspace state,
+/// while link resolution, filters, tags, and node ordering stay identical
+/// here.
 ///
-/// `scope` is a vault folder: only files under it join the graph. A graph
-/// document scopes this way instead of letting folders shape the layout, so
-/// notes stay one plain force graph and the folder is only a filter.
+/// `scope` is a vault folder: only files under it join the graph. The graph
+/// document's own folder scopes it that way instead of letting folders shape
+/// the layout, so notes stay one plain force graph and the folder is only a
+/// filter.
 pub fn build_graph(
     vault: &VaultData,
     cache: &MetadataCache,
     excluded: &ExcludeFilters,
     config: &GraphConfig,
     scope: Option<&str>,
-    local: Option<&str>,
-    local_options: LocalGraphOptions,
 ) -> GraphData {
     let scope = scope
         .map(str::trim)
@@ -159,20 +150,6 @@ pub fn build_graph(
             }
         }
     }
-    if let Some(center) = local {
-        let kind = if FileKind::from_path(center) == FileKind::Markdown {
-            GraphNodeKind::Note
-        } else {
-            GraphNodeKind::Attachment
-        };
-        add(
-            &mut index,
-            &mut nodes,
-            center.to_owned(),
-            label_of(center),
-            kind,
-        );
-    }
     let mut edge_set = HashSet::new();
     let note_paths = cache
         .files()
@@ -185,11 +162,10 @@ pub fn build_graph(
         if let Some(targets) = cache.resolved_links(path) {
             for target in targets.keys() {
                 let kind = FileKind::from_path(target);
-                let is_center = local == Some(target.as_str());
-                if kind != FileKind::Markdown && !show_attachments && !is_center {
+                if kind != FileKind::Markdown && !show_attachments {
                     continue;
                 }
-                if (excluded.is_excluded(target) || !in_scope(target)) && !is_center {
+                if excluded.is_excluded(target) || !in_scope(target) {
                     continue;
                 }
                 let to = match index.get(target) {
@@ -258,69 +234,10 @@ pub fn build_graph(
     }
     let mut edges = edge_set.into_iter().collect::<Vec<_>>();
     edges.sort();
-    if let Some(center) = local {
-        let Some(&center_index) = index.get(center) else {
-            return GraphData::default();
-        };
-        let (keep, local_edges) = local_subgraph(&edges, center_index, local_options);
-        return finish_graph(nodes, local_edges, Some(keep), true);
-    }
-    finish_graph(nodes, edges, None, show_orphans)
+    finish_graph(nodes, edges, show_orphans)
 }
 
-fn local_subgraph(
-    edges: &[(u32, u32)],
-    center: usize,
-    options: LocalGraphOptions,
-) -> (HashSet<usize>, Vec<(u32, u32)>) {
-    let mut outgoing: HashMap<usize, Vec<usize>> = HashMap::new();
-    let mut incoming: HashMap<usize, Vec<usize>> = HashMap::new();
-    for &(a, b) in edges {
-        outgoing.entry(a as usize).or_default().push(b as usize);
-        incoming.entry(b as usize).or_default().push(a as usize);
-    }
-    let mut depth = HashMap::new();
-    let mut queue = VecDeque::new();
-    depth.insert(center, 0usize);
-    queue.push_back((center, 0usize));
-    while let Some((node, d)) = queue.pop_front() {
-        if d >= options.jumps as usize {
-            continue;
-        }
-        for &other in options
-            .forelinks
-            .then(|| outgoing.get(&node))
-            .flatten()
-            .into_iter()
-            .chain(options.backlinks.then(|| incoming.get(&node)).flatten())
-            .flatten()
-        {
-            if let Entry::Vacant(slot) = depth.entry(other) {
-                slot.insert(d + 1);
-                queue.push_back((other, d + 1));
-            }
-        }
-    }
-    let kept_edges = edges
-        .iter()
-        .copied()
-        .filter(|&(a, b)| {
-            let (Some(&da), Some(&db)) = (depth.get(&(a as usize)), depth.get(&(b as usize)))
-            else {
-                return false;
-            };
-            options.interlinks || da.abs_diff(db) == 1
-        })
-        .collect();
-    (depth.into_keys().collect(), kept_edges)
-}
-
-fn finish_graph(
-    nodes: Vec<GraphNode>,
-    edges: Vec<(u32, u32)>,
-    keep: Option<HashSet<usize>>,
-    show_orphans: bool,
-) -> GraphData {
+fn finish_graph(nodes: Vec<GraphNode>, edges: Vec<(u32, u32)>, show_orphans: bool) -> GraphData {
     let mut degree = vec![0usize; nodes.len()];
     for &(a, b) in &edges {
         degree[a as usize] += 1;
@@ -329,8 +246,7 @@ fn finish_graph(
     let mut remap = vec![usize::MAX; nodes.len()];
     let mut out_nodes = Vec::new();
     for (i, mut node) in nodes.into_iter().enumerate() {
-        let kept = keep.as_ref().is_none_or(|set| set.contains(&i));
-        if !kept || (degree[i] == 0 && !show_orphans) {
+        if degree[i] == 0 && !show_orphans {
             continue;
         }
         node.degree = degree[i];

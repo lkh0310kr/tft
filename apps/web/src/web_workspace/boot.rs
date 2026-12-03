@@ -60,40 +60,6 @@ impl WebWorkspace {
             .and_then(|state| state.get("graphPanelOpen"))
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(true);
-        let graph_local_center = restored_state
-            .as_ref()
-            .and_then(|state| state.get("graphLocalCenter"))
-            .and_then(serde_json::Value::as_str)
-            .map(str::to_owned)
-            .filter(|path| vault.lookup(path).is_ok());
-        let graph_scope = restored_state
-            .as_ref()
-            .and_then(|state| state.get("graphScope"))
-            .and_then(serde_json::Value::as_str)
-            .map(str::to_owned)
-            .filter(|scope| !scope.is_empty());
-        let graph_local_options = restored_state
-            .as_ref()
-            .and_then(|state| state.get("graphLocalOptions"));
-        let graph_local_options = WebLocalGraphOptions {
-            jumps: graph_local_options
-                .and_then(|state| state.get("jumps"))
-                .and_then(serde_json::Value::as_u64)
-                .unwrap_or(1)
-                .clamp(1, 5) as u32,
-            backlinks: graph_local_options
-                .and_then(|state| state.get("backlinks"))
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(true),
-            forelinks: graph_local_options
-                .and_then(|state| state.get("forelinks"))
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(true),
-            interlinks: graph_local_options
-                .and_then(|state| state.get("interlinks"))
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false),
-        };
         let loaded_texts = vault
             .text_entries()
             .map(|(node, _)| node)
@@ -316,15 +282,8 @@ impl WebWorkspace {
         let title_focus = cx.focus_handle();
         let search_documents = build_search_index(&vault);
         let excluded = tft_search::ExcludeFilters::new(app_config.ignore_filters());
-        let (graph_data, graph_layout) = build_web_graph(
-            &vault,
-            &search_documents,
-            &excluded,
-            &graph_config,
-            graph_scope.as_deref(),
-            graph_local_center.as_deref(),
-            graph_local_options,
-        );
+        let (graph_data, graph_layout) =
+            build_web_graph(&vault, &search_documents, &excluded, &graph_config, None);
         let subscriptions = vec![
             cx.subscribe_in(
                 &command_palette,
@@ -438,12 +397,7 @@ impl WebWorkspace {
                             id if tft_app::text::table::TableCommand::from_id(id).is_some() => {
                                 this.run_table_command(id, window, cx)
                             }
-                            "graph:open" => {
-                                this.toggle_graph_view(this.model.active_group, window, cx)
-                            }
-                            "graph:open-local" => {
-                                this.open_local_graph(this.model.active_group, window, cx)
-                            }
+                            "graph:open" => this.open_graph_document(window, cx),
                             "editor:save-file" => cx.emit(WebWorkspaceEvent::SaveRequested),
                             "editor:open-search" => this
                                 .active_editor()
@@ -466,9 +420,7 @@ impl WebWorkspace {
                                 this.follow_editor_link(false, true, window, cx)
                             }
                             "files:open" => this.open_files(false, window, cx),
-                            "files:reveal-active-file" => {
-                                this.open_files(true, window, cx)
-                            }
+                            "files:reveal-active-file" => this.open_files(true, window, cx),
                             "files:new-file" => this.request_new_note(cx),
                             "files:new-folder" => {
                                 cx.emit(WebWorkspaceEvent::FileOperationRequested(
@@ -692,7 +644,6 @@ impl WebWorkspace {
             graph_data: Arc::new(graph_data),
             graph_layout: Arc::new(Mutex::new(graph_layout)),
             graph_config,
-            graph_previous_modes: HashMap::new(),
             radial_trees: HashMap::new(),
             radial_tree_active: std::collections::HashSet::new(),
             pending_radial_open: None,
@@ -700,9 +651,7 @@ impl WebWorkspace {
             graph_search_input,
             graph_group_input,
             graph_editing_group: None,
-            graph_local_center,
-            graph_scope,
-            graph_local_options,
+            graph_scope: None,
             graph_simulation_started: std::cell::Cell::new(false),
             graph_refresh_generation: 0,
             graph_scale: std::cell::Cell::new(1.0),

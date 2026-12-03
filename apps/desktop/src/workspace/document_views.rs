@@ -60,11 +60,6 @@ impl Workspace {
         }
         self.files.update(cx, |e, cx| e.follow(path, cx));
         let kind = FileKind::from_path(path);
-        // A graph document is not a note: the graph view has no current note
-        // to highlight or centre a local graph on while it shows one.
-        self.graph.update(cx, |g, cx| {
-            g.set_current((kind != FileKind::Graph).then(|| path.to_string()), cx)
-        });
         if kind != FileKind::Canvas {
             self.release_canvas(cx);
         }
@@ -266,7 +261,6 @@ impl Workspace {
         match self.active_group_state.current.clone() {
             Some(back) => {
                 self.files.update(cx, |e, cx| e.follow(&back, cx));
-                self.graph.update(cx, |g, cx| g.set_current(Some(back), cx));
             }
             None => self.detach_current(true, state, cx),
         }
@@ -340,7 +334,6 @@ impl Workspace {
         // Nothing is open, so no row is the open file's; otherwise the next `set_tree`
         // would paint a path the vault no longer has.
         self.files.update(cx, |e, cx| e.clear_active(cx));
-        self.graph.update(cx, |g, cx| g.set_current(None, cx));
     }
 
     /// Drops every row that describes the open note; panes are not refreshed on the way

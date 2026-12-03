@@ -526,6 +526,7 @@ mod plugin_tests {
             "app:show-release-notes",
             "app:open-another-vault",
             "graph:animate",
+            "graph:open-local",
             "canvas:jump-to-group",
             "canvas:convert-to-file",
             "window:toggle-always-on-top",
@@ -544,5 +545,4 @@ mod plugin_tests {
             assert!(!ids.contains(id), "{id} survived its feature's removal");
         }
     }
-
 }

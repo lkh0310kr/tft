@@ -1526,10 +1526,7 @@ mod tests {
                 .map(|r| r.path)
                 .collect()
         };
-        assert_eq!(
-            paths("zebra"),
-            ["Archived note.md", "Keep.md"]
-        );
+        assert_eq!(paths("zebra"), ["Archived note.md", "Keep.md"]);
         assert_eq!(paths("path:Archive zebra"), ["Archived note.md"]);
     }
 

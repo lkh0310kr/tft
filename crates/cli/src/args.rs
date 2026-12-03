@@ -127,10 +127,10 @@ pub const FLAGS: &[Flag] = &[
     ),
     f(
         "--graph",
-        Some("<kind>"),
+        Some("<file>"),
         Some("global"),
         STATE,
-        "Open the graph view: `global` or `local`",
+        "Open a `.graph` file, or the graph view with no path",
     ),
     f(
         "--menu",
@@ -243,7 +243,7 @@ pub struct Args {
     pub search: Option<String>,
     /// Open the quick switcher with this query, for screenshots.
     pub switcher: Option<String>,
-    /// Open the graph view: `global` or `local`.
+    /// Open a `.graph` file, or the graph view when the value is not a path.
     pub graph: Option<String>,
     /// Open the note in Source view.
     pub source: bool,
@@ -561,10 +561,14 @@ mod tests {
 
     #[test]
     fn a_value_may_be_attached_with_an_equals_sign() {
-        let a = args(&["--note=Basalt", "--size=800x600", "--graph=local"]);
+        let a = args(&[
+            "--note=Basalt",
+            "--size=800x600",
+            "--graph=Projects/Map.graph",
+        ]);
         assert_eq!(a.note.as_deref(), Some("Basalt"));
         assert_eq!(a.size, Some((800.0, 600.0)));
-        assert_eq!(a.graph.as_deref(), Some("local"));
+        assert_eq!(a.graph.as_deref(), Some("Projects/Map.graph"));
     }
 
     #[test]

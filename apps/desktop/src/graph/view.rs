@@ -1,9 +1,7 @@
 //! The graph element: nodes and edges from the cache, force layout off the UI
 //! thread, canvas painting with zoom/pan/drag/hover. Settings live in the
-//! `.graph` document that opened the view (`graph.json` still seeds a local
-//! graph opened from a note).
+//! `.graph` document that opened the view; the file's folder is its root.
 
-use tft_graph::{Forces, Layout, LayoutOptions};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::Theme;
 use crate::workspace::VaultState;
@@ -14,24 +12,17 @@ use gpui::{
     SharedString, Subscription, Task, TextAlign, Window,
 };
 use serde_json::{json, Value};
-#[cfg(test)]
-use std::collections::hash_map::Entry;
-#[cfg(test)]
-use std::collections::VecDeque;
-#[cfg(test)]
-use tft_graph::layout_options_for_degrees;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tft_formats::config::{GraphColor, GraphColorGroup, GraphConfig};
-use tft_graph::{
-    build_graph, layout_options, node_radius, GraphDocument,
-    GraphNodeKind, LocalGraphOptions,
-};
+#[cfg(test)]
+use tft_graph::layout_options_for_degrees;
+use tft_graph::{build_graph, layout_options, node_radius, GraphDocument, GraphNodeKind};
+use tft_graph::{Forces, Layout, LayoutOptions};
 
-/// How long after the last change the panel waits before writing
-/// `graph.json`; Obsidian's writes landed about a third of a second after a
-/// click.
+/// How long after the last change the panel waits before writing the graph
+/// file, so a dragged slider is one write rather than one per pixel.
 const SAVE_DELAY: Duration = Duration::from_millis(300);
 
 /// The colours a new group cycles through; Obsidian offers a picker.
@@ -39,7 +30,7 @@ const GROUP_COLORS: &[u32] = &[
     0xe93147, 0xec7500, 0xe0ac00, 0x08b94e, 0x00bfbc, 0x086dff, 0x7852ee, 0xd53984,
 ];
 
-/// The panel's sections, by the `collapse-*` key each keeps in `graph.json`.
+/// The panel's sections, by the `collapse-*` key each keeps in the graph file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Section {
     Filters,
@@ -75,11 +66,9 @@ impl Section {
     }
 }
 
-/// The panel's sliders: each owns one `graph.json` number, bar `Depth`,
-/// which owns the local graph's `localJumps` (see [`LocalOptions`]).
+/// The panel's sliders: each owns one number in the graph file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Slider {
-    Depth,
     TextFade,
     NodeSize,
     LineSize,
@@ -92,7 +81,6 @@ enum Slider {
 impl Slider {
     fn label(self) -> &'static str {
         match self {
-            Slider::Depth => "Depth",
             Slider::TextFade => "Text fade threshold",
             Slider::NodeSize => "Node size",
             Slider::LineSize => "Link thickness",
@@ -105,7 +93,6 @@ impl Slider {
 
     fn key(self) -> &'static str {
         match self {
-            Slider::Depth => "localJumps",
             Slider::TextFade => "textFadeMultiplier",
             Slider::NodeSize => "nodeSizeMultiplier",
             Slider::LineSize => "lineSizeMultiplier",
@@ -117,11 +104,8 @@ impl Slider {
     }
 
     /// Minimum, maximum and step, as Obsidian's range inputs have them.
-    /// The probe that recorded the others did not read Depth's; 1 to 5 is
-    /// from memory of the control, not observed.
     fn range(self) -> (f32, f32, f32) {
         match self {
-            Slider::Depth => (1.0, 5.0, 1.0),
             Slider::TextFade => (-3.0, 3.0, 0.1),
             Slider::NodeSize => (0.1, 5.0, 0.1),
             Slider::LineSize => (0.1, 5.0, 0.1),
@@ -139,15 +123,9 @@ impl Slider {
         )
     }
 
-    /// The slider lives in the leaf's own options, not in `graph.json`.
-    fn is_local(self) -> bool {
-        matches!(self, Slider::Depth)
-    }
-
-    fn get(self, config: &GraphConfig, local: &LocalOptions) -> f32 {
+    fn get(self, config: &GraphConfig) -> f32 {
         let d = Forces::default();
         match self {
-            Slider::Depth => local.jumps as f32,
             Slider::TextFade => config.text_fade_multiplier.unwrap_or(0.0),
             Slider::NodeSize => config.node_size_multiplier.unwrap_or(1.0),
             Slider::LineSize => config.line_size_multiplier.unwrap_or(1.0),
@@ -158,12 +136,8 @@ impl Slider {
         }
     }
 
-    fn set(self, config: &mut GraphConfig, local: &mut LocalOptions, value: f32) {
+    fn set(self, config: &mut GraphConfig, value: f32) {
         let slot = match self {
-            Slider::Depth => {
-                local.jumps = value.round().max(1.0) as u32;
-                return;
-            }
             Slider::TextFade => &mut config.text_fade_multiplier,
             Slider::NodeSize => &mut config.node_size_multiplier,
             Slider::LineSize => &mut config.line_size_multiplier,
@@ -190,20 +164,6 @@ impl Slider {
         let (min, max, _) = self.range();
         ((value - min) / (max - min)).clamp(0.0, 1.0)
     }
-}
-
-/// `graph.json` as Obsidian creates it: every key, in its order, with the
-/// current values. Used when the file does not exist yet, since a file
-/// written from the struct alone would be sparse and ordered differently.
-pub(crate) fn full_document(config: &GraphConfig) -> Value {
-    config.full_document()
-}
-
-/// The config as a value to merge into an existing `graph.json`. The
-/// struct skips an empty `colorGroups`, and a merge keeps a key the new
-/// value lacks, so the last group removed has to be written as `[]`.
-fn merge_document(config: &GraphConfig) -> Value {
-    config.merge_document()
 }
 
 /// The options "Restore default settings" puts back: everything but the
@@ -259,47 +219,6 @@ pub struct Node {
     pub color: Option<Hsla>,
 }
 
-/// The options a `localgraph` leaf keeps in its own state and never in
-/// `graph.json`: the Depth slider and the three direction toggles at the top
-/// of its Filters section, with the values Obsidian opens a local graph at.
-/// TFT writes no `localgraph` leaf, so these last the session.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LocalOptions {
-    /// `localJumps`: how many hops out from the centre the walk goes.
-    pub jumps: u32,
-    /// `localBacklinks`, "Incoming links": the walk follows links into a node.
-    pub backlinks: bool,
-    /// `localForelinks`, "Outgoing links": the walk follows links out of a node.
-    pub forelinks: bool,
-    /// `localInterlinks`, "Neighbor links": edges between two nodes neither
-    /// of which the walk reached through the other are drawn too.
-    pub interlinks: bool,
-}
-
-impl Default for LocalOptions {
-    fn default() -> Self {
-        LocalOptions {
-            jumps: 1,
-            backlinks: true,
-            forelinks: true,
-            interlinks: false,
-        }
-    }
-}
-
-impl LocalOptions {
-    /// The options under the keys the leaf state uses, for the control
-    /// socket's state dump.
-    fn describe(&self) -> Value {
-        json!({
-            "localJumps": self.jumps,
-            "localBacklinks": self.backlinks,
-            "localForelinks": self.forelinks,
-            "localInterlinks": self.interlinks,
-        })
-    }
-}
-
 /// Nodes and edges ready for layout, built off the UI thread.
 struct Built {
     nodes: Vec<Node>,
@@ -343,8 +262,6 @@ pub struct GraphView {
     /// The `.graph` document on screen; its path and settings are written
     /// back when the panel changes them.
     document: Option<String>,
-    /// The document's folder scope; empty is the whole vault.
-    scope: String,
     /// The current graph's layout options, kept for restarting the layout
     /// without rebuilding the node list.
     layout_options: LayoutOptions,
@@ -355,7 +272,7 @@ pub struct GraphView {
     editing_group: Option<usize>,
     /// The slider the mouse is holding.
     slider_drag: Option<Slider>,
-    /// The debounced `graph.json` write.
+    /// The debounced write of the graph file.
     save_task: Option<Task<()>>,
     /// The panel changed something the file does not have yet, so a vault
     /// refresh must not reload the config over it.
@@ -373,25 +290,16 @@ pub struct GraphView {
     bounds: Bounds<Pixels>,
     hovered: Option<usize>,
     drag: Option<Drag>,
-    /// Local graph centered on this path, else the global graph.
-    local: Option<String>,
-    /// The local graph's own Filters rows; untouched by the global graph.
-    local_options: LocalOptions,
-    current: Option<String>,
     generation: u64,
     building: bool,
     /// The user zoomed or panned; stop auto-fitting the view.
     user_adjusted: bool,
-    /// A zoom read from `graph.json`: the auto-fit then only centers the
+    /// A zoom read from the graph file: the auto-fit then only centers the
     /// layout and leaves the scale alone.
     pinned_scale: Option<f32>,
-    /// The `graph.json` scale the camera has already acted on, so that a
-    /// refresh does not keep reinstating a zoom the user has reset away from.
+    /// The saved scale the camera has already acted on, so that a refresh
+    /// does not keep reinstating a zoom the user has reset away from.
     adopted_scale: Option<f32>,
-    /// The global graph's camera while a local graph is on screen. Obsidian
-    /// keeps the two in separate leaves, each with its own zoom, so switching
-    /// back has to find the global one where it was left.
-    global_camera: Option<(f32, Option<f32>, bool)>,
 }
 
 impl EventEmitter<GraphEvent> for GraphView {}
@@ -434,7 +342,6 @@ impl GraphView {
             state: None,
             config: GraphConfig::default(),
             document: None,
-            scope: String::new(),
             layout_options: LayoutOptions::default(),
             search,
             group_field,
@@ -454,41 +361,26 @@ impl GraphView {
             bounds: Bounds::default(),
             hovered: None,
             drag: None,
-            local: None,
-            local_options: LocalOptions::default(),
-            current: None,
             generation: 0,
             building: false,
             user_adjusted: false,
             pinned_scale: None,
             adopted_scale: None,
-            global_camera: None,
         }
     }
 
     pub fn set_state(&mut self, state: Arc<VaultState>, cx: &mut Context<Self>) {
         // A change the panel has not written yet outranks the file.
         if !self.config_dirty {
-            match self.document.clone() {
-                // A graph document is its own settings file; `graph.json`
-                // does not get a say over it.
-                Some(path) => {
-                    if let Ok(text) = std::fs::read_to_string(state.vault().absolute(&path)) {
-                        if let Ok(document) = GraphDocument::parse(&text) {
-                            self.scope = document.scope;
-                            self.load_config(document.config, cx);
-                        }
+            if let Some(path) = self.document.clone() {
+                if let Ok(text) = std::fs::read_to_string(state.vault().absolute(&path)) {
+                    if let Ok(document) = GraphDocument::parse(&text) {
+                        self.load_config(document.config, cx);
                     }
                 }
-                None => self.load_config(state.vault().graph_config().unwrap_or_default(), cx),
             }
         }
-        // A local graph does not start from `graph.json`: against a file
-        // holding `scale: 8` the global graph opened at 7.926 and the local
-        // one at 1 (see [[Specification#Observed graph.json write behavior]]).
-        if !self.is_local()
-            && adopts_saved_scale(self.config.scale, self.adopted_scale, self.user_adjusted)
-        {
+        if adopts_saved_scale(self.config.scale, self.adopted_scale, self.user_adjusted) {
             self.adopted_scale = self.config.scale;
             self.pinned_scale = saved_pin(self.config.scale);
             if let Some(scale) = self.pinned_scale {
@@ -517,9 +409,7 @@ impl GraphView {
             GraphDocument::default()
         });
         self.document = Some(path);
-        self.scope = document.scope;
         self.load_config(document.config, cx);
-        self.local = None;
         self.user_adjusted = false;
         self.adopted_scale = None;
         self.pinned_scale = saved_pin(self.config.scale);
@@ -530,50 +420,10 @@ impl GraphView {
         self.rebuild(cx);
     }
 
-    /// The note to highlight, and to center a local graph on.
-    pub fn set_current(&mut self, path: Option<String>, cx: &mut Context<Self>) {
-        let changed = self.current != path;
-        self.current = path.clone();
-        if self.local.is_some() && changed {
-            self.local = path;
-            // A local graph around another note is a new view: frame it.
-            self.user_adjusted = false;
-            self.rebuild(cx);
-        } else if changed {
-            cx.notify();
-        }
-    }
-
-    pub fn set_local(&mut self, local: bool, cx: &mut Context<Self>) {
-        let want = if local { self.current.clone() } else { None };
-        let was_local = self.is_local();
-        // The camera as the outgoing graph leaves it, read before the switch
-        // resets the auto-fit.
-        let camera = (self.scale, self.pinned_scale, self.user_adjusted);
-        if self.local != want || (local && self.current.is_none()) {
-            self.local = want;
-            self.user_adjusted = false;
-            if local {
-                // Opened at 1, centred on the note, whatever zoom the global
-                // graph was left at and whatever `graph.json` pins. The
-                // global camera is put aside rather than thrown away.
-                if !was_local {
-                    self.global_camera = Some(camera);
-                }
-                self.pinned_scale = Some(1.0);
-                self.scale = 1.0;
-            } else if let Some((scale, pinned, adjusted)) = self.global_camera.take() {
-                // Back to the global graph, where its own zoom was left.
-                self.scale = scale;
-                self.pinned_scale = pinned;
-                self.user_adjusted = adjusted;
-            }
-            self.rebuild(cx);
-        }
-    }
-
-    pub fn is_local(&self) -> bool {
-        self.local.is_some()
+    /// The graph file's root folder: the folder holding the file, or `None`
+    /// for the whole vault.
+    fn scope(&self) -> Option<&str> {
+        self.document.as_deref().and_then(GraphDocument::root_of)
     }
 
     /// What the graph is showing, for the control socket's state dump. The
@@ -587,11 +437,9 @@ impl GraphView {
             (x0, y0, x1, y1)
         };
         json!({
-            "local": self.is_local(),
-            "local_options": self.local_options.describe(),
             "nodes": self.nodes.len(),
             "document": self.document,
-            "scope": self.scope,
+            "scope": self.scope(),
             "layout_bounds": world,
             "scale": self.scale,
             "offset": [self.offset.x, self.offset.y],
@@ -627,22 +475,12 @@ impl GraphView {
         self.generation += 1;
         let generation = self.generation;
         let config = self.config.clone();
-        let scope = self.scope.clone();
-        let local = self.local.clone();
-        let local_options = self.local_options;
+        let scope = self.scope().map(str::to_owned);
         self.building = true;
         cx.spawn(async move |this, cx| {
             let built = cx
                 .background_executor()
-                .spawn(async move {
-                    build(
-                        &state,
-                        &config,
-                        Some(scope.as_str()),
-                        local.as_deref(),
-                        &local_options,
-                    )
-                })
+                .spawn(async move { build(&state, &config, scope.as_deref()) })
                 .await;
             this.update(cx, |view, cx| {
                 if view.generation != generation {
@@ -854,7 +692,7 @@ impl GraphView {
     fn reset_view(&mut self, _: &ResetView, _: &mut Window, cx: &mut Context<Self>) {
         self.user_adjusted = false;
         // Fit to the window is what the command promises, so a zoom carried
-        // over from graph.json gives way to it. Counting that zoom as adopted
+        // over from the graph file gives way to it. Counting that zoom as adopted
         // is what makes the reset last: the vault refresh behind the next
         // note saved or created would otherwise pin the camera right back.
         self.pinned_scale = None;
@@ -981,11 +819,6 @@ impl GraphView {
         self.zoom_at(wheel_zoom_factor(f32::from(delta.y)), event.position, cx);
     }
 
-    fn toggle_local(&mut self, cx: &mut Context<Self>) {
-        let local = !self.is_local();
-        self.set_local(local, cx);
-    }
-
     // ----- the controls panel ----------------------------------------------------
 
     fn section_collapsed(&self, section: Section) -> bool {
@@ -1007,21 +840,7 @@ impl GraphView {
     }
 
     /// One of the Filters toggles, or Display's Arrows: the key, flipped.
-    /// The local graph's three direction toggles flip its own options and
-    /// write nothing, the way Obsidian keeps them out of `graph.json`.
     fn toggle_flag(&mut self, key: &str, cx: &mut Context<Self>) {
-        let local_slot = match key {
-            "localBacklinks" => Some(&mut self.local_options.backlinks),
-            "localForelinks" => Some(&mut self.local_options.forelinks),
-            "localInterlinks" => Some(&mut self.local_options.interlinks),
-            _ => None,
-        };
-        if let Some(slot) = local_slot {
-            *slot = !*slot;
-            self.rebuild(cx);
-            cx.notify();
-            return;
-        }
         let (slot, default): (&mut Option<bool>, bool) = match key {
             "showTags" => (&mut self.config.show_tags, false),
             "showAttachments" => (&mut self.config.show_attachments, false),
@@ -1049,16 +868,10 @@ impl GraphView {
         let width = f32::from(track.size.width).max(1.0);
         let t = (f32::from(x) - f32::from(track.left())) / width;
         let value = slider.value_at(t);
-        if slider.get(&self.config, &self.local_options) == value {
+        if slider.get(&self.config) == value {
             return;
         }
-        slider.set(&mut self.config, &mut self.local_options, value);
-        if slider.is_local() {
-            // Depth changes which nodes there are, and belongs to no file.
-            self.rebuild(cx);
-            cx.notify();
-            return;
-        }
+        slider.set(&mut self.config, value);
         self.config_dirty = true;
         if slider.is_force() {
             self.apply_forces(cx);
@@ -1082,7 +895,6 @@ impl GraphView {
     /// "Restore default settings".
     fn restore_defaults(&mut self, cx: &mut Context<Self>) {
         self.config = restored_defaults(&self.config);
-        self.local_options = LocalOptions::default();
         self.editing_group = None;
         self.search.update(cx, |input, cx| input.set_text("", cx));
         self.rebuild(cx);
@@ -1173,7 +985,7 @@ impl GraphView {
         cx.notify();
     }
 
-    /// Writes `graph.json` a beat after the last change, so a slider drag
+    /// Writes the graph file a beat after the last change, so a slider drag
     /// is one write rather than one per pixel.
     fn schedule_save(&mut self, cx: &mut Context<Self>) {
         self.config_dirty = true;
@@ -1183,30 +995,21 @@ impl GraphView {
         }));
     }
 
-    /// The write itself. A graph document is written whole, scope included.
-    /// Without one (a local graph from a note) the vault's `graph.json` gets
-    /// the changed keys merged in, so the numbers Obsidian wrote keep their
-    /// digits.
+    /// The write itself: the graph document on screen is written whole.
     fn save_now(&mut self) {
         self.save_task = None;
         let Some(state) = self.state.clone() else {
             return;
         };
-        let vault = state.vault();
-        let result = if let Some(path) = self.document.clone() {
-            let document = GraphDocument {
-                scope: self.scope.clone(),
-                config: self.config.clone(),
-            };
-            vault.write_bytes(&path, document.to_json().as_bytes())
-        } else {
-            let path = vault.absolute(&format!("{}/graph.json", vault.config_dir()));
-            if path.is_file() {
-                vault.write_config("graph.json", &merge_document(&self.config))
-            } else {
-                vault.replace_config("graph.json", &full_document(&self.config))
-            }
+        let Some(path) = self.document.clone() else {
+            return;
         };
+        let document = GraphDocument {
+            config: self.config.clone(),
+        };
+        let result = state
+            .vault()
+            .write_bytes(&path, document.to_json().as_bytes());
         match result {
             Ok(()) => self.config_dirty = false,
             Err(err) => eprintln!("graph settings could not be written: {err}"),
@@ -1269,86 +1072,8 @@ impl GraphView {
             .child(Self::pill(on, theme))
     }
 
-    /// The graph document's folder scope: the whole vault, or one of the
-    /// top-level folders the file tree isolates notes by. Folders filter the
-    /// graph; they do not shape its layout.
-    fn scope_row(&self, theme: &Theme, cx: &mut Context<Self>) -> gpui::AnyElement {
-        if self.document.is_none() || self.local.is_some() {
-            return div().into_any_element();
-        }
-        let mut folders: Vec<String> = Vec::new();
-        if let Some(state) = &self.state {
-            folders.extend(
-                state
-                    .vault()
-                    .folders()
-                    .iter()
-                    .filter(|folder| !folder.contains('/'))
-                    .cloned(),
-            );
-        }
-        let mut chips = div().flex().flex_row().flex_wrap().gap_1();
-        for scope in std::iter::once(String::new()).chain(folders) {
-            let label = if scope.is_empty() {
-                "Vault".to_string()
-            } else {
-                scope.clone()
-            };
-            let active = scope == self.scope;
-            let id = format!(
-                "graph-scope-{}",
-                if scope.is_empty() {
-                    "vault"
-                } else {
-                    scope.as_str()
-                }
-            );
-            chips = chips.child(
-                div()
-                    .id(SharedString::from(id))
-                    .px_1()
-                    .py(px(1.))
-                    .rounded_sm()
-                    .cursor_pointer()
-                    .when(active, |cell| cell.bg(theme.tokens.interactive_normal))
-                    .text_color(if active {
-                        theme.tokens.text_normal
-                    } else {
-                        theme.tokens.text_muted
-                    })
-                    .hover(|cell| cell.bg(theme.tokens.interactive_hover))
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_scope(scope.clone(), cx)))
-                    .child(label),
-            );
-        }
-        div()
-            .id("graph-scope")
-            .flex()
-            .flex_col()
-            .gap_1()
-            .px_2()
-            .py(px(3.))
-            .child(
-                div()
-                    .text_color(theme.tokens.setting_item_name_color)
-                    .child("Folder"),
-            )
-            .child(chips)
-            .into_any_element()
-    }
-
-    fn set_scope(&mut self, scope: String, cx: &mut Context<Self>) {
-        if self.scope == scope {
-            return;
-        }
-        self.scope = scope;
-        self.config_dirty = true;
-        self.schedule_save(cx);
-        self.rebuild(cx);
-    }
-
     fn slider_row(&self, slider: Slider, theme: &Theme, cx: &mut Context<Self>) -> gpui::Div {
-        let value = slider.get(&self.config, &self.local_options);
+        let value = slider.get(&self.config);
         let t = slider.fraction(value);
         let entity = cx.entity();
         let (track_color, fill_color, knob_color) = (
@@ -1405,9 +1130,7 @@ impl GraphView {
                     if phase == DispatchPhase::Bubble && e.read(cx).slider_drag == Some(slider) {
                         e.update(cx, |view, cx| {
                             view.slider_drag = None;
-                            if !slider.is_local() {
-                                view.schedule_save(cx);
-                            }
+                            view.schedule_save(cx);
                         });
                     }
                 });
@@ -1528,27 +1251,11 @@ impl GraphView {
                 .into_any_element();
         }
         let c = &self.config;
-        let local = self.is_local();
         let mut filters: Vec<gpui::AnyElement> = vec![div()
             .px_2()
             .py(px(3.))
             .child(self.search.clone())
             .into_any_element()];
-        // The local graph's panel is the global one plus Depth and the three
-        // direction toggles under the search box, and without Orphans, whose
-        // key its option set drops (every node it shows hangs off the centre).
-        if local {
-            let o = &self.local_options;
-            filters.extend([
-                self.slider_row(Slider::Depth, theme, cx).into_any_element(),
-                self.flag_row("Incoming links", "localBacklinks", o.backlinks, theme, cx)
-                    .into_any_element(),
-                self.flag_row("Outgoing links", "localForelinks", o.forelinks, theme, cx)
-                    .into_any_element(),
-                self.flag_row("Neighbor links", "localInterlinks", o.interlinks, theme, cx)
-                    .into_any_element(),
-            ]);
-        }
         filters.extend([
             self.flag_row("Tags", "showTags", c.show_tags.unwrap_or(false), theme, cx)
                 .into_any_element(),
@@ -1561,18 +1268,16 @@ impl GraphView {
             )
             .into_any_element(),
         ]);
-        if !local {
-            filters.push(
-                self.flag_row(
-                    "Orphans",
-                    "showOrphans",
-                    c.show_orphans.unwrap_or(true),
-                    theme,
-                    cx,
-                )
-                .into_any_element(),
-            );
-        }
+        filters.push(
+            self.flag_row(
+                "Orphans",
+                "showOrphans",
+                c.show_orphans.unwrap_or(true),
+                theme,
+                cx,
+            )
+            .into_any_element(),
+        );
         let mut groups: Vec<gpui::AnyElement> = c
             .color_groups
             .iter()
@@ -1660,7 +1365,6 @@ impl GraphView {
                 .into_any_element(),
         );
         let display: Vec<gpui::AnyElement> = vec![
-            self.scope_row(theme, cx),
             self.flag_row(
                 "Arrows",
                 "showArrow",
@@ -1742,10 +1446,10 @@ impl GraphView {
 /// The scale and pan that frame the world rectangle `(x0, y0, x1, y1)` in an
 /// element `w` by `h` pixels, or `None` while the element has no size yet. A
 /// `pinned` zoom is kept as it is and only the centering is computed.
-/// The zoom a `graph.json` `scale` pins the camera to. Obsidian writes
-/// `scale: 1` into every graph.json it creates, so only a value away from
-/// that default is a zoom the user chose; honoring 1 would pin a big vault at
-/// a scale that leaves most of it off screen.
+/// The zoom a saved `scale` in the graph file pins the camera to. A new
+/// file always carries `scale: 1`, so only a value away from that default is a
+/// zoom the user chose; honoring 1 would pin a big vault at a scale that
+/// leaves most of it off screen.
 fn saved_pin(saved: Option<f32>) -> Option<f32> {
     saved
         .map(|scale| scale.clamp(0.1, 8.0))
@@ -1759,7 +1463,7 @@ fn wheel_zoom_factor(dy: f32) -> f32 {
     (dy * 0.004).exp()
 }
 
-/// Whether a refresh takes its zoom from `graph.json`. The vault refresh runs
+/// Whether a refresh takes its zoom from the graph file. The vault refresh runs
 /// on every change, so the saved zoom is adopted once — the first refresh
 /// that sees that value — and a camera the user has taken over, or reset with
 /// `Ctrl+0`, is left alone afterwards. A value that has since changed on disk
@@ -1797,31 +1501,11 @@ fn forces_for(config: &GraphConfig) -> Forces {
 }
 
 /// Builds the node and edge lists through the shared graph data model.
-fn build(
-    state: &VaultState,
-    config: &GraphConfig,
-    scope: Option<&str>,
-    local: Option<&str>,
-    local_options: &LocalOptions,
-) -> Built {
+fn build(state: &VaultState, config: &GraphConfig, scope: Option<&str>) -> Built {
     let cache = state.cache();
     let vault = state.data();
     let excluded = state.excluded();
-    let data = build_graph(
-        &vault,
-        &cache,
-        &excluded,
-        config,
-        // A local graph around a note is already scoped by its centre.
-        if local.is_some() { None } else { scope },
-        local,
-        LocalGraphOptions {
-            jumps: local_options.jumps,
-            backlinks: local_options.backlinks,
-            forelinks: local_options.forelinks,
-            interlinks: local_options.interlinks,
-        },
-    );
+    let data = build_graph(&vault, &cache, &excluded, config, scope);
     let layout_options = layout_options(
         &data,
         &forces_for(config),
@@ -1854,78 +1538,10 @@ fn build(
     }
 }
 
-/// The local graph's nodes and edges around `center`, from the directed
-/// edge list: `(from, to)` is a link in `from` that points at `to`.
-///
-/// Nodes come from a breadth-first walk out to `options.jumps` hops, which
-/// leaves a node along a link out of it only with Outgoing links on and
-/// along a link into it only with Incoming links on; each node keeps the
-/// depth it was first reached at.
-///
-/// Edges: with Neighbor links on, every edge between two kept nodes. With it
-/// off, the rule chosen here keeps an edge only between a node at depth d and
-/// one at depth d + 1 -- an edge the walk itself could have crossed. That
-/// hides the link between two neighbours of the centre (both at depth 1),
-/// and at depth 2 the link between two second-hop nodes, while keeping every
-/// edge that joins one hop to the next whether or not it was the one that
-/// found the node, so a second-hop note linked from two neighbours shows
-/// both links. The direction toggles decide which nodes are reached, not
-/// which of the edges between reached nodes are drawn: a neighbour's link
-/// back into the centre is drawn with Incoming links off. What Obsidian does
-/// with the edges of a depth-2 graph is not observed; the depth-1 case, the
-/// one the controls are about, is.
+/// Drops nodes without edges unless `show_orphans`; renumbers edges and
+/// counts degrees.
 #[cfg(test)]
-fn local_subgraph(
-    edges: &[(u32, u32)],
-    center: usize,
-    options: &LocalOptions,
-) -> (HashSet<usize>, Vec<(u32, u32)>) {
-    let mut out: HashMap<usize, Vec<usize>> = HashMap::new();
-    let mut inc: HashMap<usize, Vec<usize>> = HashMap::new();
-    for &(a, b) in edges {
-        out.entry(a as usize).or_default().push(b as usize);
-        inc.entry(b as usize).or_default().push(a as usize);
-    }
-    let mut depth: HashMap<usize, usize> = HashMap::new();
-    let mut queue: VecDeque<(usize, usize)> = VecDeque::new();
-    depth.insert(center, 0);
-    queue.push_back((center, 0));
-    while let Some((n, d)) = queue.pop_front() {
-        if d >= options.jumps as usize {
-            continue;
-        }
-        let forward = options.forelinks.then(|| out.get(&n)).flatten();
-        let backward = options.backlinks.then(|| inc.get(&n)).flatten();
-        for &other in forward.into_iter().chain(backward).flatten() {
-            if let Entry::Vacant(slot) = depth.entry(other) {
-                slot.insert(d + 1);
-                queue.push_back((other, d + 1));
-            }
-        }
-    }
-    let kept = edges
-        .iter()
-        .copied()
-        .filter(|&(a, b)| {
-            let (Some(&da), Some(&db)) = (depth.get(&(a as usize)), depth.get(&(b as usize)))
-            else {
-                return false;
-            };
-            options.interlinks || da.abs_diff(db) == 1
-        })
-        .collect();
-    (depth.into_keys().collect(), kept)
-}
-
-/// Drops nodes outside `keep` and, unless `show_orphans`, nodes without
-/// edges; renumbers edges and counts degrees.
-#[cfg(test)]
-fn finish(
-    nodes: Vec<Node>,
-    edges: Vec<(u32, u32)>,
-    keep: Option<HashSet<usize>>,
-    show_orphans: bool,
-) -> Built {
+fn finish(nodes: Vec<Node>, edges: Vec<(u32, u32)>, show_orphans: bool) -> Built {
     let mut degree = vec![0usize; nodes.len()];
     for &(a, b) in &edges {
         degree[a as usize] += 1;
@@ -1934,9 +1550,8 @@ fn finish(
     let mut remap = vec![usize::MAX; nodes.len()];
     let mut out_nodes = Vec::new();
     for (i, mut node) in nodes.into_iter().enumerate() {
-        let kept = keep.as_ref().is_none_or(|k| k.contains(&i));
         let orphan = degree[i] == 0;
-        if !kept || (orphan && !show_orphans) {
+        if orphan && !show_orphans {
             continue;
         }
         node.degree = degree[i];
@@ -1985,7 +1600,6 @@ impl Render for GraphView {
         let paint_entity = entity.clone();
         let node_count = self.nodes.len();
         let edge_count = self.edges.len();
-        let local = self.is_local();
         let hovered_label = self
             .hovered
             .and_then(|ix| self.nodes.get(ix))
@@ -1994,28 +1608,6 @@ impl Render for GraphView {
             "Building graph…".into()
         } else {
             format!("{node_count} nodes, {edge_count} links").into()
-        };
-
-        let chip = |label: SharedString, on: bool, theme: &Theme| {
-            div()
-                .px_2()
-                .py_px()
-                .rounded_sm()
-                .text_size(px(11.))
-                .cursor_pointer()
-                .bg(if on {
-                    theme.tokens.background_modifier_hover
-                } else {
-                    theme.tokens.background_secondary
-                })
-                .text_color(if on {
-                    theme.tokens.text_normal
-                } else {
-                    theme.tokens.text_muted
-                })
-                .border_1()
-                .border_color(theme.tokens.background_modifier_border)
-                .child(label)
         };
 
         div()
@@ -2055,7 +1647,6 @@ impl Render for GraphView {
                             radii,
                             boundary,
                             hovered,
-                            current_ix,
                             highlight,
                             scale,
                             line_mult,
@@ -2075,11 +1666,6 @@ impl Render for GraphView {
                                 .boundary
                                 .map(|(x, y, r)| (view.to_screen(x, y), r * view.scale));
                             let hovered = view.hovered;
-                            let current_ix = view
-                                .current
-                                .as_ref()
-                                .and_then(|c| view.index.get(c))
-                                .copied();
                             let highlight: HashSet<usize> = match hovered {
                                 Some(h) => {
                                     let mut s: HashSet<usize> = view
@@ -2101,7 +1687,6 @@ impl Render for GraphView {
                                 radii,
                                 boundary,
                                 hovered,
-                                current_ix,
                                 highlight,
                                 view.scale,
                                 view.config.line_size_multiplier.unwrap_or(1.0),
@@ -2298,9 +1883,6 @@ impl Render for GraphView {
                                     }
                                     NodeKind::Tag => theme.tokens.graph_node_tag,
                                 };
-                                if Some(i) == current_ix {
-                                    color = theme.tokens.graph_node_focused;
-                                }
                                 if Some(i) == hovered {
                                     color = theme.tokens.interactive_accent;
                                 }
@@ -2348,7 +1930,7 @@ impl Render for GraphView {
                                     continue;
                                 }
                                 let dim = hovered.is_some() && !highlight.contains(&i);
-                                let pinned = Some(i) == hovered || Some(i) == current_ix;
+                                let pinned = Some(i) == hovered;
                                 if !pinned {
                                     if dim || spent >= label_budget {
                                         continue;
@@ -2460,20 +2042,6 @@ impl Render for GraphView {
                             .text_size(px(11.))
                             .text_color(theme.tokens.text_muted)
                             .child(status),
-                    )
-                    .child(
-                        div()
-                            .id("graph-local")
-                            .on_click(cx.listener(|this, _, _, cx| this.toggle_local(cx)))
-                            .child(chip(
-                                if local {
-                                    "Local".into()
-                                } else {
-                                    "Global".into()
-                                },
-                                local,
-                                &theme,
-                            )),
                     ),
             )
     }
@@ -2526,7 +2094,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn excluded_files_leave_the_graph_and_the_local_graph() {
+    fn excluded_files_leave_the_graph() {
         let dir = tempfile::tempdir().unwrap();
         let r = dir.path();
         std::fs::create_dir_all(r.join(".tft")).unwrap();
@@ -2551,21 +2119,14 @@ mod tests {
             v.sort();
             v
         };
-        let global = build(&state, &config, None, None, &LocalOptions::default());
-        assert_eq!(ids(&global), ["Keep.md", "Target.md"]);
-        let local = build(
-            &state,
-            &config,
-            None,
-            Some("Target.md"),
-            &LocalOptions::default(),
-        );
-        assert_eq!(ids(&local), ["Keep.md", "Target.md"]);
+        let built = build(&state, &config, None);
+        assert_eq!(ids(&built), ["Keep.md", "Target.md"]);
     }
 
     #[test]
-    fn a_fresh_graph_json_has_references_twenty_keys_in_its_order() {
-        let doc = full_document(&GraphConfig::default());
+    fn a_fresh_graph_file_has_references_twenty_keys_in_its_order() {
+        let document = GraphDocument::default();
+        let doc: serde_json::Value = serde_json::from_str(&document.to_json()).unwrap();
         let keys: Vec<&str> = doc
             .as_object()
             .unwrap()
@@ -2597,7 +2158,7 @@ mod tests {
                 "close",
             ]
         );
-        let text = serde_json::to_string_pretty(&doc).unwrap();
+        let text = document.to_json();
         assert!(
             text.contains("\"centerStrength\": 0.518713248970312"),
             "{text}"
@@ -2608,25 +2169,15 @@ mod tests {
     }
 
     #[test]
-    fn the_last_group_removed_is_written_as_an_empty_list() {
-        let config = GraphConfig::default();
-        let doc = merge_document(&config);
-        assert_eq!(doc["colorGroups"], json!([]));
-        assert_eq!(doc["search"], json!(""));
-    }
-
-    #[test]
     fn a_whole_number_is_written_without_a_decimal_point() {
         let config = GraphConfig {
             link_distance: Some(130.0),
             center_strength: Some(0.25),
             ..GraphConfig::default()
         };
-        let text = serde_json::to_string(&merge_document(&config)).unwrap();
-        assert!(text.contains("\"linkDistance\":130,"), "{text}");
-        assert!(text.contains("\"centerStrength\":0.25"), "{text}");
-        let text = serde_json::to_string(&full_document(&config)).unwrap();
-        assert!(text.contains("\"linkDistance\":130,"), "{text}");
+        let text = GraphDocument { config }.to_json();
+        assert!(text.contains("\"linkDistance\": 130,"), "{text}");
+        assert!(text.contains("\"centerStrength\": 0.25"), "{text}");
         let config = GraphConfig {
             color_groups: vec![GraphColorGroup {
                 query: "tag:#x".into(),
@@ -2638,10 +2189,9 @@ mod tests {
             }],
             ..GraphConfig::default()
         };
-        for doc in [merge_document(&config), full_document(&config)] {
-            let text = serde_json::to_string(&doc).unwrap();
-            assert!(text.contains("\"a\":1,\"rgb\":15282503"), "{text}");
-        }
+        let text = GraphDocument { config }.to_json();
+        assert!(text.contains("\"a\": 1,"), "{text}");
+        assert!(text.contains("\"rgb\": 15282503"), "{text}");
     }
 
     #[test]
@@ -2708,26 +2258,10 @@ mod tests {
             node("lonely.png", NodeKind::Attachment),
             node("Alone.md", NodeKind::Note),
         ];
-        let built = finish(nodes, vec![(0, 1)], None, false);
+        let built = finish(nodes, vec![(0, 1)], false);
         let kept: Vec<&str> = built.nodes.iter().map(|n| n.id.as_str()).collect();
         assert_eq!(kept, ["Linker.md", "used.png"]);
         assert_eq!(built.edges, [(0, 1)]);
-    }
-
-    /// Obsidian's `localFile` is independent of the filters: a local graph
-    /// centred on an attachment draws it with "Attachments" off, where
-    /// before the centre was missing from the index and the graph came
-    /// back empty.
-    #[test]
-    fn a_local_centre_the_filters_hide_is_still_drawn() {
-        let nodes = vec![
-            node("Note.md", NodeKind::Note),
-            node("lonely.png", NodeKind::Attachment),
-        ];
-        // The centre alone, kept even though nothing links to it.
-        let built = finish(nodes, Vec::new(), Some([1].into_iter().collect()), true);
-        let kept: Vec<&str> = built.nodes.iter().map(|n| n.id.as_str()).collect();
-        assert_eq!(kept, ["lonely.png"]);
     }
 
     #[test]
@@ -2738,7 +2272,7 @@ mod tests {
             node("lonely.png", NodeKind::Attachment),
             node("Alone.md", NodeKind::Note),
         ];
-        let built = finish(nodes, vec![(0, 1)], None, true);
+        let built = finish(nodes, vec![(0, 1)], true);
         assert_eq!(built.nodes.len(), 4);
         assert_eq!(built.nodes[2].degree, 0);
     }
@@ -2761,8 +2295,8 @@ mod tests {
         assert_eq!(offset, point(0.0, 0.0));
     }
 
-    /// Obsidian's own graph.json always carries `scale`, `1` when it created
-    /// the file, so only a value away from 1 is a zoom to honor.
+    /// A new graph file always carries `scale`, `1`; only a value away from 1
+    /// is a zoom to honor.
     #[test]
     fn only_a_scale_away_from_the_default_pins_the_camera() {
         assert_eq!(saved_pin(None), None);
@@ -2773,7 +2307,7 @@ mod tests {
     }
 
     /// A vault change refreshes the graph, and the refresh must not undo
-    /// Ctrl+0 by pinning the camera back to the zoom in graph.json.
+    /// Ctrl+0 by pinning the camera back to the zoom in the graph file.
     #[test]
     fn a_reset_outlives_the_next_refresh() {
         // First sight of the saved zoom: adopt it.
@@ -2801,111 +2335,5 @@ mod tests {
     fn an_element_with_no_size_yet_is_not_framed() {
         assert!(frame(0.0, 600.0, (-10.0, -10.0, 10.0, 10.0), None).is_none());
         assert!(frame(800.0, 0.0, (-10.0, -10.0, 10.0, 10.0), Some(4.0)).is_none());
-    }
-
-    /// Centre 0 links to 1 and 3; 1 links to 3 (two neighbours linked to
-    /// each other), to 2 and to 5; 2 links to 5 (two second-hop nodes linked
-    /// to each other); 4 links into the centre.
-    const LOCAL_EDGES: [(u32, u32); 7] = [(0, 1), (0, 3), (1, 3), (1, 2), (1, 5), (2, 5), (4, 0)];
-
-    fn local(options: LocalOptions) -> (Vec<usize>, Vec<(u32, u32)>) {
-        let (keep, edges) = local_subgraph(&LOCAL_EDGES, 0, &options);
-        let mut keep: Vec<usize> = keep.into_iter().collect();
-        keep.sort();
-        (keep, edges)
-    }
-
-    #[test]
-    fn depth_one_keeps_the_neighbours_in_both_directions() {
-        let (keep, edges) = local(LocalOptions::default());
-        assert_eq!(keep, [0, 1, 3, 4]);
-        assert_eq!(edges, [(0, 1), (0, 3), (4, 0)]);
-    }
-
-    #[test]
-    fn depth_two_walks_one_hop_further() {
-        let (keep, edges) = local(LocalOptions {
-            jumps: 2,
-            ..LocalOptions::default()
-        });
-        assert_eq!(keep, [0, 1, 2, 3, 4, 5]);
-        // The hop edges stay; the links between two depth-1 nodes and
-        // between two depth-2 nodes go.
-        assert_eq!(edges, [(0, 1), (0, 3), (1, 2), (1, 5), (4, 0)]);
-    }
-
-    #[test]
-    fn incoming_links_alone_keep_only_what_points_at_the_centre() {
-        let (keep, edges) = local(LocalOptions {
-            forelinks: false,
-            ..LocalOptions::default()
-        });
-        assert_eq!(keep, [0, 4]);
-        assert_eq!(edges, [(4, 0)]);
-    }
-
-    #[test]
-    fn outgoing_links_alone_keep_only_what_the_centre_points_at() {
-        let (keep, edges) = local(LocalOptions {
-            backlinks: false,
-            ..LocalOptions::default()
-        });
-        assert_eq!(keep, [0, 1, 3]);
-        assert_eq!(edges, [(0, 1), (0, 3)]);
-    }
-
-    #[test]
-    fn neighbor_links_off_hides_the_edge_between_two_neighbours() {
-        let (_, edges) = local(LocalOptions::default());
-        assert!(!edges.contains(&(1, 3)), "{edges:?}");
-        // Through `finish`, the degrees count only the edges drawn.
-        let nodes = (0..6)
-            .map(|i| node(&format!("{i}.md"), NodeKind::Note))
-            .collect();
-        let (keep, edges) = local_subgraph(&LOCAL_EDGES, 0, &LocalOptions::default());
-        let built = finish(nodes, edges, Some(keep), true);
-        let degrees: Vec<(&str, usize)> = built
-            .nodes
-            .iter()
-            .map(|n| (n.id.as_str(), n.degree))
-            .collect();
-        assert_eq!(
-            degrees,
-            [("0.md", 3), ("1.md", 1), ("3.md", 1), ("4.md", 1)]
-        );
-    }
-
-    #[test]
-    fn neighbor_links_on_keeps_the_edge_between_two_neighbours() {
-        let (keep, edges) = local(LocalOptions {
-            interlinks: true,
-            ..LocalOptions::default()
-        });
-        assert_eq!(keep, [0, 1, 3, 4]);
-        assert_eq!(edges, [(0, 1), (0, 3), (1, 3), (4, 0)]);
-        // At depth 2 the second-hop pair's link is drawn too.
-        let (_, edges) = local(LocalOptions {
-            jumps: 2,
-            interlinks: true,
-            ..LocalOptions::default()
-        });
-        assert_eq!(edges.len(), LOCAL_EDGES.len());
-    }
-
-    #[test]
-    fn a_local_graph_opens_with_references_defaults() {
-        let d = LocalOptions::default();
-        assert_eq!(
-            d.describe(),
-            json!({
-                "localJumps": 1,
-                "localBacklinks": true,
-                "localForelinks": true,
-                "localInterlinks": false,
-            })
-        );
-        assert_eq!(Slider::Depth.key(), "localJumps");
-        assert_eq!(Slider::Depth.value_at(0.3), 2.0);
-        assert_eq!(Slider::Depth.value_at(1.0), 5.0);
     }
 }

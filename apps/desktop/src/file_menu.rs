@@ -184,6 +184,7 @@ pub enum Pick {
     NewNote,
     NewFolder,
     NewCanvas,
+    NewGraph,
     SearchInFolder,
     // ----- the editor menu's rows ------------------------------------------
     /// "Add link": the wikilink shape around the selection
@@ -361,9 +362,8 @@ fn right_click_caret(selection: &std::ops::Range<usize>, at: usize) -> Option<us
 /// windows landed (2026-11-09); it wears `lucide-picture-in-picture-2`
 /// in every capture.
 ///
-/// Obsidian's file row has no creation items at all — TFT's menu used to
-/// offer "New note" and "New folder" on a file, which is the one thing here
-/// that was wrong rather than missing.
+/// A file row also offers creation rows: "New Graph" in particular means
+/// the graph file goes in the folder holding the row.
 /// The Files tree's one menu. A file, a folder and the blank space below the
 /// last row show the same rows in the same order; a row that cannot act on
 /// the target is disabled rather than left out, as Zed's project panel does.
@@ -381,6 +381,7 @@ fn tree_items(target: &Target) -> Vec<Item> {
                 A::NewFile => P::NewNote,
                 A::NewFolder => P::NewFolder,
                 A::NewCanvas => P::NewCanvas,
+                A::NewGraph => P::NewGraph,
                 A::OpenInNewTab => P::OpenInNewTab,
                 A::OpenToRight => P::OpenToRight,
                 A::OpenInNewWindow => P::OpenInNewWindow,
@@ -1185,6 +1186,7 @@ mod tests {
             "New File",
             "New folder",
             "New canvas",
+            "New Graph",
             "---",
             "Open in new tab",
             "Open to the right",
@@ -1675,6 +1677,7 @@ mod tests {
             Pick::NewNote,
             Pick::NewFolder,
             Pick::NewCanvas,
+            Pick::NewGraph,
             Pick::SearchInFolder,
         ] {
             assert!(!linked.contains(&pick), "a linked row offered {pick:?}");

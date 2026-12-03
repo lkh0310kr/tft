@@ -15,18 +15,14 @@ impl WebWorkspace {
         else {
             return;
         };
-        if mode == ViewMode::Terminal {
+        if mode != ViewMode::Graph {
             return;
         }
-        if mode == ViewMode::Graph && self.radial_tree_active.remove(&group_id) {
+        if self.radial_tree_active.remove(&group_id) {
             cx.notify();
             return;
         }
-        if mode != ViewMode::Graph {
-            self.toggle_graph_view(group_id, window, cx);
-        } else {
-            self.activate_group(group_id, cx);
-        }
+        self.activate_group(group_id, cx);
         if !self.radial_trees.contains_key(&group_id) {
             RADIAL_TREE_FONTS_REGISTERED.get_or_init(|| {
                 radial_tree_explorer::register_fonts(&window.text_system());

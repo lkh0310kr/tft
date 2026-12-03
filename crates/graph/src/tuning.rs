@@ -24,8 +24,8 @@ pub fn layout_options(
     layout_options_for_degrees(&degrees, &data.edges, forces, node_size_multiplier)
 }
 
-/// The same options from a bare degree list and edge list, for a partial
-/// graph such as a local graph's nodes.
+/// The same options from a bare degree list and edge list, for a graph built
+/// from a partial node set.
 pub fn layout_options_for_degrees(
     degrees: &[usize],
     edges: &[(u32, u32)],

@@ -393,6 +393,7 @@ impl Render for WebWorkspace {
                     tft_app::file_tree_menu::FileTreeMenuAction::NewFile
                     | tft_app::file_tree_menu::FileTreeMenuAction::NewFolder
                     | tft_app::file_tree_menu::FileTreeMenuAction::NewCanvas
+                    | tft_app::file_tree_menu::FileTreeMenuAction::NewGraph
                     | tft_app::file_tree_menu::FileTreeMenuAction::SearchInFolder
                     | tft_app::file_tree_menu::FileTreeMenuAction::CopyRelativePath
                     | tft_app::file_tree_menu::FileTreeMenuAction::RevealInSystemExplorer => true,
@@ -415,6 +416,7 @@ impl Render for WebWorkspace {
                     | tft_app::file_tree_menu::FileTreeMenuAction::OpenInNewTab => "file-plus",
                     tft_app::file_tree_menu::FileTreeMenuAction::NewFolder => "folder-plus",
                     tft_app::file_tree_menu::FileTreeMenuAction::NewCanvas => "layout-dashboard",
+                    tft_app::file_tree_menu::FileTreeMenuAction::NewGraph => "git-fork",
                     tft_app::file_tree_menu::FileTreeMenuAction::OpenToRight => {
                         "separator-vertical"
                     }
@@ -479,6 +481,15 @@ impl Render for WebWorkspace {
                             item.on_click(cx.listener(move |this, _, _, cx| {
                                 this.file_tree_context_menu = None;
                                 cx.emit(WebWorkspaceEvent::CreateCanvasRequested {
+                                    parent: parent.clone(),
+                                });
+                            }))
+                        }
+                        tft_app::file_tree_menu::FileTreeMenuAction::NewGraph => {
+                            let parent = parent.clone();
+                            item.on_click(cx.listener(move |this, _, _, cx| {
+                                this.file_tree_context_menu = None;
+                                cx.emit(WebWorkspaceEvent::CreateGraphRequested {
                                     parent: parent.clone(),
                                 });
                             }))
@@ -1270,7 +1281,9 @@ impl Render for WebWorkspace {
             self.dock_dragging,
             &theme,
         )
-        .on_drag(SidebarResizeDrag, |_, _, _, cx| cx.new(|_| EmptyDragPreview));
+        .on_drag(SidebarResizeDrag, |_, _, _, cx| {
+            cx.new(|_| EmptyDragPreview)
+        });
 
         let viewport_width = f32::from(window.bounds().size.width);
         let sidebar_width =
@@ -1439,12 +1452,7 @@ impl Render for WebWorkspace {
                     id if tft_app::text::table::TableCommand::from_id(id).is_some() => {
                         this.run_table_command(id, window, cx)
                     }
-                    "graph:open" => {
-                        this.toggle_graph_view(this.model.active_group, window, cx)
-                    }
-                    "graph:open-local" => {
-                        this.open_local_graph(this.model.active_group, window, cx)
-                    }
+                    "graph:open" => this.open_graph_document(window, cx),
                     "editor:save-file" => cx.emit(WebWorkspaceEvent::SaveRequested),
                     "editor:open-search" => this
                         .active_editor()

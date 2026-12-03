@@ -28,19 +28,14 @@ impl WebWorkspace {
         if open_in_new_tab {
             self.open(node, path, true, window, cx);
         } else {
-            let graph_previous_mode = active_tab.as_ref().and_then(|tab| {
-                (tab.0 == ViewMode::Graph)
-                    .then(|| self.graph_previous_modes.get(&group_id))
-                    .flatten()
-                    .filter(|(node, previous_path, _)| *node == tab.3 && previous_path == &tab.2)
-                    .map(|(_, _, mode)| *mode)
-            });
             let mode = ViewMode::markdown_document_mode(
-                graph_previous_mode.or_else(|| active_tab.as_ref().map(|tab| tab.0)),
+                active_tab
+                    .as_ref()
+                    .map(|tab| tab.0)
+                    .filter(|mode| *mode != ViewMode::Graph),
             );
             self.stash_group_view_state(group_id, cx);
             self.model.navigate_node(group_id, node, path.clone(), mode);
-            self.graph_previous_modes.remove(&group_id);
             self.radial_tree_active.remove(&group_id);
             let text = document_text(&self.vault, node);
             self.active_editor().update(cx, |editor, cx| {

@@ -154,7 +154,6 @@ pub(super) fn place_web_preview_caret(
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum WebGraphSlider {
-    Depth,
     TextFade,
     NodeSize,
     LinkSize,
@@ -167,7 +166,6 @@ pub(super) enum WebGraphSlider {
 impl WebGraphSlider {
     pub(super) fn label(self) -> &'static str {
         match self {
-            Self::Depth => "Depth",
             Self::TextFade => "Text fade threshold",
             Self::NodeSize => "Node size",
             Self::LinkSize => "Link thickness",
@@ -180,7 +178,6 @@ impl WebGraphSlider {
 
     pub(super) fn range(self) -> (f32, f32, f32) {
         match self {
-            Self::Depth => (1.0, 5.0, 1.0),
             Self::TextFade => (-3.0, 3.0, 0.1),
             Self::NodeSize | Self::LinkSize => (0.1, 5.0, 0.1),
             Self::Center => (0.0, 1.0, 0.01),
@@ -190,14 +187,9 @@ impl WebGraphSlider {
         }
     }
 
-    pub(super) fn value(
-        self,
-        config: &tft_formats::config::GraphConfig,
-        local: WebLocalGraphOptions,
-    ) -> f32 {
+    pub(super) fn value(self, config: &tft_formats::config::GraphConfig) -> f32 {
         let defaults = tft_graph::Forces::default();
         match self {
-            Self::Depth => local.jumps as f32,
             Self::TextFade => config.text_fade_multiplier.unwrap_or(0.0),
             Self::NodeSize => config.node_size_multiplier.unwrap_or(1.0),
             Self::LinkSize => config.line_size_multiplier.unwrap_or(1.0),
@@ -208,18 +200,8 @@ impl WebGraphSlider {
         }
     }
 
-    pub(super) fn set(
-        self,
-        config: &mut tft_formats::config::GraphConfig,
-        local: &mut WebLocalGraphOptions,
-        value: f32,
-    ) {
-        if self == Self::Depth {
-            local.jumps = value.round().clamp(1.0, 5.0) as u32;
-            return;
-        }
+    pub(super) fn set(self, config: &mut tft_formats::config::GraphConfig, value: f32) {
         let slot = match self {
-            Self::Depth => unreachable!(),
             Self::TextFade => &mut config.text_fade_multiplier,
             Self::NodeSize => &mut config.node_size_multiplier,
             Self::LinkSize => &mut config.line_size_multiplier,
@@ -235,25 +217,6 @@ impl WebGraphSlider {
         let (min, max, step) = self.range();
         let steps = ((min + fraction.clamp(0.0, 1.0) * (max - min) - min) / step).round();
         ((min + steps * step).clamp(min, max) * 100.0).round() / 100.0
-    }
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct WebLocalGraphOptions {
-    pub(super) jumps: u32,
-    pub(super) backlinks: bool,
-    pub(super) forelinks: bool,
-    pub(super) interlinks: bool,
-}
-
-impl Default for WebLocalGraphOptions {
-    fn default() -> Self {
-        Self {
-            jumps: 1,
-            backlinks: true,
-            forelinks: true,
-            interlinks: false,
-        }
     }
 }
 

@@ -184,7 +184,6 @@ pub const RUNNABLE: &[&str] = &[
     "switcher:open",
     "global-search:open",
     "graph:open",
-    "graph:open-local",
     "canvas:new-file",
     "markdown:toggle-preview",
     "markdown:add-metadata-property",
@@ -439,12 +438,6 @@ impl Workspace {
             "switcher:open" => self.open_switcher("", window, cx),
             "global-search:open" => self.open_search_action(&OpenSearch, window, cx),
             "graph:open" => self.open_graph_action(&OpenGraph, window, cx),
-            // Asked for by id with no file open -- the palette does not offer
-            // it, and `can_run` says so -- this opens nothing, which is what
-            // Obsidian's `checkCallback` does rather than falling back to the
-            // global graph.
-            "graph:open-local" if self.active_group_state.current.is_none() => {}
-            "graph:open-local" => self.show_graph(true, window, cx),
             "canvas:new-file" => self.new_canvas("", cx),
             "markdown:toggle-preview" => self.toggle_mode(&ToggleMode, window, cx),
             // The properties block is the same editable widget in reading
@@ -922,11 +915,6 @@ impl Workspace {
             return self.active_group_state.mode.is_editing()
                 && self.active_editor().read(cx).table_command_applies(cmd);
         }
-        // `graph:open-local` is a checkCallback not listed with no file open; only
-        // that case was observed (see [[Specification#`graph:open-local` is not offered with no file open]]).
-        if id == "graph:open-local" {
-            return self.active_group_state.current.is_some();
-        }
         // The active file's commands are check callbacks: offered only with a note or image open.
         if ACTIVE_FILE_ONLY.contains(&id) {
             return self.active_group_state.current.is_some();
@@ -1029,6 +1017,13 @@ impl Workspace {
             .current
             .as_deref()
             .is_some_and(|path| FileKind::from_path(path) == FileKind::Markdown)
+    }
+
+    /// A graph view is a `.graph` document now: open the vault's, or make
+    /// `Graph.graph` from the defaults and open that. No icon button opens
+    /// this; the command and the file tree do.
+    pub fn open_graph_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_graph_action(&OpenGraph, window, cx);
     }
 
     /// A graph view is a `.graph` document now: open the vault's, or make

@@ -159,7 +159,7 @@ pub struct Hotkey {
 /// would reorder the whole file the first time TFT saved it.
 pub type Hotkeys = IndexMap<String, Vec<Hotkey>>;
 
-/// A color in `graph.json`: alpha plus a packed `0xRRGGBB`.
+/// A color in a graph file: alpha plus a packed `0xRRGGBB`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GraphColor {
     #[serde(default = "one")]
@@ -182,8 +182,8 @@ pub struct GraphColorGroup {
     pub extra: Map<String, Value>,
 }
 
-/// `graph.json`: the global graph's filters, groups, display and force
-/// settings. `collapse-*` keys and anything newer stay in `extra`.
+/// A `.graph` file's filters, groups, display and force settings.
+/// `collapse-*` keys and anything newer stay in `extra`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct GraphConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -263,7 +263,7 @@ pub struct GraphConfig {
 }
 
 impl GraphConfig {
-    /// Complete `graph.json` document used when a Vault does not have one yet.
+    /// Complete document used when a graph file does not exist yet.
     pub fn full_document(&self) -> Value {
         let collapsed = |key: &str| self.extra.get(key).and_then(Value::as_bool).unwrap_or(true);
         let number = |value: Option<f32>, default: Value| match value {
@@ -299,22 +299,6 @@ impl GraphConfig {
             "scale": number(self.scale, serde_json::json!(1)),
             "close": self.close.unwrap_or(false),
         })
-    }
-
-    /// Sparse update to merge into an existing `graph.json`. Empty groups and
-    /// search are explicit so removing the last entry clears the old value.
-    pub fn merge_document(&self) -> Value {
-        let mut value = serde_json::to_value(self).unwrap_or(Value::Null);
-        if let Some(object) = value.as_object_mut() {
-            if self.color_groups.is_empty() {
-                object.insert("colorGroups".into(), serde_json::json!([]));
-            }
-            if self.search.is_none() {
-                object.insert("search".into(), serde_json::json!(""));
-            }
-        }
-        integerize_graph_numbers(&mut value);
-        value
     }
 }
 
@@ -451,11 +435,7 @@ pub struct PagePreviewConfig {
     )]
     pub tab_header: Option<bool>,
     /// "Files".
-    #[serde(
-        default,
-        rename = "files",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, rename = "files", skip_serializing_if = "Option::is_none")]
     pub files: Option<bool>,
     /// "Graph view".
     #[serde(default, skip_serializing_if = "Option::is_none")]

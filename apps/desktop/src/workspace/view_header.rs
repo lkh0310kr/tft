@@ -78,7 +78,9 @@ impl Workspace {
                 {
                     // The release notes and a terminal are not notes: no graph and no mode switch.
                     div()
-                } else {
+                } else if view.mode == ViewMode::Graph {
+                    // The radial tree is a second engine for a graph document,
+                    // not a graph a note can switch into.
                     div()
                         .flex()
                         .flex_row()
@@ -88,7 +90,7 @@ impl Workspace {
                                 "radial-tree",
                                 "radial-tree",
                                 true,
-                                view.mode == ViewMode::Graph && self.radial_tree.active,
+                                self.radial_tree.active,
                                 theme,
                             )
                             .on_click(cx.listener(
@@ -110,6 +112,18 @@ impl Workspace {
                                 }),
                             ))
                         })
+                } else {
+                    div().flex().flex_row().gap(px(2.)).when(
+                        header_shows_mode_switch(&view.current, view.mode),
+                        |d| {
+                            d.child(crate::ui::icon_button("mode", mode_icon, theme).on_click(
+                                cx.listener(move |this, _, window, cx| {
+                                    this.activate_group(id, cx);
+                                    this.toggle_mode(&ToggleMode, window, cx)
+                                }),
+                            ))
+                        },
+                    )
                 },
             ),
             theme,

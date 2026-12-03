@@ -30,7 +30,7 @@ use tft_app::reading::{
 use tft_app::text_input::{InputEvent, TextInput};
 use tft_app::theme::Theme;
 use tft_app::{
-    BackendObjectId, FileMeta, FileOperationRequest, Layout, SidebarTab, NodeId, NodeKind,
+    BackendObjectId, FileMeta, FileOperationRequest, Layout, NodeId, NodeKind, SidebarTab,
     SplitDirection, Tab, TabGroup, VaultData, ViewMode, WorkspaceModel,
 };
 use tft_cache::LinkResolver;
@@ -40,7 +40,6 @@ use tft_formats::files::VaultFile;
 mod boot;
 mod canvas;
 mod commands;
-mod sidebar;
 mod document;
 mod document_views;
 mod drive;
@@ -60,6 +59,7 @@ mod render;
 mod render_parts;
 mod search;
 mod search_index;
+mod sidebar;
 mod state;
 mod sync;
 mod title;
@@ -87,7 +87,6 @@ pub struct WebWorkspace {
     graph_data: Arc<tft_graph::GraphData>,
     graph_layout: Arc<Mutex<tft_graph::Layout>>,
     graph_config: tft_formats::config::GraphConfig,
-    graph_previous_modes: HashMap<u64, (Option<NodeId>, Option<String>, ViewMode)>,
     radial_trees: HashMap<u64, WebRadialTree>,
     radial_tree_active: std::collections::HashSet<u64>,
     pending_radial_open: Option<(u64, String)>,
@@ -95,10 +94,8 @@ pub struct WebWorkspace {
     graph_search_input: Entity<TextInput>,
     graph_group_input: Entity<TextInput>,
     graph_editing_group: Option<usize>,
-    graph_local_center: Option<String>,
-    /// Vault folder the graph is limited to; `None` is the whole vault.
+    /// Vault folder the open `.graph` file sits in; `None` is the vault root.
     graph_scope: Option<String>,
-    graph_local_options: WebLocalGraphOptions,
     graph_simulation_started: std::cell::Cell<bool>,
     graph_refresh_generation: u64,
     graph_scale: std::cell::Cell<f32>,
@@ -226,6 +223,13 @@ pub enum WebWorkspaceEvent {
     FileOperationRequested(FileOperationRequest),
     CreateCanvasRequested {
         parent: String,
+    },
+    CreateGraphRequested {
+        parent: String,
+    },
+    GraphConfigChanged {
+        node: NodeId,
+        contents: String,
     },
     CreateFileFromLink {
         parent: String,

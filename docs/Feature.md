@@ -53,7 +53,7 @@ crates/vault        Scan vault, 파일 종류, .tft 읽기/쓰기
 
 - Vault는 폴더입니다. `.tft/`이 있으면 읽고, 없으면 기본값을 사용합니다.
 - 모델링한 config 파일의 알 수 없는 key를 모두 보존합니다. 설정을 쓸 때는 해당 동작으로 바뀐 key만 수정합니다.
-- 모델링 대상 파일: `app.json`, `appearance.json`, `workspace.json`, `hotkeys.json`, `graph.json`, `types.json`, `switcher.json`, `page-preview.json`, `canvas.json`.
+- 모델링 대상 파일: `app.json`, `appearance.json`, `workspace.json`, `hotkeys.json`, `types.json`, `switcher.json`, `page-preview.json`, `canvas.json`.
 - `app.json`의 `userIgnoreFilters`로 폴더·파일을 제외합니다. 항목은 대소문자를 무시하는 경로 prefix(`Archive/`) 또는 `/regex/`이고, Search·Graph·unlinked mentions·tag pane에서 빠지며 switcher에서는 뒤로 밀립니다. Files 트리에는 그대로 보입니다.
 - `workspace.json`은 탭/분할 트리를 기록합니다. `"stacked": true`인 group은 가로 탭으로 읽고, 다음 저장 때 해당 key를 제거합니다.
 - Theme은 dark/light 두 팔레트로 고정합니다. `theme.css`, community theme, snippet, accent, font, app icon 사용자 지정은 지원하지 않습니다. Appearance 페이지는 Light/Dark/System만 제공합니다.
@@ -80,7 +80,7 @@ Vault의 파일을 빠르게 찾고, 열고, 정리합니다. Sidebar의 Files �
 
 - 폴더 펼치기/접기, 키보드 탐색, 행에서 바로 이름 변경.
 - 파일·폴더·빈 영역 우클릭 메뉴는 같은 항목을 공유하고, 지금 대상에 쓸 수 없는 항목은 흐리게 표시합니다.
-- New note/New folder/New canvas와 Search in folder는 선택한 파일의 부모 폴더에서 실행됩니다.
+- New note/New folder/New canvas/New Graph와 Search in folder는 선택한 파일의 부모 폴더에서 실행됩니다.
 - drag/drop으로 파일을 옮깁니다.
 
 ### Search — 메인 영역 검색
@@ -121,11 +121,13 @@ Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Se
 ### Graph View
 **목표**: 노트 사이의 연결을 한눈에 보고 탐색합니다.
 
-- `.graph` 문서의 설정으로 force graph를 엽니다.
-- filter, group, force로 표시를 조정합니다.
-- 폴더 `scope`로 대상만 제한하고 layout은 나누지 않습니다.
+- Graph는 항상 `.graph` 파일입니다. `.tft/graph.json`은 읽지도 쓰지도 않습니다.
+- `.graph` 파일이 놓인 폴더가 Graph의 root입니다. Vault root의 파일은 Vault 전체를, `Projects/Map.graph`는 `Projects/`만 보여 줍니다.
+- Files의 context menu에서 **New Graph**를 고르면 그 행의 폴더에 `Graph.graph`를 만들고 엽니다. 이미 있는 `.graph` 파일을 열면 그 파일의 설정으로 뷰가 시작되고, 패널의 변경은 같은 파일에 다시 씁니다.
+- filter, group, display, force로 표시를 조정합니다.
+- local graph는 없습니다.
 - 존재하지 않는 노트로 가는 링크는 노드로 만들지 않습니다.
-- `graph:open`은 기존 `.graph`를 열고, 없으면 `Graph.graph`를 만듭니다.
+- `graph:open`은 Vault의 첫 `.graph` 파일을 열고, 없으면 root에 `Graph.graph`를 만듭니다.
 
 ### Canvas — 자유 배치
 **목표**: 노트·이미지·PDF를 공간에 배치해 사고를 정리합니다.

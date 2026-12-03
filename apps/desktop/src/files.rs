@@ -170,6 +170,10 @@ pub enum FilesEvent {
     NewCanvas {
         folder: String,
     },
+    /// "New Graph": a `.graph` file in the row's folder, opened at once.
+    NewGraph {
+        folder: String,
+    },
     Rename(String),
     Move(String),
     Duplicate(String),
@@ -225,6 +229,7 @@ fn event_for(pick: Pick, target: &Target) -> Option<FilesEvent> {
         Pick::NewNote => E::NewNote { folder: folder() },
         Pick::NewFolder => E::NewFolder { parent: folder() },
         Pick::NewCanvas => E::NewCanvas { folder: folder() },
+        Pick::NewGraph => E::NewGraph { folder: folder() },
         Pick::SearchInFolder => E::SearchInFolder(folder()),
         // "Reveal file in navigation" reveals *in* the Files view, the tab
         // rows are the tab header's, the splits are the view header's, and the rest are the editor menu's rows,
@@ -1268,11 +1273,11 @@ mod menu_tests {
             | FilesEvent::OpenInDefaultApp(p)
             | FilesEvent::ShowInSystemExplorer(p)
             | FilesEvent::SearchInFolder(p) => Some(p),
-            FilesEvent::NewNote { folder } | FilesEvent::NewCanvas { folder } => Some(folder),
+            FilesEvent::NewNote { folder }
+            | FilesEvent::NewCanvas { folder }
+            | FilesEvent::NewGraph { folder } => Some(folder),
             FilesEvent::NewFolder { parent } => Some(parent),
-            FilesEvent::RenameTo { path, .. } | FilesEvent::MoveInto { path, .. } => {
-                Some(path)
-            }
+            FilesEvent::RenameTo { path, .. } | FilesEvent::MoveInto { path, .. } => Some(path),
             FilesEvent::LeaveFocus | FilesEvent::Hover { .. } => None,
         }
     }
@@ -1298,7 +1303,11 @@ mod menu_tests {
                 let want = match (&target, item.pick) {
                     (
                         Target::File(_),
-                        Pick::NewNote | Pick::NewFolder | Pick::NewCanvas | Pick::SearchInFolder,
+                        Pick::NewNote
+                        | Pick::NewFolder
+                        | Pick::NewCanvas
+                        | Pick::NewGraph
+                        | Pick::SearchInFolder,
                     ) => "Notes/Deep",
                     _ => want,
                 };

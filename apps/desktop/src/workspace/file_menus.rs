@@ -211,6 +211,7 @@ impl Workspace {
             | Pick::NewNote
             | Pick::NewFolder
             | Pick::NewCanvas
+            | Pick::NewGraph
             | Pick::SearchInFolder => {}
         }
     }

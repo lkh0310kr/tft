@@ -14,9 +14,9 @@ mod chooser;
 mod clipboard_extra;
 mod control;
 mod copy_results;
-mod files;
 mod export_modals;
 mod file_menu;
+mod files;
 mod graph;
 mod hover_preview;
 mod popout;
@@ -548,7 +548,11 @@ pub fn run() {
                             ws.open_switcher(q, window, cx);
                         }
                         if let Some(g) = &graph {
-                            ws.show_graph(g == "local", window, cx);
+                            if g.ends_with(".graph") {
+                                ws.open_file(g.clone(), None, cx);
+                            } else {
+                                ws.open_graph_view(window, cx);
+                            }
                         }
                         if let Some(q) = &find {
                             ws.open_find(q, false, window, cx);

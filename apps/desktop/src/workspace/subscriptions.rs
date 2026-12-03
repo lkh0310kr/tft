@@ -5,9 +5,9 @@ use crate::canvas::{CanvasEvent, CanvasView};
 use crate::chooser::{Chooser, ChooserEvent};
 use crate::copy_results::{CopyResults, CopyResultsEvent};
 use crate::editor::{Editor, EditorEvent};
-use crate::files::{FilesEvent, FilesView};
 use crate::export_modals::{ImageExport, ImageExportEvent, PdfExport, PdfExportEvent};
 use crate::file_menu;
+use crate::files::{FilesEvent, FilesView};
 use crate::graph::{GraphEvent, GraphView};
 use crate::pdf::view::{PdfEvent, PdfView};
 use crate::prompt::{Prompt, PromptEvent};
@@ -76,9 +76,7 @@ pub(super) fn workspace_subscriptions(
                     this.open_file(path.clone(), None, cx);
                     this.focus_main(window, cx);
                 }
-                FilesEvent::OpenInNewTab(path) => {
-                    this.open_link_in_new_tab(path.clone(), None, cx)
-                }
+                FilesEvent::OpenInNewTab(path) => this.open_link_in_new_tab(path.clone(), None, cx),
                 FilesEvent::NewNote { folder } => this.dispatch_file_operation(
                     FileOperationRequest::CreateNote {
                         parent: folder.clone(),
@@ -104,6 +102,7 @@ pub(super) fn workspace_subscriptions(
                 FilesEvent::Duplicate(path) => this.duplicate(path, cx),
                 FilesEvent::Delete(path) => this.start_delete(path, window, cx),
                 FilesEvent::NewCanvas { folder } => this.new_canvas(folder, cx),
+                FilesEvent::NewGraph { folder } => this.new_graph(folder, cx),
                 FilesEvent::OpenToRight(path) => this.open_to_right(path.clone(), window, cx),
                 FilesEvent::OpenInNewWindow(path) => {
                     this.open_path_in_new_window(path.clone(), window, cx)

@@ -6,8 +6,6 @@ pub(super) fn build_web_graph(
     excluded: &tft_search::ExcludeFilters,
     config: &tft_formats::config::GraphConfig,
     scope: Option<&str>,
-    local: Option<&str>,
-    local_options: WebLocalGraphOptions,
 ) -> (tft_graph::GraphData, tft_graph::Layout) {
     let cache = tft_cache::MetadataCache::new(
         vault_resolver(vault),
@@ -15,20 +13,7 @@ pub(super) fn build_web_graph(
             .iter()
             .map(|document| (document.path.clone(), document.metadata.clone())),
     );
-    let data = tft_graph::build_graph(
-        vault,
-        &cache,
-        excluded,
-        config,
-        if local.is_some() { None } else { scope },
-        local,
-        tft_graph::LocalGraphOptions {
-            jumps: local_options.jumps,
-            backlinks: local_options.backlinks,
-            forelinks: local_options.forelinks,
-            interlinks: local_options.interlinks,
-        },
-    );
+    let data = tft_graph::build_graph(vault, &cache, excluded, config, scope);
     let defaults = tft_graph::Forces::default();
     let forces = tft_graph::Forces {
         center: config.center_strength.unwrap_or(defaults.center),

@@ -292,14 +292,13 @@ impl WebWorkspace {
                         cx,
                     )),
                 tft_app::ui::workspace_view_header_tools(("pane-tools", group_id))
-                    .when(mode != ViewMode::Terminal, |tools| {
+                    .when(mode == ViewMode::Graph, |tools| {
                         tools.child(
                             tft_app::ui::workspace_graph_engine_button(
                                 SharedString::from(format!("pane-radial-tree-{group_id}")),
                                 SharedString::from(format!("pane-radial-tree-{group_id}")),
                                 true,
-                                mode == ViewMode::Graph
-                                    && self.radial_tree_active.contains(&group_id),
+                                self.radial_tree_active.contains(&group_id),
                                 theme,
                             )
                             .on_click(cx.listener(

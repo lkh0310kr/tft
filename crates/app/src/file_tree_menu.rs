@@ -15,6 +15,7 @@ pub enum FileTreeMenuAction {
     NewFile,
     NewFolder,
     NewCanvas,
+    NewGraph,
     OpenInNewTab,
     OpenToRight,
     OpenInNewWindow,
@@ -72,6 +73,7 @@ pub fn file_tree_menu_items(
         ("New File", S::Create, A::NewFile, true),
         ("New folder", S::Create, A::NewFolder, true),
         ("New canvas", S::Create, A::NewCanvas, true),
+        ("New Graph", S::Create, A::NewGraph, true),
         ("Open in new tab", S::Open, A::OpenInNewTab, is_file),
         ("Open to the right", S::Open, A::OpenToRight, is_file),
         ("Open in new window", S::Open, A::OpenInNewWindow, is_file),
@@ -121,6 +123,18 @@ mod tests {
             .expect("desktop keeps the reveal row");
         assert_eq!(reveal.label, "Reveal in Finder");
         assert_eq!(reveal.section, FileTreeMenuSection::System);
+    }
+
+    #[test]
+    fn new_graph_is_offered_on_every_files_row() {
+        for (is_file, is_folder) in [(true, false), (false, true), (false, false)] {
+            let rows = file_tree_menu_items(is_file, is_folder, None);
+            assert!(
+                rows.iter()
+                    .any(|row| row.action == FileTreeMenuAction::NewGraph),
+                "file={is_file} folder={is_folder}"
+            );
+        }
     }
 
     #[test]

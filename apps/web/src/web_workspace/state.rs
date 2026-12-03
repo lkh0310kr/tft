@@ -60,7 +60,10 @@ impl WebWorkspace {
             ),
             ("files", JsValue::from_f64(self.vault.files().len() as f64)),
             ("groups", JsValue::from_f64(self.model.groups.len() as f64)),
-            ("dockVisible", JsValue::from_bool(self.model.sidebar.visible)),
+            (
+                "dockVisible",
+                JsValue::from_bool(self.model.sidebar.visible),
+            ),
             (
                 "lastAction",
                 JsValue::from_str(self.last_web_action.as_str()),
@@ -240,16 +243,7 @@ impl WebWorkspace {
             "sortOrder": self.tree.sort().as_str(),
             "recentFiles": self.recent_files,
             "expandedFolders": self.tree.expanded_folders(),
-            "graphConfig": &self.graph_config,
             "graphPanelOpen": self.graph_panel_open,
-            "graphLocalCenter": self.graph_local_center,
-            "graphScope": self.graph_scope,
-            "graphLocalOptions": {
-                "jumps": self.graph_local_options.jumps,
-                "backlinks": self.graph_local_options.backlinks,
-                "forelinks": self.graph_local_options.forelinks,
-                "interlinks": self.graph_local_options.interlinks,
-            },
             "canvasViewports": canvas_viewports,
         });
         cx.emit(WebWorkspaceEvent::WorkspaceStateChanged(state.to_string()));

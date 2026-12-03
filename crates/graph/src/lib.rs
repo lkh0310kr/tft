@@ -11,7 +11,7 @@ pub mod document;
 pub mod layout;
 pub mod tuning;
 
-pub use data::{build_graph, GraphData, GraphNode, GraphNodeKind, LocalGraphOptions};
+pub use data::{build_graph, GraphData, GraphNode, GraphNodeKind};
 pub use document::{GraphDocument, GRAPH_EXTENSION};
 pub use layout::{Body, Forces, Layout, LayoutOptions};
 pub use tuning::{layout_options, layout_options_for_degrees, node_radius};

@@ -28,13 +28,6 @@ impl DocumentSaveState {
 }
 
 impl Workspace {
-    /// Shows the graph (`graph:open`); a second Ctrl+G returns to the note.
-    pub fn show_graph(&mut self, local: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.radial_tree.active = false;
-        self.graph.update(cx, |g, cx| g.set_local(local, cx));
-        self.set_mode(ViewMode::Graph, window, cx);
-    }
-
     pub fn set_mode(&mut self, mode: ViewMode, window: &mut Window, cx: &mut Context<Self>) {
         // A terminal is a pane, not a note: Reading, Graph and the editor
         // toggles do not replace it under the shell. The tab's close is the

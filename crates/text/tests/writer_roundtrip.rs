@@ -12,9 +12,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use tft_cache::links::LinkFormat;
 use tft_cache::{index_markdown, note_properties, LinkResolver, MetadataCache};
-use tft_formats::config::{
-    AppConfig, AppearanceConfig, GraphConfig, Hotkeys, PropertyTypes, SwitcherConfig,
-};
+use tft_formats::config::{AppConfig, AppearanceConfig, Hotkeys, PropertyTypes, SwitcherConfig};
 use tft_formats::properties::{self as props, Change, Value};
 use tft_text::{find, Cursors, EditKind, LinePrefix, LinkSyntax, Sel, TextBuffer};
 use tft_vault::{Vault, VaultFile};
@@ -898,11 +896,6 @@ fn every_config_file_is_written_back_byte_identical() {
             &dir,
             "appearance.json",
         ));
-        checked += usize::from(config_round_trips::<GraphConfig>(
-            &vault,
-            &dir,
-            "graph.json",
-        ));
         checked += usize::from(config_round_trips::<Hotkeys>(&vault, &dir, "hotkeys.json"));
         checked += usize::from(config_round_trips::<PropertyTypes>(
             &vault,
@@ -927,7 +920,6 @@ fn every_config_file_is_written_back_byte_identical() {
         let modelled = [
             "app.json",
             "appearance.json",
-            "graph.json",
             "hotkeys.json",
             "types.json",
             "switcher.json",
@@ -1124,4 +1116,3 @@ fn every_canvas_reference_saved_is_written_back_byte_identical() {
     }
     assert!(checked >= 3, "only {checked} canvases were round-tripped");
 }
-

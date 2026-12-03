@@ -409,6 +409,26 @@ impl WebWorkspace {
         )
     }
 
+    pub fn insert_drive_graph(
+        &mut self,
+        id: String,
+        name: String,
+        path: String,
+        contents: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<NodeId, String> {
+        self.insert_drive_file(
+            id,
+            name,
+            path,
+            contents,
+            tft_formats::FileKind::Graph,
+            window,
+            cx,
+        )
+    }
+
     pub(super) fn insert_drive_file(
         &mut self,
         id: String,

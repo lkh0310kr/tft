@@ -171,6 +171,33 @@ impl Workspace {
         }
     }
 
+    /// A new `.graph` file in `folder`. The file's own folder is the graph's
+    /// root, so a graph made beside `Projects/Plan.md` shows `Projects/`.
+    pub(super) fn new_graph(&mut self, folder: &str, cx: &mut Context<Self>) {
+        let Some(state) = self.vault_session.state.clone() else {
+            return;
+        };
+        let path = state.vault().available_path(folder, "Graph", "graph");
+        let mut document = tft_graph::GraphDocument::default();
+        // The folder is the root now, so Display opens to show the camera
+        // settings without the old Folder picker.
+        document
+            .config
+            .extra
+            .insert("collapse-display".into(), Value::Bool(false));
+        match state.create_note(&path, &document.to_json()) {
+            Ok(changes) => {
+                self.after_changes(changes, cx);
+                if self.active_group_state.current.is_some() {
+                    self.new_tab(cx);
+                }
+                self.open_file(path.clone(), None, cx);
+                self.report(format!("Created {path}"), cx);
+            }
+            Err(err) => self.report(err, cx),
+        }
+    }
+
     /// Whether any group's editor holds `path` with bytes other than `on_disk` --
     /// unsaved edits a write would discard.
     pub(super) fn buffer_differs(&self, path: &str, on_disk: &str, cx: &mut Context<Self>) -> bool {
