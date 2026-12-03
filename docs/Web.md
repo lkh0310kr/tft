@@ -1,101 +1,105 @@
 ---
 tags:
   - tft/meta
+  - tft/plan
 ---
-# 기존 Leptos 웹 구현
 
-이 문서는 `apps/web-leptos`에 보존된 Leptos 셸을 설명합니다. 현재 진행 중인 GPUI Web 구현과 단계별 계획은 [[Web-Rebuild]]에서 관리합니다.
+# GPUI Web implementation
 
-웹 앱은 동일한 Rust Core를 사용하는 두 번째 셸이며, 기능을 축소한 제품이 아닙니다. 브라우저 뷰포트 안에서는 Desktop과 디자인 토큰, 레이아웃 치수, 동작이 일치해야 합니다. 뷰포트 밖의 브라우저 UI만 허용되는 차이입니다.
+## 제1목표
 
-## 저장소
+TFT의 Web 앱을 GPUI WebAssembly로 구현한다. Desktop에서 Web과 공통으로 쓸 수 있는 UI와 앱 동작을 재사용하고, 브라우저 플랫폼 차이는 GPUI Web 경계에 연결한다. iOS는 PWA로 지원하되 데스크톱 브라우저의 Web 구현 이후에 검증한다.
 
-- Google Drive만 사용하며 OAuth scope는 `drive`입니다. Vault는 Picker로 고른 폴더이고, `drive.file`은
-  Picker가 반환한 항목만 권한을 주므로 폴더 안의 기존 노트 쓰기/휴지통 이동에는 `drive`가 필요합니다.
-- Picker에서 Vault 폴더를 선택합니다. 읽기는 같은 토큰으로 폴더 전체를 다룹니다.
-- Source와 Core는 경로를 Vault 기준 상대 경로 문자열로 다룹니다. Drive adapter가 파일 ID, ETag, HTTP 처리를 담당합니다.
-- `workspace.json` 등 UI 전용 상태는 Drive Vault가 아니라 브라우저의 `localStorage` 또는 `IndexedDB`에 저장합니다.
+## Phase Plan
 
-## 기능 동등성 현황
+### Phase 0 — GPUI Web 실행 기반 (진행 중)
 
-| 영역 | Desktop | 현재 Web | 다음 작업 |
-|---|---|---|---|
-| 디자인 토큰/치수 | `core::design` | 토큰 131개를 CSS 변수로 제공 | 공통 치수 내보내기 |
-| 셸 | 왼쪽 도크, 탭, 뷰 헤더 | Files/Search 도크, 탭 바, 뷰 헤더 | 프레임 UI 일치 |
-| 파일 | `FileTree`, 행 높이 25px | 같은 `FileTree`, 정렬/접기 | 드래그 |
-| 읽기 | reading model | `markdown::render_html` + CSS | reading model 공유 |
-| 편집 | Live Preview + Source | Source textarea, 저장/포커스 해제 | Live Preview |
-| 검색 | 전체 검색 패널 | 파일명 및 색인된 전체 텍스트 | 검색 결과 미리보기/메타데이터 필터 |
-| 설정 | Appearance + Editor | 동일한 단일 모달 | 창 배치 일치 |
-| 빠른 전환 | GPUI 대화상자 | Ctrl+O 모달 | 행/키 동작 일치 |
-| 파일 작업 | 컨텍스트 메뉴 | 새로 만들기/이름 변경/삭제/컨텍스트 메뉴 | 이동/복사 |
-| Graph/Canvas/PDF | GPUI 뷰 | 미구현 | DOM 렌더러 |
-| 창 UI | 네이티브 프레임 | 브라우저 UI | PWA/standalone |
+- GPUI WASM 시작 수명 문제의 revision 검사 패치와 공통 `build-web.sh`, `check-wasm.sh`, `serve-web.sh` 진입점을 유지한다.
+- 현재 patch runner는 Cargo 캐시의 pinned GPUI 소스를 수정한다. 안정적인 제품 적용 전에 유지 가능한 pinned revision/fork 경로를 정한다.
+- Gate: clean checkout에서 패치 적용, WASM 빌드, 브라우저 실행을 반복할 수 있어야 한다.
 
-## 단계
+### Phase 1 — 공통 UI 경계와 Workspace 셸 (진행 중)
 
-1. Drive 색인, 파일 트리, Markdown 읽기, Source 편집, 탭, 디자인 토큰 셸. **당시 기준 진행 중.**
-2. Live Preview, reading model, 메뉴, 검색 패널, 설정, 빠른 전환.
-3. Canvas, Graph, PDF, 내보내기, 오프라인 캐시.
-4. Vercel 배포, 사용자 도메인, OAuth 허용 Origin, 성능 개선.
+- GPUI 공통 Editor/ReadingView/테마/입력/렌더링을 `crates/app`에 둔다. OS 기능은 앱 shell host adapter로 연결한다.
+- Web에서 같은 `Editor`, `FileTree` 모델, 탭 모델, 탭/행 GPUI 렌더러와 테마를 조합하고 Workspace 동작을 확장한다.
+- Gate: 브라우저에서 파일 선택, 탭 열기/전환, 편집 버퍼 보존이 가능하고 Desktop 빌드/동작이 유지되며 Web dependency tree에 Desktop crate가 없어야 한다. **통과:** `apps/web/Cargo.toml`은 `app/domain/drive-web`을 사용하고 `cargo tree`에 Desktop이 없다.
 
-공유 application/domain crate는 프레임워크에 종속되지 않습니다. 이 Leptos 앱은 참고용으로 보존되어 있으며, 현재 GPUI Web 렌더러로 쓰이지 않습니다.
+### Phase 2 — 실제 Drive 검증 (대기)
 
-## Google Cloud 설정
+- 공통 코드 구조 정리 뒤 실제 Google 계정으로 OAuth/Picker 및 Vault 선택을 검증한다.
+- 실제 Drive 파일을 열고 수정·저장·재열기해 원문 일치와 충돌 처리를 확인한다.
+- Gate: 브라우저에서 Drive Markdown을 열고 수정·저장 후 다시 읽었을 때 원문이 일치한다.
 
-아래 설정과 배포는 보존된 Leptos 배포를 기준으로 합니다.
+### Phase 3 — TFT Web 기능 확장 (대기)
 
-1. Google Cloud project를 만들고 **Google Drive API**와 **Google Picker API**를 사용 설정합니다
-   (APIs & Services → Library).
-2. OAuth 동의 화면을 External로 구성합니다. Data Access에
-   `https://www.googleapis.com/auth/drive`를 추가하고, 사용할 계정을 테스트 사용자로 등록합니다.
-   `drive`는 restricted scope이므로 Testing 상태에서는 테스트 사용자로만 승인할 수 있습니다.
-3. **Credentials → OAuth client ID → Web application**을 만듭니다.
-4. 다음 **Authorized JavaScript origins**를 추가합니다.
-   - `http://127.0.0.1:8080`
-   - `https://tft-web-sage.vercel.app` (production)
-5. `apps/web/config.example.js`를 `apps/web/config.js`로 복사하고 client ID를 채웁니다. API key는
-   Picker에 선택 사항이므로 처음에는 비워 둡니다.
-6. Trunk를 한 번 설치한 뒤 serve합니다.
+- 파일 탐색, 읽기, 검색, 여러 탭과 기타 합의된 Desktop 기능을 공유 UI 경계에 연결한다.
+- Gate: 실제 브라우저에서 승인된 핵심 TFT 작업 흐름을 수행하고 Desktop과 문서 결과 및 앱 상태가 일치한다.
 
-   ```sh
-   cargo install trunk --locked
-   cd apps/web
-   trunk serve
-   ```
+### Phase 4 — PWA/iOS (진행 중)
 
-7. `http://127.0.0.1:8080`을 열고 로그인한 뒤 **Pick vault**를 누릅니다. Picker를 쓸 수 없으면
-   fallback 입력란에 Drive 폴더 ID를 붙여 넣거나 **Create test vault**를 사용합니다.
+- iOS는 Safari 탭이 아니라 Home Screen에 추가한 PWA(standalone)로 사용한다. `apps/web/index.html`이
+  `apple-mobile-web-app-capable`, `mobile-web-app-capable`, app title, 상태 바 색, theme color를 지정한다.
+- 실기기 iOS PWA의 IME, 터치 선택, 키보드 가림과 safe area를 검증한다. 모바일 키보드는
+  `apps/web/patches/gpui-web-mobile-keyboard.patch`가 hidden `<input>`의 `pointerup`에서 editable 탭일
+  때만 열고 `touchend` 기본 동작을 취소한다. Chrome touch 에뮬레이션 회귀는 통과했지만 실기기 확인은 남아 있다.
 
-`config.js`는 특정 Google project를 가리키므로 gitignore되어 있습니다. 이 파일에는 공개 식별자만
-들어갑니다: OAuth client ID와, 필요하면 브라우저 API key입니다. OAuth **client secret**, refresh
-token, 사용자 access token은 이 파일이나 다른 frontend 파일, 저장소 어디에도 넣지 마세요. 노출되었다면
-Google Cloud Console에서 폐기하세요.
+## 현재 상태
 
-Picker 문제 해결(401, `API key not valid`, `access_denied`)은 `apps/web/README.md`에 있습니다.
+GPUI Web은 별도 `apps/web` 진입점에서 동작한다. Desktop crate dependency를 제거했고, production Editor/ReadingView/Workspace 모델은 `crates/app`에서 공유한다. Desktop 전체 Workspace orchestration만 Web과 다르다.
 
-## Vercel 배포
+- `crates/app`의 production `Editor`/ReadingView가 Desktop과 Web 양쪽에서 빌드되고 GPUI Web 브라우저에서 실행된다.
+- `apps/web/src/web_workspace/`의 `WebWorkspace`가 production `Editor`, ReadingView, 공유 Theme, `tft_app::explorer::FileTree`, `tft_app::WorkspaceModel`, `VaultData`를 조합한다. Editor와 ReadingView는 `tft_app`에서 직접 가져오며 Desktop crate import는 없다. 제품 초기화 경계는 backend-neutral `from_vault(VaultData, initial_node)`이며, 문서 fixture 생성은 browser-test 전용이다. Drive host와 Workspace composition은 Web 앱에 있고 storage는 `crates/drive-web`을 직접 사용한다. 탭 셸 `ui::workspace_tab`과 파일 행 `ui::file_tree_row`는 Desktop의 실제 Workspace/Explorer에서도 사용한다.
+- Web Workspace는 12,930줄 단일 파일에서 `boot/state/view/document/groups/input/commands/render/...` 모듈로 분리했다. 공유 지원 타입은 `types`, 검색 색인 helper는 `search_index`, 그래프 빌드는 `graph_build`, EmbedSource는 `embed_source`, 키 binding은 `commands`가 소유한다. `mod.rs`에는 `WebWorkspace`/이벤트/fixture 타입과 모듈 prelude만 남는다. 하위 모듈은 `use super::*;`로 이 공유 surface를 가져오며, import를 모듈별로 명시하는 정리는 후속 작업이다.
+- Desktop과 Web은 공유 `Tab`/`HistoryEntry` 상태와 `tft_app::place_new_tab` 삽입 규칙을 사용한다. Web은 추가로 `WorkspaceModel`이 그룹·탐색 상태를 소유한다. Desktop의 더 큰 Workspace 명령·도크·그룹 orchestration은 아직 자체 상태를 유지한다.
+- WebWorkspace는 편집 중인 원문으로 Desktop과 같은 `reading::build_with` 및 `ReadingView`를 사용해 Preview/Source를 전환한다. 링크의 빠른 down/up 입력은 공유 `LinkMenu`에서 프레임 간 상태를 보존한다. 일반 WikiLink는 현재 탭 기록에 추가하고, Meta/Command+클릭은 대상이 이미 열려 있어도 새 탭을 만든다. Preview 태스크 토글과 Back/Forward도 공통 `Editor`/`WorkspaceModel`에 연결했다. Playwright에서 링크 탐색, 뒤로/앞으로, 새 탭 열기 및 원문 보존이 통과했다.
+- 공유 `WorkspaceModel` 기반 탭 닫기와 활성 탭 복귀도 브라우저 회귀로 검증했다.
+- Files pane의 새 노트 버튼은 GPUI Workspace 이벤트를 Drive host로 넘겨 root 폴더에 Markdown을 생성하고, 반환된 Drive ID로 공유 `VaultData`, FileTree, 검색 인덱스를 갱신해 새 문서를 연다. Mocked Drive 통합에서 생성 요청과 `# 제목` 원문을 검증했다. 현재 생성 위치는 Vault root다.
+- Files pane은 Desktop과 같은 `tft_search` query matcher/snippet builder 및 `tft_search::inputs` metadata 추출을 사용한다. Markdown 본문/경로, tag, frontmatter property, section/task scopes를 검색하고 결과를 탭으로 연다. 검색 직전 현재 Editor buffer를 Vault와 metadata index에 반영한다. ArrowUp/Down으로 결과를 선택하고 Enter로 여는 동작도 TextInput 이벤트를 통해 연결했다. Playwright에서 tag 검색, 다른 노트 검색, 편집 직후 본문 검색과 결과 키보드 탐색을 검증했다.
+- Chrome/Playwright에서 공유 셸 렌더링, FileTree 선택 후 탭 열기, 탭 전환 중 각 편집 버퍼 보존과 편집 원문의 `VaultData` 반영을 확인했다. Editor 입력 회귀도 계속 통과한다.
+- Web 좌측 dock은 Desktop과 같은 Files 단일 트리이고, Search는 메인 영역 탭으로 연다. Files 툴바와 dock 탭, 문서 헤더의 분할 아이콘은 제거해 Desktop shell과 정보 구조를 맞췄다. Drive 저장 버튼은 Web host 고유의 저장 경계로만 남긴다.
+- 기존 Google Drive 브라우저 어댑터를 `crates/drive-web`으로 분리해 GPUI Web과 기존 셸이 공유한다. 일반 GPUI Web 빌드는 설정 입력, 로그인, 폴더 선택, Drive `VaultData` 구성과 Markdown 원문 로드를 거쳐 공통 Workspace를 연다. 활성 노트를 저장하는 `Save to Drive` 동작도 연결했다.
+- Drive Workspace는 Cmd+S/macOS와 Ctrl+S/Windows·Linux에서 현재 Editor 원문을 저장한다. Mocked Drive 브라우저 회귀는 단축키와 `Save to Drive` 버튼의 PATCH 본문을 각각 확인한다.
+- Google 로그인 토큰은 브라우저 저장소에 만료 시각과 함께 보관하고, reload 때 GIS 로드보다 먼저 복원한다. 유효한 토큰이 있으면 GIS가 늦게 로드되거나 실패해도 마지막 Vault를 다시 열며, 만료 시에는 GIS의 silent(`prompt: none`) 갱신을 시도한다. 만료된 기록은 지우지 않아 다음 reload에서도 갱신을 다시 시도하고, 페이지가 열려 있는 동안에는 만료 전에 미리 갱신하며 `visibilitychange`에서도 만료 여부를 확인한다. GIS token client는 refresh token을 노출하지 않으므로, Google 세션도 만료된 뒤의 완전한 재로그인 없는 복원은 서버 측 token broker 없이는 보장하지 않는다.
+- Drive 응답은 Vault별 IndexedDB(`tft-drive-cache`)에 캐시한다. 첫 프레임은 캐시로 즉시 그리고, 같은 URL의 최신 응답은 백그라운드에서 받아 다음 읽기/재로드에 반영한다(stale-while-revalidate). 노트 본문·폴더 목록은 캐시 히트 후 `read_file_live`/`list_folder_live`로 다시 읽어 화면도 갱신한다. 쓰기·삭제·이름 변경 뒤에는 해당 파일 ID(과 필요하면 폴더 목록)의 캐시를 무효화한다. 캐시는 원본이 아니며 저장 판단에는 쓰지 않는다. localStorage는 토큰·설정·작은 UI 상태에만 사용한다.
+- OAuth scope는 `drive`다. Picker로 고른 폴더 안의 기존 노트 쓰기·휴지통 이동은 `drive.file`이 반환 항목별 권한만 주기 때문에 동작하지 않는다. scope 문자열이 바뀌면 저장된 토큰은 폐기되고 재동의가 필요하며, Google Cloud Console → OAuth consent screen → Data Access에 `.../auth/drive`가 등록되어 있어야 한다.
+- Production Editor의 수정 이벤트를 Drive host로 전달해 Desktop과 같은 2초 debounce 자동 저장을 한다. Drive ETag와 per-note 저장 대기열을 사용해 저장 요청을 직렬화하고, Vault 교체 뒤 이전 요청 결과를 무시한다. Mocked Drive 브라우저 회귀에서 원문 PATCH를 확인했다.
+- Drive Vault는 root 메타데이터만 먼저 읽고, 폴더를 펼칠 때 그 폴더의 자식만, 노트를 열 때 본문만 가져온다. 본문이 오기 전에는 빈 Editor 대신 공유 `workspace_loading_notice`를 그린다. `loaded_texts`가 없는 노트는 `current_document`/`store_*_editor_text`/`refresh_reading`/자동 저장 구독에서 모두 제외하므로 로딩 중 빈 문자열이 Drive로 업로드되지 않는다. Mocked Drive 회귀에서 본문 요청을 붙잡아 로딩 상태와 PATCH 0건을 확인했다.
+- 한 노트가 여러 split 그룹에 열려 있으면 본문 도착 이벤트가 모든 그룹의 Editor/ReadingView에 전달된다. 분할로 새로 드러난 탭도 `sync_group_document`에서 본문을 요청한다.
+- Reading으로 전환할 때 ReadingView가 키보드 포커스를 받는다. 이전에는 unmounted Editor가 포커스를 쥐어 Cmd/Ctrl+\\ 같은 Workspace action이 dispatch되지 않았다. Playwright에서 reload 후 편집→Reading 전환 뒤 dock toggle을 확인했다.
+- 탭을 다른 그룹이나 pane 가장자리로 드래그하면 공유 `WorkspaceDropZone`/`WorkspaceModel::split_with_tab`으로 분할한다. 탭이 하나뿐인 그룹을 자기 자신 옆으로 분할하는 것은 공유 모델이 허용하지 않으며 Desktop과 동일하다.
+- Files 트리 context menu의 Delete는 폴더에도 활성화된다. Drive에서 폴더를 `trashed: true`로 옮기고, Vault subtree와 그 아래에 열린 탭/히스토리를 함께 정리한다. 폴더 아래에 저장하지 않은 노트가 있으면 이동을 막는다.
+- Files 트리에서 macOS fn+Backspace(Forward Delete, GPUI `delete`)를 누르면 포커스된 행을 Move to trash alert로 보낸다. 파일과 폴더 모두 같은 경로를 쓰며, TreeView에 포커스가 있을 때만 동작한다.
+- Live Preview 위젯(Table, Mermaid, Embed)은 Editor에 `EmbedSource`가 있어야 만들어진다. Web은 Vault snapshot을 공유하는 `WebEmbedSource`를 모든 Editor에 설치하고, 본문/파일 목록이 바뀔 때 snapshot을 갱신해 다시 파싱한다. 이 경로가 없으면 Reading에서는 표가 보이지만 Live Preview에서는 `| ... |` 원문이 그대로 보인다.
+- 저장되지 않은 문서가 남아 있으면 `Switch Vault`는 저장을 즉시 시작하고 성공할 때까지 Workspace를 유지한다. Mock Drive 흐름에서 debounce 전에 전환을 눌러도 최신 Markdown PATCH 후에만 Vault를 닫는 것을 확인했다.
+- Chrome에서 GPUI Drive 시작 화면, 입력 컴포넌트 동작, OAuth/Picker 설정의 browser storage 저장 및 reload 유지, 콘솔 오류가 없음을 확인했다. OAuth 실제 승인, Picker 응답, Drive 파일 읽기/쓰기 왕복은 유효한 Google Cloud 설정과 실제 Vault가 없어 아직 검증하지 않았다.
+- 브라우저 네트워크 계층에서 GIS/Picker/Drive를 mock한 `test_drive_flow.py`로 토큰 콜백부터 폴더 메타데이터·파일 목록·Markdown 원문 GET, 편집, 업로드 PATCH의 정확한 원문 본문까지 확인했다. 이는 Google 서버와 실제 계정의 승인을 검증한 테스트가 아니다.
+- `browser-test` feature는 Drive 네트워크 호출 대신 편집 회귀 fixture를 사용한다. fixture에서 FileTree 선택, 탭 상태, 버퍼 저장, 입력/선택/클립보드/Undo/Redo가 검증된다.
+- 모바일 키보드: GPUI Web의 hidden `<input>`은 문서 수명 동안 포커스를 유지해 hardware key/IME를 받는다. 대신 `inputmode`와 `readOnly`로 가상 키보드를 제어한다. 터치 탭은 `pointerup`에서 GPUI의 input handler에 editable 여부를 물어 키보드를 열고, `touchend` 기본 동작을 취소해 iOS가 포커스를 옮기며 키보드를 닫는 것을 막는다. `test_mobile_keyboard.py`가 disarmed → armed → disarmed 전이와 `touchend` 취소를 검증한다.
+- 붙여넣기: gpui_web은 paste 단축키를 GPUI `Paste` action으로 dispatch하지 않고 브라우저 `paste` 이벤트로만 처리한다. 둘 다 삽입하면 텍스트가 두 번 들어가고 undo가 두 단계로 나뉘었다. `test_browser.py`의 Cmd+V/Undo/Redo 검증이 이 경로를 확인한다.
+- `test_browser.py`는 현재 동작(폴더 펼치기, 컨텍스트 메뉴 Open in new tab, plain click의 현재 탭 navigation, live-preview 전환, 검색 결과 snippet 클릭)에 맞춰 갱신했고 전체 통과한다. 하드코딩 좌표는 1280×900 데스크톱 브라우저 fixture 기준이다.
+- iOS는 Home Screen PWA(standalone)로 사용한다. `index.html`의 Apple mobile web app meta가 설치된 앱의 상태 바와 제목을 정한다.
+- Desktop의 실제 `Workspace` 전체(도크, 검색, 설정, 뷰 타입, 그룹/레이아웃)는 아직 GPUI Web에 이식되지 않았다. 현재 Web Workspace는 `WorkspaceModel`과 `VaultData`를 쓰는 제한된 GPUI 구성이다.
+- GPUI Web 앱은 `apps/web`에 둔다.
 
-배포 대상은 Vercel의 `tft-web` project, production origin은 `https://tft-web-sage.vercel.app`입니다.
+## 검증 및 제약
 
-```powershell
-cd apps/web
-.\deploy.ps1                 # Trunk로 빌드하고, API key를 비우고, 배포
-.\deploy.ps1 -WithApiKey     # Vercel origin으로 제한한 key에만 사용
-```
+- Native: `cargo check -p desktop`
+- WASM: `apps/web/check-wasm.sh`
+- Browser Drive shell: `apps/web/build-web.sh`와 `tests/test_drive_shell.py`
+- Mocked Drive round-trip: `apps/web/build-web.sh --features drive-smoke-test`와 `tests/test_drive_flow.py`
+- Cache cold/warm: `apps/web/build-web.sh` 뒤 `python3 apps/web/tests/test_cache.py` (Drive GET에 2.5초 지연을 넣고, warm reload의 workspace/노트/폴더가 1초 안에 캐시로 뜨는지와 live revalidation을 확인)
+- Folder delete: `python3 apps/web/tests/test_folder_delete.py` (folder 행의 Move to trash가 `{"trashed":true}` PATCH를 보내고 하위 행/탭이 정리되는지 확인)
+- Table render: `python3 apps/web/tests/test_table.py` (Reading/Live Preview 스크린샷에서 표 테두리 픽셀과 `tableWidgets`를 검증)
+- Tree Delete key: `python3 apps/web/tests/test_tree_delete_key.py` (파일/폴더 행에서 Delete → alert → `trashed:true` PATCH 검증)
+- Browser editor regression: `apps/web/build-web.sh --features browser-test`와 `tests/test_browser.py`
+- Mobile keyboard contract: `apps/web/build-web.sh --features browser-test`와 `tests/test_mobile_keyboard.py` (Chrome touch 에뮬레이션에서 hidden input의 arm/disarm과 `touchend` 취소 검증)
+- `RUSTC_BOOTSTRAP=1`은 pinned GPUI 의존성이 `wasm_thread`의 nightly feature를 사용하기 때문이다.
+- GPUI revision `4ce18741ad2ea007cb20a1dd96d2a170d224cc01`의 Web `Application::run`은 비동기 시작 이후에도 callback을 유지해야 한다. 현재 WASM 전용 패치와 적용 스크립트가 `apps/web/patches/`에 있다.
+- 한글 입력 회귀는 합성 composition event 수준이며, 실제 OS IME와 iOS PWA는 검증하지 않았다. 모바일 키보드 회귀도 Chrome touch 에뮬레이션에서 DOM 계약만 확인하며, iOS Safari/PWA의 실제 키보드 표시·유지·IME 동작은 실기기에서 승인해야 한다.
 
-배포 전에 Vercel origin이 OAuth client의 Authorized JavaScript origins에 있어야 합니다.
-`vercel.json`이 CSP와 보안 헤더를 제공합니다. 배포되는 것은 공개 식별자뿐입니다: client secret,
-token, vault 데이터는 없습니다. 파일은 사용자의 Drive에 남습니다.
+## 완료 기준
 
-## 보안
-
-- `drive` scope로 Picker가 선택한 PKMS 폴더의 기존 노트를 읽고, 쓰고, 휴지통으로 옮깁니다.
-- 노트 본문과 폴더 목록은 브라우저 IndexedDB(`tft-drive-cache`)에 Vault별로 캐시됩니다. 캐시는 표시 속도용이며
-  저장의 원본이 아닙니다. 브라우저 사이트 데이터를 지우면 캐시도 사라집니다. localStorage에는 토큰·설정·UI
-  상태만 둡니다.
-- OAuth token은 메모리에만 보관하고 client secret은 사용하지 않습니다.
-- 배포 bundle에 API key를 포함하지 않습니다.
-- 브라우저에서 렌더링한 노트 HTML을 정화해 script, frame, form, `on*` 속성을 제거합니다.
-- Vercel은 정적 파일만 제공합니다. Vault 데이터는 호스팅 서버로 전송되지 않습니다.
-- CSP, HSTS, referrer 및 permissions policy는 `apps/web/vercel.json`에 있습니다.
+- 브라우저에서 GPUI Web 기반 TFT 화면이 실행되고, 공통 Desktop UI/앱 동작을 실제 사용자 흐름에 사용한다.
+- Desktop과 Web은 독립된 문서 편집 모델이나 별도 Workspace 상태를 만들지 않는다.
+- Drive 문서의 원문 보존, 저장/재열기, 오류 없는 핵심 브라우저 흐름을 확인한다.
+- iOS PWA 지원은 데스크톱 브라우저 성공 기준과 별도로 실기기에서 승인한다.

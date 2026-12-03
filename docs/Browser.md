@@ -34,16 +34,16 @@ Desktop 전용 Browser를 **Terminal과 같은 독립 pane/tab**으로 포팅한
 
 선행 스파이크의 실측 요약:
 
-| 항목 | wry (WKWebView child NSView) | CEF 156 OSR |
-|---|---|---|
-| gpui 오버레이가 웹 위에 그려짐 | ❌ 네이티브 뷰가 위에 얹힘 | ✅ gpui 이미지 |
-| 오버레이 클릭이 gpui로 전달 | ❌ | ✅ |
-| 리사이즈/클립/라운드/숨김 | ❌ | ✅ |
-| OAuth 팝업 / `target=_blank` / 3rd-party 쿠키 | ❌ | ✅ |
-| Chrome UA·`window.chrome` | ❌ | ✅ (`AUTH-007`) |
-| Google 로그인 | — | CEF 151 크래시, **156.0.31에서 통과** (`AUTH-009`) |
-| 입력/IME/스크롤/클립보드 | — | ✅ (`INPUT-001~027`) |
-| CEF 자체 한계 | — | passkey 🚫, HTTP Basic ❌, key repeat ❌, 핀치 줌 TODO |
+| 항목                                          | wry (WKWebView child NSView) | CEF 156 OSR                                            |
+| --------------------------------------------- | ---------------------------- | ------------------------------------------------------ |
+| gpui 오버레이가 웹 위에 그려짐                | ❌ 네이티브 뷰가 위에 얹힘   | ✅ gpui 이미지                                         |
+| 오버레이 클릭이 gpui로 전달                   | ❌                           | ✅                                                     |
+| 리사이즈/클립/라운드/숨김                     | ❌                           | ✅                                                     |
+| OAuth 팝업 / `target=_blank` / 3rd-party 쿠키 | ❌                           | ✅                                                     |
+| Chrome UA·`window.chrome`                     | ❌                           | ✅ (`AUTH-007`)                                        |
+| Google 로그인                                 | —                            | CEF 151 크래시, **156.0.31에서 통과** (`AUTH-009`)     |
+| 입력/IME/스크롤/클립보드                      | —                            | ✅ (`INPUT-001~027`)                                   |
+| CEF 자체 한계                                 | —                            | passkey 🚫, HTTP Basic ❌, key repeat ❌, 핀치 줌 TODO |
 
 따라서 제품 경로는 **CEF 156.0.31 바이너리 + cef-rs 156.7.0 + OSR** 하나로 정한다. Cargo 의존성은
 `cef = "=156.7.0"`으로 고정한다.
@@ -88,11 +88,16 @@ struct BrowserPaneState {
 - `workspace.json` leaf type은 `"browser"`:
 
 ```json
-{"id":"…","type":"leaf","state":{
-  "type":"browser",
-  "state":{"url":"https://example.com","title":"Example"},
-  "icon":"lucide-globe","title":"Example"
-}}
+{
+  "id": "…",
+  "type": "leaf",
+  "state": {
+    "type": "browser",
+    "state": { "url": "https://example.com", "title": "Example" },
+    "icon": "lucide-globe",
+    "title": "Example"
+  }
+}
 ```
 
 복원 시 `layout_read::tab_from_leaf`가 `ViewMode::Browser` + `view_state.url`로 tab을 만든다.
@@ -214,36 +219,36 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
 
 `terminal:*`과 같은 모양으로 `crates/commands/data`에 등록한다.
 
-| command | 동작 |
-|---|---|
-| `browser:open` | 현재 group에 Browser tab을 열고 주소창 포커스 |
-| `browser:new` | 새 Browser tab (같은 group) |
-| `browser:toggle` | Browser tab이 active면 직전 non-browser tab으로, 아니면 open |
-| `browser:close` | active Browser tab 닫기 |
-| `browser:back` / `browser:forward` / `browser:reload` | CEF navigation |
-| `browser:focus-address` | 주소창 편집 |
-| `browser:find` | 페이지 내 찾기 bar |
-| `browser:find-next` / `browser:find-previous` | 다음 / 이전 match |
-| `browser:zoom-in` / `browser:zoom-out` / `browser:zoom-reset` | 페이지 줌 (창 줌 아님) |
-| `browser:devtools` | 활성 탭의 DevTools를 새 Browser 탭에 연다 |
-| `browser:print` | CEF 인쇄 대화상자 |
-| `browser:save-pdf` | 현재 페이지를 PDF로 저장 |
-| `browser:open-external` | 시스템 기본 브라우저로 현재 URL 열기 |
+| command                                                       | 동작                                                         |
+| ------------------------------------------------------------- | ------------------------------------------------------------ |
+| `browser:open`                                                | 현재 group에 Browser tab을 열고 주소창 포커스                |
+| `browser:new`                                                 | 새 Browser tab (같은 group)                                  |
+| `browser:toggle`                                              | Browser tab이 active면 직전 non-browser tab으로, 아니면 open |
+| `browser:close`                                               | active Browser tab 닫기                                      |
+| `browser:back` / `browser:forward` / `browser:reload`         | CEF navigation                                               |
+| `browser:focus-address`                                       | 주소창 편집                                                  |
+| `browser:find`                                                | 페이지 내 찾기 bar                                           |
+| `browser:find-next` / `browser:find-previous`                 | 다음 / 이전 match                                            |
+| `browser:zoom-in` / `browser:zoom-out` / `browser:zoom-reset` | 페이지 줌 (창 줌 아님)                                       |
+| `browser:devtools`                                            | 활성 탭의 DevTools를 새 Browser 탭에 연다                    |
+| `browser:print`                                               | CEF 인쇄 대화상자                                            |
+| `browser:save-pdf`                                            | 현재 페이지를 PDF로 저장                                     |
+| `browser:open-external`                                       | 시스템 기본 브라우저로 현재 URL 열기                         |
 
 기본 hotkey(TFT 선택, `hotkeys.json`으로 변경 가능):
 
-| keys | command |
-|---|---|
-| `Mod+Shift+B` | `browser:open` (Workspace) |
-| `Mod+L` | `browser:focus-address` (Browser) |
-| `Mod+R` | `browser:reload` (Browser) |
-| `Mod+[` / `Mod+]` | `browser:back` / `browser:forward` (Browser) |
-| `Mod+F` | `browser:find` (Browser) |
-| `Mod+G` / `Shift+Mod+G` | `browser:find-next` / `browser:find-previous` (Browser) |
-| `Mod+=` / `Mod+-` / `Mod+0` | `browser:zoom-*` (Browser) |
-| `Mod+Alt+I` | `browser:devtools` (Browser) |
-| `Mod+P` | `browser:print` (Browser) |
-| `Mod+Shift+S` | `browser:save-pdf` (Browser) |
+| keys                        | command                                                 |
+| --------------------------- | ------------------------------------------------------- |
+| `Mod+Shift+B`               | `browser:open` (Workspace)                              |
+| `Mod+L`                     | `browser:focus-address` (Browser)                       |
+| `Mod+R`                     | `browser:reload` (Browser)                              |
+| `Mod+[` / `Mod+]`           | `browser:back` / `browser:forward` (Browser)            |
+| `Mod+F`                     | `browser:find` (Browser)                                |
+| `Mod+G` / `Shift+Mod+G`     | `browser:find-next` / `browser:find-previous` (Browser) |
+| `Mod+=` / `Mod+-` / `Mod+0` | `browser:zoom-*` (Browser)                              |
+| `Mod+Alt+I`                 | `browser:devtools` (Browser)                            |
+| `Mod+P`                     | `browser:print` (Browser)                               |
+| `Mod+Shift+S`               | `browser:save-pdf` (Browser)                            |
 
 Browser 전용 키는 `Browser` key context에 묶어 editor의 같은 단축키를 빼앗지 않는다. Browser pane의
 루트가 `track_focus` + `key_context("Browser")`를 가져야 주소창(TextInput) 포커스에서도 동작한다.
@@ -328,16 +333,16 @@ Acceptance
 
 ## 10. 리스크
 
-| 리스크 | 대응 |
-|---|---|
-| CEF 바이너리 크기/첫 실행 시간 | feature flag, lazy init, 릴리즈에만 포함 |
-| macOS 서명/노타리제이션 복잡도 | nested signing 순서 고정, helper entitlements, `codesign --verify --deep --strict` gate |
-| CEF 156 고정 | 업그레이드는 Google 로그인/입력 회귀를 포함해 재검증 |
-| passkey 미지원 | 비밀번호/Try another way 안내 |
-| HTTP Basic 실패(`UI-014/015`), key repeat(`INPUT-031`) | P1에서 upstream/우회 조사 |
-| GPUIApplication CEF 프로토콜 패치 | macOS 전용 초기화 코드로 격리하고 시작 시 검증 |
-| 메시지 펌프 CPU | 4ms 타이머, 유휴 시 backoff |
-| Web과의 기능 차이 | Terminal과 같은 "Desktop only" 안내 leaf, command는 Web에서 비활성 |
+| 리스크                                                 | 대응                                                                                    |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| CEF 바이너리 크기/첫 실행 시간                         | feature flag, lazy init, 릴리즈에만 포함                                                |
+| macOS 서명/노타리제이션 복잡도                         | nested signing 순서 고정, helper entitlements, `codesign --verify --deep --strict` gate |
+| CEF 156 고정                                           | 업그레이드는 Google 로그인/입력 회귀를 포함해 재검증                                    |
+| passkey 미지원                                         | 비밀번호/Try another way 안내                                                           |
+| HTTP Basic 실패(`UI-014/015`), key repeat(`INPUT-031`) | P1에서 upstream/우회 조사                                                               |
+| GPUIApplication CEF 프로토콜 패치                      | macOS 전용 초기화 코드로 격리하고 시작 시 검증                                          |
+| 메시지 펌프 CPU                                        | 4ms 타이머, 유휴 시 backoff                                                             |
+| Web과의 기능 차이                                      | Terminal과 같은 "Desktop only" 안내 leaf, command는 Web에서 비활성                      |
 
 ## 11. 참고 파일
 

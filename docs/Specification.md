@@ -4,6 +4,7 @@ aliases:
 tags:
   - tft/meta
 ---
+
 # TFT 프로젝트 명세
 
 TFT는 Markdown 노트를 Vault에서 직접 다루는 Rust/GPUI 기반 지식 관리 앱입니다. 노트 파일은 원래 위치에서 열고 저장하며 별도 사본을 만들지 않습니다. 앱 설정은 Vault의 `.tft/`에 저장하고, 다른 앱의 설정을 가져오거나 마이그레이션하지 않습니다. 이 문서는 프로젝트가 구현하는 동작의 기준을 정의합니다. 이 명세와 관측된 동작이 다르면 관측을 우선하고 명세를 수정합니다.
@@ -22,7 +23,6 @@ TFT는 Markdown 노트를 Vault에서 직접 다루는 Rust/GPUI 기반 지식 �
 ```
 apps/desktop        GPUI Desktop 앱 (package desktop; binary tft)
 apps/web            GPUI WebAssembly 앱 (Google Drive host)
-apps/web-leptos     보존된 Leptos 구현
 assets              Desktop과 향후 Web 앱에서 공유하는 아이콘과 폰트
 crates/app          공유 application 상태/use case 및 WASM 호환 서비스
 crates/domain       정본 VaultData 그래프, domain 식별자와 불변 조건
@@ -142,6 +142,6 @@ Editor는 `tft-text`를 사용하는 단일 view입니다. buffer, selection, un
 - `crates/*/tests/data`의 format fixture는 측정한 byte를 보관합니다. 정규화하지 마세요.
 - 앱과 library는 Linux, Windows, macOS에서 빌드합니다. gpui는 Zed release commit으로 고정되어 있으며 버전을 올리기 전에 실제 GPU에서 검증해야 합니다.
 
-## 10. 의도적으로  제외한 기능
+## 10. 의도적으로 제외한 기능
 
 Bases, Daily notes, Sync, Note composer, File recovery, Show debug info, Reload app, Sandbox vault, Frontmatter migration, Show release notes, Graph timelapse, Canvas jump-to-group/convert-to-file, Window always-on-top, 색상 하이라이트 6종, Cycle bullet/checkbox, Copy TFT URL, Create note in current tab/to the right, Open another vault, Templates/Unique note creator, Publish, Web viewer, Audio recorder, Footnotes pane, Slides, Word count, Workspaces, Bookmarks, Backlinks UI, Random note, stacked tab, tab-list chevron menu, ribbon, 오른쪽 dock, 왼쪽 Settings sidebar, Hotkeys 탭, plugin별 옵션 탭, Vim key binding, HTML→Markdown paste, community theme/snippet/font, 사용자 지정 app icon은 제외합니다. git history에서 이 기능을 복원하지 않습니다.
