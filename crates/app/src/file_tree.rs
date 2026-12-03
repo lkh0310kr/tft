@@ -268,6 +268,17 @@ impl TreeSelection {
         self.paths.is_empty()
     }
 
+    /// Select every visible row; Shift-click still uses the last row as its
+    /// anchor.
+    pub fn select_all(&mut self, tree: &FileTree) {
+        self.paths.clear();
+        self.anchor = None;
+        for row in tree.rows() {
+            self.paths.insert(row.path.clone());
+            self.anchor.get_or_insert_with(|| row.path.clone());
+        }
+    }
+
     /// Select, toggle, or extend to a visible row. `additive` is Cmd/Ctrl;
     /// when combined with Shift it extends the current range additively.
     pub fn click(&mut self, tree: &FileTree, index: usize, additive: bool, range: bool) {
@@ -1004,6 +1015,20 @@ mod tests {
         assert!(tree.any_expanded(), "Archive is still open");
         tree.collapse_all();
         assert!(!tree.any_expanded());
+    }
+
+    #[test]
+    fn select_all_takes_every_visible_row() {
+        let files = files(&["b.md", "a.md", "Folder/inner.md"]);
+        let tree = FileTree::new(&files, &[], false);
+        let mut selection = TreeSelection::default();
+        selection.select_all(&tree);
+        let visible: Vec<&str> = tree.rows().map(|row| row.path.as_str()).collect();
+        assert_eq!(visible, ["Folder", "a.md", "b.md"]);
+        assert_eq!(selection.paths().count(), visible.len());
+        for path in visible {
+            assert!(selection.contains(path), "{path}");
+        }
     }
 
     #[test]

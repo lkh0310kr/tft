@@ -34,7 +34,8 @@ actions!(
         ToggleFolder,
         LeaveTree,
         RenameFocused,
-        DeleteFocused
+        DeleteFocused,
+        SelectAll
     ]
 );
 
@@ -49,8 +50,11 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-down", SelectDown, ctx),
         KeyBinding::new("left", FocusLeft, ctx),
         KeyBinding::new("right", FocusRight, ctx),
-        KeyBinding::new("enter", Activate, ctx),
+        KeyBinding::new("enter", RenameFocused, ctx),
+        // Enter renames the row, as a file manager does; this opens it.
+        KeyBinding::new("secondary-enter", Activate, ctx),
         KeyBinding::new("space", ToggleFolder, ctx),
+        KeyBinding::new("secondary-a", SelectAll, ctx),
         KeyBinding::new("escape", LeaveTree, ctx),
         // Tab leaves the tree for the main area; the workspace's Tab binding
         // is what enters the tree from there. Shift+Tab is the same trip.
@@ -270,6 +274,12 @@ pub struct FilesView {
     /// survives a re-sort; it may be hidden under a collapsed folder, and
     /// then the next key starts over from the open file.
     focused: Option<String>,
+    /// The press that started the click selected with Shift or Mod, so the
+    /// release must not open or fold the row as a plain click would.
+    modified_press: bool,
+    /// The last press landed on a row, so the empty space's own handler must
+    /// leave the selection alone.
+    press_on_row: bool,
     /// The row being renamed in place, if any (Obsidian's
     /// `is-being-renamed`).
     renaming: Option<RowEdit>,
@@ -318,6 +328,8 @@ impl FilesView {
             menu_focus: file_menu::MenuFocus::new(cx),
             focus_handle: cx.focus_handle(),
             focused: None,
+            modified_press: false,
+            press_on_row: false,
             renaming: None,
             rename_focus: file_menu::MenuFocus::new(cx),
             vault_name: String::new(),
@@ -415,6 +427,18 @@ impl FilesView {
         self.focus_vertical(false, true, cx);
     }
 
+    fn select_all(&mut self, _: &SelectAll, _: &mut Window, cx: &mut Context<Self>) {
+        self.end_rename(cx);
+        self.selection.select_all(&self.tree);
+        self.focused = self
+            .tree
+            .rows()
+            .last()
+            .map(|row| row.path.clone())
+            .or_else(|| self.focused.take());
+        cx.notify();
+    }
+
     fn focus_vertical(&mut self, down: bool, extend_selection: bool, cx: &mut Context<Self>) {
         let focused_key = self
             .focused_ix()
@@ -468,7 +492,8 @@ impl FilesView {
         }
     }
 
-    /// Enter opens the file or toggles the folder under the ring.
+    /// `Mod+Enter` opens the file or toggles the folder under the ring.
+    /// Enter itself renames, as a file manager's does.
     fn activate(&mut self, _: &Activate, _: &mut Window, cx: &mut Context<Self>) {
         let Some(row) = self.focused_ix().and_then(|ix| self.tree.row(ix).cloned()) else {
             return;
@@ -661,6 +686,7 @@ impl FilesView {
         json!({
             "active": self.active,
             "focused": self.focused,
+            "selected": self.selection.paths().cloned().collect::<Vec<_>>(),
             "any_expanded": self.tree.any_expanded(),
             "rows": shown,
             "rows_total": if total > shown.len() { Some(total) } else { None },
@@ -691,11 +717,13 @@ impl FilesView {
         // A press on another row is the end of an open rename: the field
         // keeps what it has, the way Escape does.
         self.end_rename(cx);
+        // The press that lands on a row has already set the selection, with
+        // its modifiers; a modified release only moves the keyboard there.
+        let modified = std::mem::take(&mut self.modified_press) || additive || range;
         let Some(row) = self.tree.row(ix).cloned() else {
             return;
         };
-        self.selection.click(&self.tree, ix, additive, range);
-        if additive || range {
+        if modified {
             self.focused = Some(row.path);
             window.focus(&self.focus_handle, cx);
             cx.notify();
@@ -714,6 +742,29 @@ impl FilesView {
             self.focused = Some(row.path.clone());
             cx.emit(FilesEvent::Open(row.path));
         }
+    }
+
+    /// A press on a row selects it at once, so Shift and Mod are read from
+    /// the press itself and a press that turns into a drag still selects.
+    fn select_on_press(
+        &mut self,
+        ix: usize,
+        event: &gpui::MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.end_rename(cx);
+        let Some(row) = self.tree.row(ix).cloned() else {
+            return;
+        };
+        self.press_on_row = true;
+        let additive = event.modifiers.control || event.modifiers.platform;
+        self.modified_press = additive || event.modifiers.shift;
+        self.selection
+            .click(&self.tree, ix, additive, event.modifiers.shift);
+        self.focused = Some(row.path);
+        window.focus(&self.focus_handle, cx);
+        cx.notify();
     }
 
     fn open_menu(&mut self, ix: usize, position: Point<Pixels>, cx: &mut Context<Self>) {
@@ -986,6 +1037,16 @@ impl FilesView {
                                 },
                             ))
                         })
+                        .when(!renaming, |d| {
+                            d.on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(
+                                    move |this, event: &gpui::MouseDownEvent, window, cx| {
+                                        this.select_on_press(ix, event, window, cx)
+                                    },
+                                ),
+                            )
+                        })
                         .on_mouse_down(
                             MouseButton::Right,
                             cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
@@ -1212,6 +1273,7 @@ impl Render for FilesView {
             .on_action(cx.listener(Self::leave_tree))
             .on_action(cx.listener(Self::rename_focused))
             .on_action(cx.listener(Self::delete_focused))
+            .on_action(cx.listener(Self::select_all))
             // The list is wrapped so that the space below the last row
             // takes a right-click of its own: `uniform_list` hands an event
             // outside every row straight through, and a row's own handler
@@ -1224,6 +1286,10 @@ impl Render for FilesView {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _, _, cx| {
+                            if std::mem::take(&mut this.press_on_row) {
+                                return;
+                            }
+                            this.modified_press = false;
                             this.selection.clear();
                             cx.notify();
                         }),
