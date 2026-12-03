@@ -1,7 +1,6 @@
 //! Reads the host's shared frame file into a stable BGRA buffer.
 
 use std::fs::File;
-use std::path::Path;
 
 use memmap2::{Mmap, MmapOptions};
 use tft_browser::ipc::{header_from_bytes, FRAME_HEADER_SIZE, FRAME_MAGIC};
@@ -78,7 +77,3 @@ impl FrameReader {
     }
 }
 
-#[allow(dead_code)]
-pub fn exists(path: &Path) -> bool {
-    path.is_file()
-}

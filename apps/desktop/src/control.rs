@@ -271,9 +271,7 @@ impl Ctl<'_> {
                     Some(id) => ws
                         .popout_window(id, cx)
                         .ok_or_else(|| format!("no open popout window {id}")),
-                    None => Ok(ws
-                        .settings_window(cx)
-                        .unwrap_or_else(|| ws.active_window(cx))),
+                    None => Ok(ws.active_window(cx)),
                 })
             })
             .unwrap_or(Ok(main.into()))

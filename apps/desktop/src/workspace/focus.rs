@@ -229,11 +229,6 @@ impl Workspace {
     /// is asked. `files` never comes back: the file tree's rows are
     /// painted without a focus handle, so the keyboard is never in it.
     pub fn focus_name(&self, window: &Window, cx: &App) -> &'static str {
-        // Settings has a window of its own, so its focus is not this
-        // window's to report: that it is up is what the caller is after.
-        if self.settings_up(cx) {
-            return "settings";
-        }
         if window.focused(cx).is_none() {
             return "none";
         }

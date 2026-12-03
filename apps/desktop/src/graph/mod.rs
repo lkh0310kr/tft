@@ -1,6 +1,5 @@
 //! Graph view: notes as nodes, resolved links as edges.
 
-pub mod layout;
 mod timelapse;
 mod view;
 

@@ -2,7 +2,6 @@
 //! Token values come from `crate::design`; this module converts them to
 //! GPUI colours. Paint sites read the surface's own token.
 
-pub mod color;
 pub mod registry;
 
 use std::sync::OnceLock;

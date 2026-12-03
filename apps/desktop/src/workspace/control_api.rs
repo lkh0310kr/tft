@@ -343,14 +343,9 @@ impl Workspace {
 
     fn describe_modal(&self, rows: usize, cx: &App) -> Value {
         let mut modal = Map::new();
-        // Settings is a window rather than a modal, but it is still the
-        // thing in front of the caller, and the socket's contract has said
-        // "settings" here since before it moved out of the workspace.
-        let settings_up = self.settings_up(cx);
         modal.insert(
             "kind".into(),
             json!(match self.overlay.modal {
-                _ if settings_up => "settings",
                 Modal::None => "none",
                 Modal::Switcher => "switcher",
                 Modal::CommandPalette => "command-palette",
@@ -363,10 +358,10 @@ impl Workspace {
             }),
         );
         // The popout it draws in, by id, or null for the vault window (and
-        // with nothing up). Settings is a window of its own.
+        // with nothing up).
         modal.insert(
             "window".into(),
-            json!(self.overlay.window.flatten().filter(|_| !settings_up)),
+            json!(self.overlay.window.flatten()),
         );
         // The four list modals fill these in; with no modal up they stay
         // empty rather than disappearing.
@@ -375,7 +370,6 @@ impl Workspace {
         modal.insert("error".into(), Value::Null);
         modal.insert("rows".into(), Value::Array(Vec::new()));
         let view = match self.overlay.modal {
-            _ if settings_up => Some(self.settings_state.describe(rows, cx)),
             Modal::Switcher => Some(self.switcher.read(cx).describe(rows, cx)),
             Modal::CommandPalette => Some(self.command_palette.read(cx).describe(rows, cx)),
             Modal::Prompt => Some(self.prompt.view.read(cx).describe(rows, cx)),

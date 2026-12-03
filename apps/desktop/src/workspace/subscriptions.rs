@@ -264,8 +264,8 @@ pub(super) fn workspace_subscriptions(
             settings,
             window,
             |this, _, event: &SettingsEvent, _window, cx| match event {
-                SettingsEvent::Close => this.close_settings(cx),
                 SettingsEvent::Changed(change) => this.change_setting(change.as_ref().clone(), cx),
+                SettingsEvent::Close => {}
             },
         ),
         cx.subscribe_in(

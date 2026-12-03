@@ -3,7 +3,7 @@
 //! `.graph` document that opened the view (`graph.json` still seeds a local
 //! graph opened from a note).
 
-use super::layout::{Forces, Layout, LayoutOptions};
+use tft_graph::{Forces, Layout, LayoutOptions};
 use super::timelapse;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::Theme;

@@ -2190,20 +2190,6 @@ impl TerminalView {
         cx.notify();
     }
 
-    /// Calculate terminal dimensions from pixel bounds and cell size.
-    ///
-    /// Helper method to determine how many columns and rows fit in the given bounds.
-    #[allow(dead_code)]
-    fn calculate_dimensions(&self, bounds: Bounds<Pixels>) -> (usize, usize) {
-        let width_f32: f32 = bounds.size.width.into();
-        let height_f32: f32 = bounds.size.height.into();
-        let cell_width_f32: f32 = self.renderer.cell_width.into();
-        let cell_height_f32: f32 = self.renderer.cell_height.into();
-
-        let cols = ((width_f32 / cell_width_f32) as usize).max(1);
-        let rows = ((height_f32 / cell_height_f32) as usize).max(1);
-        (cols, rows)
-    }
 }
 
 /// The URL or path-like token around character `char_ix` in a line, with the
