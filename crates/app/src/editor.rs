@@ -7153,6 +7153,9 @@ struct Prepaint {
     footer: Option<AnyElement>,
     /// Quote bars, code block bands and rules, behind the text.
     decor: Vec<PaintQuad>,
+    /// The find query's matches, over the runs' backgrounds (an inline code
+    /// span's is opaque) and under the text.
+    matches: Vec<PaintQuad>,
     /// The line numbers, when `showLineNumber` is on.
     numbers: Vec<gutter::Number>,
     /// The indentation guides, over the runs' backgrounds (a code block's
@@ -7370,6 +7373,7 @@ impl Element for EditorElement {
             let mut widgets: Vec<WidgetPaint> = Vec::new();
             let mut flair_elements: Vec<AnyElement> = Vec::new();
             let mut decor_quads = Vec::new();
+            let mut match_quads = Vec::new();
             let mut guide_quads = Vec::new();
             let mut selection_quads = Vec::new();
             let mut cursor_quads = Vec::new();
@@ -7855,7 +7859,7 @@ impl Element for EditorElement {
                         };
                         for (r, x0, x1) in shaped.range_boxes(s, e, content_width) {
                             if x1 > x0 {
-                                decor_quads.push(fill(
+                                match_quads.push(fill(
                                     Bounds::new(
                                         point(content_x + x0, y + rh * r as f32),
                                         size(x1 - x0, rh),
@@ -8070,6 +8074,7 @@ impl Element for EditorElement {
                 header,
                 footer,
                 decor: decor_quads,
+                matches: match_quads,
                 numbers,
                 guides: guide_quads,
                 line_height: lh,
@@ -8119,9 +8124,6 @@ impl Element for EditorElement {
                 header.paint(window, cx);
             }
             gutter::paint_numbers(&prepaint.numbers, window, cx);
-            for quad in prepaint.selection.drain(..) {
-                window.paint_quad(quad);
-            }
             // Run backgrounds (code, highlights) are a pass of their own,
             // under the guides.
             for (visible, shaped) in prepaint.lines.iter() {
@@ -8148,6 +8150,15 @@ impl Element for EditorElement {
                     window,
                     cx,
                 );
+            }
+            // Selection and the find query's matches sit over those
+            // backgrounds: an inline code span's is opaque, so painting
+            // them earlier would hide both.
+            for quad in prepaint.selection.drain(..) {
+                window.paint_quad(quad);
+            }
+            for quad in prepaint.matches.drain(..) {
+                window.paint_quad(quad);
             }
             for quad in prepaint.guides.drain(..) {
                 window.paint_quad(quad);
