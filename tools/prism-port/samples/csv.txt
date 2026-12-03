@@ -1,3 +1,0 @@
-id,name,score
-1,"Smith, John",9.5
-2,O'Neil,7

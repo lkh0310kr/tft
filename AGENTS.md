@@ -10,10 +10,6 @@ Rust/GPUI 네이티브 Markdown 지식 베이스입니다. Vault 폴더를 유�
 Specification §2에 없는 항목:
 
 - `docs/` — TFT로 직접 여는 문서 vault.
-- `tools/prism-port` — Prism 1.29에서 `highlight`의 grammar와 corpus를 생성합니다(node). 손으로 고치지 말고
-  스크립트를 고친 뒤 다시 실행합니다.
-- `tools/plugin-spike` — wasmtime vs extism을 측정한 phase 5 runtime spike. Cargo workspace 밖에 있습니다.
-- `tools/writer-gate` — Writer gate baseline/diff. `gate.sh check`, `gate.sh baseline`, `gate.sh status`.
 - `crates/browser` / `crates/cef-host` / `crates/browser-cef` — Desktop Browser pane. Chromium(CEF)은
   GPUI와 분리된 `tft-cef-host` 프로세스에서 돌고, Unix socket + 공유 frame 파일로 통신합니다. Web에는
   Browser가 없습니다. 빌드/패키징 요구사항은 `docs/Browser.md` §8을 따릅니다.

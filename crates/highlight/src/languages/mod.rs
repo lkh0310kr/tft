@@ -1,9 +1,8 @@
 //! The ported Prism grammars, and the names a fence's info string may use.
 //!
 //! `clike`, `data`, `scripting` and `web` were ported by hand; every other
-//! module, and this file, is written by `tools/prism-port/port.js` from
-//! Prism 1.29.0's finished grammars. Re-run the script rather than
-//! editing them.
+//! module, and this file, is generated from Prism 1.29.0's finished
+//! grammars rather than edited by hand.
 
 pub mod apacheconf;
 pub mod arduino;

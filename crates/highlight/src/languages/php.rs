@@ -3,9 +3,8 @@
 //! Ported from Prism 1.29.0's `prism-markup.js`, `prism-markup-templating.js`, `prism-php.js`,
 //! `prism-css.js`, `prism-javascript.js`, `prism-actionscript.js`,
 //! `prism-javadoclike.js`, `prism-phpdoc.js` and `prism-php-extras.js`,
-//! as the grammar stands once all of them have loaded. Written by
-//! `tools/prism-port/port.js`, which walks the finished grammar objects;
-//! change that script and re-run it rather than editing this file.
+//! as the grammar stands once all of them have loaded, generated from the finished
+//! grammar objects; change the generator and re-run it rather than editing this file.
 
 use crate::grammar::{e, p, pa, pai, pf, pi, Grammar, GR, LB};
 

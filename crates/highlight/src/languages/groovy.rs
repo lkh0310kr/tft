@@ -1,9 +1,8 @@
 //! Groovy.
 //!
 //! Ported from Prism 1.29.0's `prism-clike.js` and `prism-groovy.js`,
-//! as the grammar stands once all of them have loaded. Written by
-//! `tools/prism-port/port.js`, which walks the finished grammar objects;
-//! change that script and re-run it rather than editing this file.
+//! as the grammar stands once all of them have loaded, generated from the finished
+//! grammar objects; change the generator and re-run it rather than editing this file.
 
 use crate::grammar::{e, p, pa, pf, pi, Grammar, GR, LB};
 

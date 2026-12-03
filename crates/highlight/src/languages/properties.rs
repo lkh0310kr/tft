@@ -1,8 +1,7 @@
 //! .properties.
 //!
-//! Ported from Prism 1.29.0's `prism-properties.js`. Written by
-//! `tools/prism-port/port.js`, which walks the finished grammar objects;
-//! change that script and re-run it rather than editing this file.
+//! Ported from Prism 1.29.0's `prism-properties.js`, generated from the finished
+//! grammar objects; change the generator and re-run it rather than editing this file.
 
 use crate::grammar::{e, p, pa, Grammar, LB};
 

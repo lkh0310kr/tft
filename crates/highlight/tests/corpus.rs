@@ -7,10 +7,9 @@
 //! nesting and its boundaries at once.
 //!
 //! `tests/corpus/prism-1.29.0.json` is the same thing with Prism itself as
-//! the renderer: `tools/prism-port/port.js` loads Prism the way 기준 앱's
-//! copy is loaded — with that order it reproduces every 기준 앱 sample
-//! above byte for byte — and renders the longer samples in
-//! `tools/prism-port/samples/`, one per ported language. It is what holds
+//! the renderer: Prism is loaded the way 기준 앱's copy is loaded — with
+//! that order it reproduces every 기준 앱 sample above byte for byte — and
+//! renders the longer samples, one per ported language. It is what holds
 //! the languages the 기준 앱 probe has no sample for.
 //!
 //! A language with no grammar yet is listed as unported rather than failed,
