@@ -1349,7 +1349,7 @@ impl<'a> Flow<'a> {
     /// the column at its own size or shrunk to the column's width, its
     /// paths as paths and its text shaped in the export's faces from each
     /// run's anchor. Dashes are drawn solid. A fence that does not lay out
-    /// prints Pele's message in the monospace face in the error colour.
+    /// prints the engine's message in the monospace face in the error colour.
     fn diagram(&mut self, source: &str) {
         let palette = self.ts.palette;
         let mut theme = tft_mermaid::Theme::light();
