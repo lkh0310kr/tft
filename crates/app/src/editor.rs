@@ -15,7 +15,7 @@ use crate::reading::model::{
 use crate::reading::view::{LinkHandler, Renderer, ToggleHandler};
 use crate::reading::view::{PropertiesHost, PropertyAction};
 use crate::reading::view::{TableAction, TableAxis, TableDragView, TableHost, TableSelect};
-use crate::rtl::{rtl_row_origin, rtl_rows, RtlRows};
+use crate::rtl::{ltr_rows, rtl_row_origin, rtl_rows, LtrRows, RtlRows};
 use crate::suggest::{Anchor, SuggestState};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::Theme;
@@ -437,6 +437,8 @@ struct Shaped {
     display: DisplayLine,
     /// The whole line as gpui shaped it: wrapped at the text's width, unwrapped right-to-left.
     line: WrappedLine,
+    /// A list item's rows, with the wrapped ones under its text.
+    ltr: Option<LtrRows>,
     row_height: Pixels,
     /// A right-to-left line's rows, broken and laid out here.
     rtl: Option<RtlRows>,
@@ -444,6 +446,9 @@ struct Shaped {
 
 impl Shaped {
     fn rows(&self) -> usize {
+        if let Some(ltr) = &self.ltr {
+            return ltr.rows.len().max(1);
+        }
         match &self.rtl {
             Some(rtl) => rtl.rows.len().max(1),
             None => self.line.wrap_boundaries().len() + 1,
@@ -458,6 +463,22 @@ impl Shaped {
     /// The boxes display bytes `s..e` cover, as `(row, left, right)`; a middle row runs the
     /// full `width` left-to-right, its own extent right-to-left.
     fn range_boxes(&self, s: usize, e: usize, width: Pixels) -> Vec<(usize, Pixels, Pixels)> {
+        if let Some(ltr) = &self.ltr {
+            let (rs, xs) = ltr.caret(s);
+            let (re, xe) = ltr.caret(e);
+            return (rs..=re)
+                .map(|r| {
+                    let row = &ltr.rows[r];
+                    let x0 = if r == rs { xs } else { ltr.offset(r) };
+                    let x1 = if r == re {
+                        xe
+                    } else {
+                        ltr.offset(r) + row.line.width()
+                    };
+                    (r, x0.min(x1), x0.max(x1))
+                })
+                .collect();
+        }
         if let Some(rtl) = &self.rtl {
             let (rs, re) = (rtl.row_of(s), rtl.row_of(e));
             return (rs..=re)
@@ -489,6 +510,9 @@ impl Shaped {
 
     /// The display byte each wrapped row after the first begins at.
     fn row_starts(&self) -> Vec<usize> {
+        if self.ltr.is_some() {
+            return Vec::new();
+        }
         if let Some(rtl) = &self.rtl {
             return rtl.rows.iter().skip(1).map(|r| r.range.start).collect();
         }
@@ -516,6 +540,9 @@ impl Shaped {
         if self.row_height <= px(0.) {
             return (0, px(0.));
         }
+        if let Some(ltr) = &self.ltr {
+            return ltr.caret(d);
+        }
         if let Some(rtl) = &self.rtl {
             return rtl.caret(d);
         }
@@ -532,6 +559,9 @@ impl Shaped {
     /// The display byte nearest `x` on `row`.
     fn display_index_at(&self, x: Pixels, row: usize) -> usize {
         let row = row.min(self.rows() - 1);
+        if let Some(ltr) = &self.ltr {
+            return ltr.index_at(row, x);
+        }
         if let Some(rtl) = &self.rtl {
             let Some(r) = rtl.rows.get(row) else {
                 return 0;
@@ -2338,6 +2368,7 @@ impl Editor {
             code,
             &self.palette,
             self.line_is_rtl(line),
+            self.live_preview,
         ))
     }
 
@@ -7066,6 +7097,7 @@ fn shape_display(
     code: &[CodeRun],
     p: &Palette,
     rtl: bool,
+    live: bool,
 ) -> Shaped {
     // A code block's lines run left to right whatever their text (Obsidian
     // 1.15.0 kept them `direction: ltr` under a right-to-left `dir`).
@@ -7096,6 +7128,21 @@ fn shape_display(
         .and_then(|lines| lines.into_iter().next())
         .unwrap_or_default();
     let rtl = rtl.then(|| rtl_rows(window, &display.text, &line, &runs, size, wrap_width));
+    let ltr = if live && rtl.is_none() {
+        hanging_marker(&display, spans).and_then(|marker| {
+            ltr_rows(
+                window,
+                &display.text,
+                &line,
+                &runs,
+                size,
+                wrap_width,
+                marker,
+            )
+        })
+    } else {
+        None
+    };
     // A line with a tall inline formula (a fraction, a sum with limits)
     // grows to hold it, the way CodeMirror's line grows around an inline
     // widget; every wrapped row of the line shares the height.
@@ -7118,9 +7165,33 @@ fn shape_display(
     Shaped {
         display,
         line,
+        ltr,
         row_height,
         rtl,
     }
+}
+
+/// The display bytes of a list item's marker, when the line is a list item
+/// that has text after its marker. A task's checkbox is different: the box
+/// is painted from its own placeholder, so a task keeps its wrap as it was.
+fn hanging_marker(display: &DisplayLine, spans: &[HighlightSpan]) -> Option<Range<usize>> {
+    if !display.tasks.is_empty() {
+        return None;
+    }
+    let span = spans
+        .iter()
+        .find(|span| span.kind == HighlightKind::ListMarker)?;
+    let start = display.to_display(span.range.start);
+    let end = display.to_display(span.range.end);
+    if end <= start || end >= display.text.len() {
+        return None;
+    }
+    let before = display.text.get(..start)?;
+    if before.chars().any(|c| c != ' ' && !c.is_whitespace()) {
+        return None;
+    }
+    display.text.get(start..end)?;
+    Some(start..end)
 }
 
 struct EditorElement {
@@ -7527,6 +7598,7 @@ impl Element for EditorElement {
                             &[],
                             &palette,
                             false,
+                            false,
                         )
                     });
                     let indent = prefix
@@ -7667,6 +7739,7 @@ impl Element for EditorElement {
                     code,
                     &palette,
                     editor.line_is_rtl(line),
+                    live,
                 );
                 let rows = shaped.rows();
                 let rh = shaped.row_height;
@@ -7992,6 +8065,7 @@ impl Element for EditorElement {
                             .unwrap_or(&[]),
                         &palette,
                         editor.line_is_rtl(cursor_line_ix),
+                        live,
                     ))
                 });
             // The caret is in the inline title while that is open, and a
@@ -8142,6 +8216,23 @@ impl Element for EditorElement {
                     }
                     continue;
                 }
+                if let Some(ltr) = &shaped.ltr {
+                    for (r, row) in ltr.rows.iter().enumerate() {
+                        let at = point(
+                            origin.x + ltr.offset(r),
+                            origin.y + visible.row_height * r as f32,
+                        );
+                        let _ = row.line.paint_background(
+                            at,
+                            visible.row_height,
+                            TextAlign::Left,
+                            None,
+                            window,
+                            cx,
+                        );
+                    }
+                    continue;
+                }
                 let _ = shaped.line.paint_background(
                     origin,
                     visible.row_height,
@@ -8165,8 +8256,8 @@ impl Element for EditorElement {
             }
             for (visible, shaped) in prepaint.lines.iter() {
                 let origin = point(content_x, bounds.origin.y + visible.top);
-                match &shaped.rtl {
-                    Some(rtl) => {
+                match (&shaped.rtl, &shaped.ltr) {
+                    (Some(rtl), _) => {
                         for (r, row) in rtl.rows.iter().enumerate() {
                             let at = rtl_row_origin(origin, rtl, r, visible.row_height);
                             let _ = row.line.paint(
@@ -8179,7 +8270,23 @@ impl Element for EditorElement {
                             );
                         }
                     }
-                    None => {
+                    (None, Some(ltr)) => {
+                        for (r, row) in ltr.rows.iter().enumerate() {
+                            let at = point(
+                                origin.x + ltr.offset(r),
+                                origin.y + visible.row_height * r as f32,
+                            );
+                            let _ = row.line.paint(
+                                at,
+                                visible.row_height,
+                                TextAlign::Left,
+                                None,
+                                window,
+                                cx,
+                            );
+                        }
+                    }
+                    (None, None) => {
                         let _ = shaped.line.paint(
                             origin,
                             visible.row_height,

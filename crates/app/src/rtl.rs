@@ -113,6 +113,160 @@ pub fn rtl_rows(
     RtlRows { align, rows }
 }
 
+/// A list item's rows: the first at the line's edge, the wrapped ones under
+/// the text, past the marker.
+pub struct LtrRows {
+    /// The wrapped rows' left edge from the line's own edge.
+    pub indent: Pixels,
+    pub rows: Vec<LtrRow>,
+}
+
+pub struct LtrRow {
+    /// The bytes of the line the row holds.
+    pub range: Range<usize>,
+    pub line: ShapedLine,
+    /// Each glyph's absolute byte in the line and x from the row's start.
+    xs: Vec<(usize, f32)>,
+}
+
+impl LtrRows {
+    /// The left edge of row `r`, from the text's left edge.
+    pub fn offset(&self, r: usize) -> Pixels {
+        if r == 0 {
+            px(0.)
+        } else {
+            self.indent
+        }
+    }
+
+    /// The row byte `d` is on: the last row starting at or before it.
+    pub fn row_of(&self, d: usize) -> usize {
+        self.rows
+            .iter()
+            .rposition(|row| row.range.start <= d)
+            .unwrap_or(0)
+    }
+
+    /// The row and x of the caret before display byte `d`.
+    pub fn caret(&self, d: usize) -> (usize, Pixels) {
+        let r = self.row_of(d);
+        let row = &self.rows[r];
+        (r, self.offset(r) + row.x_of(d))
+    }
+
+    /// The display byte nearest `x` on `row`.
+    pub fn index_at(&self, r: usize, x: Pixels) -> usize {
+        let row = &self.rows[r];
+        let x = f32::from(x - self.offset(r)).max(0.);
+        let mut at = row.range.start;
+        for &(byte, gx) in &row.xs {
+            if gx > x {
+                return at;
+            }
+            at = byte;
+        }
+        row.range.end
+    }
+}
+
+impl LtrRow {
+    /// The x of display byte `d` from the row's start.
+    pub fn x_of(&self, d: usize) -> Pixels {
+        self.xs
+            .iter()
+            .find(|(byte, _)| *byte >= d)
+            .map_or(self.line.width(), |(_, x)| px(*x))
+    }
+}
+
+/// Breaks a left-to-right line into rows for a hanging indent: the first row
+/// runs to `wrap_width`, the rows after it to `wrap_width - indent` and from
+/// `indent`. `marker` is the display bytes of the list marker; the indent is
+/// the distance from the line's edge to the first glyph after it.
+pub fn ltr_rows(
+    window: &mut Window,
+    text: &str,
+    line: &WrappedLine,
+    runs: &[TextRun],
+    size: Pixels,
+    wrap_width: Option<Pixels>,
+    marker: Range<usize>,
+) -> Option<LtrRows> {
+    let width = wrap_width?;
+    let layout = &line.unwrapped_layout;
+    let placed = glyphs(layout);
+    let x_at = |byte: usize| {
+        placed
+            .iter()
+            .find(|(b, _)| *b >= byte)
+            .map_or(f32::from(layout.width), |(_, x)| *x)
+    };
+    let after = text.get(marker.end..)?;
+    let first = marker.end + after.find(|c: char| c != ' ' && !c.is_whitespace())?;
+    let indent = px(x_at(first));
+    if indent <= px(0.) {
+        return None;
+    }
+    let mut ranges: Vec<Range<usize>> = Vec::new();
+    let mut start = 0;
+    let mut limit = width;
+    let mut row_x = x_at(0);
+    loop {
+        let mut end = text.len();
+        let mut candidate: Option<usize> = None;
+        for (ix, &(byte, x)) in placed.iter().enumerate() {
+            if byte < start {
+                continue;
+            }
+            if text[byte..].starts_with(' ') {
+                if let Some(next) = placed[ix + 1..]
+                    .iter()
+                    .find(|(b, _)| !text[*b..].starts_with(' '))
+                    .map(|(b, _)| *b)
+                {
+                    if next > start {
+                        candidate = Some(next);
+                    }
+                }
+                continue;
+            }
+            if x - row_x > f32::from(limit) && byte > start {
+                end = candidate.unwrap_or(byte);
+                break;
+            }
+        }
+        ranges.push(start..end);
+        if end >= text.len() {
+            break;
+        }
+        start = end;
+        limit = width - indent;
+        row_x = x_at(start);
+    }
+    let rows = ranges
+        .into_iter()
+        .map(|range| {
+            let row_text = &text[range.clone()];
+            let shaped = window.text_system().shape_line(
+                SharedString::from(row_text.to_string()),
+                size,
+                &slice_runs(runs, range.clone()),
+                None,
+            );
+            let xs = glyphs(&shaped)
+                .into_iter()
+                .map(|(byte, x)| (range.start + byte, x))
+                .collect();
+            LtrRow {
+                range,
+                line: shaped,
+                xs,
+            }
+        })
+        .collect();
+    Some(LtrRows { indent, rows })
+}
+
 /// Where row `r` of a right-to-left line whose top-left is `origin` is
 /// painted: right-aligned, `row_height` per row down.
 pub fn rtl_row_origin(
