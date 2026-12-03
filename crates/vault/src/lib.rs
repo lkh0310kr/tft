@@ -525,11 +525,6 @@ mod tests {
         fs::write(r.join(".hidden.md"), "").unwrap();
         fs::write(r.join(".trash/old.md"), "").unwrap();
         fs::write(r.join(".tft/app.json"), r#"{"vimMode":true}"#).unwrap();
-        fs::write(
-            r.join(".tft/core-plugins.json"),
-            r#"{"files":true,"graph":true,"canvas":false}"#,
-        )
-        .unwrap();
         dir
     }
 

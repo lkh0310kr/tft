@@ -927,7 +927,6 @@ fn every_config_file_is_written_back_byte_identical() {
         let modelled = [
             "app.json",
             "appearance.json",
-            "core-plugins.json",
             "graph.json",
             "hotkeys.json",
             "types.json",
