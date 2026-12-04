@@ -142,22 +142,6 @@ pub fn linked_note_opens_new_tab(
         || (active_tab_pinned && active_path != Some(target_path))
 }
 
-/// Chooses the position a document view stores in workspace history: editing
-/// views store the caret/selection start. Graph tabs use the document mode
-/// they had before opening Graph.
-pub fn document_history_state(
-    mode: PaneKind,
-    mode_before_graph: Option<PaneKind>,
-    selection_start: usize,
-) -> (PaneKind, usize) {
-    let document_mode = if mode == PaneKind::GRAPH {
-        mode_before_graph.unwrap_or(PaneKind::EDITOR)
-    } else {
-        mode
-    };
-    (document_mode, selection_start)
-}
-
 /// Resolves a wikilink heading or block subpath to the start offset shared by
 /// Desktop and Web. Heading comparison uses the same Markdown parser as the
 /// editor and strips inline markup before matching.
@@ -995,7 +979,6 @@ pub struct TabGroup {
     pub id: u64,
     pub tabs: Vec<Tab>,
     pub active_tab: usize,
-    pub mode_before_graph: PaneKind,
     pub detached: Option<String>,
     pub node: Map<String, Value>,
 }
@@ -1006,7 +989,6 @@ impl TabGroup {
             id,
             tabs: vec![Tab::empty(mode)],
             active_tab: 0,
-            mode_before_graph: PaneKind::EDITOR,
             detached: None,
             node: Map::new(),
         }

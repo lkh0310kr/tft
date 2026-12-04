@@ -163,22 +163,15 @@ fn show_trash_names_the_missing_folder_in_curly_quotes() {
 
 /// Focus on last note is offered while any tab is a note: an empty tab
 /// and a canvas alone do not count, nor do an image, a PDF, a base or a
-/// tab showing the graph.
+/// graph file.
 #[test]
 fn focus_on_last_note_is_offered_only_with_a_markdown_leaf() {
+    assert!(!any_markdown_leaf([None, Some("Board.canvas")].into_iter()));
     assert!(!any_markdown_leaf(
-        [(None, false), (Some("Board.canvas"), false)].into_iter()
-    ));
-    assert!(!any_markdown_leaf(
-        [
-            (Some("img/pic.png"), false),
-            (Some("Paper.pdf"), false),
-            (Some("Note.md"), true),
-        ]
-        .into_iter()
+        [Some("img/pic.png"), Some("Paper.pdf"), Some("Graph.graph"),].into_iter()
     ));
     assert!(any_markdown_leaf(
-        [(Some("Board.canvas"), false), (Some("Note A.md"), false)].into_iter()
+        [Some("Board.canvas"), Some("Note A.md")].into_iter()
     ));
     assert!(!any_markdown_leaf(std::iter::empty()));
 }
@@ -1466,9 +1459,14 @@ fn the_main_area_paints_no_editor_without_a_file_behind_it() {
     assert_eq!(
         Workspace::main_view_for(PaneKind::GRAPH, None, false, false, false),
         PaneKind::GRAPH,
-        "the graph needs no file"
+        "a pathless graph tab"
     );
     let mode = PaneKind::EDITOR;
+    assert_eq!(
+        Workspace::main_view_for(mode, Some("Graph.graph"), false, false, false),
+        PaneKind::GRAPH,
+        "{mode:?} over a .graph file"
+    );
     assert_eq!(
         Workspace::main_view_for(mode, Some("doc.canvas"), false, true, false),
         PaneKind::CANVAS,

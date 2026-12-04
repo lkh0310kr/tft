@@ -932,24 +932,21 @@ impl Workspace {
 
     /// Whether any tab of any group, popouts included, is a Markdown leaf.
     fn has_markdown_leaf(&self) -> bool {
-        let live = std::iter::once((
-            self.active_group_state.current.as_deref(),
-            self.active_group_state.mode == PaneKind::GRAPH,
-        ));
+        let live = std::iter::once(self.active_group_state.current.as_deref());
         let mine = self
             .active_group_state
             .tabs
             .iter()
             .enumerate()
             .filter(|(ix, _)| *ix != self.active_group_state.active_tab)
-            .map(|(_, t)| (t.path.as_deref(), t.mode == PaneKind::GRAPH));
+            .map(|(_, t)| t.path.as_deref());
         let others = self
             .groups
             .iter()
             .enumerate()
             .filter(|(ix, _)| *ix != self.active_group)
             .flat_map(|(_, g)| g.state.tabs.iter())
-            .map(|t| (t.path.as_deref(), t.mode == PaneKind::GRAPH));
+            .map(|t| t.path.as_deref());
         any_markdown_leaf(live.chain(mine).chain(others))
     }
 
@@ -1071,14 +1068,9 @@ pub(super) fn missing_file_notice(absolute: &str) -> String {
 }
 
 /// Whether any of `leaves` is a Markdown leaf, which is what
-/// `editor:focus` ("Focus on last note") is offered on: each is a tab's file
-/// and whether the tab shows the graph instead. A canvas, a base, a PDF,
-/// an image or an empty tab is not one (Obsidian 1.15.0: with an empty tab
-/// and a canvas only, the palette did not list it).
-pub(super) fn any_markdown_leaf<'a>(
-    mut leaves: impl Iterator<Item = (Option<&'a str>, bool)>,
-) -> bool {
-    leaves.any(|(path, graph)| {
-        !graph && path.is_some_and(|p| FileKind::from_path(p) == FileKind::Markdown)
-    })
+/// `editor:focus` ("Focus on last note") is offered on. A canvas, a base, a
+/// PDF, a graph, an image or an empty tab is not one (Obsidian 1.15.0: with
+/// an empty tab and a canvas only, the palette did not list it).
+pub(super) fn any_markdown_leaf<'a>(mut leaves: impl Iterator<Item = Option<&'a str>>) -> bool {
+    leaves.any(|path| path.is_some_and(|p| FileKind::from_path(p) == FileKind::Markdown))
 }

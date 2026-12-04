@@ -55,8 +55,8 @@ impl Workspace {
     /// The items [`Workspace::leaf_status_items`] gives the open leaf.
     pub fn leaf_status_items(&self, cx: &App) -> Vec<String> {
         if matches!(
-            self.active_group_state.mode,
-            PaneKind::SEARCH | PaneKind::TERMINAL
+            self.main_view(cx),
+            PaneKind::SEARCH | PaneKind::TERMINAL | PaneKind::GRAPH
         ) {
             return Vec::new();
         }
@@ -97,22 +97,12 @@ impl Workspace {
 
     /// The group whose area a singleton pane paints in: the active one
     /// while it shows the pane, else the first that does.
-    fn pane_group(&self, kind: PaneKind) -> Option<u64> {
-        let mode = kind;
-        if self.active_group_state.mode == mode {
-            return Some(self.active_group_id());
-        }
+    fn pane_group(&self, kind: PaneKind, cx: &App) -> Option<u64> {
         let mut order = Vec::new();
         self.layout_tree.groups(&mut order);
         order.into_iter().find(|id| {
-            self.group_ix(*id).is_some_and(|ix| {
-                let group = &self.groups[ix];
-                group
-                    .state
-                    .tabs
-                    .get(group.state.active_tab)
-                    .is_some_and(|tab| tab.mode == mode)
-            })
+            self.group_ix(*id)
+                .is_some_and(|ix| self.group_main_view(&self.group_view(ix), cx) == kind)
         })
     }
 
@@ -163,9 +153,11 @@ impl Workspace {
         canvas: bool,
         pdf: bool,
     ) -> PaneKind {
-        let media = current.is_some_and(|path| shown_as_embed(FileKind::from_path(path)));
+        let kind = current.map(FileKind::from_path);
+        let media = kind.is_some_and(shown_as_embed);
         match mode {
             PaneKind::GRAPH | PaneKind::SEARCH | PaneKind::TERMINAL | PaneKind::BROWSER => mode,
+            _ if kind == Some(FileKind::Graph) => PaneKind::GRAPH,
             _ if canvas => PaneKind::CANVAS,
             _ if pdf => PaneKind::PDF,
             // An image has no source to edit, so it reads the same in every mode.
@@ -173,6 +165,16 @@ impl Workspace {
             PaneKind::EDITOR if has_buffer => PaneKind::EDITOR,
             _ => PaneKind::EMPTY,
         }
+    }
+
+    /// What one group paints. The active group reads its live views; a
+    /// stashed group reads the entities it kept.
+    pub(super) fn group_main_view(&self, view: &GroupView, cx: &App) -> PaneKind {
+        let has_buffer = !view.editor.read(cx).name.is_empty();
+        let canvas =
+            view.current.is_some() && view.canvas.read(cx).path() == view.current.as_deref();
+        let pdf = view.current.is_some() && view.pdf.read(cx).path() == view.current.as_deref();
+        Self::main_view_for(view.mode, view.current.as_deref(), has_buffer, canvas, pdf)
     }
 
     /// What one group's rendering reads: live fields for the active group, stashed for others.
@@ -442,11 +444,7 @@ impl Workspace {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
-        let has_buffer = !view.editor.read(cx).name.is_empty();
-        let canvas =
-            view.current.is_some() && view.canvas.read(cx).path() == view.current.as_deref();
-        let pdf = view.current.is_some() && view.pdf.read(cx).path() == view.current.as_deref();
-        let kind = Self::main_view_for(view.mode, view.current.as_deref(), has_buffer, canvas, pdf);
+        let kind = self.group_main_view(view, cx);
         // The one view of a tool pane paints in one group; a second group says
         // where it is instead of mounting the same view twice.
         let elsewhere = match kind {
@@ -454,7 +452,7 @@ impl Workspace {
             PaneKind::SEARCH => "Search is open in another pane",
             _ => "",
         };
-        if !elsewhere.is_empty() && self.pane_group(kind) != Some(view.id) {
+        if !elsewhere.is_empty() && self.pane_group(kind, cx) != Some(view.id) {
             return Self::render_notice(elsewhere, theme);
         }
         match kind {

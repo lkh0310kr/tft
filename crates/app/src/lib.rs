@@ -69,13 +69,13 @@ pub use tft_domain::{
     NodeId, NodeKind, RenameError, ScannedNode, VaultData, VaultEvent, VaultNode,
 };
 pub use workspace::{
-    current_history_entry_mut, cycle_tab_index, document_history_state, history_step,
-    insert_tab_at_boundary, normalized_split_position, place_new_tab, push_history_entry,
-    selection_step, split_dimensions_at, subpath_offset, tab_close_action_available,
-    tab_close_action_keeps, transfer_tab_between_strips, update_history_entry_state,
-    ClosedTabHistory, FileOperationRequest, HistoryDirection, HistoryEntry, Layout, PaneKind,
-    PaneScope, SidebarTab, SplitDirection, Tab, TabCloseAction, TabDragSource, TabGroup,
-    TabTransferOutcome, WorkspaceModel, WorkspaceSidebarState,
+    current_history_entry_mut, cycle_tab_index, history_step, insert_tab_at_boundary,
+    normalized_split_position, place_new_tab, push_history_entry, selection_step,
+    split_dimensions_at, subpath_offset, tab_close_action_available, tab_close_action_keeps,
+    transfer_tab_between_strips, update_history_entry_state, ClosedTabHistory,
+    FileOperationRequest, HistoryDirection, HistoryEntry, Layout, PaneKind, PaneScope, SidebarTab,
+    SplitDirection, Tab, TabCloseAction, TabDragSource, TabGroup, TabTransferOutcome,
+    WorkspaceModel, WorkspaceSidebarState,
 };
 
 pub use tft_cache as cache;

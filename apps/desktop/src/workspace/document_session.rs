@@ -37,9 +37,6 @@ impl Workspace {
             return;
         }
         self.reset_preview(cx);
-        if mode == PaneKind::GRAPH && self.active_group_state.mode != PaneKind::GRAPH {
-            self.active_group_state.mode_before_graph = self.active_group_state.mode;
-        }
         // The history entry tracks the current state, so navigating away and back restores the mode.
         self.record_history_state(cx);
         if !mode.is_editing() && self.active_group_state.mode.is_editing() {
@@ -152,15 +149,14 @@ impl Workspace {
         ) {
             self.new_tab(cx);
         }
-        // The graph is a toggle, not a place a note can open in: a note
-        // asked for from anywhere shows the note.
-        if self.active_group_state.mode == PaneKind::GRAPH {
-            self.active_group_state.mode = self.active_group_state.mode_before_graph;
-        }
-        // Search is a view a tab shows, not a mode a note can open in. The
+        // Search is a view a tab shows, not a place a note can open in. The
         // quick switcher runs while the search tab is active; the note must
-        // replace the search view instead of opening underneath it.
-        if self.active_group_state.mode == PaneKind::SEARCH {
+        // replace the search view instead of opening underneath it. A graph
+        // restored from an old layout with no file behaves the same way.
+        if matches!(
+            self.active_group_state.mode,
+            PaneKind::SEARCH | PaneKind::GRAPH
+        ) {
             self.active_group_state.mode = self.default_mode();
         }
         if self.active_group_state.current.as_deref() != Some(path.as_str()) {
@@ -228,9 +224,6 @@ impl Workspace {
         ) else {
             return;
         };
-        if self.active_group_state.mode == PaneKind::GRAPH {
-            self.active_group_state.mode = self.active_group_state.mode_before_graph;
-        }
         self.flush_save(cx);
         // Obsidian's history carries the view state, so back/forward restore the note's mode too.
         self.active_group_state.mode = entry.mode;
@@ -247,9 +240,8 @@ impl Workspace {
         let Some(current) = self.active_group_state.current.clone() else {
             return;
         };
-        let (mode, offset) = tft_app::document_history_state(
+        let (mode, offset) = (
             self.active_group_state.mode,
-            Some(self.active_group_state.mode_before_graph),
             self.active_editor().read(cx).selection().start,
         );
         update_history_entry_state(

@@ -19,6 +19,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> gpui::Div {
         let id = view.id;
+        let kind = self.group_main_view(view, cx);
         // The leaf's name, the same string its tab carries: "New tab" with nothing open.
         let title = view
             .tabs
@@ -62,10 +63,10 @@ impl Workspace {
                 })
                 .child(self.render_title(view, title.clone(), title_color, theme, cx)),
             crate::ui::workspace_view_header_tools(("document-header-tools", id)).child(
-                if matches!(view.mode, PaneKind::TERMINAL | PaneKind::BROWSER) {
+                if matches!(kind, PaneKind::TERMINAL | PaneKind::BROWSER) {
                     // A terminal or browser is not a note: no graph and no mode switch.
                     div()
-                } else if view.mode == PaneKind::GRAPH {
+                } else if kind == PaneKind::GRAPH {
                     // The radial tree is a second engine for a graph document,
                     // not a graph a note can switch into.
                     div().flex().flex_row().gap(px(2.)).child(

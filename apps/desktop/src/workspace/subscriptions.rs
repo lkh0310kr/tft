@@ -351,11 +351,6 @@ impl Workspace {
     ) {
         match event {
             PaneEvent::OpenPath { path, offset } => match kind {
-                PaneKind::GRAPH => {
-                    let back = self.active_group_state.mode_before_graph;
-                    self.set_mode(back, window, cx);
-                    self.open_file(path.clone(), None, cx);
-                }
                 PaneKind::SEARCH => {
                     let existing = self.active_group_state.tabs.iter().position(|tab| {
                         tab.path
@@ -371,7 +366,7 @@ impl Workspace {
                         self.reveal_offset(*offset, cx);
                     }
                 }
-                _ => {}
+                _ => self.open_file(path.clone(), None, cx),
             },
             PaneEvent::Hover(Some(hover)) if kind == PaneKind::GRAPH => {
                 let where_ = self.window_of_group(self.groups[self.active_group].state.id);

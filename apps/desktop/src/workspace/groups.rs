@@ -84,7 +84,6 @@ impl GroupRegistryState {
 /// Live state for the active group. `groups[active_group].state` is its stashed
 /// model snapshot; this value remains authoritative while that group is active.
 pub(super) struct ActiveGroupState {
-    pub(super) mode_before_graph: PaneKind,
     pub(super) mode: PaneKind,
     pub(super) current: Option<String>,
     pub(super) detached: Option<SharedString>,
@@ -97,7 +96,6 @@ pub(super) struct ActiveGroupState {
 impl ActiveGroupState {
     pub(super) fn new(mode: PaneKind) -> Self {
         Self {
-            mode_before_graph: mode,
             mode,
             current: None,
             detached: None,
@@ -258,9 +256,6 @@ impl Workspace {
         };
         self.active_group_state.history = tab.history;
         self.active_group_state.history_ix = tab.history_ix;
-        if tab.mode == PaneKind::GRAPH && self.active_group_state.mode != PaneKind::GRAPH {
-            self.active_group_state.mode_before_graph = self.active_group_state.mode;
-        }
         self.active_group_state.mode = tab.mode;
         if tab.mode == PaneKind::TERMINAL {
             self.ensure_terminal_for_active(cx);
@@ -631,7 +626,6 @@ impl Workspace {
         let group = &mut self.groups[ix];
         group.state.tabs = self.active_group_state.tabs.clone();
         group.state.active_tab = self.active_group_state.active_tab;
-        group.state.mode_before_graph = self.active_group_state.mode_before_graph;
         group.state.detached = self
             .active_group_state
             .detached
@@ -651,7 +645,6 @@ impl Workspace {
             .state
             .active_tab
             .min(self.active_group_state.tabs.len().saturating_sub(1));
-        self.active_group_state.mode_before_graph = group.state.mode_before_graph;
         self.active_group_state.detached = group.state.detached.clone().map(Into::into);
         let tab = self
             .active_group_state
@@ -758,16 +751,9 @@ impl Workspace {
         self.flush_save(cx);
         self.stash_active_group(cx);
         let from = self.active_group_id();
-        let (mut tab, mode_before_graph) = match path {
-            None => (
-                self.active_group_state.copy_of_active_tab(),
-                self.active_group_state.mode_before_graph,
-            ),
-            Some(path) => {
-                let tab = self.fresh_tab(path);
-                let mode = tab.mode;
-                (tab, mode)
-            }
+        let mut tab = match path {
+            None => self.active_group_state.copy_of_active_tab(),
+            Some(path) => self.fresh_tab(path),
         };
         if tab.mode == PaneKind::TERMINAL {
             tab.view_state = Some(self.terminal.new_view_state());
@@ -779,7 +765,6 @@ impl Workspace {
         };
         self.groups[ix].state.tabs = vec![tab];
         self.groups[ix].state.active_tab = 0;
-        self.groups[ix].state.mode_before_graph = mode_before_graph;
         self.load_group(ix, cx);
         // The new group's views are empty: put the note in them.
         if let (Some(path), Some(state)) = (

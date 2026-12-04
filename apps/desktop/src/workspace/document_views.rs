@@ -171,7 +171,6 @@ impl Workspace {
                 Ok(text) => {
                     self.active_reading().update(cx, |r, cx| r.clear_note(cx));
                     self.release_buffer(cx);
-                    self.active_group_state.mode = PaneKind::GRAPH;
                     if let Some(document) = self.panes.document(PaneKind::GRAPH) {
                         document.open_document(path.to_string(), &text, cx);
                     }
