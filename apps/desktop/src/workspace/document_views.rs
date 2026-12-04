@@ -205,9 +205,8 @@ impl Workspace {
                     return;
                 };
                 self.panes.ensure_tab(PaneKind::PREVIEW, id, cx);
-                let vault = crate::workspace::VaultHandle(state.clone());
                 let host = PaneHost {
-                    vault: Some(&vault),
+                    vault: Some(state),
                     requests: None,
                 };
                 self.panes

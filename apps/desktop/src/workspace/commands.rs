@@ -435,12 +435,11 @@ impl Workspace {
                 return;
             }
             match route {
-                tft_plugin_api::CommandRun::Shell(run) => {
-                    let mut host = self.shell(window, cx);
-                    run(&mut host);
+                crate::plugin::CommandRun::Shell(run) => {
+                    run(self, window, cx);
                     return;
                 }
-                tft_plugin_api::CommandRun::Pane(kind) => {
+                crate::plugin::CommandRun::Pane(kind) => {
                     if let Some(requests) = self.panes.command_for(kind, id, window, cx) {
                         self.apply_pane_requests(requests, window, cx);
                         return;
@@ -1017,6 +1016,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.open_search_view(window, cx);
+    }
+
+    pub(crate) fn open_search_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let query = self.panes.query(PaneKind::SEARCH, cx);
         self.show_search(query.as_deref().unwrap_or(""), Some(window), cx);
     }

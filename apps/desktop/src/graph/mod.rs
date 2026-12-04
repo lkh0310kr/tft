@@ -9,20 +9,17 @@ use pane::{GraphPane, GraphPaneInstance};
 pub(crate) use source::GraphSource;
 pub(crate) use view::bind_keys;
 
+use crate::plugin::{CommandContribution, CommandRun, PaneContribution, Plugin, PluginManifest};
 use gpui::AppContext;
-use tft_plugin_api::{PaneContribution, Plugin, PluginManifest, ShellHost};
 
-use crate::pane::{PaneFactory, PaneHeader, PaneKind, PaneLeaf, PaneScope, PaneSpec};
+use crate::pane::{PaneHeader, PaneKind, PaneLeaf, PaneScope, PaneSpec};
 
-fn open_graph(host: &mut dyn ShellHost) {
-    let mut document = tft_graph::GraphDocument::default();
-    // The folder scope lives in Display; a new graph opens with that
-    // section showing so the choice is not hidden.
-    document
-        .config
-        .extra
-        .insert("collapse-display".into(), serde_json::json!(false));
-    host.open_or_create_document("", "Graph", "graph", &document.to_json());
+fn open_graph(
+    workspace: &mut crate::workspace::Workspace,
+    window: &mut gpui::Window,
+    cx: &mut gpui::Context<crate::workspace::Workspace>,
+) {
+    workspace.open_graph_view(window, cx);
 }
 
 fn create_pane(cx: &mut gpui::App) -> Option<Box<dyn crate::pane::PaneInstance>> {
@@ -30,7 +27,7 @@ fn create_pane(cx: &mut gpui::App) -> Option<Box<dyn crate::pane::PaneInstance>>
     Some(Box::new(GraphPaneInstance::new(view, cx)))
 }
 
-pub(crate) const PLUGIN: Plugin<PaneFactory> = Plugin {
+pub(crate) const PLUGIN: Plugin = Plugin {
     id: "graph",
     manifest: PluginManifest {
         panes: &[PaneContribution {
@@ -40,9 +37,9 @@ pub(crate) const PLUGIN: Plugin<PaneFactory> = Plugin {
                 .header(PaneHeader::GraphEngine),
             factory: Some(create_pane),
         }],
-        commands: &[tft_plugin_api::CommandContribution {
+        commands: &[CommandContribution {
             id: "graph:open",
-            run: tft_plugin_api::CommandRun::Shell(open_graph),
+            run: CommandRun::Shell(open_graph),
         }],
     },
 };

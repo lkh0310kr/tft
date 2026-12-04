@@ -72,20 +72,15 @@ impl PaneInstance for GraphPaneInstance {
     }
 
     fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App) {
-        let Some(handle) = host.vault.and_then(|vault| {
-            vault
-                .as_any()
-                .downcast_ref::<crate::workspace::VaultHandle>()
-        }) else {
+        let Some(state) = host.vault else {
             return;
         };
-        let state = handle.0.clone();
         // The pane owns its document: read it from the vault rather than
         // requiring every pane's host to carry a graph-specific string.
         let document =
             PaneDocument::path(self, cx).and_then(|path| state.vault().read_text(&path).ok());
         self.pane.update(cx, |pane, cx| {
-            pane.set_state(state.clone(), state, document.as_deref(), cx)
+            pane.set_state(state.clone(), state.clone(), document.as_deref(), cx)
         });
     }
 

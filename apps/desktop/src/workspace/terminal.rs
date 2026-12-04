@@ -6,27 +6,27 @@ use tft_app::{place_new_tab, Tab};
 use tft_terminal::{ColorPalette, TerminalConfig, TerminalLink, TerminalSession, TerminalTitle};
 
 use super::Workspace;
-use crate::pane::{PaneFactory, PaneHost, PaneInstance, PaneKind, PaneScope, PaneSpec};
+use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneScope, PaneSpec};
+use crate::plugin::{CommandContribution, CommandRun, PaneContribution, Plugin, PluginManifest};
 use crate::theme::Theme;
-use tft_plugin_api::{PaneContribution, Plugin, PluginManifest, ShellHost};
 
-fn open_terminal(host: &mut dyn ShellHost) {
-    host.open_pane(PaneKind::TERMINAL);
+fn open_terminal(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    workspace.open_terminal(window, cx);
 }
 
-fn toggle_terminal(host: &mut dyn ShellHost) {
-    host.toggle_pane(PaneKind::TERMINAL);
+fn toggle_terminal(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    workspace.toggle_terminal(window, cx);
 }
 
-fn close_terminal(host: &mut dyn ShellHost) {
-    host.close_pane(PaneKind::TERMINAL);
+fn close_terminal(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    workspace.close_terminal(window, cx);
 }
 
-fn rename_terminal(host: &mut dyn ShellHost) {
-    host.rename_pane(PaneKind::TERMINAL);
+fn rename_terminal(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    workspace.start_rename_terminal(window, cx);
 }
 
-pub(super) const PLUGIN: Plugin<PaneFactory> = Plugin {
+pub(super) const PLUGIN: Plugin = Plugin {
     id: "terminal",
     manifest: PluginManifest {
         panes: &[PaneContribution {
@@ -37,25 +37,25 @@ pub(super) const PLUGIN: Plugin<PaneFactory> = Plugin {
             factory: None,
         }],
         commands: &[
-            tft_plugin_api::CommandContribution {
+            CommandContribution {
                 id: "terminal:open",
-                run: tft_plugin_api::CommandRun::Shell(open_terminal),
+                run: CommandRun::Shell(open_terminal),
             },
-            tft_plugin_api::CommandContribution {
+            CommandContribution {
                 id: "terminal:new",
-                run: tft_plugin_api::CommandRun::Shell(open_terminal),
+                run: CommandRun::Shell(open_terminal),
             },
-            tft_plugin_api::CommandContribution {
+            CommandContribution {
                 id: "terminal:toggle",
-                run: tft_plugin_api::CommandRun::Shell(toggle_terminal),
+                run: CommandRun::Shell(toggle_terminal),
             },
-            tft_plugin_api::CommandContribution {
+            CommandContribution {
                 id: "terminal:close",
-                run: tft_plugin_api::CommandRun::Shell(close_terminal),
+                run: CommandRun::Shell(close_terminal),
             },
-            tft_plugin_api::CommandContribution {
+            CommandContribution {
                 id: "terminal:rename",
-                run: tft_plugin_api::CommandRun::Shell(rename_terminal),
+                run: CommandRun::Shell(rename_terminal),
             },
         ],
     },

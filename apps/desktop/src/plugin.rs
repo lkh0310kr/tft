@@ -6,12 +6,23 @@
 
 use std::collections::HashMap;
 
-use gpui::App;
+use gpui::{App, Context, Window};
 use tft_app::Tab;
 use tft_formats::FileKind;
-use tft_plugin_api::{CommandRun, PaneKind, Plugin, PluginManifest};
+use tft_plugin_api::PaneKind;
 
 use crate::pane::{PaneFactory, PaneRegistry, PaneScope};
+use crate::workspace::Workspace;
+
+/// A command the shell host runs.
+pub type ShellCommand = fn(&mut Workspace, &mut Window, &mut Context<Workspace>);
+
+/// The host's concrete plugin types.
+pub type Plugin = tft_plugin_api::Plugin<PaneFactory, ShellCommand>;
+pub type PluginManifest = tft_plugin_api::PluginManifest<PaneFactory, ShellCommand>;
+pub type PaneContribution = tft_plugin_api::PaneContribution<PaneFactory>;
+pub type CommandContribution = tft_plugin_api::CommandContribution<ShellCommand>;
+pub type CommandRun = tft_plugin_api::CommandRun<ShellCommand>;
 
 #[derive(Clone, Copy)]
 struct CommandEntry {
@@ -37,13 +48,13 @@ impl CommandTable {
 
 /// The plugin set, its enabled flags and the panes each one registered.
 pub struct Plugins {
-    all: Vec<Plugin<PaneFactory>>,
+    all: Vec<Plugin>,
     enabled: HashMap<&'static str, bool>,
     panes: HashMap<&'static str, Vec<PaneKind>>,
 }
 
 impl Plugins {
-    pub fn new(all: Vec<Plugin<PaneFactory>>) -> Self {
+    pub fn new(all: Vec<Plugin>) -> Self {
         let enabled = all.iter().map(|plugin| (plugin.id, true)).collect();
         Self {
             all,
@@ -52,11 +63,11 @@ impl Plugins {
         }
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = &Plugin<PaneFactory>> {
+    pub fn iter(&self) -> impl Iterator<Item = &Plugin> {
         self.all.iter()
     }
 
-    pub fn get(&self, id: &str) -> Option<&Plugin<PaneFactory>> {
+    pub fn get(&self, id: &str) -> Option<&Plugin> {
         self.all.iter().find(|plugin| plugin.id == id)
     }
 
@@ -121,7 +132,7 @@ impl Plugins {
         cx: &mut App,
     ) {
         let plugin = self.all[ix];
-        let manifest: PluginManifest<PaneFactory> = plugin.manifest;
+        let manifest: PluginManifest = plugin.manifest;
         for contribution in manifest.panes {
             match contribution.factory {
                 Some(factory) => {
@@ -149,12 +160,12 @@ impl Plugins {
 mod tests {
     use super::*;
 
-    const EMPTY: PluginManifest<PaneFactory> = PluginManifest {
+    const EMPTY: PluginManifest = PluginManifest {
         panes: &[],
         commands: &[],
     };
 
-    const DEMO: Plugin<PaneFactory> = Plugin {
+    const DEMO: Plugin = Plugin {
         id: "demo",
         manifest: EMPTY,
     };
