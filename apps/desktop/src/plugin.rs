@@ -1,9 +1,8 @@
 //! Compile-time feature plugins.
 //!
-//! The shell provides a [`PluginHost`]; a plugin registers the panes and
-//! commands it wants through it. Nothing here knows what a plugin contains
-//! until its `onload` runs, and the shell can ask the host what a plugin
-//! contributed when it needs to disable it.
+//! A plugin returns one manifest: the panes it contributes and the commands
+//! it owns. The shell installs the manifest atomically, so there is no
+//! procedural registration order to depend on.
 
 use std::collections::HashMap;
 
@@ -14,22 +13,52 @@ use tft_formats::FileKind;
 use crate::pane::{PaneFactory, PaneRegistry, PaneScope, PaneSpec};
 use crate::workspace::Workspace;
 
-/// A shell-level command a plugin contributes.
+/// A command the shell host runs.
 pub type ShellCommand = fn(&mut Workspace, &mut Window, &mut Context<Workspace>);
 
-/// Where a registered command runs.
+/// Where a command executes. Both arms are commands; this only says who
+/// handles the id.
 #[derive(Clone, Copy)]
-pub enum CommandRoute {
-    /// The shell host runs it.
+pub enum CommandRun {
+    /// The shell host runs it, usually because it creates or closes a tab.
     Shell(ShellCommand),
-    /// The pane of this kind handles it.
+    /// The pane of this kind owns the handler.
     Pane(PaneKind),
+}
+
+/// One command a plugin contributes.
+#[derive(Clone, Copy)]
+pub struct CommandContribution {
+    pub id: &'static str,
+    pub run: CommandRun,
+}
+
+/// One pane a plugin contributes.
+#[derive(Clone, Copy)]
+pub struct PaneContribution {
+    pub kind: PaneKind,
+    pub spec: PaneSpec,
+    pub factory: Option<PaneFactory>,
+}
+
+/// What a plugin contributes, in one value.
+#[derive(Clone, Copy)]
+pub struct PluginManifest {
+    pub panes: &'static [PaneContribution],
+    pub commands: &'static [CommandContribution],
+}
+
+/// One feature module.
+#[derive(Clone, Copy)]
+pub struct Plugin {
+    pub id: &'static str,
+    pub manifest: PluginManifest,
 }
 
 #[derive(Clone, Copy)]
 struct CommandEntry {
     plugin: &'static str,
-    route: CommandRoute,
+    run: CommandRun,
 }
 
 /// Commands contributed by plugins, and the plugin each belongs to.
@@ -39,56 +68,13 @@ pub struct CommandTable {
 }
 
 impl CommandTable {
-    pub fn get(&self, id: &str) -> Option<(&'static str, CommandRoute)> {
-        self.entries
-            .get(id)
-            .map(|entry| (entry.plugin, entry.route))
+    pub fn get(&self, id: &str) -> Option<(&'static str, CommandRun)> {
+        self.entries.get(id).map(|entry| (entry.plugin, entry.run))
     }
 
-    fn insert(&mut self, id: &'static str, plugin: &'static str, route: CommandRoute) {
-        self.entries.insert(id, CommandEntry { plugin, route });
+    fn insert(&mut self, id: &'static str, plugin: &'static str, run: CommandRun) {
+        self.entries.insert(id, CommandEntry { plugin, run });
     }
-}
-
-/// What a plugin registers while its `onload` runs.
-pub struct PluginHost<'a> {
-    plugin: &'static str,
-    panes: &'a mut PaneRegistry,
-    commands: &'a mut CommandTable,
-    registered_panes: &'a mut Vec<PaneKind>,
-    cx: &'a mut App,
-}
-
-impl PluginHost<'_> {
-    pub fn add_pane(&mut self, kind: PaneKind, spec: PaneSpec, factory: Option<PaneFactory>) {
-        match factory {
-            Some(factory) => self.panes.register_factory(kind, spec, factory),
-            None => self.panes.register(kind, spec),
-        }
-        if spec.scope == PaneScope::Singleton {
-            self.panes.ensure_singleton(kind, self.cx);
-        }
-        self.registered_panes.push(kind);
-    }
-
-    /// The shell runs this command.
-    pub fn add_command(&mut self, id: &'static str, run: ShellCommand) {
-        self.commands
-            .insert(id, self.plugin, CommandRoute::Shell(run));
-    }
-
-    /// The pane of `kind` handles this command.
-    pub fn add_pane_command(&mut self, id: &'static str, kind: PaneKind) {
-        self.commands
-            .insert(id, self.plugin, CommandRoute::Pane(kind));
-    }
-}
-
-/// One feature module. Its contents are whatever `onload` registers.
-#[derive(Clone, Copy)]
-pub struct Plugin {
-    pub id: &'static str,
-    pub onload: fn(&mut PluginHost<'_>),
 }
 
 /// The plugin set, its enabled flags and the panes each one registered.
@@ -177,18 +163,27 @@ impl Plugins {
         cx: &mut App,
     ) {
         let plugin = self.all[ix];
-        let mut registered = Vec::new();
-        {
-            let mut host = PluginHost {
-                plugin: plugin.id,
-                panes,
-                commands,
-                registered_panes: &mut registered,
-                cx,
-            };
-            (plugin.onload)(&mut host);
+        for contribution in plugin.manifest.panes {
+            match contribution.factory {
+                Some(factory) => {
+                    panes.register_factory(contribution.kind, contribution.spec, factory)
+                }
+                None => panes.register(contribution.kind, contribution.spec),
+            }
+            if contribution.spec.scope == PaneScope::Singleton {
+                panes.ensure_singleton(contribution.kind, cx);
+            }
         }
-        self.panes.insert(plugin.id, registered);
+        for command in plugin.manifest.commands {
+            commands.insert(command.id, plugin.id, command.run);
+        }
+        let kinds = plugin
+            .manifest
+            .panes
+            .iter()
+            .map(|contribution| contribution.kind)
+            .collect();
+        self.panes.insert(plugin.id, kinds);
     }
 }
 
@@ -196,15 +191,19 @@ impl Plugins {
 mod tests {
     use super::*;
 
-    fn onload(_: &mut PluginHost<'_>) {}
+    const EMPTY: PluginManifest = PluginManifest {
+        panes: &[],
+        commands: &[],
+    };
 
-    fn plugin() -> Plugin {
-        Plugin { id: "demo", onload }
-    }
+    const DEMO: Plugin = Plugin {
+        id: "demo",
+        manifest: EMPTY,
+    };
 
     #[test]
     fn a_plugin_can_be_found_and_switched() {
-        let mut plugins = Plugins::new(vec![plugin()]);
+        let mut plugins = Plugins::new(vec![DEMO]);
         assert!(plugins.get("demo").is_some());
         assert!(plugins.is_enabled("demo"));
         plugins.set_enabled("demo", false);

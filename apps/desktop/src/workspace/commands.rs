@@ -435,11 +435,11 @@ impl Workspace {
                 return;
             }
             match route {
-                crate::plugin::CommandRoute::Shell(run) => {
+                crate::plugin::CommandRun::Shell(run) => {
                     run(self, window, cx);
                     return;
                 }
-                crate::plugin::CommandRoute::Pane(kind) => {
+                crate::plugin::CommandRun::Pane(kind) => {
                     if let Some(requests) = self.panes.command_for(kind, id, window, cx) {
                         self.apply_pane_requests(requests, window, cx);
                         return;

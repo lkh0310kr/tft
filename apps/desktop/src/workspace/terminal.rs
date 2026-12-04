@@ -25,27 +25,40 @@ fn rename_terminal(workspace: &mut Workspace, window: &mut Window, cx: &mut Cont
     workspace.start_rename_terminal(window, cx);
 }
 
-fn onload(host: &mut crate::plugin::PluginHost<'_>) {
-    host.add_pane(
-        PaneKind::TERMINAL,
-        PaneSpec::new(PaneScope::PerTab)
-            .leaf(crate::pane::PaneLeaf::Empty)
-            .missing("The terminal is not running"),
-        None,
-    );
-    host.add_command("terminal:open", open_terminal);
-    host.add_command("terminal:new", open_terminal);
-    host.add_command("terminal:toggle", toggle_terminal);
-    host.add_command("terminal:close", close_terminal);
-    host.add_command("terminal:rename", rename_terminal);
-}
-
-pub(super) fn plugin() -> crate::plugin::Plugin {
-    crate::plugin::Plugin {
-        id: "terminal",
-        onload,
-    }
-}
+pub(super) const PLUGIN: crate::plugin::Plugin = crate::plugin::Plugin {
+    id: "terminal",
+    manifest: crate::plugin::PluginManifest {
+        panes: &[crate::plugin::PaneContribution {
+            kind: PaneKind::TERMINAL,
+            spec: PaneSpec::new(PaneScope::PerTab)
+                .leaf(crate::pane::PaneLeaf::Empty)
+                .missing("The terminal is not running"),
+            factory: None,
+        }],
+        commands: &[
+            crate::plugin::CommandContribution {
+                id: "terminal:open",
+                run: crate::plugin::CommandRun::Shell(open_terminal),
+            },
+            crate::plugin::CommandContribution {
+                id: "terminal:new",
+                run: crate::plugin::CommandRun::Shell(open_terminal),
+            },
+            crate::plugin::CommandContribution {
+                id: "terminal:toggle",
+                run: crate::plugin::CommandRun::Shell(toggle_terminal),
+            },
+            crate::plugin::CommandContribution {
+                id: "terminal:close",
+                run: crate::plugin::CommandRun::Shell(close_terminal),
+            },
+            crate::plugin::CommandContribution {
+                id: "terminal:rename",
+                run: crate::plugin::CommandRun::Shell(rename_terminal),
+            },
+        ],
+    },
+};
 
 fn set_tab_title(tab: &mut Tab, title: &str) {
     let mut state = tab

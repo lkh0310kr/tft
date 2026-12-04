@@ -69,51 +69,125 @@ fn close_browser(
     workspace.close_browser(window, cx);
 }
 
-const VIEW_COMMANDS: &[&str] = &[
-    "browser:back",
-    "browser:forward",
-    "browser:reload",
-    "browser:focus-address",
-    "browser:find",
-    "browser:find-next",
-    "browser:find-previous",
-    "browser:zoom-in",
-    "browser:zoom-out",
-    "browser:zoom-reset",
-    "browser:devtools",
-    "browser:print",
-    "browser:save-pdf",
-    "browser:open-external",
-];
+#[cfg(target_os = "macos")]
+pub(super) const PLUGIN: crate::plugin::Plugin = crate::plugin::Plugin {
+    id: "browser",
+    manifest: crate::plugin::PluginManifest {
+        panes: &[crate::plugin::PaneContribution {
+            kind: super::PaneKind::BROWSER,
+            spec: crate::pane::PaneSpec::new(crate::pane::PaneScope::Singleton)
+                .leaf(crate::pane::PaneLeaf::Browser)
+                .missing("The browser is starting"),
+            factory: Some(macos::create_pane),
+        }],
+        commands: &[
+            crate::plugin::CommandContribution {
+                id: "browser:open",
+                run: crate::plugin::CommandRun::Shell(open_browser),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:new",
+                run: crate::plugin::CommandRun::Shell(open_browser),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:toggle",
+                run: crate::plugin::CommandRun::Shell(toggle_browser),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:close",
+                run: crate::plugin::CommandRun::Shell(close_browser),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:back",
+                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:forward",
+                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:reload",
+                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:focus-address",
+                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:find",
+                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:find-next",
+                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:find-previous",
+                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:zoom-in",
+                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:zoom-out",
+                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:zoom-reset",
+                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:devtools",
+                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:print",
+                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:save-pdf",
+                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:open-external",
+                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
+            },
+        ],
+    },
+};
 
-fn onload(host: &mut crate::plugin::PluginHost<'_>) {
-    host.add_command("browser:open", open_browser);
-    host.add_command("browser:new", open_browser);
-    host.add_command("browser:toggle", toggle_browser);
-    host.add_command("browser:close", close_browser);
-    #[cfg(target_os = "macos")]
-    {
-        macos::add_pane(host);
-        for id in VIEW_COMMANDS {
-            host.add_pane_command(id, super::PaneKind::BROWSER);
-        }
-    }
-    #[cfg(not(target_os = "macos"))]
-    host.add_pane(
-        super::PaneKind::BROWSER,
-        crate::pane::PaneSpec::new(crate::pane::PaneScope::Singleton)
-            .leaf(crate::pane::PaneLeaf::Browser)
-            .missing("The browser is starting"),
-        None,
-    );
-}
-
-pub(super) fn plugin() -> crate::plugin::Plugin {
-    crate::plugin::Plugin {
-        id: "browser",
-        onload,
-    }
-}
+#[cfg(not(target_os = "macos"))]
+pub(super) const PLUGIN: crate::plugin::Plugin = crate::plugin::Plugin {
+    id: "browser",
+    manifest: crate::plugin::PluginManifest {
+        panes: &[crate::plugin::PaneContribution {
+            kind: super::PaneKind::BROWSER,
+            spec: crate::pane::PaneSpec::new(crate::pane::PaneScope::Singleton)
+                .leaf(crate::pane::PaneLeaf::Browser)
+                .missing("The browser is starting"),
+            factory: None,
+        }],
+        commands: &[
+            crate::plugin::CommandContribution {
+                id: "browser:open",
+                run: crate::plugin::CommandRun::Shell(open_browser),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:new",
+                run: crate::plugin::CommandRun::Shell(open_browser),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:toggle",
+                run: crate::plugin::CommandRun::Shell(toggle_browser),
+            },
+            crate::plugin::CommandContribution {
+                id: "browser:close",
+                run: crate::plugin::CommandRun::Shell(close_browser),
+            },
+        ],
+    },
+};
 
 #[cfg(target_os = "macos")]
 mod macos {
@@ -123,9 +197,7 @@ mod macos {
     };
     use tft_browser_cef::{BrowserEvent, BrowserView};
 
-    use crate::pane::{
-        PaneEvent, PaneHost, PaneInstance, PaneKind, PaneRequest, PaneScope, PaneSpec,
-    };
+    use crate::pane::{PaneEvent, PaneHost, PaneInstance, PaneKind, PaneRequest};
 
     /// The one Chromium surface. It owns the view, its subscription and the
     /// workspace-tab selection; the registry instance only adapts it to the
@@ -424,17 +496,9 @@ mod macos {
     }
 
     /// Creates the one browser surface and registers it.
-    pub(super) fn add_pane(host: &mut crate::plugin::PluginHost<'_>) {
-        host.add_pane(
-            PaneKind::BROWSER,
-            PaneSpec::new(PaneScope::Singleton)
-                .leaf(crate::pane::PaneLeaf::Browser)
-                .missing("The browser is starting"),
-            Some(|cx| {
-                let pane = cx.new(BrowserPane::new);
-                Some(Box::new(BrowserPaneInstance::new(pane, cx)))
-            }),
-        );
+    pub(super) fn create_pane(cx: &mut App) -> Option<Box<dyn PaneInstance>> {
+        let pane = cx.new(BrowserPane::new);
+        Some(Box::new(BrowserPaneInstance::new(pane, cx)))
     }
 }
 

@@ -303,10 +303,10 @@ impl Workspace {
             true
         });
         let mut plugins = Plugins::new(vec![
-            crate::graph::plugin(),
-            crate::search::plugin(),
-            terminal::plugin(),
-            browser::plugin(),
+            crate::graph::PLUGIN,
+            crate::search::PLUGIN,
+            terminal::PLUGIN,
+            browser::PLUGIN,
         ]);
         let mut panes = PaneRegistry::default();
         let mut command_table = CommandTable::default();

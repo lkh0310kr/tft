@@ -179,24 +179,25 @@ fn open_search(
     workspace.show_search("", Some(window), cx);
 }
 
-fn onload(host: &mut crate::plugin::PluginHost<'_>) {
-    host.add_pane(
-        PaneKind::SEARCH,
-        PaneSpec::new(PaneScope::Singleton).leaf(crate::pane::PaneLeaf::Empty),
-        Some(|cx| {
-            let view = cx.new(SearchPane::new);
-            Some(Box::new(SearchPaneInstance::new(view, cx)))
-        }),
-    );
-    host.add_command("global-search:open", open_search);
+fn create_pane(cx: &mut App) -> Option<Box<dyn PaneInstance>> {
+    let view = cx.new(SearchPane::new);
+    Some(Box::new(SearchPaneInstance::new(view, cx)))
 }
 
-pub(crate) fn plugin() -> crate::plugin::Plugin {
-    crate::plugin::Plugin {
-        id: "search",
-        onload,
-    }
-}
+pub(crate) const PLUGIN: crate::plugin::Plugin = crate::plugin::Plugin {
+    id: "search",
+    manifest: crate::plugin::PluginManifest {
+        panes: &[crate::plugin::PaneContribution {
+            kind: PaneKind::SEARCH,
+            spec: PaneSpec::new(PaneScope::Singleton).leaf(crate::pane::PaneLeaf::Empty),
+            factory: Some(create_pane),
+        }],
+        commands: &[crate::plugin::CommandContribution {
+            id: "global-search:open",
+            run: crate::plugin::CommandRun::Shell(open_search),
+        }],
+    },
+};
 
 impl PaneInstance for SearchPaneInstance {
     fn kind(&self) -> PaneKind {
