@@ -3,8 +3,7 @@ use super::sidebar_controls::SidebarDrag;
 use super::tab_drag::{measure_for_drag, DragPart, DropZone, NoDragPreview, TabDrag};
 use super::window_frame::WindowFrame;
 use super::{
-    client_frame, debug_status, window_controls, window_handle, MainView, Modal, PaneKind,
-    Workspace,
+    client_frame, debug_status, window_controls, window_handle, Modal, PaneKind, Workspace,
 };
 use crate::canvas::CanvasView;
 use crate::editor::Editor;
@@ -143,7 +142,7 @@ impl Workspace {
         }
     }
 
-    pub(super) fn main_view(&self, cx: &App) -> MainView {
+    pub(super) fn main_view(&self, cx: &App) -> PaneKind {
         let has_note = self.active_reading().read(cx).path.is_some();
         let image = self
             .active_group_state
@@ -175,17 +174,15 @@ impl Workspace {
         has_buffer: bool,
         canvas: bool,
         pdf: bool,
-    ) -> MainView {
+    ) -> PaneKind {
         match mode {
-            PaneKind::GRAPH | PaneKind::SEARCH | PaneKind::TERMINAL | PaneKind::BROWSER => {
-                MainView::Pane(mode)
-            }
-            _ if canvas => MainView::Pane(PaneKind::CANVAS),
-            _ if pdf => MainView::Pane(PaneKind::PDF),
+            PaneKind::GRAPH | PaneKind::SEARCH | PaneKind::TERMINAL | PaneKind::BROWSER => mode,
+            _ if canvas => PaneKind::CANVAS,
+            _ if pdf => PaneKind::PDF,
             // An image has no source to edit, so it reads the same in every mode.
-            PaneKind::EDITOR if image && has_note => MainView::Pane(PaneKind::PREVIEW),
-            PaneKind::EDITOR if has_buffer => MainView::Pane(PaneKind::EDITOR),
-            _ => MainView::Empty,
+            PaneKind::EDITOR if image && has_note => PaneKind::PREVIEW,
+            PaneKind::EDITOR if has_buffer => PaneKind::EDITOR,
+            _ => PaneKind::EMPTY,
         }
     }
 
@@ -468,16 +465,15 @@ impl Workspace {
             view.current.is_some() && view.canvas.read(cx).path() == view.current.as_deref();
         let pdf = view.current.is_some() && view.pdf.read(cx).path() == view.current.as_deref();
         match Self::main_view_for(view.mode, has_note, image, has_buffer, canvas, pdf) {
-            MainView::Pane(kind)
-                if kind == PaneKind::SEARCH
-                    && self.pane_group(PaneKind::SEARCH) == Some(view.id) =>
+            kind if kind == PaneKind::SEARCH
+                && self.pane_group(PaneKind::SEARCH) == Some(view.id) =>
             {
                 self.panes
                     .render(PaneKind::SEARCH)
                     .unwrap_or_else(|| div().into_any_element())
             }
-            MainView::Pane(kind)
-                if kind == PaneKind::GRAPH && self.pane_group(PaneKind::GRAPH) == Some(view.id) =>
+            kind if kind == PaneKind::GRAPH
+                && self.pane_group(PaneKind::GRAPH) == Some(view.id) =>
             {
                 if self.radial_tree.active {
                     self.radial_tree
@@ -495,7 +491,7 @@ impl Workspace {
                         .unwrap_or_else(|| div().into_any_element())
                 }
             }
-            MainView::Pane(kind) if kind == PaneKind::BROWSER => {
+            kind if kind == PaneKind::BROWSER => {
                 self.panes.render(PaneKind::BROWSER).unwrap_or_else(|| {
                     div()
                         .size_full()
@@ -507,7 +503,7 @@ impl Workspace {
                         .into_any_element()
                 })
             }
-            MainView::Pane(kind) if kind == PaneKind::TERMINAL => view
+            kind if kind == PaneKind::TERMINAL => view
                 .tabs
                 .get(view.active_tab)
                 .and_then(super::terminal::terminal_id)
@@ -522,25 +518,27 @@ impl Workspace {
                         .child("The terminal is not running")
                         .into_any_element()
                 }),
-            MainView::Pane(PaneKind::CANVAS) => view
+            PaneKind::CANVAS => view
                 .tabs
                 .get(view.active_tab)
                 .and_then(|tab| self.panes.render_tab(PaneKind::CANVAS, tab.id))
                 .unwrap_or_else(|| div().into_any_element()),
-            MainView::Pane(PaneKind::PDF) => view
+            PaneKind::PDF => view
                 .tabs
                 .get(view.active_tab)
                 .and_then(|tab| self.panes.render_tab(PaneKind::PDF, tab.id))
                 .unwrap_or_else(|| div().into_any_element()),
-            MainView::Pane(PaneKind::PREVIEW) => view
+            PaneKind::PREVIEW => view
                 .tabs
                 .get(view.active_tab)
                 .and_then(|tab| self.panes.render_tab(PaneKind::PREVIEW, tab.id))
                 .unwrap_or_else(|| div().into_any_element()),
-            MainView::Pane(PaneKind::EDITOR) => {
-                Self::render_editor(&view.editor, view.detached.clone(), theme)
-            }
-            MainView::Pane(kind) => {
+            PaneKind::EDITOR => Self::render_editor(&view.editor, view.detached.clone(), theme),
+            PaneKind::EMPTY => match view.current.as_deref() {
+                Some(path) => Self::render_unsupported_file(path, theme),
+                None => self.render_empty_tab(theme, cx),
+            },
+            kind => {
                 let message = if kind == PaneKind::GRAPH {
                     "The graph is open in another pane"
                 } else if kind == PaneKind::SEARCH {
@@ -557,10 +555,6 @@ impl Workspace {
                     .child(message)
                     .into_any_element()
             }
-            MainView::Empty => match view.current.as_deref() {
-                Some(path) => Self::render_unsupported_file(path, theme),
-                None => self.render_empty_tab(theme, cx),
-            },
         }
     }
 

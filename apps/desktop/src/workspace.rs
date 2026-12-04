@@ -166,24 +166,6 @@ actions!(
 
 pub use tft_app::PaneKind;
 
-/// What the main area paints: the mode asks for a view, the open file decides whether
-/// it can show one, and `Empty` stands in when it cannot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum MainView {
-    Pane(PaneKind),
-    Empty,
-}
-
-impl MainView {
-    /// The name the socket's `focus` and `state` use for this view.
-    fn as_str(self) -> &'static str {
-        match self {
-            MainView::Pane(kind) => kind.as_str(),
-            MainView::Empty => "nothing",
-        }
-    }
-}
-
 #[cfg(test)]
 use tft_app::{place_new_tab, HistoryEntry};
 /// One place back and forward can land: the note and the state the view was left

@@ -591,7 +591,7 @@ fn closing_every_tab_leaves_the_tab_a_fresh_vault_opens_with() {
     assert_eq!(closed.title(), fresh.title());
     assert_eq!(
         Workspace::main_view_for(closed.mode, false, false, false, false, false),
-        MainView::Empty
+        PaneKind::EMPTY
     );
     assert_eq!(
         Workspace::status_items(closed.path.as_deref(), ""),
@@ -1402,20 +1402,20 @@ fn create_duplicate_and_trash_keep_the_index_current() {
 #[test]
 fn focus_refuses_a_view_the_main_area_is_not_painting() {
     assert_eq!(
-        Workspace::focus_target("editor", MainView::Pane(PaneKind::EDITOR)),
-        Ok(Some(MainView::Pane(PaneKind::EDITOR)))
+        Workspace::focus_target("editor", PaneKind::EDITOR),
+        Ok(Some(PaneKind::EDITOR))
     );
     assert_eq!(
-        Workspace::focus_target("workspace", MainView::Empty),
+        Workspace::focus_target("workspace", PaneKind::EMPTY),
         Ok(None),
         "the root div paints in every frame"
     );
-    let err = Workspace::focus_target("reading", MainView::Pane(PaneKind::EDITOR)).unwrap_err();
+    let err = Workspace::focus_target("reading", PaneKind::EDITOR).unwrap_err();
     assert!(err.contains("painting editor, not reading"), "{err}");
-    let err = Workspace::focus_target("graph", MainView::Empty).unwrap_err();
+    let err = Workspace::focus_target("graph", PaneKind::EMPTY).unwrap_err();
     assert!(err.contains("painting nothing, not graph"), "{err}");
     assert_eq!(
-        Workspace::focus_target("pane", MainView::Pane(PaneKind::EDITOR)),
+        Workspace::focus_target("pane", PaneKind::EDITOR),
         Err("unknown view: pane".to_string())
     );
 }
@@ -1425,17 +1425,14 @@ fn focus_refuses_a_view_the_main_area_is_not_painting() {
 /// reaches any input.
 #[test]
 fn the_socket_calls_the_pdf_view_pdf() {
-    assert_eq!(MainView::Pane(PaneKind::PDF).as_str(), "pdf");
+    assert_eq!(PaneKind::PDF.as_str(), "pdf");
     assert_eq!(
-        Workspace::focus_target("pdf", MainView::Pane(PaneKind::PDF)),
-        Ok(Some(MainView::Pane(PaneKind::PDF)))
+        Workspace::focus_target("pdf", PaneKind::PDF),
+        Ok(Some(PaneKind::PDF))
     );
-    let err = Workspace::focus_target("pdf", MainView::Pane(PaneKind::EDITOR)).unwrap_err();
+    let err = Workspace::focus_target("pdf", PaneKind::EDITOR).unwrap_err();
     assert!(err.contains("painting editor, not pdf"), "{err}");
-    assert_eq!(
-        Workspace::typed_text_target("pdf", MainView::Pane(PaneKind::PDF)),
-        "none"
-    );
+    assert_eq!(Workspace::typed_text_target("pdf", PaneKind::PDF), "none");
 }
 
 /// An editor whose buffer names no file never gets the main area: on
@@ -1446,52 +1443,52 @@ fn the_main_area_paints_no_editor_without_a_file_behind_it() {
     let mode = PaneKind::EDITOR;
     assert_eq!(
         Workspace::main_view_for(mode, false, false, false, false, false),
-        MainView::Empty,
+        PaneKind::EMPTY,
         "{mode:?} with nothing open"
     );
     assert_eq!(
         Workspace::main_view_for(mode, true, false, true, false, false),
-        MainView::Pane(PaneKind::EDITOR),
+        PaneKind::EDITOR,
         "{mode:?} with a note open"
     );
     // The `--synthetic` spike hands the editor a note that is in no
     // vault: the buffer names a file, and that is what mounts it.
     assert_eq!(
         Workspace::main_view_for(mode, false, false, true, false, false),
-        MainView::Pane(PaneKind::EDITOR),
+        PaneKind::EDITOR,
         "{mode:?} with a buffer that belongs to no vault"
     );
     assert_eq!(
         Workspace::main_view_for(mode, true, true, true, false, false),
-        MainView::Pane(PaneKind::PREVIEW),
+        PaneKind::PREVIEW,
         "{mode:?} over an image"
     );
     assert_eq!(
         Workspace::main_view_for(PaneKind::GRAPH, false, false, false, false, false),
-        MainView::Pane(PaneKind::GRAPH),
+        PaneKind::GRAPH,
         "the graph needs no file"
     );
     let mode = PaneKind::EDITOR;
     assert_eq!(
         Workspace::main_view_for(mode, false, false, false, true, false),
-        MainView::Pane(PaneKind::CANVAS),
+        PaneKind::CANVAS,
         "{mode:?} over a canvas"
     );
     assert_eq!(
         Workspace::main_view_for(mode, false, false, false, false, true),
-        MainView::Pane(PaneKind::PDF),
+        PaneKind::PDF,
         "{mode:?} over a PDF"
     );
     assert_eq!(
         Workspace::main_view_for(PaneKind::GRAPH, false, false, false, false, true),
-        MainView::Pane(PaneKind::GRAPH),
+        PaneKind::GRAPH,
         "the graph wins over a PDF"
     );
     // The graph is the one view that outranks a file: a canvas open
     // behind it stays behind it.
     assert_eq!(
         Workspace::main_view_for(PaneKind::GRAPH, false, false, false, true, false),
-        MainView::Pane(PaneKind::GRAPH),
+        PaneKind::GRAPH,
         "the graph wins over a canvas"
     );
 }
@@ -1504,22 +1501,22 @@ fn the_main_area_paints_no_editor_without_a_file_behind_it() {
 fn typing_reaches_no_editor_the_main_area_is_not_painting() {
     for focus in ["editor", "property-field", "cell-field", "title-field"] {
         assert_eq!(
-            Workspace::typed_text_target(focus, MainView::Pane(PaneKind::EDITOR)),
+            Workspace::typed_text_target(focus, PaneKind::EDITOR),
             "editor"
         );
-        assert_eq!(Workspace::typed_text_target(focus, MainView::Empty), "none");
+        assert_eq!(Workspace::typed_text_target(focus, PaneKind::EMPTY), "none");
         assert_eq!(
-            Workspace::typed_text_target(focus, MainView::Pane(PaneKind::PREVIEW)),
+            Workspace::typed_text_target(focus, PaneKind::PREVIEW),
             "none"
         );
     }
     assert_eq!(
-        Workspace::typed_text_target("prompt-input", MainView::Empty),
+        Workspace::typed_text_target("prompt-input", PaneKind::EMPTY),
         "input",
         "a modal's field is on screen whatever the main area paints"
     );
     assert_eq!(
-        Workspace::typed_text_target("workspace", MainView::Pane(PaneKind::EDITOR)),
+        Workspace::typed_text_target("workspace", PaneKind::EDITOR),
         "none"
     );
 }
@@ -1529,11 +1526,7 @@ fn typing_reaches_no_editor_the_main_area_is_not_painting() {
 /// reading view too; the pane with no field takes none.
 #[test]
 fn typing_reaches_a_file_properties_field_in_every_view() {
-    for painted in [
-        MainView::Pane(PaneKind::EDITOR),
-        MainView::Pane(PaneKind::PREVIEW),
-        MainView::Empty,
-    ] {
+    for painted in [PaneKind::EDITOR, PaneKind::PREVIEW, PaneKind::EMPTY] {
         assert_eq!(
             Workspace::typed_text_target("file-properties-field", painted),
             "editor"

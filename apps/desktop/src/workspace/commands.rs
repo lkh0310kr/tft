@@ -1,7 +1,7 @@
 use super::attachments::download_modal;
 use super::{
-    FocusFiles, GoBack, GoForward, MainView, Modal, OpenCommandPalette, OpenGraph, OpenSearch,
-    PaneKind, TreeActivate, TreeDown, TreeLeft, TreeRight, TreeUp, Workspace,
+    FocusFiles, GoBack, GoForward, Modal, OpenCommandPalette, OpenGraph, OpenSearch, PaneKind,
+    TreeActivate, TreeDown, TreeLeft, TreeRight, TreeUp, Workspace,
 };
 use crate::editor::Editor;
 use crate::pane::PaneRequest;
@@ -482,7 +482,7 @@ impl Workspace {
             // tab or a note in the reading view Obsidian 1.15.0 did nothing
             // visible, so only an editor on screen takes it.
             "editor:focus" => {
-                if self.main_view(cx) == MainView::Pane(PaneKind::EDITOR) {
+                if self.main_view(cx) == PaneKind::EDITOR {
                     self.focus_main(window, cx);
                 }
             }

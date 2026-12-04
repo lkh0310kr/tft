@@ -3,7 +3,7 @@
 use super::empty_tab::{empty_tab_actions, EmptyAction};
 use super::file_menu;
 use super::tab_strip::TabTitle;
-use super::{context_names, Commands, MainView, Modal, PaneKind, PendingOp, Tab, Workspace};
+use super::{context_names, Commands, Modal, PaneKind, PendingOp, Tab, Workspace};
 use crate::files::kind_name;
 use gpui::{App, Context, Window};
 use serde_json::{json, Map, Value};
@@ -301,7 +301,7 @@ impl Workspace {
             "status_items": self.leaf_status_items(cx),
             // The empty tab's pills, by the text they carry, while that is
             // what the main area shows.
-            "empty_tab": (self.active_group_state.current.is_none() && self.main_view(cx) == MainView::Empty).then(|| {
+            "empty_tab": (self.active_group_state.current.is_none() && self.main_view(cx) == PaneKind::EMPTY).then(|| {
                 empty_tab_actions(&cx.global::<Commands>().0)
                     .iter()
                     .map(EmptyAction::text)

@@ -27,6 +27,7 @@ pub enum PaneScope {
 }
 
 impl PaneKind {
+    pub const EMPTY: PaneKind = PaneKind("empty");
     pub const EDITOR: PaneKind = PaneKind("editor");
     pub const PREVIEW: PaneKind = PaneKind("preview");
     pub const CANVAS: PaneKind = PaneKind("canvas");
@@ -47,6 +48,7 @@ impl PaneKind {
     pub fn parse(name: &str) -> Option<PaneKind> {
         match name {
             "editing" | "live" | "source" | "reading" => Some(Self::EDITOR),
+            "empty" => Some(Self::EMPTY),
             "editor" => Some(Self::EDITOR),
             "preview" => Some(Self::PREVIEW),
             "canvas" => Some(Self::CANVAS),
@@ -92,7 +94,7 @@ pub fn tab_display_name(file_name: &str) -> &str {
 pub fn workspace_leaf_title(path: Option<&str>, mode: PaneKind) -> String {
     match (path, mode) {
         (Some(path), _) => tab_display_name(path.rsplit('/').next().unwrap_or(path)).to_owned(),
-        (None, PaneKind::EDITOR) => "New tab".to_owned(),
+        (None, PaneKind::EMPTY | PaneKind::EDITOR) => "New tab".to_owned(),
         (None, PaneKind::GRAPH) => "Graph view".to_owned(),
         (None, PaneKind::SEARCH) => "Search".to_owned(),
         (None, PaneKind::TERMINAL) => "Terminal".to_owned(),

@@ -1,6 +1,6 @@
 //! Desktop Workspace focus and typed-text routing.
 
-use super::{FocusFiles, MainView, Modal, Workspace};
+use super::{FocusFiles, Modal, Workspace};
 use crate::pane::PaneKind;
 use gpui::{App, Context, FocusHandle, Focusable, Window};
 
@@ -75,34 +75,27 @@ impl Workspace {
             .and_then(|tab| self.panes.focus_tab(PaneKind::PREVIEW, tab.id, cx))
             .unwrap_or_else(|| self.focus.handle.clone());
         let unpainted =
-            |view: MainView, handle: &FocusHandle| painted != view && handle.is_focused(window);
-        if painted != MainView::Pane(PaneKind::TERMINAL)
-            && self.panes.any_tab_focus(PaneKind::TERMINAL, window, cx)
+            |view: PaneKind, handle: &FocusHandle| painted != view && handle.is_focused(window);
+        if painted != PaneKind::TERMINAL && self.panes.any_tab_focus(PaneKind::TERMINAL, window, cx)
         {
             return true;
         }
         if let Some(handle) = self.panes.focus(PaneKind::BROWSER, cx) {
-            if unpainted(MainView::Pane(PaneKind::BROWSER), &handle) {
+            if unpainted(PaneKind::BROWSER, &handle) {
                 return true;
             }
         }
         if unpainted(
-            MainView::Pane(PaneKind::EDITOR),
+            PaneKind::EDITOR,
             self.active_editor().read(cx).focus_handle_ref(),
-        ) || unpainted(MainView::Pane(PaneKind::PREVIEW), &preview_focus)
-            || unpainted(MainView::Pane(PaneKind::GRAPH), &graph_focus)
-            || unpainted(MainView::Pane(PaneKind::SEARCH), &search_focus)
+        ) || unpainted(PaneKind::PREVIEW, &preview_focus)
+            || unpainted(PaneKind::GRAPH, &graph_focus)
+            || unpainted(PaneKind::SEARCH, &search_focus)
             || self
                 .terminal_focus(cx)
-                .is_some_and(|handle| unpainted(MainView::Pane(PaneKind::TERMINAL), &handle))
-            || unpainted(
-                MainView::Pane(PaneKind::CANVAS),
-                &self.active_canvas().focus_handle(cx),
-            )
-            || unpainted(
-                MainView::Pane(PaneKind::PDF),
-                &self.active_pdf().focus_handle(cx),
-            )
+                .is_some_and(|handle| unpainted(PaneKind::TERMINAL, &handle))
+            || unpainted(PaneKind::CANVAS, &self.active_canvas().focus_handle(cx))
+            || unpainted(PaneKind::PDF, &self.active_pdf().focus_handle(cx))
         {
             return true;
         }
@@ -121,40 +114,40 @@ impl Workspace {
     pub(super) fn focus_main(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus.refocus_main = false;
         let handle = match self.main_view(cx) {
-            MainView::Pane(PaneKind::PREVIEW) => self
+            PaneKind::PREVIEW => self
                 .active_group_state
                 .tabs
                 .get(self.active_group_state.active_tab)
                 .and_then(|tab| self.panes.focus_tab(PaneKind::PREVIEW, tab.id, cx))
                 .unwrap_or_else(|| self.focus.handle.clone()),
-            MainView::Pane(PaneKind::EDITOR) => self.active_editor().focus_handle(cx),
-            MainView::Pane(kind) if kind == PaneKind::GRAPH => self
+            PaneKind::EDITOR => self.active_editor().focus_handle(cx),
+            kind if kind == PaneKind::GRAPH => self
                 .radial_tree
                 .active
                 .then(|| self.radial_tree.focus.clone())
                 .flatten()
                 .or_else(|| self.panes.focus(PaneKind::GRAPH, cx))
                 .unwrap_or_else(|| self.focus.handle.clone()),
-            MainView::Pane(kind) if kind == PaneKind::TERMINAL => self
+            kind if kind == PaneKind::TERMINAL => self
                 .terminal_focus(cx)
                 .unwrap_or_else(|| self.focus.handle.clone()),
-            MainView::Pane(PaneKind::CANVAS) => self
+            PaneKind::CANVAS => self
                 .active_group_state
                 .tabs
                 .get(self.active_group_state.active_tab)
                 .and_then(|tab| self.panes.focus_tab(PaneKind::CANVAS, tab.id, cx))
                 .unwrap_or_else(|| self.focus.handle.clone()),
-            MainView::Pane(PaneKind::PDF) => self
+            PaneKind::PDF => self
                 .active_group_state
                 .tabs
                 .get(self.active_group_state.active_tab)
                 .and_then(|tab| self.panes.focus_tab(PaneKind::PDF, tab.id, cx))
                 .unwrap_or_else(|| self.focus.handle.clone()),
-            MainView::Pane(kind) => self
+            PaneKind::EMPTY => self.focus.handle.clone(),
+            kind => self
                 .panes
                 .focus(kind, cx)
                 .unwrap_or_else(|| self.focus.handle.clone()),
-            MainView::Empty => self.focus.handle.clone(),
         };
         // gpui's focus is per window, and the active group's views paint in one window:
         // the keyboard goes there. A window cannot be updated from within its own update.
@@ -196,16 +189,16 @@ impl Workspace {
     /// keyboard reaches nothing from there, but this route does not go
     /// through the dispatch tree, and would otherwise fill a buffer that
     /// belongs to no file with text nothing ever saves.
-    pub(super) fn typed_text_target(focus: &str, painted: MainView) -> &'static str {
+    pub(super) fn typed_text_target(focus: &str, painted: PaneKind) -> &'static str {
         match focus {
             // A property row, a table cell or the inline title is the
             // editor's own field.
             "editor" | "property-field" | "cell-field" | "title-field" => match painted {
-                MainView::Pane(PaneKind::EDITOR) => "editor",
+                PaneKind::EDITOR => "editor",
                 _ => "none",
             },
             "canvas-editor" => match painted {
-                MainView::Pane(PaneKind::CANVAS) => "canvas-editor",
+                PaneKind::CANVAS => "canvas-editor",
                 _ => "none",
             },
             // The pane is on screen whatever the main area paints, and its
@@ -383,24 +376,28 @@ impl Workspace {
     /// Its handle is in no frame's dispatch tree, so the keyboard parked on
     /// it reaches nothing at all — not even the hotkey that would undo it,
     /// which is the dead state the mode switches were hardened against.
-    pub(super) fn focus_target(name: &str, painted: MainView) -> Result<Option<MainView>, String> {
+    pub(super) fn focus_target(name: &str, painted: PaneKind) -> Result<Option<PaneKind>, String> {
         let wanted = match name {
             "workspace" => return Ok(None),
-            "editor" => MainView::Pane(PaneKind::EDITOR),
-            "reading" | "preview" => MainView::Pane(PaneKind::PREVIEW),
-            "graph" => MainView::Pane(PaneKind::GRAPH),
-            "search" => MainView::Pane(PaneKind::SEARCH),
-            "terminal" => MainView::Pane(PaneKind::TERMINAL),
-            "browser" => MainView::Pane(PaneKind::BROWSER),
-            "canvas" => MainView::Pane(PaneKind::CANVAS),
-            "pdf" => MainView::Pane(PaneKind::PDF),
+            "editor" => PaneKind::EDITOR,
+            "reading" | "preview" => PaneKind::PREVIEW,
+            "graph" => PaneKind::GRAPH,
+            "search" => PaneKind::SEARCH,
+            "terminal" => PaneKind::TERMINAL,
+            "browser" => PaneKind::BROWSER,
+            "canvas" => PaneKind::CANVAS,
+            "pdf" => PaneKind::PDF,
             other => return Err(format!("unknown view: {other}")),
         };
         if wanted != painted {
-            return Err(format!(
-                "the main area is painting {}, not {name}: \
-                 switch the mode first, or focus the view that is on screen",
+            let painting = if painted == PaneKind::EMPTY {
+                "nothing"
+            } else {
                 painted.as_str()
+            };
+            return Err(format!(
+                "the main area is painting {painting}, not {name}: \
+                 switch the mode first, or focus the view that is on screen"
             ));
         }
         Ok(Some(wanted))
