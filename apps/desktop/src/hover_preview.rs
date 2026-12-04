@@ -191,10 +191,9 @@ impl HoverPreview {
     /// while the pointer is on the link that raised it, over it, or over a
     /// popover above it, and while it edits; the popover a link sits in
     /// stays while the pointer is on that link. Leaving a nested popover
-    /// and its parent removes both (observed); one left for its parent
-    /// keeps the parent; a popover whose link the pointer left for another
-    /// link goes ~300 ms after the leaving, before the other's goes up
-    /// (observed: removed at 336 ms, added at 401 ms).
+    /// and its parent removes both; one left for its parent keeps the
+    /// parent; a popover whose link the pointer left for another link goes
+    /// after the leaving, before the other's goes up.
     pub fn kept(&self) -> usize {
         let pending = self.pending.as_ref();
         let in_popover = pending.map_or(0, |p| p.depth);
@@ -340,7 +339,7 @@ pub fn render(
             });
             // Read-only: no task toggles, no pill removal and no menu. Its
             // links raise popovers of their own, on the reading view's
-            // rules (observed: no Mod).
+            // rules, without Mod.
             let host = ReadingHost {
                 properties,
                 copied: None,

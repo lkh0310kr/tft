@@ -9,6 +9,7 @@ use super::{
 };
 use crate::canvas::CanvasView;
 use crate::editor::Editor;
+use crate::pane::PaneKind;
 use crate::pdf::view::PdfView;
 use crate::reading::ReadingView;
 use crate::theme::Theme;
@@ -60,7 +61,7 @@ impl Workspace {
     pub fn leaf_status_items(&self, cx: &App) -> Vec<String> {
         if matches!(
             self.active_group_state.mode,
-            ViewMode::Search | ViewMode::Terminal
+            ViewMode::SEARCH | ViewMode::TERMINAL
         ) {
             return Vec::new();
         }
@@ -102,7 +103,7 @@ impl Workspace {
     /// The group whose area the one graph view paints in: the active one while it shows
     /// the graph, else the first that does.
     fn graph_group(&self) -> Option<u64> {
-        if self.active_group_state.mode == ViewMode::Graph {
+        if self.active_group_state.mode == ViewMode::GRAPH {
             return Some(self.active_group_id());
         }
         let mut order = Vec::new();
@@ -113,14 +114,14 @@ impl Workspace {
                 g.state
                     .tabs
                     .get(g.state.active_tab)
-                    .is_some_and(|t| t.mode == ViewMode::Graph)
+                    .is_some_and(|t| t.mode == ViewMode::GRAPH)
             })
         })
     }
 
     /// The SearchPane entity is shared, so only one active group paints it.
     fn search_group(&self) -> Option<u64> {
-        if self.active_group_state.mode == ViewMode::Search {
+        if self.active_group_state.mode == ViewMode::SEARCH {
             return Some(self.active_group_id());
         }
         let mut order = Vec::new();
@@ -132,7 +133,7 @@ impl Workspace {
                     .state
                     .tabs
                     .get(group.state.active_tab)
-                    .is_some_and(|tab| tab.mode == ViewMode::Search)
+                    .is_some_and(|tab| tab.mode == ViewMode::SEARCH)
             })
         })
     }
@@ -198,10 +199,10 @@ impl Workspace {
         pdf: bool,
     ) -> MainView {
         match mode {
-            ViewMode::Search => MainView::Search,
-            ViewMode::Terminal => MainView::Terminal,
-            ViewMode::Browser => MainView::Browser,
-            ViewMode::Graph => MainView::Graph,
+            ViewMode::SEARCH => MainView::Search,
+            ViewMode::TERMINAL => MainView::Terminal,
+            ViewMode::BROWSER => MainView::Browser,
+            ViewMode::GRAPH => MainView::Graph,
             _ if canvas => MainView::Canvas,
             _ if pdf => MainView::Pdf,
             // An image has no source to edit, so it reads the same in every mode.
@@ -387,7 +388,7 @@ impl Workspace {
             // and Browser's tab title + toolbar already identify the view; a
             // document header there just takes vertical space.
             .when(
-                !matches!(view.mode, ViewMode::Search | ViewMode::Browser),
+                !matches!(view.mode, ViewMode::SEARCH | ViewMode::BROWSER),
                 |d| d.child(self.render_header(&view, theme, cx)),
             )
             .child(
@@ -497,9 +498,10 @@ impl Workspace {
             return self.release_notes_view(&version, cx).into_any_element();
         }
         match Self::main_view_for(view.mode, has_note, image, has_buffer, canvas, pdf) {
-            MainView::Search if self.search_group() == Some(view.id) => {
-                self.search.clone().into_any_element()
-            }
+            MainView::Search if self.search_group() == Some(view.id) => self
+                .panes
+                .render(PaneKind::SEARCH)
+                .unwrap_or_else(|| div().into_any_element()),
             MainView::Search => div()
                 .size_full()
                 .flex()
@@ -524,20 +526,16 @@ impl Workspace {
                         .child("The terminal is not running")
                         .into_any_element()
                 }),
-            MainView::Browser => self
-                .browser
-                .view()
-                .map(|view| view.into_any_element())
-                .unwrap_or_else(|| {
-                    div()
-                        .size_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_color(theme.tokens.text_muted)
-                        .child("The browser is starting")
-                        .into_any_element()
-                }),
+            MainView::Browser => self.panes.render(PaneKind::BROWSER).unwrap_or_else(|| {
+                div()
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_color(theme.tokens.text_muted)
+                    .child("The browser is starting")
+                    .into_any_element()
+            }),
             MainView::Canvas => view.canvas.clone().into_any_element(),
             MainView::Pdf => view.pdf.clone().into_any_element(),
             MainView::Graph if self.graph_group() == Some(view.id) => {
@@ -546,9 +544,15 @@ impl Workspace {
                         .view
                         .as_ref()
                         .map(|tree| tree.clone().into_any_element())
-                        .unwrap_or_else(|| self.graph.clone().into_any_element())
+                        .unwrap_or_else(|| {
+                            self.panes
+                                .render(PaneKind::GRAPH)
+                                .unwrap_or_else(|| div().into_any_element())
+                        })
                 } else {
-                    self.graph.clone().into_any_element()
+                    self.panes
+                        .render(PaneKind::GRAPH)
+                        .unwrap_or_else(|| div().into_any_element())
                 }
             }
             MainView::Graph => div()

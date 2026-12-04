@@ -1,6 +1,7 @@
 //! Colours, metrics and component measurements shared by every TFT UI.
 
 pub mod color;
+pub mod file_tree;
 pub mod tokens;
 
 pub use color::parse_color;

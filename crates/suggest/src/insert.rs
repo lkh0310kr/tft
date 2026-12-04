@@ -5,8 +5,7 @@
 //! formatting a second kind of link. The three accept keys differ, and the
 //! difference is the point: Enter finishes the link, Tab leaves the cursor
 //! inside it so a `#heading` can follow, and Shift+Enter links the text as
-//! typed. See
-//! observed autocompletion behavior, Obsidian 1.14.4.
+//! typed.
 
 use crate::candidates::{Item, Vault};
 use crate::trigger::{Kind, Triggered};

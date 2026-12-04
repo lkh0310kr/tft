@@ -4,7 +4,7 @@ use super::release_notes;
 use super::tab_strip::TabTitle;
 use super::ViewMode;
 use serde_json::{json, Map, Value};
-use tft_app::{Layout, SplitDirection, Tab};
+use tft_app::{Layout, PaneKind, SplitDirection, Tab};
 use tft_formats::FileKind;
 
 pub(crate) fn desktop_split_node() -> Map<String, Value> {
@@ -138,16 +138,24 @@ pub(crate) fn floating_json(existing: Option<&Map<String, Value>>, windows: Vec<
     Value::Object(map)
 }
 
+fn pane_leaf_type(kind: PaneKind) -> &'static str {
+    if kind == PaneKind::GRAPH {
+        "graph"
+    } else if kind == PaneKind::BROWSER {
+        "browser"
+    } else if kind == PaneKind::SEARCH || kind == PaneKind::TERMINAL {
+        "empty"
+    } else {
+        kind.as_str()
+    }
+}
+
 /// The `workspace.json` leaf for a tab: the one it was restored from with
 /// its state brought up to date, or a new one.
 pub(crate) fn leaf_json(tab: &Tab) -> Value {
     let (mode, source) = match tab.mode {
         ViewMode::Source => ("source", true),
-        ViewMode::LivePreview
-        | ViewMode::Graph
-        | ViewMode::Search
-        | ViewMode::Terminal
-        | ViewMode::Browser => ("source", false),
+        ViewMode::LivePreview | ViewMode::Pane(_) => ("source", false),
     };
     let title = tab.title();
     let mut leaf = tab
@@ -165,11 +173,10 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
                 .and_then(Value::as_str);
             match (&tab.path, tab.mode) {
                 (Some(p), _) => file == Some(p.as_str()),
-                (None, ViewMode::Graph) => view == Some("graph"),
                 (None, _) if release_notes::version_of(tab).is_some() => {
                     view == Some(release_notes::VIEW_TYPE)
                 }
-                (None, ViewMode::Browser) => view == Some("browser"),
+                (None, ViewMode::Pane(kind)) => view == Some(pane_leaf_type(kind)),
                 (None, _) => view == Some("empty"),
             }
         })
@@ -184,12 +191,12 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
                     "title": title,
                 },
             }),
-            (None, ViewMode::Graph) => json!({
+            (None, ViewMode::GRAPH) => json!({
                 "id": leaf_id(),
                 "type": "leaf",
                 "state": {"type": "graph", "state": {}, "icon": "lucide-git-fork", "title": title},
             }),
-            (None, ViewMode::Search) => json!({
+            (None, ViewMode::SEARCH) => json!({
                 "id": leaf_id(),
                 "type": "leaf",
                 "state": {"type": "empty", "state": {}, "icon": "lucide-file", "title": "New tab"},
@@ -197,12 +204,12 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
             // TFT's terminal has no Obsidian leaf type: it reads back as
             // an empty tab, as the Search pane does, and `terminal:open`
             // brings a shell back.
-            (None, ViewMode::Terminal) => json!({
+            (None, ViewMode::TERMINAL) => json!({
                 "id": leaf_id(),
                 "type": "leaf",
                 "state": {"type": "empty", "state": {}, "icon": "lucide-file", "title": title},
             }),
-            (None, ViewMode::Browser) => {
+            (None, ViewMode::BROWSER) => {
                 let url = tab
                     .view_state
                     .as_ref()
@@ -227,6 +234,11 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
                     },
                 })
             }
+            (None, ViewMode::Pane(kind)) => json!({
+                "id": leaf_id(),
+                "type": "leaf",
+                "state": {"type": kind.as_str(), "state": {}, "icon": "lucide-file", "title": title},
+            }),
             (None, _) => json!({
                 "id": leaf_id(),
                 "type": "leaf",
@@ -296,16 +308,9 @@ pub(crate) fn set_pinned(leaf: &mut Value, pinned: bool) {
     }
 }
 
-/// The Lucide icon Obsidian records on a file's leaf: the dashboard for a
-/// canvas, the text file for a PDF (observed:
-/// 2026-10-26), the plain file
+/// The Lucide icon recorded on a file's leaf: the dashboard for a canvas,
+/// the text file for a PDF, `file-audio` for audio, the plain file
 /// otherwise.
-///
-/// An audio file's is `lucide-file-audio` and a video's the plain file
-/// (observed: 2026-11-15,
-/// `s09`).
-///
-/// OBSERVE: what it writes for images and the rest.
 pub(crate) fn leaf_icon(path: &str) -> &'static str {
     match FileKind::from_path(path) {
         FileKind::Canvas => "lucide-layout-dashboard",

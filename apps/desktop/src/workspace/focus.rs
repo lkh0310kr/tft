@@ -1,6 +1,7 @@
 //! Desktop Workspace focus and typed-text routing.
 
 use super::{FocusFiles, MainView, Modal, Workspace};
+use crate::pane::PaneKind;
 use gpui::{App, Context, FocusHandle, Focusable, Window};
 
 /// The Workspace root focus handle and a pending request to refocus its main view.
@@ -61,7 +62,12 @@ impl Workspace {
             .active
             .then(|| self.radial_tree.focus.clone())
             .flatten()
-            .unwrap_or_else(|| self.graph.focus_handle(cx));
+            .or_else(|| self.panes.focus(PaneKind::GRAPH))
+            .unwrap_or_else(|| self.focus.handle.clone());
+        let search_focus = self
+            .panes
+            .focus(PaneKind::SEARCH)
+            .unwrap_or_else(|| self.search.focus_handle(cx));
         let unpainted =
             |view: MainView, handle: &FocusHandle| painted != view && handle.is_focused(window);
         if painted != MainView::Terminal && self.terminal.any_focus(window, cx) {
@@ -77,7 +83,7 @@ impl Workspace {
             self.active_editor().read(cx).focus_handle_ref(),
         ) || unpainted(MainView::Reading, &self.active_reading().focus_handle(cx))
             || unpainted(MainView::Graph, &graph_focus)
-            || unpainted(MainView::Search, &self.search.focus_handle(cx))
+            || unpainted(MainView::Search, &search_focus)
             || self
                 .terminal_focus(cx)
                 .is_some_and(|handle| unpainted(MainView::Terminal, &handle))
@@ -112,8 +118,12 @@ impl Workspace {
                 .active
                 .then(|| self.radial_tree.focus.clone())
                 .flatten()
-                .unwrap_or_else(|| self.graph.focus_handle(cx)),
-            MainView::Search => self.search.focus_handle(cx),
+                .or_else(|| self.panes.focus(PaneKind::GRAPH))
+                .unwrap_or_else(|| self.focus.handle.clone()),
+            MainView::Search => self
+                .panes
+                .focus(PaneKind::SEARCH)
+                .unwrap_or_else(|| self.search.focus_handle(cx)),
             MainView::Terminal => self
                 .terminal_focus(cx)
                 .unwrap_or_else(|| self.focus.handle.clone()),

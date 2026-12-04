@@ -430,8 +430,14 @@ impl Workspace {
             .update(cx, |s, cx| s.set_state(state.clone(), cx));
         self.search
             .update(cx, |s, cx| s.set_state(state.clone(), cx));
-        self.graph
-            .update(cx, |g, cx| g.set_state(state.clone(), cx));
+        let graph_document = self
+            .graph
+            .read(cx)
+            .document_path(cx)
+            .and_then(|path| state.vault().read_text(&path).ok());
+        self.graph.update(cx, |g, cx| {
+            g.set_state(state.clone(), graph_document.as_deref(), cx)
+        });
         self.settings_state.set_vault_state(state.clone(), cx);
         cx.notify();
     }
@@ -623,6 +629,17 @@ impl Workspace {
             for group in &self.groups {
                 if group.pdf.read(cx).path() == Some(path) {
                     group.pdf.update(cx, |p, cx| p.reload(cx));
+                }
+            }
+        }
+        // An open `.graph` follows a change made outside the panel. TFT's own
+        // save carries the bytes the view last wrote, so it is ignored.
+        if let Some(path) = self.graph.read(cx).document_path(cx) {
+            if changes.files.iter().any(|c| c.path() == path) {
+                if let Ok(text) = state.vault().read_text(&path) {
+                    if !self.graph.read(cx).matches_file(&text, cx) {
+                        self.graph.update(cx, |g, cx| g.reload_document(&text, cx));
+                    }
                 }
             }
         }

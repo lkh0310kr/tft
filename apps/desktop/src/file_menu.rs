@@ -240,8 +240,7 @@ pub enum Target {
     /// A row standing for a file somewhere other than the Files view: a
     /// Links row or a mentions group of the Outgoing links pane. Obsidian's menu there is the file menu without "Make a copy",
     /// "Delete" and the version history, with Rename moved up beside Move
-    /// and "Reveal file in navigation" added at the end
-    /// (observed outgoing links pane behavior, Obsidian 1.14.4 (installer build 1.13.7)).
+    /// and "Reveal file in navigation" added at the end.
     Linked(String),
     /// A right click in the editor's text, in either editing view: the
     /// probe raised the same rows in Live Preview and in Source view.
@@ -333,13 +332,7 @@ impl Target {
 
 /// Where a right click in the editor leaves the caret: `None` to keep the
 /// selection as it is, `Some(at)` to collapse the caret onto the click.
-///
-/// Observed: with the caret at the document start a right click on a word
-/// moved it to that word; a right click *inside* a selection kept the
-/// selection; a right click *outside* one moved the caret to the click.
-/// A click exactly on either end of the selection was not probed — it is
-/// taken as inside, the way a pointer landing on the edge of the painted
-/// highlight reads (OBSERVE).
+/// Either end of the selection counts as inside it.
 #[cfg(test)]
 fn right_click_caret(selection: &std::ops::Range<usize>, at: usize) -> Option<usize> {
     if !selection.is_empty() && selection.start <= at && at <= selection.end {
@@ -437,10 +430,8 @@ pub fn items(target: &Target) -> Vec<Item> {
         // than absent. The menu draws no icons, so its rows line up like a
         // plain list.
         Target::File(_) | Target::Folder(_) | Target::Blank => tree_items(target),
-        // The 2026-10-22 probe read this menu's labels and separators off a
-        // Links row but not its icons, so these are the Files menus' for the
-        // same labels. "Reveal file in navigation" has no Files twin;
-        // `folder-open` is a guess marked OBSERVE until a probe reads it.
+        // The same labels and icons as the Files menu. "Reveal file in
+        // navigation" has no Files twin; it uses `folder-open`.
         Target::Linked(_) => vec![
             item("Open in new tab", "file-plus", S::Open, P::OpenInNewTab),
             item(

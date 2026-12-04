@@ -21,38 +21,31 @@ use tft_pdf::PageSize;
 use super::{documents, page_source, DocState, Loaded};
 
 /// How tall an embed is before its file has loaded, when the link names no
-/// height: observed as the box's `height: 800px` on every unforced embed
-/// before pdf.js sizes it to the page.
+/// height.
 pub const DEFAULT_HEIGHT: f32 = 800.0;
 
-/// The toolbar's height, less its bottom hairline: the first page starts
-/// 39.37 px under the box's top in the embed and the canvas card alike,
-/// which is the 0.69 px box border, this, and the toolbar's own 0.69 px
-/// border (drawn 1 px here, so a page sits 40 px down).
+/// The toolbar's height, less its bottom hairline.
 pub const TOOLBAR_HEIGHT: f32 = 38.0;
 
 /// What the frame adds around the content: its two borders, the toolbar
 /// and the toolbar's border.
 pub const CHROME_HEIGHT: f32 = 2.0 + TOOLBAR_HEIGHT + 1.0;
 
-/// Between two pages: observed as 10 px (page 2 starts 10 px under page 1's
-/// bottom; the content ends with the last page).
+/// Between two pages.
 pub const PAGE_GAP: f32 = 10.0;
 
-/// What Obsidian's styled scrollbar takes off the right of the box: the
-/// client width was 591 inside a 604.43 box (less two 0.69 borders) and 587
-/// inside a 600 card. gpui draws no scrollbar, so this strip stays empty and
-/// the pages are the width Obsidian's are.
+/// What Obsidian's styled scrollbar takes off the right of the box. gpui
+/// draws no scrollbar, so this strip stays empty and the pages are the width
+/// Obsidian's are.
 pub const SCROLLBAR_WIDTH: f32 = 12.0;
 
 /// Pages this far outside the viewport are rendered too, so a wheel notch
 /// lands on a page that is already there rather than an empty box.
 const PREFETCH: f32 = 200.0;
 
-/// The toolbar's metrics, observed on the open view's toolbar (`s03-toolbar`):
-/// a button is 28 × 24 with its 16 px icon centred, 4 px apart, the first
-/// 12 px in; a spacer is 12 px; the divider is a 1 × 16 hairline; the page
-/// box is 52 × 30.
+/// The toolbar's metrics: a button is 28 × 24 with its 16 px icon centred,
+/// 4 px apart, the first 12 px in; a spacer is 12 px; the divider is a
+/// 1 × 16 hairline; the page box is 52 × 30.
 const BUTTON_WIDTH: f32 = 28.0;
 const BUTTON_HEIGHT: f32 = 24.0;
 const TOOLBAR_GAP: f32 = 4.0;
@@ -96,11 +89,9 @@ impl PdfEmbed {
     /// `tft_pdf::parse_subpath` rather than the markdown parser, which
     /// takes `#page=3` for a heading. The height is `#height=` when the link
     /// has one, else the alias's explicit height, else nothing: `#height=`
-    /// is the way Obsidian documents sizing a PDF embed, and the `|WxH`
-    /// hint is the image form, honoured here so `![[x.pdf|300x200]]` is
-    /// not simply ignored. OBSERVE: whether Obsidian reads the alias size on
-    /// a PDF at all, and which wins when both are written (the probe wrote
-    /// `|alias text` and `#page=3|alias`, never a size).
+    /// is the way a PDF embed is sized, and the `|WxH` hint is the image
+    /// form, honoured here so `![[x.pdf|300x200]]` is not simply ignored.
+    /// `#height=` wins over the alias size.
     pub fn new(
         id: usize,
         path: String,
@@ -312,8 +303,7 @@ impl PageLayout {
 }
 
 /// A page's drawn side: points times the scale, rounded down to 2 px the
-/// way pdf.js's `--scale-round` does (observed: 590 × 416 for a page that
-/// scales to 591 × 417.9).
+/// way pdf.js's `--scale-round` does.
 fn page_px(points: f32, scale: f32) -> f32 {
     ((points * scale / 2.0).floor() * 2.0).max(1.0)
 }
@@ -321,7 +311,6 @@ fn page_px(points: f32, scale: f32) -> f32 {
 /// The height an unforced embed takes once its file is loaded: the frame's
 /// two borders, the toolbar and its border, and the opened page at the
 /// `page-width` scale of a client `inner_width` wide less the scrollbar.
-/// Observed as 455.88 for a 416 px page and 873.84 for an 834 px one.
 pub fn unforced_height(sizes: &[PageSize], target: Option<usize>, inner_width: f32) -> f32 {
     let client = (inner_width - SCROLLBAR_WIDTH).max(1.0);
     let scale = PageLayout::fit_scale(sizes, target, client);
@@ -520,9 +509,8 @@ impl Pages {
     /// options, spacer, zoom out, divider, zoom in, display options, spacer,
     /// the page box and "of N" on the left; "Open" on the right.
     ///
-    /// OBSERVE: the sidebar and the two option menus are drawn and inert
-    /// (what they open inside an embed was not probed), and the page box is
-    /// drawn and not editable.
+    /// The sidebar and the two option menus are drawn and inert, and the
+    /// page box is drawn and not editable.
     fn toolbar(&self, state: &State, bar: ToolbarState) -> AnyElement {
         let s = self.scale;
         let theme = &self.theme;
@@ -794,9 +782,8 @@ impl Element for Pages {
         let theming = super::theming(cx);
         let (body, bar) = match documents(cx).document(&self.absolute, cx) {
             DocState::Ready(loaded) => self.pages(&loaded, bounds, &state, window, theming),
-            // Observed on `broken.pdf`: the toolbar says "0 of 0" over an
-            // empty box, and nothing else. OBSERVE: whether a loading file
-            // looks the same; it does here.
+            // A loading, broken or locked file: the toolbar says "0 of 0"
+            // over an empty box, and nothing else.
             DocState::Loading | DocState::Failed(_) | DocState::Locked { .. } => (
                 div().flex_1().min_h_0().w_full().into_any_element(),
                 ToolbarState {

@@ -7,7 +7,7 @@ use crate::copy_results::CopyResults;
 use crate::export_modals::{ImageExport, PdfExport};
 use crate::file_menu::{self, Pick};
 use crate::files::FilesView;
-use crate::graph::GraphView;
+use crate::graph::GraphPane;
 use crate::inline_field;
 use crate::pdf::view::PdfView;
 use crate::prompt::Prompt;
@@ -86,6 +86,7 @@ mod inline_title;
 use inline_title::TitleEditingState;
 mod notices;
 mod overlays;
+use crate::pane::PaneRegistry;
 use overlays::{Modal, OverlayState};
 mod popouts;
 mod previews;
@@ -252,8 +253,10 @@ pub struct Workspace {
     sidebar: SidebarState,
     /// The workspace-wide graph view. Only one graph leaf is painted at a time;
     /// other groups show a placeholder, so this is intentionally not group-owned.
-    graph: Entity<GraphView>,
-    /// Optional folder hierarchy view; the force GraphView remains independent.
+    graph: Entity<GraphPane>,
+    /// The singleton tool panes the shell paints without naming their type.
+    panes: PaneRegistry,
+    /// Optional folder hierarchy view, separate from the Graph pane.
     radial_tree: RadialTreeState,
     /// Live tabs and navigation state for the active group, separate from its stashed snapshot.
     active_group_state: ActiveGroupState,
@@ -287,6 +290,8 @@ pub struct Workspace {
     feedback: FeedbackState,
     /// Delayed writes for the active document session.
     document_save: DocumentSaveState,
+    /// The pending debounced write of the open `.graph` settings.
+    graph_save: DocumentSaveState,
     /// Startup readiness barrier reported to control clients.
     control_api_state: control_api::ControlApiState,
     _subscriptions: Vec<Subscription>,
@@ -315,7 +320,7 @@ impl Workspace {
         let editor = cx.new(|cx| crate::new_editor(window, cx));
         let canvas = cx.new(CanvasView::new);
         let pdf = cx.new(PdfView::new);
-        let graph = cx.new(GraphView::new);
+        let graph = cx.new(GraphPane::new);
         let subscriptions = workspace_subscriptions(
             &files,
             &search,
@@ -352,6 +357,11 @@ impl Workspace {
             }
             true
         });
+        let browser = BrowserPaneState::new(cx);
+        let mut panes = PaneRegistry::default();
+        panes.insert(&graph, cx);
+        panes.insert(&search, cx);
+        browser.register(&mut panes, cx);
         let mut ws = Workspace {
             focus: WorkspaceFocusState::new(cx.focus_handle()),
             theme_appearance: ThemeAppearanceState::new(true),
@@ -363,7 +373,7 @@ impl Workspace {
             switcher,
             command_palette,
             terminal: TerminalPaneState::default(),
-            browser: BrowserPaneState::default(),
+            browser,
             chooser,
             attachments: attachments::AttachmentState::default(),
             render_requests: RenderRequests::default(),
@@ -377,6 +387,7 @@ impl Workspace {
             fold_store: FoldStoreState::default(),
             sidebar: SidebarState::new(cx.focus_handle(), SIDEBAR_WIDTH as f64),
             graph,
+            panes,
             radial_tree: RadialTreeState::default(),
             active_group_state: ActiveGroupState::new(ViewMode::default_editing()),
             closed_tab_history: groups::ClosedTabHistory::default(),
@@ -394,6 +405,7 @@ impl Workspace {
             file_menu_state: FileMenuState::new(cx),
             feedback: FeedbackState::new("Pass a vault folder as the first argument"),
             document_save: DocumentSaveState::default(),
+            graph_save: DocumentSaveState::default(),
             control_api_state: control_api::ControlApiState::default(),
             _subscriptions: subscriptions,
         };

@@ -228,7 +228,7 @@ impl WebWorkspace {
             group
                 .tabs
                 .iter()
-                .position(|tab| tab.mode == ViewMode::Search)
+                .position(|tab| tab.mode == ViewMode::SEARCH)
         });
         if let Some(index) = existing {
             self.activate_tab(index, window, cx);
@@ -239,7 +239,7 @@ impl WebWorkspace {
                 .and_then(|group| group.active())
                 .and_then(|tab| tab.node);
             self.store_editor_text(active_node, cx);
-            if self.model.new_tab(ViewMode::Search).is_none() {
+            if self.model.new_tab(ViewMode::SEARCH).is_none() {
                 return;
             }
             self.active_editor().update(cx, |editor, cx| {

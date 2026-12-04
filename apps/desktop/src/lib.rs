@@ -9,6 +9,7 @@ pub use tft_app::{
     rtl, suggest, title_field,
 };
 mod canvas;
+pub(crate) mod pane;
 pub use tft_app::pdf;
 mod chooser;
 mod clipboard_extra;

@@ -348,25 +348,21 @@ pub struct SwitcherConfig {
     pub extra: Map<String, Value>,
 }
 
-// The other core-plugin option files 기준 앱 1.14.5 writes from its own
-// options tabs, observed on 2026-10-30 (step `s04-plugin-tabs`: every toggle
-// clicked twice, every dropdown walked through its options and back, the
-// `.tft` folder diffed after each click).
+// The other core-plugin option files 기준 앱 writes from its options tabs.
 //
 // Each is sparse and appears only once a control writes, each field is
 // named exactly as 기준 앱 names it, and the fields are declared in the
-// order 기준 앱's own first write put them in. A row whose key the probe
-// could not reach -- a file suggester, a slider, a textarea, a button --
-// has no field here, and TFT writes nothing for it rather than guessing
-// a name; `tft::settings::plugin_items` draws those rows tagged.
+// order 기준 앱's own first write put them in. A row whose key was not
+// reached -- a file suggester, a slider, a textarea, a button -- has no
+// field here, and TFT writes nothing for it rather than guessing a name.
 
 /// `canvas.json`: the Canvas plugin's options.
 ///
 /// 기준 앱's first write held both snap keys at once
 /// (`{"snapToObjects": true, "snapToGrid": false}`), with each dropdown's
 /// key appended as it was picked. Two rows of the tab are not here: the
-/// folder name the `folder` option reveals, and the zoom threshold slider,
-/// neither of whose key the probe observed.
+/// folder name the `folder` option reveals, and the zoom threshold slider;
+/// their keys are unknown.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CanvasConfig {
     /// "Snap to objects", on when absent.
@@ -460,10 +456,8 @@ pub struct PropertyTypes {
 impl PropertyTypes {
     /// The entries 기준 앱 adds to `types.json` whenever it writes the file
     /// and finds them missing: the built-in keys, each pinned to its reserved
-    /// type. Observed on the gate vault, 기준 앱 1.15.0, 2026-11-09: a file
-    /// TFT had written with one key came back as that key, then these
-    /// three, then the keys the session assigned -- so they are appended
-    /// after whatever the file holds, in this order, and before the new key.
+    /// type. They are appended after whatever the file holds, in this order,
+    /// and before a new key.
     pub const DEFAULTS: [(&'static str, &'static str); 3] = [
         ("aliases", "aliases"),
         ("cssclasses", "multitext"),

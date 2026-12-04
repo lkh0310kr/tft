@@ -16,9 +16,8 @@
 //! pointer, or at the top, stays put) and lets the socket read the scroll
 //! back as plain numbers. Where the view was in a file is kept for the
 //! session, per file, so a tab that comes back to it comes back to the
-//! same page — Obsidian's leaf stays alive behind an inactive tab, and its
-//! `workspace.json` never records a page, zoom or scroll. What was not
-//! observed is marked `OBSERVE:` where the guess is made.
+//! same page — the leaf stays alive behind an inactive tab, and
+//! `workspace.json` never records a page, zoom or scroll.
 
 use crate::assets::icon;
 use crate::keymap;
@@ -47,27 +46,19 @@ use tft_pdf::{OutlineItem, PageSize, Selection, TextItem, Theming};
 // ---- pdf.js's constants ---------------------------------------------------------
 
 /// Logical pixels per point at 100 %: pdf.js lays pages out at 96 dpi.
-/// Observed: `page-actual` draws A4 at 801.65 = 595.28 × 4/3 + 8.
+/// CSS pixels per PDF point.
 pub const CSS_UNITS: f32 = 96.0 / 72.0;
-/// One zoom step, `DEFAULT_SCALE_DELTA`. Observed: Zoom in from
-/// `page-width` at 0.791 goes 0.9, 1, 1.1, 1.3, 1.5, 1.7 and Zoom out 0.7,
-/// 0.6 … 0.1, which is this step rounded to tenths each time.
+/// One zoom step, `DEFAULT_SCALE_DELTA`.
 pub const SCALE_DELTA: f32 = 1.1;
 pub const MIN_SCALE: f32 = 0.1;
 pub const MAX_SCALE: f32 = 10.0;
-/// What fit-width leaves beside the page, `SCROLLBAR_PADDING`. Observed:
-/// a 668 px viewer fits an A4 page at 0.7912 = (668 - 40) / (595.28 pt ×
-/// 96/72), to the digit.
+/// What fit-width leaves beside the page, `SCROLLBAR_PADDING`.
 const SCROLLBAR_PADDING: f32 = 40.0;
-/// What fit-height leaves above and below the page. pdf.js's own
-/// `VERTICAL_PADDING` is 5, but the one observation does not bear it out:
-/// `page-fit` in a viewer reporting 683 px tall came to 0.5844, which is
-/// (683 - 27) / (841.89 × 96/72). OBSERVE: whether the 22 px difference is
-/// a bar the probe's `clientHeight` did not see or Obsidian's own padding;
-/// the observed value is kept until a second measurement says.
-const VERTICAL_PADDING: f32 = 27.0;
+/// What fit-height leaves above and below the page. pdf.js uses 5; the
+/// measured viewer needs 27, and the difference is still unexplained.
+const OBSERVED_VERTICAL_PADDING: f32 = 27.0;
 
-// ---- the observed chrome ---------------------------------------------------------
+// ---- chrome metrics ---------------------------------------------------------------
 
 /// Each page's own transparent border: the only space between pages (the
 /// gap between two `.page`s is 0) and above the first one.
@@ -100,24 +91,21 @@ const THUMBNAIL_GAP: f32 = 4.0;
 const THUMBNAIL_PAD: f32 = 12.0;
 /// The table of contents' padding.
 const OUTLINE_PAD: f32 = 8.0;
-/// How far Up and Down scroll: the browser's own arrow step on the focused
-/// viewer (observed: 40).
+/// How far Up and Down scroll: the browser's own arrow step.
 const SCROLL_LINE: f32 = 40.0;
 /// How far Page Down and Space scroll, as a share of the viewport: the
-/// browser's own (observed: 566 of a 647 px viewer).
+/// browser's own.
 const SCROLL_PAGE: f32 = 0.875;
-/// Wheel pixels per zoom step under Ctrl. Observed: 100 px of wheel is
-/// three steps either way.
+/// Wheel pixels per zoom step under Ctrl.
 const WHEEL_STEP: f32 = 33.0;
 /// How long the page, scroll and zoom have to stay put before they are
 /// remembered for the file.
 const VIEW_STATE_DEBOUNCE: Duration = Duration::from_millis(300);
-/// The zoom on open: observed `page-width`.
+/// The zoom on open.
 const DEFAULT_ZOOM: Zoom = Zoom::FitWidth;
 /// How far below the viewport's top a followed selection's first line
-/// lands. Observed: 36 px at scale 2.90 and 2.52 on the typst file, 41 on
-/// the hand-written one; pdf.js's `FitBH` destination at the item's top,
-/// less what the run did not isolate.
+/// lands: pdf.js's `FitBH` destination at the item's top, less what the run
+/// did not isolate.
 const FOLLOW_MARGIN: f32 = 37.0;
 /// A `#selection=` link's mark: `.textLayer .mod-focused`, `#ffd000` with
 /// a 4 px pad and radius, under the text layer's 0.2 opacity.
@@ -151,15 +139,13 @@ actions!(
 /// Key bindings for the view; called once at startup. The context is the
 /// view's own, beneath the workspace's, so the app's hotkeys still reach
 /// the workspace for anything not bound here — Ctrl+=, Ctrl+- and Ctrl+0
-/// in particular, which Obsidian leaves to the window's own zoom
-/// (observed: they change `zoomFactor`, never the PDF's scale).
+/// in particular, which belong to the window's own zoom rather than the
+/// PDF's scale.
 ///
-/// Observed with the viewer focused: Left and Right go a page (the view's
-/// scope registers Left, Right and Escape, nothing else); Up and Down
-/// scroll 40 px, Page Down and Space most of a viewport, Home and End to
-/// the ends; j, k, n, p and r do nothing; Ctrl+F opens the find bar and
-/// Escape closes it. The plain keys are bound only while no field in the
-/// view has the keyboard.
+/// Left and Right go a page; Up and Down scroll a line, Page Down and Space
+/// most of a viewport, Home and End to the ends. Ctrl+F opens the find bar
+/// and Escape closes it. The plain keys are bound only while no field in
+/// the view has the keyboard.
 pub fn bind_keys(cx: &mut App) {
     let view = Some("PdfView");
     let keys = Some("PdfView && !TextInput && !PdfPassword");
@@ -203,8 +189,8 @@ pub enum PdfEvent {
 
 /// The Display options menu's spreads, pdf.js's `spreadMode`: one page to
 /// a row, or two with the odd pages on the left, or two with page 1 alone
-/// and the even pages on the left (observed: each row centred, page 1
-/// alone and centred in the even mode).
+/// and the even pages on the left. Each row is centred, page 1 alone in the
+/// even mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Spread {
     #[default]
@@ -297,10 +283,8 @@ impl Zoom {
 
     /// The pdf.js scale this zoom resolves to in a viewport of `viewport`
     /// logical pixels, fitting page `page` of `sizes`: pdf.js fits the page
-    /// current when the zoom is set, not the widest (observed: fit-width
-    /// over the same file is 0.791 set on an A4 page and 0.559 set on its
-    /// landscape page). The fit modes need the viewport, and answer `1.0`
-    /// until there is one.
+    /// current when the zoom is set, not the widest. The fit modes need the
+    /// viewport, and answer `1.0` until there is one.
     pub fn resolve(
         self,
         sizes: &[PageSize],
@@ -313,12 +297,11 @@ impl Zoom {
             .or(sizes.first())
             .map_or((0.0, 0.0), |s| (s.width, s.height));
         let can_fit = viewport.width > 0.0 && viewport.height > 0.0 && width > 0.0 && height > 0.0;
-        // In a spread the width fits two of the page (observed: 0.791 to
-        // 0.396 at the same width, pages 318 by 448).
         let across = if spread == Spread::None { 1.0 } else { 2.0 };
         let fit_width =
             || (viewport.width - SCROLLBAR_PADDING).max(1.0) / (width * CSS_UNITS * across);
-        let fit_height = || (viewport.height - VERTICAL_PADDING).max(1.0) / (height * CSS_UNITS);
+        let fit_height =
+            || (viewport.height - OBSERVED_VERTICAL_PADDING).max(1.0) / (height * CSS_UNITS);
         let scale = match self {
             Zoom::Percent(s) => s,
             _ if !can_fit => 1.0,
@@ -358,9 +341,7 @@ impl Layout {
     /// Lays `sizes` out in a column of rows, the borders touching: one page
     /// to a row, or two in a spread. Each row is centred in the viewport's
     /// width on its own, and a row wider than the viewport sits flush left
-    /// and overflows (observed: the landscape page at the viewer's left
-    /// edge while the A4 pages centre); a page shorter than its row is
-    /// centred in it (observed: the landscape page beside a portrait one).
+    /// and overflows; a page shorter than its row is centred in it.
     pub fn new(sizes: &[PageSize], scale: f32, viewport_width: f32, spread: Spread) -> Layout {
         let mut pages = vec![Bounds::default(); sizes.len()];
         let mut width = viewport_width;
@@ -416,8 +397,7 @@ impl Layout {
     /// The page the viewport is on, as pdf.js decides it: of the pages in
     /// view, the one showing the largest share of its own area (the first,
     /// on a tie) — unless `current` is still wholly in view, in which case
-    /// it stays. Observed: with a landscape page half scrolled past and
-    /// clipped at the sides, the portrait page under it wins.
+    /// it stays.
     pub fn current_page(&self, scroll: Point<f32>, viewport: Size<f32>, current: usize) -> usize {
         let (top, bottom) = (scroll.y, scroll.y + viewport.height);
         let (left, right) = (scroll.x, scroll.x + viewport.width);
@@ -460,8 +440,8 @@ impl Layout {
     }
 
     /// The scroll top that puts `page`'s border at the top of the viewport,
-    /// which is where a link to it lands (observed: the page's content 4 px
-    /// below the viewport's top).
+    /// which is where a link to it lands: the page's content sits its
+    /// border below the top.
     pub fn top_of(&self, page: usize) -> f32 {
         self.pages
             .get(page)
@@ -499,7 +479,6 @@ enum Menu {
 /// What the sidebar shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SidebarMode {
-    /// Observed default.
     Thumbnails,
     /// "Table of contents".
     Outline,
@@ -546,8 +525,7 @@ pub struct PdfView {
     sidebar_scroll: ScrollHandle,
     /// The page the sidebar last followed, so it scrolls once per change.
     sidebar_followed: Option<usize>,
-    /// Outline items whose children are shown; every item starts collapsed,
-    /// as observed.
+    /// Outline items whose children are shown; every item starts collapsed.
     expanded: HashSet<usize>,
     menu: Menu,
     page_input: Entity<TextInput>,
@@ -605,9 +583,9 @@ impl PdfView {
             cx.subscribe(
                 &page_input,
                 |this, input, event: &InputEvent, cx| match event {
-                    // Observed: Enter on a number in range goes there; 0, a
-                    // number past the end and letters do nothing, and the box
-                    // shows the page again.
+                    // Enter on a number in range goes there; 0, a number
+                    // past the end and letters do nothing, and the box shows
+                    // the page again.
                     InputEvent::Submit => {
                         let text = input.read(cx).text().trim().to_string();
                         if let Ok(n) = text.parse::<usize>() {
@@ -804,8 +782,7 @@ impl PdfView {
 
     /// Scrolls `page` (zero-based) to the top of the viewport, now or once
     /// the file is laid out. A page past the end is ignored when `clamp` is
-    /// off, which is what a link to one and the page box do (observed:
-    /// `#page=99` and typing 99 leave the view where it is), and the last
+    /// off, which is what a link to one and the page box do, and the last
     /// page when it is on.
     pub fn go_to_page(&mut self, page: usize, clamp: bool, cx: &mut Context<Self>) {
         let count = self.loaded.as_ref().map(|l| l.sizes.len());
@@ -829,7 +806,7 @@ impl PdfView {
     /// (zero-based), with the selection marked and its first line a little
     /// below the viewport's top, once the page's text is read. A page past
     /// the end leaves the view where it is, as `#page=` does; a selection
-    /// naming items the page does not have marks nothing (observed).
+    /// naming items the page does not have marks nothing.
     pub fn go_to_selection(&mut self, page: usize, selection: Selection, cx: &mut Context<Self>) {
         if let Some(n) = self.loaded.as_ref().map(|l| l.sizes.len()) {
             if page >= n {
@@ -859,7 +836,7 @@ impl PdfView {
     }
 
     /// Sets the spread from the Display options menu, keeping the page at
-    /// the top; a fit zoom refits (observed: fit width halves in a spread).
+    /// the top; a fit zoom refits.
     pub fn set_spread(&mut self, spread: Spread, cx: &mut Context<Self>) {
         if self.spread == spread {
             return;
@@ -915,8 +892,7 @@ impl PdfView {
 
     /// Where the view is: the page (one-based), the scroll and the zoom as
     /// pdf.js names it. Kept for the session only; none of it reaches the
-    /// leaf on disk (observed: `state.state` is `{"file": ..}` before and
-    /// after scrolling, zooming and a quit).
+    /// leaf on disk.
     pub fn view_state_json(&self) -> Value {
         json!({
             "page": self.page + 1,
@@ -1088,8 +1064,7 @@ impl PdfView {
         }
     }
 
-    /// A right click: with a selection, its menu (observed: none without
-    /// one, anywhere on the view).
+    /// A right click: with a selection, its menu; without one, nothing.
     fn secondary_down(&mut self, event: &MouseDownEvent, cx: &mut Context<Self>) {
         if self.ordered_selection().is_some() {
             self.menu = Menu::Selection;
@@ -1111,7 +1086,7 @@ impl PdfView {
 
     /// "Copy link to selection" and "Copy as quote": the subpath and alias
     /// go to the workspace, which knows the link path. A selection over
-    /// two pages has no link (observed: the menu offers "Copy" alone).
+    /// two pages has no link, so the menu offers "Copy" alone.
     fn copy_link(&mut self, quote: bool, cx: &mut Context<Self>) {
         let Some((start, end)) = self.ordered_selection() else {
             return;
@@ -1234,8 +1209,8 @@ impl PdfView {
         self.search(text, false, cx);
     }
 
-    /// Escape: a menu first, then the find bar (observed: Escape closes it);
-    /// with neither open the key goes on to the workspace.
+    /// Escape: a menu first, then the find bar; with neither open the key
+    /// goes on to the workspace.
     fn dismiss(&mut self, _: &Dismiss, _: &mut Window, cx: &mut Context<Self>) {
         if self.menu != Menu::None {
             self.menu = Menu::None;
@@ -1348,8 +1323,7 @@ impl PdfView {
     // ---- the mouse ------------------------------------------------------------
 
     /// The wheel over the pages: scrolls, or under Ctrl zooms about the
-    /// pointer one step per [`WHEEL_STEP`] pixels (observed: 100 px of wheel
-    /// is three steps, about the pointer).
+    /// pointer one step per [`WHEEL_STEP`] pixels.
     fn wheel(&mut self, event: &ScrollWheelEvent, window: &mut Window, cx: &mut Context<Self>) {
         let delta = event.delta.pixel_delta(window.line_height());
         let (mut dx, mut dy) = (f32::from(delta.x), f32::from(delta.y));
@@ -1497,8 +1471,8 @@ impl PdfView {
                 DocState::Failed(message) => self.error = Some(message),
                 DocState::Locked { wrong } => {
                     if self.locked.is_none() {
-                        // Observed: the field has the keyboard as soon as
-                        // the prompt shows, and again after a refusal.
+                        // The field has the keyboard as soon as the prompt
+                        // shows, and again after a refusal.
                         self.focus_password = true;
                     }
                     self.locked = Some(wrong);
@@ -1622,14 +1596,14 @@ impl PdfView {
             .into_any_element()
     }
 
-    /// The toolbar, as observed: sidebar toggle and its options; a spacer;
-    /// zoom out, a divider, zoom in, display options; a spacer; the page
-    /// box and "of N". The right-hand group is empty.
+    /// The toolbar: sidebar toggle and its options; a spacer; zoom out, a
+    /// divider, zoom in, display options; a spacer; the page box and "of N".
+    /// The right-hand group is empty.
     fn render_toolbar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.global::<Theme>().clone();
         let pages = self.loaded.as_ref().map_or(0, |l| l.sizes.len());
         let ready = pages > 0;
-        // Observed for a broken and for a locked file: `0`, `of 0`.
+        // A broken or locked file shows `0` and `of 0`.
         let page_text = if ready {
             (self.page + 1).to_string()
         } else if self.error.is_some() || self.locked.is_some() {
@@ -1781,8 +1755,8 @@ impl PdfView {
             .into_any_element()
     }
 
-    /// The open menu, hung from its control: 2 px under the control's
-    /// bottom edge, at its left, as observed.
+    /// The open menu, hung from its control: under the control's bottom
+    /// edge, at its left.
     fn render_menu(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (id, left) = match self.menu {
             Menu::None => return None,
@@ -1918,8 +1892,8 @@ impl PdfView {
                     |_, cx| toggle_adapt_to_theme(cx),
                     cx,
                 )),
-            // Observed rows, all `lucide-copy`, in the `selection` section;
-            // a selection over two pages offers "Copy" alone.
+            // Selection rows, all `copy` icons; a selection over two pages
+            // offers "Copy" alone.
             Menu::Selection => {
                 let one_page = self
                     .ordered_selection()
@@ -1981,11 +1955,10 @@ impl PdfView {
         )
     }
 
-    /// The find bar, as observed: the match count ("1 of 3 matches",
-    /// nothing while there are none), the 300 px "Search..." field with its
-    /// match-case toggle, previous (Shift+F3) and next (F3), the search
-    /// settings, a divider, close. Padded 6, gap 4, 13 px text; a query
-    /// with no match rings the field red.
+    /// The find bar: the match count ("1 of 3 matches", nothing while there
+    /// are none), the "Search..." field with its match-case toggle, previous
+    /// (Shift+F3) and next (F3), the search settings, a divider, close. A
+    /// query with no match rings the field red.
     fn render_find_bar(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let (status, missed): (Option<SharedString>, bool) = match &self.find {
             Some(f) if f.searching || f.query.is_empty() => (None, false),
@@ -2165,12 +2138,11 @@ impl PdfView {
         panel.into_any_element()
     }
 
-    /// Thumbnails, as observed: every page 98 px wide in an 8 px border
-    /// with a 4 px radius, 4 px apart in a column padded 12, the current
-    /// one's border washed (`rgba(255,255,255,0.067)` in the dark theme)
-    /// and the image ringed by `--pdf-thumbnail-shadow`. Only the rows in
-    /// or near view ask for an image, and the column follows the current
-    /// page when it changes.
+    /// Thumbnails: every page at the sidebar width, in a bordered, rounded
+    /// box, apart in a padded column; the current one's border washed and
+    /// the image ringed by `--pdf-thumbnail-shadow`. Only the rows in or
+    /// near view ask for an image, and the column follows the current page
+    /// when it changes.
     fn render_thumbnails(
         &mut self,
         loaded: &Arc<Loaded>,
@@ -2239,8 +2211,6 @@ impl PdfView {
                 .shadow(frame.clone());
             if near && size.width > 0.0 {
                 let scale = inner_w / size.width * window.scale_factor();
-                // OBSERVE: whether Adapt to theme recolours the thumbnails;
-                // they follow the pages here.
                 let themed = theming(cx);
                 let _ = cache.has_page(&absolute, ix, scale, themed);
                 image = image.child(
@@ -2268,10 +2238,9 @@ impl PdfView {
         column.into_any_element()
     }
 
-    /// The table of contents, as observed: Obsidian's tree, padded 8, one
-    /// `tree-item` per outline entry with a collapse chevron when it has
-    /// children, the title, and the page number as its 12 px flair. Every
-    /// item starts collapsed. OBSERVE: the empty state's wording.
+    /// The table of contents: one `tree-item` per outline entry with a
+    /// collapse chevron when it has children, the title, and the page number
+    /// as its flair. Every item starts collapsed.
     fn render_outline(
         &self,
         loaded: &Arc<Loaded>,
@@ -2514,10 +2483,9 @@ impl PdfView {
         area.into_any_element()
     }
 
-    /// A file encrypted with a user password, as observed: centred over the
-    /// pages area, a 32 px `lucide-lock`, "This PDF is password protected"
-    /// (15 px), "Enter the password below" (13 px) or, after a refused try,
-    /// "Invalid password" in `--text-warning`, and a 214 by 30 password
+    /// A file encrypted with a user password: centred over the pages area,
+    /// a `lucide-lock`, the title, "Enter the password below" or, after a
+    /// refused try, "Invalid password" in `--text-warning`, and a password
     /// field with the placeholder "Password", which has the keyboard.
     /// Enter tries it; Escape does nothing.
     fn render_password(&self, wrong: bool, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -2620,7 +2588,7 @@ impl Render for PdfView {
         }
         self.focus_password_now = self.password_focus.is_focused(window);
         // A file that will not open, or one not yet read, is the toolbar
-        // over nothing: observed for a broken file ("of 0", no message).
+        // over nothing: "of 0" and no message.
         let sidebar = (self.sidebar && self.loaded.is_some())
             .then(|| self.render_sidebar(&theme, window, cx));
         let pages = self.render_pages(&theme, window, cx);

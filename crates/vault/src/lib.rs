@@ -44,6 +44,16 @@ pub enum VaultError {
     Unparseable(PathBuf),
 }
 
+/// What a checked write did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WriteStatus {
+    Written,
+    /// The file holds text the caller did not read or write.
+    ChangedOnDisk,
+    /// The file is no longer there; it is not recreated.
+    Missing,
+}
+
 pub use tft_formats::files::{FileChange, VaultFile};
 
 /// A file's modification time in milliseconds since the Unix epoch.
@@ -166,6 +176,12 @@ impl Vault {
             .join(rel.replace('/', std::path::MAIN_SEPARATOR_STR))
     }
 
+    /// Reads a vault-relative file as text.
+    pub fn read_text(&self, rel: &str) -> Result<String, VaultError> {
+        let path = self.absolute(rel);
+        std::fs::read_to_string(&path).map_err(|source| VaultError::Io { path, source })
+    }
+
     /// The absolute path a write to `rel` may go to. The vault folder is the
     /// only place TFT writes, so this refuses what would reach outside
     /// it: a `..` or an absolute path, and a symbolic link anywhere along
@@ -219,6 +235,38 @@ impl Vault {
     pub fn write_bytes(&self, rel: &str, bytes: &[u8]) -> Result<(), VaultError> {
         let path = self.write_path(rel)?;
         write_no_follow(&path, bytes).map_err(|source| VaultError::Io { path, source })
+    }
+
+    /// Writes `bytes` only while the file still holds `expected`, the text
+    /// the caller last read or wrote. A file changed underneath is left
+    /// alone; a file that is gone is not recreated.
+    pub fn write_if_unchanged(
+        &self,
+        rel: &str,
+        expected: &str,
+        bytes: &[u8],
+    ) -> Result<WriteStatus, VaultError> {
+        self.write_if_unchanged_by(rel, |on_disk| on_disk == expected, bytes)
+    }
+
+    /// [`Vault::write_if_unchanged`] with the caller's own test of the text
+    /// on disk, for a buffer that remembers a fingerprint rather than bytes.
+    pub fn write_if_unchanged_by(
+        &self,
+        rel: &str,
+        unchanged: impl FnOnce(&str) -> bool,
+        bytes: &[u8],
+    ) -> Result<WriteStatus, VaultError> {
+        let path = self.write_path(rel)?;
+        match std::fs::read_to_string(&path) {
+            Ok(on_disk) if unchanged(&on_disk) => {
+                write_no_follow(&path, bytes).map_err(|source| VaultError::Io { path, source })?;
+                Ok(WriteStatus::Written)
+            }
+            Ok(_) => Ok(WriteStatus::ChangedOnDisk),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(WriteStatus::Missing),
+            Err(source) => Err(VaultError::Io { path, source }),
+        }
     }
 
     /// Re-enumerates the folder. Skips the config directory, `.trash`, and any
@@ -522,6 +570,41 @@ mod tests {
         fs::write(r.join(".trash/old.md"), "").unwrap();
         fs::write(r.join(".tft/app.json"), r#"{"vimMode":true}"#).unwrap();
         dir
+    }
+
+    #[test]
+    fn a_checked_write_leaves_a_changed_or_missing_file_alone() {
+        let dir = sample_vault();
+        let r = dir.path();
+        let vault = Vault::open(r).unwrap();
+        fs::write(r.join("Board.graph"), "{\"a\":1}").unwrap();
+        assert_eq!(
+            vault
+                .write_if_unchanged("Board.graph", "{\"a\":1}", b"{\"a\":2}")
+                .unwrap(),
+            WriteStatus::Written
+        );
+        assert_eq!(
+            fs::read_to_string(r.join("Board.graph")).unwrap(),
+            "{\"a\":2}"
+        );
+        assert_eq!(
+            vault
+                .write_if_unchanged("Board.graph", "{\"a\":1}", b"{}")
+                .unwrap(),
+            WriteStatus::ChangedOnDisk
+        );
+        assert_eq!(
+            fs::read_to_string(r.join("Board.graph")).unwrap(),
+            "{\"a\":2}"
+        );
+        assert_eq!(
+            vault.write_if_unchanged("Gone.graph", "", b"{}").unwrap(),
+            WriteStatus::Missing
+        );
+        assert!(!r.join("Gone.graph").exists());
+        assert_eq!(vault.read_text("Board.graph").unwrap(), "{\"a\":2}");
+        assert!(vault.read_text("Gone.graph").is_err());
     }
 
     #[test]

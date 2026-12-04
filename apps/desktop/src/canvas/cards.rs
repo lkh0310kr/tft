@@ -269,13 +269,10 @@ impl Cards {
             .get(&node.id)
             .expect("the entry was just inserted");
 
-        // At and below the threshold Obsidian hides a card's content: a
-        // text card shows a text icon, a note card its name; an image stays
-        // an image and a group keeps its background (it is the group). Its
-        // label is the view's. A link card keeps TFT's address card.
-        // OBSERVE: whether a PDF card keeps its pages when zoomed out the
-        // way an image does, or shows its name the way a note does; it
-        // shows its name here.
+        // At and below the threshold a card's content is hidden: a text
+        // card shows a text icon, a note or PDF card its name; an image
+        // stays an image and a group keeps its background. A link card
+        // keeps TFT's address card.
         let zoomed_out = (scale as f64).log2() <= ZOOM_THRESHOLD;
         let keeps_content = matches!(entry.content, Content::Image(_))
             || matches!(node.kind, NodeType::Group | NodeType::Link);

@@ -14,8 +14,7 @@
 //! regex after it. Unknown prefixes stay part of the word.
 //!
 //! Half-typed input is read as far as it goes, and Obsidian is not uniform
-//! about it (`docs/Specification.md`, "A half-typed query: tolerated,
-//! or nothing at all"): a dangling `OR` or `-`, a stray `)`, a leading `(`
+//! about it: a dangling `OR` or `-`, a stray `)`, a leading `(`
 //! and an unclosed quote all match as if they were not there, while a
 //! dangling `AND` and an unclosed trailing `(` make the whole query match
 //! nothing. Both of those parse to a group with no term — `Query::All(vec![])`

@@ -945,9 +945,8 @@ mod tests {
         assert_eq!(run("()"), None);
     }
 
-    /// The ten half-typed shapes of `docs/Specification.md`, "A
-    /// half-typed query: tolerated, or nothing at all", over the vault that
-    /// section was observed on: two notes holding `foo`, two without it.
+    /// The ten half-typed shapes, over the vault they were observed on: two
+    /// notes holding `foo`, two without it.
     /// Obsidian is not uniform — a dangling `OR` or `-`, a stray `)`, a
     /// leading `(` and an unclosed quote all match as if they were not
     /// there, while a dangling `AND` and an unclosed trailing `(` match

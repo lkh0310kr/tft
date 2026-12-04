@@ -11,9 +11,9 @@ use gpui::{Context, Entity, Window};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
-use tft_app::FileOperationRequest;
+use tft_app::{DocumentState, FileOperationRequest};
 use tft_formats::{validate_renamed_file, FileKind};
-use tft_vault::TrashOption;
+use tft_vault::{TrashOption, VaultError, WriteStatus};
 
 /// Obsidian's "Update links" modal, to the drag pass that caught it
 /// (2026-10-25, step
@@ -155,8 +155,8 @@ impl Workspace {
         }
     }
 
-    /// `canvas:new-file`: an empty `Untitled.canvas` (or next free number), opened like a
-    /// new note; Obsidian writes it empty (see observed canvas write behavior).
+    /// `canvas:new-file`: an empty `Untitled.canvas` (or next free number),
+    /// opened like a new note.
     pub(super) fn new_canvas(&mut self, folder: &str, cx: &mut Context<Self>) {
         let Some(state) = self.vault_session.state.clone() else {
             return;
@@ -215,48 +215,78 @@ impl Workspace {
         })
     }
 
+    /// Writes one file-backed view through the Vault's checked write. The
+    /// view owns its file text and dirty state; the workspace owns the path and
+    /// the conflict rule.
+    pub(super) fn save_bound_document<T: DocumentState + 'static>(
+        state: &Arc<VaultState>,
+        view: &Entity<T>,
+        cx: &mut Context<Self>,
+    ) -> Option<(String, Result<WriteStatus, VaultError>)> {
+        let (path, dirty, text) = {
+            let view = view.read(cx);
+            (view.path(cx)?, view.is_dirty(cx), view.text_to_write(cx))
+        };
+        if !dirty {
+            return None;
+        }
+        let result = state.vault().write_if_unchanged_by(
+            &path,
+            |on_disk| view.read(cx).unchanged(cx, on_disk),
+            text.as_bytes(),
+        );
+        if matches!(result, Ok(WriteStatus::Written)) {
+            view.update(cx, |view, cx| view.mark_saved(cx, &text));
+        }
+        Some((path, result))
+    }
+
     /// Writes the canvas file now if dirty, through the editor save's checks: the path
     /// is checked for links, and a file written by someone else is left alone.
     pub(super) fn flush_canvas_save(&mut self, state: &Arc<VaultState>, cx: &mut Context<Self>) {
-        let (dirty, path) = {
-            let canvas = self.active_canvas().read(cx);
-            (canvas.is_dirty(), canvas.path().map(str::to_string))
-        };
-        let Some(path) = path.filter(|_| dirty) else {
+        let canvas = self.active_canvas().clone();
+        let Some((path, result)) = Self::save_bound_document(state, &canvas, cx) else {
             return;
         };
-        let absolute = match state.vault().write_path(&path) {
-            Ok(absolute) => absolute,
-            Err(err) => {
-                self.report(format!("{path} not saved: {err}"), cx);
-                return;
-            }
-        };
-        match std::fs::read_to_string(&absolute) {
-            Ok(on_disk) if self.active_canvas().read(cx).matches_file(&on_disk) => {}
-            Ok(_) => {
-                self.report(
-                    format!("{path} changed on disk; not overwritten, your edits are still here"),
-                    cx,
-                );
-                return;
-            }
-            Err(err) => {
-                self.report(
-                    format!("Could not read {path}: {err}; not overwritten, your edits are kept"),
-                    cx,
-                );
-                return;
-            }
+        match result {
+            Ok(WriteStatus::Written) => self.report(format!("{path} saved"), cx),
+            Ok(WriteStatus::ChangedOnDisk) => self.report(
+                format!("{path} changed on disk; not overwritten, your edits are still here"),
+                cx,
+            ),
+            Ok(WriteStatus::Missing) => self.report(
+                format!("{path} is no longer on disk; your edits are kept but not saved"),
+                cx,
+            ),
+            Err(err) => self.report(format!("{path} not saved: {err}"), cx),
         }
-        let contents = self.active_canvas().read(cx).to_json();
-        match tft_vault::write_no_follow(&absolute, contents.as_bytes()) {
-            Ok(()) => {
-                self.active_canvas()
-                    .update(cx, |c, _| c.mark_saved(contents));
-                self.report(format!("{path} saved"), cx);
-            }
-            Err(err) => self.report(format!("Could not save {path}: {err}"), cx),
+        cx.notify();
+    }
+
+    /// Writes the graph file now if its debounce has fired, through the same
+    /// check as the canvas: a file changed underneath is left alone.
+    pub(super) fn flush_graph_save(&mut self, cx: &mut Context<Self>) {
+        self.graph_save.cancel();
+        let Some(state) = self.vault_session.state.clone() else {
+            return;
+        };
+        let graph = self.graph.clone();
+        let Some((path, result)) = Self::save_bound_document(&state, &graph, cx) else {
+            return;
+        };
+        match result {
+            Ok(WriteStatus::Written) => {}
+            Ok(WriteStatus::ChangedOnDisk) => self.report(
+                format!(
+                    "{path} changed on disk; not overwritten, your graph settings are still here"
+                ),
+                cx,
+            ),
+            Ok(WriteStatus::Missing) => self.report(
+                format!("{path} is no longer on disk; your graph settings are kept but not saved"),
+                cx,
+            ),
+            Err(err) => self.report(format!("{path} not saved: {err}"), cx),
         }
         cx.notify();
     }
@@ -915,11 +945,20 @@ impl Workspace {
                     e.set_name(new.to_string());
                 }
             });
+            group.canvas.update(cx, |c, cx| {
+                for (from, to) in &renamed {
+                    c.rename_document(from, to, cx);
+                }
+            });
             group.reading.update(cx, |r, _| {
                 if let Some(new) = r.path.as_deref().and_then(|p| renamed.get(p)) {
                     r.path = Some(new.to_string());
                 }
             });
+        }
+        for (from, to) in &renamed {
+            self.graph
+                .update(cx, |g, cx| g.rename_document(from, to, cx));
         }
         if let Some(current) = self.active_group_state.current.clone() {
             if let Some(new) = renamed.get(current.as_str()) {

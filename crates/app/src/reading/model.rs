@@ -180,7 +180,7 @@ pub enum EmbedKind {
     Video(crate::media::MediaEmbed),
     /// `![alt](https://...)`: an `http:`/`https:` image fetched with no prompt,
     /// its alt shown on failure. The URL as written; a wikilink naming a URL is a
-    /// missing file, not this (observed remote image behavior).
+    /// missing file, not this.
     Remote(String),
     /// The target file does not exist.
     Missing,
@@ -895,7 +895,7 @@ impl<'v> Builder<'v> {
 
     /// A raw HTML block that is not a run of images: a `<pre>` as a wrapped code
     /// block, `<details>` as a fold, a container as a paragraph, everything else as
-    /// muted source (observed raw HTML behavior).
+    /// muted source.
     fn html_block(&mut self, content: &str) -> RBlock {
         match classify_html_block(content) {
             HtmlBlockKind::Pre { text, code } => RBlock::Code {

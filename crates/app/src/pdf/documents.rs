@@ -46,9 +46,8 @@ pub enum DocState {
     Ready(Arc<Loaded>),
     /// Could not be read or parsed: the message to show.
     Failed(String),
-    /// Encrypted with a user password: the view asks for it (observed:
-    /// "This PDF is password protected"). `wrong` once a password was
-    /// tried and refused.
+    /// Encrypted with a user password: the view asks for it. `wrong` once a
+    /// password was tried and refused.
     Locked {
         wrong: bool,
     },
@@ -69,7 +68,7 @@ pub struct Documents {
 
 /// "Adapt to theme", app-wide: Obsidian keeps it in one `localStorage`
 /// key per vault (`<appId>-pdfjs-is-themed`), so every view, embed and
-/// card follows the toggle at once (observed). Kept for the session here.
+/// card follows the toggle at once. Kept for the session here.
 #[derive(Clone, Copy, Default)]
 pub struct AdaptToTheme(pub bool);
 
@@ -88,7 +87,7 @@ pub fn toggle_adapt_to_theme(cx: &mut App) {
 }
 
 /// How pages are recoloured now: with the toggle on and a dark theme, on
-/// `--pdf-background` (observed: the light theme draws pages unchanged).
+/// `--pdf-background`; the light theme draws pages unchanged.
 pub fn theming(cx: &App) -> Option<Theming> {
     if !adapt_to_theme(cx) {
         return None;

@@ -9,6 +9,7 @@ use tft_app::{
     history_step, push_history_entry, update_history_entry_state, HistoryDirection, HistoryEntry,
 };
 use tft_markdown::Subpath;
+use tft_vault::WriteStatus;
 
 /// The pending delayed write for the active Markdown buffer. Replacing or cancelling
 /// the task preserves the existing GPUI task-drop cancellation behavior.
@@ -32,11 +33,11 @@ impl Workspace {
         // A terminal is a pane, not a note: Reading, Graph and the editor
         // toggles do not replace it under the shell. The tab's close is the
         // way out; `terminal:open` is the way back in.
-        if self.active_group_state.mode == ViewMode::Terminal && mode != ViewMode::Terminal {
+        if self.active_group_state.mode == ViewMode::TERMINAL && mode != ViewMode::TERMINAL {
             return;
         }
         self.reset_preview(cx);
-        if mode == ViewMode::Graph && self.active_group_state.mode != ViewMode::Graph {
+        if mode == ViewMode::GRAPH && self.active_group_state.mode != ViewMode::GRAPH {
             self.active_group_state.mode_before_graph = self.active_group_state.mode;
         }
         // The history entry tracks the current state, so navigating away and back restores the mode.
@@ -158,13 +159,13 @@ impl Workspace {
         }
         // The graph is a toggle, not a place a note can open in: a note
         // asked for from anywhere shows the note.
-        if self.active_group_state.mode == ViewMode::Graph {
+        if self.active_group_state.mode == ViewMode::GRAPH {
             self.active_group_state.mode = self.active_group_state.mode_before_graph;
         }
         // Search is a view a tab shows, not a mode a note can open in. The
         // quick switcher runs while the search tab is active; the note must
         // replace the search view instead of opening underneath it.
-        if self.active_group_state.mode == ViewMode::Search {
+        if self.active_group_state.mode == ViewMode::SEARCH {
             self.active_group_state.mode = self.default_mode();
         }
         if self.active_group_state.current.as_deref() != Some(path.as_str()) {
@@ -232,7 +233,7 @@ impl Workspace {
         ) else {
             return;
         };
-        if self.active_group_state.mode == ViewMode::Graph {
+        if self.active_group_state.mode == ViewMode::GRAPH {
             self.active_group_state.mode = self.active_group_state.mode_before_graph;
         }
         self.flush_save(cx);
@@ -329,6 +330,18 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Writes the graph settings a beat after the last change, so a dragged
+    /// slider is one write rather than one per pixel.
+    pub(super) fn schedule_graph_save(&mut self, cx: &mut Context<Self>) {
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(300))
+                .await;
+            this.update(cx, |ws, cx| ws.flush_graph_save(cx)).ok();
+        });
+        self.graph_save.schedule(task);
+    }
+
     /// Writes the editor's buffer back two seconds after the last edit, as Obsidian's autosave does.
     pub(super) fn schedule_save(&mut self, cx: &mut Context<Self>) {
         let task = cx.spawn(async move |this, cx| {
@@ -346,6 +359,7 @@ impl Workspace {
             return;
         };
         self.flush_canvas_save(&state, cx);
+        self.flush_graph_save(cx);
         let (dirty, name) = {
             let editor = self.active_editor().read(cx);
             (editor.is_dirty(), editor.name.to_string())
@@ -364,51 +378,20 @@ impl Workspace {
         let Some(state) = self.vault_session.state.clone() else {
             return;
         };
-        let name = editor.read(cx).name.to_string();
-        let contents = editor.read(cx).file_contents();
-        // The one place a note's bytes are written; the path is checked for links,
-        // so a save can never land outside the vault.
-        let absolute = match state.vault().write_path(&name) {
-            Ok(path) => path,
-            Err(err) => {
-                self.report(format!("{name} not saved: {err}"), cx);
-                return;
-            }
+        let Some((name, result)) = Self::save_bound_document(&state, editor, cx) else {
+            return;
         };
-        // The vault is the source of truth: if the file is not what this note loaded
-        // or last saved, someone else wrote it, and overwriting would throw that away.
-        // A deleted note is not recreated; the buffer keeps its edits and says so.
-        match std::fs::read_to_string(&absolute) {
-            Ok(on_disk) if editor.read(cx).disk_unchanged(&on_disk) => {}
-            Ok(_) => {
-                self.report(
-                    format!("{name} changed on disk; not overwritten, your edits are still here"),
-                    cx,
-                );
-                return;
-            }
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                self.report(
-                    format!("{name} was deleted; not recreated, your edits are still here"),
-                    cx,
-                );
-                return;
-            }
-            Err(err) => {
-                self.report(
-                    format!("Could not read {name}: {err}; not overwritten, your edits are kept"),
-                    cx,
-                );
-                return;
-            }
-        }
-        match tft_vault::write_no_follow(&absolute, contents.as_bytes()) {
-            Ok(()) => {
-                editor.update(cx, |e, _| e.mark_saved(&contents));
-            }
-            Err(err) => {
-                self.report(format!("Could not save {name}: {err}"), cx);
-            }
+        match result {
+            Ok(WriteStatus::Written) => {}
+            Ok(WriteStatus::ChangedOnDisk) => self.report(
+                format!("{name} changed on disk; not overwritten, your edits are still here"),
+                cx,
+            ),
+            Ok(WriteStatus::Missing) => self.report(
+                format!("{name} was deleted; not recreated, your edits are still here"),
+                cx,
+            ),
+            Err(err) => self.report(format!("{name} not saved: {err}"), cx),
         }
         cx.notify();
     }

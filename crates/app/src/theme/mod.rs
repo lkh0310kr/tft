@@ -117,10 +117,8 @@ impl Theme {
     /// is a `--color-<name>` token, the same six the canvas presets and the
     /// highlight washes draw from, so the hue is picked here and the theme's
     /// own value comes from the registry — which is what makes the dark
-    /// theme's callouts the dark theme's colours. The table of observed
-    /// values is in `docs/Specification.md` under "The lucide icon
-    /// and colour of every built-in callout type"; it was read in the
-    /// default dark theme, and the light column is the same tokens' light
+    /// theme's callouts the dark theme's colours. The values were read in
+    /// the default dark theme; the light column is the same tokens' light
     /// values.
     pub fn callout_color(&self, kind: &str) -> Hsla {
         let t = &self.tokens;

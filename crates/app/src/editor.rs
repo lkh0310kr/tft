@@ -5617,13 +5617,10 @@ impl Editor {
     }
 
     /// A right click in the text: it places the caret and raises the
-    /// editor's context menu, which is the workspace's to draw.
-    ///
-    /// Observed (`s01-editor-menu-live`, `s01-editor-menu-source`): the
-    /// click places the caret, in both editing views, unless it lands
-    /// inside the selection — then the selection stays. The rows are built
-    /// from the selection as it stood when the click arrived, so that text
-    /// goes with the event even where the caret has just taken it away.
+    /// editor's context menu, which is the workspace's to draw. The click
+    /// leaves a selection it lands inside; the rows are built from the
+    /// selection as it stood when the click arrived, so that text goes with
+    /// the event even where the caret has just taken it away.
     fn right_mouse_down(
         &mut self,
         event: &MouseDownEvent,
@@ -5926,9 +5923,7 @@ fn widget_lines(text: &str, widgets: Vec<Widget>) -> Vec<(Range<usize>, Widget)>
 /// button -- clicked, it copies the body and raises the "Copied to your
 /// clipboard" notice the reading view's own button never raises. Source
 /// mode draws none at all, and an indented code block, having no fence
-/// line to carry one, gets none either: a note of eight blocks whose only
-/// indented one was the fifth showed seven flairs. Observed 2026-10-25,
-/// `docs/Specification.md`.
+/// line to carry one, gets none either.
 #[derive(Debug, Clone, PartialEq)]
 struct Flair {
     /// The line the opening fence is on.
@@ -7660,9 +7655,7 @@ impl Element for EditorElement {
                         // Obsidian's `embed-action edit-block-button` over
                         // a Mermaid diagram: `lucide-code-2` (the current
                         // `code-xml`), 28 by 24, 8 px down and 4 px in from
-                        // the embed's top-right, tooltip "Edit this block"
-                        // (observed 1184,232.5 over a block at 516..1216,
-                        // 228.5).
+                        // the embed's top-right, tooltip "Edit this block".
                         let first = wlines.start;
                         let entity = entity.clone();
                         div()
@@ -7684,9 +7677,7 @@ impl Element for EditorElement {
                                     .cursor_pointer()
                                     // On the note's own ground: the embed's
                                     // toolbar runs to the same right edge, so
-                                    // the button sits over its *New* button
-                                    // (observed: 948..976 over New's 919..980).
-                                    // The ground is this build's reading.
+                                    // the button sits over its *New* button.
                                     .bg(theme.tokens.background_primary)
                                     .hover(|s| s.bg(theme.tokens.background_modifier_hover))
                                     // Over the toolbar's New: a press on the
@@ -8611,6 +8602,28 @@ impl Element for EditorElement {
                 window.on_next_frame(move |_, cx| cx.notify(id));
             }
         });
+    }
+}
+
+impl crate::document_state::DocumentState for Editor {
+    fn path(&self, _cx: &App) -> Option<String> {
+        (!self.name.is_empty()).then(|| self.name.to_string())
+    }
+
+    fn is_dirty(&self, _cx: &App) -> bool {
+        Editor::is_dirty(self)
+    }
+
+    fn text_to_write(&self, _cx: &App) -> String {
+        self.file_contents()
+    }
+
+    fn unchanged(&self, _cx: &App, on_disk: &str) -> bool {
+        self.disk_unchanged(on_disk)
+    }
+
+    fn mark_saved(&mut self, _cx: &mut App, on_disk: &str) {
+        Editor::mark_saved(self, on_disk);
     }
 }
 

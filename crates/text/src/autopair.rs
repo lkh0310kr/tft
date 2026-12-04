@@ -2,9 +2,7 @@
 //! it, the closer a typed one steps over instead of doubling, the pair a
 //! Backspace takes away whole, and the pair a selection gets wrapped in.
 //!
-//! Every rule here is one the probes of 2026-10-18 and 2026-10-25 observed
-//! against Obsidian ("Observed auto-pair behavior" in the specification).
-//! One rule covers every position either pass ran: a bracket closes when
+//! One rule covers every position: a bracket closes when
 //! the character ahead is whitespace, the end of the line or a closing
 //! bracket; a quote or Markdown marker needs that and whitespace or the
 //! start of the line behind. No context suppresses pairing. Stepping over
@@ -78,8 +76,8 @@ impl Kind {
     }
 }
 
-/// The closer `open` brings with it. `<` is absent on purpose: it was the
-/// one character observed to replace a selection rather than wrap it.
+/// The closer `open` brings with it. `<` is absent on purpose: it replaces
+/// a selection rather than wrapping it.
 fn pair(open: char) -> Option<(char, Kind)> {
     Some(match open {
         '(' => (')', Kind::Bracket),
@@ -164,8 +162,7 @@ fn closes(text: &str, at: usize, kind: Kind) -> bool {
 
 /// What a Backspace at `at` deletes: an empty pair either side of the
 /// cursor goes whole, anything else loses one grapheme cluster. The pair
-/// need not be one the editor inserted — a pasted `(|)` was observed to go
-/// the same way.
+/// need not be one the editor inserted: a pasted `(|)` goes the same way.
 pub fn backspace_range(text: &str, at: usize, opts: Options) -> Range<usize> {
     let start = prev_grapheme_boundary(text, at);
     if start == at {

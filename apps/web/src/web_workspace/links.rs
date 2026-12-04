@@ -32,7 +32,7 @@ impl WebWorkspace {
                 active_tab
                     .as_ref()
                     .map(|tab| tab.0)
-                    .filter(|mode| *mode != ViewMode::Graph),
+                    .filter(|mode| *mode != ViewMode::GRAPH),
             );
             self.stash_group_view_state(group_id, cx);
             self.model.navigate_node(group_id, node, path.clone(), mode);

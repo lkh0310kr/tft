@@ -68,11 +68,11 @@ impl Workspace {
                 })
                 .child(self.render_title(view, title.clone(), title_color, theme, cx)),
             crate::ui::workspace_view_header_tools(("document-header-tools", id)).child(
-                if release_notes_leaf || matches!(view.mode, ViewMode::Terminal | ViewMode::Browser)
+                if release_notes_leaf || matches!(view.mode, ViewMode::TERMINAL | ViewMode::BROWSER)
                 {
                     // The release notes and a terminal are not notes: no graph and no mode switch.
                     div()
-                } else if view.mode == ViewMode::Graph {
+                } else if view.mode == ViewMode::GRAPH {
                     // The radial tree is a second engine for a graph document,
                     // not a graph a note can switch into.
                     div().flex().flex_row().gap(px(2.)).child(

@@ -2,7 +2,7 @@
 
 use super::release_notes;
 use serde_json::{Map, Value};
-use tft_app::{HistoryEntry, SplitDirection, Tab, ViewMode};
+use tft_app::{HistoryEntry, PaneKind, SplitDirection, Tab, ViewMode};
 
 /// A `tabs` node of `workspace.json` read into tabs, before any group
 /// exists for it: each leaf's id with its tab, the `currentTab`, and the
@@ -200,19 +200,18 @@ pub(crate) fn tab_from_leaf(
             leaf: Some(leaf.clone()),
             ..Tab::empty(default_mode)
         },
-        (Some("graph"), None) => Tab {
-            leaf: Some(leaf.clone()),
-            ..Tab::empty(ViewMode::Graph)
-        },
-        (Some("browser"), None) => Tab {
-            leaf: Some(leaf.clone()),
-            view_state: inner.cloned(),
-            ..Tab::empty(ViewMode::Browser)
-        },
         (Some(release_notes::VIEW_TYPE), None) => Tab {
             leaf: Some(leaf.clone()),
             ..Tab::empty(default_mode)
         },
+        (Some(view), None) => {
+            let kind = PaneKind::parse(view)?;
+            Tab {
+                leaf: Some(leaf.clone()),
+                view_state: inner.cloned(),
+                ..Tab::empty(ViewMode::Pane(kind))
+            }
+        }
         _ => return None,
     };
     tab.pinned = pinned;

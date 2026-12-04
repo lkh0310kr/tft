@@ -3,8 +3,8 @@
 //! With `tft_attributes` off the output matches the CommonMark reference
 //! implementation byte for byte on CommonMark input, which is what the spec
 //! conformance tests compare against. With it on, the markup follows what
-//! 기준 앱's reading view produces (observed with the corpus under
-//! `tests/corpus`): `internal-link` anchors with `data-href`, `tag` anchors,
+//! 기준 앱's reading view produces, pinned by the corpus under
+//! `tests/corpus`: `internal-link` anchors with `data-href`, `tag` anchors,
 //! `internal-embed` spans, callout and task-list structure, `data-heading`,
 //! footnote sections, and soft line breaks rendered as `<br>` because
 //! 기준 앱's "strict line breaks" setting is off by default.
@@ -132,8 +132,7 @@ fn escape_external_href(s: &str, out: &mut String) {
 ///
 /// A nested markdown link is deliberately not counted: 기준 앱 resolves that
 /// case in the parser instead, keeping the outer link and leaving the inner one
-/// as literal text, which `markdown` does not do yet (see the link
-/// nesting entry in `docs/Specification.md`).
+/// as literal text, which `markdown` does not do yet.
 pub fn renders_as_anchor(inline: &Inline<'_>) -> bool {
     match &inline.kind {
         InlineKind::Wikilink { embed, .. } => !*embed,
@@ -253,8 +252,7 @@ impl<'r, 'a> Renderer<'r, 'a> {
                 // which is what `c#`, `f#`, `C++` and `.net` all do -- with the
                 // raw token kept on the `<code>` beside `language-none`.
                 // CommonMark has neither rule, and puts the token on the
-                // `<code>` as written. Observed against 기준 앱 1.14.4
-                // (2026-10-29).
+                // `<code>` as written.
                 let extended = self.tft();
                 let resolves = !lang.is_empty()
                     && lang
@@ -704,8 +702,7 @@ impl<'r, 'a> Renderer<'r, 'a> {
     /// the link. `[md [[Links]] link](url)` gives `<a>md </a>`, then the
     /// wikilink's own anchor, then a bare ` link`; with two wikilinks the text
     /// between them is bare as well. A tag counts, since a tag is an anchor
-    /// too; an embed or an image does not, being a `<span>`. Observed against
-    /// 기준 앱 1.14.4 (2026-10-29).
+    /// too; an embed or an image does not, being a `<span>`.
     fn anchor_body(&mut self, children: &'r [Inline<'a>]) {
         let split = if self.tft() {
             children.iter().position(renders_as_anchor)

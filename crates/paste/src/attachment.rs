@@ -3,9 +3,7 @@
 //! `available_path`: a space and the next free integer, the whole file name
 //! compared).
 //!
-//! Observed in Obsidian 1.14.4 and 1.14.5
-//! (observed attachment paste behavior in 1.14.4, and its 2026-10-25 and
-//! 2026-11-15 passes):
+//! The naming rules:
 //!
 //! - An image on the system clipboard is always saved as a PNG named
 //!   `Pasted image ` plus the paste's **local** time as fourteen digits,

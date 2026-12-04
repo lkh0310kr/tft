@@ -291,7 +291,7 @@ impl WebWorkspace {
                         cx,
                     )),
                 tft_app::ui::workspace_view_header_tools(("pane-tools", group_id))
-                    .when(mode == ViewMode::Graph, |tools| {
+                    .when(mode == ViewMode::GRAPH, |tools| {
                         tools.child(
                             tft_app::ui::workspace_graph_engine_button(
                                 SharedString::from(format!("pane-radial-tree-{group_id}")),
@@ -427,15 +427,15 @@ impl WebWorkspace {
                         .into_any_element()
                     } else {
                         match tab.mode {
-                            ViewMode::Graph if self.radial_tree_active.contains(group_id) => self
+                            ViewMode::GRAPH if self.radial_tree_active.contains(group_id) => self
                                 .radial_trees
                                 .get(group_id)
                                 .map(|tree| tree.view.clone().into_any_element())
                                 .unwrap_or_else(|| {
                                     self.render_graph_view(*group_id, theme.clone(), cx)
                                 }),
-                            ViewMode::Graph => self.render_graph_view(*group_id, theme.clone(), cx),
-                            ViewMode::Search => tft_app::ui::workspace_search_view(
+                            ViewMode::GRAPH => self.render_graph_view(*group_id, theme.clone(), cx),
+                            ViewMode::SEARCH => tft_app::ui::workspace_search_view(
                                 format!("web-search-pane-{group_id}"),
                                 self.search_input.clone(),
                                 self.render_search_controls(theme, cx),
@@ -450,7 +450,7 @@ impl WebWorkspace {
                             .capture_action(cx.listener(Self::capture_search_left))
                             .capture_action(cx.listener(Self::capture_search_right))
                             .into_any_element(),
-                            ViewMode::Terminal => tft_app::ui::workspace_notice(
+                            ViewMode::TERMINAL => tft_app::ui::workspace_notice(
                                 "Terminal is available in Desktop",
                                 "Open a note in this pane to continue working on Web.",
                                 tft_app::ui::workspace_empty_action(
@@ -476,7 +476,7 @@ impl WebWorkspace {
                             _ if tab.path.is_none()
                                 && !matches!(
                                     tab.mode,
-                                    ViewMode::Graph | ViewMode::Search | ViewMode::Terminal
+                                    ViewMode::GRAPH | ViewMode::SEARCH | ViewMode::TERMINAL
                                 ) =>
                             {
                                 let actions = vec![

@@ -3,8 +3,7 @@
 //! The link suggester's list is Obsidian's `getLinkSuggestions()`: every
 //! file and every alias, and — unlike the quick switcher — no unresolved
 //! link targets. An empty query is ordered by modification time, newest
-//! first; a query is fuzzy matched. See
-//! observed autocompletion behavior, Obsidian 1.14.4.
+//! first; a query is fuzzy matched.
 
 use crate::blocks::Placement;
 use crate::trigger::{Kind, Triggered};
@@ -147,9 +146,8 @@ fn link_suggestions(query: &str, v: &Vault<'_>) -> Vec<Suggestion> {
 /// fuzzy matched once it is not.
 ///
 /// A file under Excluded files is left out of the empty query's list and
-/// comes after every other match of a query, with `downranked` set: what
-/// Obsidian 1.15.1 did (observed 2026-11-16, `excluded-files.mjs` step s04,
-/// where its score was the match's less 10).
+/// comes after every other match of a query, with `downranked` set; its
+/// score is the match's less 10.
 fn file_suggestions(query: &str, v: &Vault<'_>) -> Vec<Suggestion> {
     let mut scored: Vec<(f64, u64, Suggestion)> = Vec::new();
     for file in v.files {
@@ -260,8 +258,7 @@ fn heading_suggestions(path: &str, query: &str, v: &Vault<'_>) -> Vec<Suggestion
 /// Obsidian also offers blocks with no id and writes one into the target
 /// note when such a row is accepted. TFT offers only the rows it can
 /// link to without touching another file; the rest wait for the commit that
-/// writes ids. See
-/// observed block reference behavior, Obsidian 1.14.4.
+/// writes ids.
 fn block_suggestions(path: &str, query: &str, v: &Vault<'_>) -> Vec<Suggestion> {
     let target = match target_note(path, v) {
         Some(t) => t,

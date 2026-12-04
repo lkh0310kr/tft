@@ -14,6 +14,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
+pub use crate::design::file_tree as file_tree_metrics;
+
 /// Reports hover transitions with the element's window-space bounds. The
 /// caller owns preview policy, delays, and the preview content.
 pub fn hover_row(
@@ -996,18 +998,18 @@ pub fn file_tree_row(
     div()
         .id(id)
         .w_full()
-        .h(px(26.))
+        .h(px(file_tree_metrics::ROW_HEIGHT))
         .flex()
         .flex_row()
         .items_center()
-        .border_2()
+        .border(px(file_tree_metrics::ROW_RING))
         .border_color(if focused {
             t.background_modifier_border_focus
         } else {
             gpui::transparent_black()
         })
-        .pl(px(8. + depth as f32 * 20.))
-        .pr(px(8.))
+        .pl(px(file_tree_metrics::indent(depth)))
+        .pr(px(file_tree_metrics::INDENT_START))
         .cursor_pointer()
         .text_size(px(FONT_UI_SMALL))
         .text_color(if active {
@@ -1027,8 +1029,8 @@ pub fn file_tree_row(
 /// Folder expander slot used by both file-tree hosts.
 pub fn file_tree_row_marker(is_folder: bool, collapsed: bool, theme: &Theme) -> Div {
     div()
-        .w(px(14.))
-        .mr(px(4.))
+        .w(px(file_tree_metrics::MARKER_WIDTH))
+        .mr(px(file_tree_metrics::MARKER_GAP))
         .flex_shrink_0()
         .flex()
         .items_center()
@@ -1040,25 +1042,41 @@ pub fn file_tree_row_marker(is_folder: bool, collapsed: bool, theme: &Theme) -> 
                 } else {
                     "chevron-down"
                 },
-                14.,
+                file_tree_metrics::MARKER_WIDTH,
                 theme.tokens.nav_collapse_icon_color,
             ))
         })
 }
 
-/// Indentation guides at the same 20 px rhythm as file-tree row indentation.
+/// Indentation guides at the same rhythm as file-tree row indentation.
 pub fn file_tree_indent_guides(depth: usize, theme: &Theme) -> Vec<Div> {
     (0..depth)
         .map(|level| {
             div()
                 .absolute()
-                .left(px(8. + level as f32 * 20.))
+                .left(px(file_tree_metrics::indent(level)))
                 .top_0()
                 .bottom_0()
                 .w(px(1.))
                 .bg(theme.tokens.background_modifier_border)
         })
         .collect()
+}
+
+/// The accent wash over a folder that a row is being dragged onto. It bleeds
+/// by the row's ring so the folder and its children read as one block.
+pub fn file_tree_drag_wash(theme: &Theme) -> Div {
+    let mut wash = theme.tokens.interactive_accent;
+    wash.a = file_tree_metrics::DRAG_WASH_ALPHA;
+    let bleed = file_tree_metrics::ROW_RING;
+    div()
+        .absolute()
+        .top(px(-bleed))
+        .left(px(-bleed))
+        .right(px(-bleed))
+        .bottom(px(-bleed))
+        .rounded(px(file_tree_metrics::DRAG_WASH_RADIUS))
+        .bg(wash)
 }
 
 /// Single-line, ellipsized label slot shared by file-tree rows.

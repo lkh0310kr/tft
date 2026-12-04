@@ -67,23 +67,100 @@ pub(super) use macos::BrowserPaneState;
 
 #[cfg(target_os = "macos")]
 mod macos {
-    use gpui::{AppContext, Context, Entity, FocusHandle, Focusable, Subscription};
+    use gpui::{
+        div, prelude::*, App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement,
+        Render, Subscription, Window,
+    };
     use tft_browser::BrowserState;
     use tft_browser_cef::{BrowserEvent, BrowserView};
 
-    #[derive(Default)]
+    use crate::pane::{PaneController, PaneKind, PaneRegistry, PaneScope};
+
+    /// The stable registry entry for the one browser surface. The lifecycle
+    /// stays in `BrowserPaneState`; this entity only paints and focuses the
+    /// view that state currently holds.
+    pub(crate) struct BrowserPane {
+        view: Option<Entity<BrowserView>>,
+        focus: FocusHandle,
+    }
+
+    impl BrowserPane {
+        fn new(cx: &mut Context<Self>) -> Self {
+            Self {
+                view: None,
+                focus: cx.focus_handle(),
+            }
+        }
+
+        fn set_view(&mut self, view: Option<Entity<BrowserView>>, cx: &mut Context<Self>) {
+            self.view = view;
+            cx.notify();
+        }
+    }
+
+    impl Focusable for BrowserPane {
+        fn focus_handle(&self, cx: &App) -> FocusHandle {
+            self.view
+                .as_ref()
+                .map_or_else(|| self.focus.clone(), |view| view.read(cx).focus_handle(cx))
+        }
+    }
+
+    impl Render for BrowserPane {
+        fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            match self.view.clone() {
+                Some(view) => view.into_any_element(),
+                None => {
+                    let theme = cx.global::<crate::theme::Theme>();
+                    div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_color(theme.tokens.text_muted)
+                        .child("The browser is starting")
+                        .into_any_element()
+                }
+            }
+        }
+    }
+
+    impl PaneController for BrowserPane {
+        fn kind(&self) -> PaneKind {
+            PaneKind::BROWSER
+        }
+
+        fn scope(&self) -> PaneScope {
+            PaneScope::Singleton
+        }
+    }
+
     pub(crate) struct BrowserPaneState {
         pub(crate) view: Option<Entity<BrowserView>>,
         pub(crate) subscription: Option<Subscription>,
         pub(crate) next_id: u64,
+        pane: Entity<BrowserPane>,
     }
 
     impl BrowserPaneState {
+        pub(crate) fn new(cx: &mut Context<super::super::Workspace>) -> Self {
+            Self {
+                view: None,
+                subscription: None,
+                next_id: 0,
+                pane: cx.new(BrowserPane::new),
+            }
+        }
+
+        pub(crate) fn register(&self, panes: &mut PaneRegistry, cx: &App) {
+            panes.insert(&self.pane, cx);
+        }
+
         pub(crate) fn view(&self) -> Option<Entity<BrowserView>> {
             self.view.clone()
         }
 
-        pub(crate) fn focus_handle(&self, cx: &gpui::App) -> Option<FocusHandle> {
+        pub(crate) fn focus_handle(&self, cx: &App) -> Option<FocusHandle> {
             self.view
                 .as_ref()
                 .map(|view| view.read(cx).focus_handle(cx))
@@ -122,6 +199,8 @@ mod macos {
                         BrowserEvent::OpenExternal { url } => cx.open_url(url),
                     },
                 );
+            self.pane
+                .update(cx, |pane, cx| pane.set_view(Some(view.clone()), cx));
             self.view = Some(view);
             self.subscription = Some(subscription);
         }
@@ -153,11 +232,7 @@ mod macos {
             }
         }
 
-        pub(crate) fn find(
-            &self,
-            window: &mut gpui::Window,
-            cx: &mut Context<super::super::Workspace>,
-        ) {
+        pub(crate) fn find(&self, window: &mut Window, cx: &mut Context<super::super::Workspace>) {
             if let Some(view) = self.view.clone() {
                 view.update(cx, |view, cx| view.open_find(window, cx));
             }
@@ -219,7 +294,7 @@ mod macos {
 
         pub(crate) fn focus_address(
             &self,
-            window: &mut gpui::Window,
+            window: &mut Window,
             cx: &mut Context<super::super::Workspace>,
         ) {
             if let Some(view) = self.view.clone() {
@@ -227,11 +302,11 @@ mod macos {
             }
         }
 
-        pub(crate) fn browser_state(&self, cx: &gpui::App) -> Option<BrowserState> {
+        pub(crate) fn browser_state(&self, cx: &App) -> Option<BrowserState> {
             self.view.as_ref().map(|view| view.read(cx).state().clone())
         }
 
-        pub(crate) fn state_json(&self, cx: &gpui::App) -> Option<serde_json::Value> {
+        pub(crate) fn state_json(&self, cx: &App) -> Option<serde_json::Value> {
             let view = self.view.as_ref()?;
             let state = view.read(cx).state().clone();
             let (find_open, find_count, find_active) = view.read(cx).find_status();
@@ -320,10 +395,31 @@ mod macos {
 
 #[cfg(not(target_os = "macos"))]
 #[derive(Default)]
-pub(super) struct BrowserPaneState;
+pub(super) struct BrowserPaneState {
+    next_id: u64,
+}
 
 #[cfg(not(target_os = "macos"))]
 impl BrowserPaneState {
+    pub(crate) fn new(_cx: &mut gpui::Context<super::Workspace>) -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn register(&self, _panes: &mut crate::pane::PaneRegistry, _cx: &gpui::App) {}
+
+    pub(crate) fn allocate_id(&mut self) -> u64 {
+        if self.next_id == 0 {
+            self.next_id = 1;
+        }
+        let id = self.next_id;
+        self.next_id += 1;
+        id
+    }
+
+    pub(crate) fn note_id(&mut self, id: u64) {
+        self.next_id = self.next_id.max(id + 1);
+    }
+
     pub(crate) fn state_json(&self, _cx: &gpui::App) -> Option<serde_json::Value> {
         None
     }
@@ -335,7 +431,7 @@ impl super::Workspace {
         self.reset_preview(cx);
         self.flush_save(cx);
         self.active_group_state.stash_active_tab();
-        let mut tab = Tab::empty(super::ViewMode::Browser);
+        let mut tab = Tab::empty(super::ViewMode::BROWSER);
         let start = start_url();
         let id = self.browser.allocate_id();
         set_browser_id(&mut tab, id);
@@ -354,7 +450,7 @@ impl super::Workspace {
     /// Opens a browser tab for a page-requested target (Cmd/middle click).
     pub fn open_browser_url(&mut self, url: &str, foreground: bool, cx: &mut gpui::Context<Self>) {
         self.active_group_state.stash_active_tab();
-        let mut tab = Tab::empty(super::ViewMode::Browser);
+        let mut tab = Tab::empty(super::ViewMode::BROWSER);
         let id = self.browser.allocate_id();
         set_browser_id(&mut tab, id);
         set_browser_url(&mut tab, url);
@@ -373,12 +469,12 @@ impl super::Workspace {
 
     /// `browser:toggle`: leave the browser for the previous tab, or open one.
     pub fn toggle_browser(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
-        if self.active_group_state.mode == super::ViewMode::Browser {
+        if self.active_group_state.mode == super::ViewMode::BROWSER {
             if let Some(index) = self
                 .active_group_state
                 .tabs
                 .iter()
-                .position(|tab| tab.mode != super::ViewMode::Browser)
+                .position(|tab| tab.mode != super::ViewMode::BROWSER)
             {
                 self.activate_tab(index, cx);
             }
@@ -389,7 +485,7 @@ impl super::Workspace {
 
     /// `browser:close`: close the active browser tab.
     pub fn close_browser(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
-        if self.active_group_state.mode != super::ViewMode::Browser {
+        if self.active_group_state.mode != super::ViewMode::BROWSER {
             return;
         }
         let index = self.active_group_state.active_tab;
@@ -408,7 +504,7 @@ impl super::Workspace {
                     .state
                     .tabs
                     .get(group.state.active_tab)
-                    .is_some_and(|tab| tab.mode == super::ViewMode::Browser)
+                    .is_some_and(|tab| tab.mode == super::ViewMode::BROWSER)
         })
     }
 
@@ -419,7 +515,7 @@ impl super::Workspace {
             .active_group_state
             .tabs
             .get(index)
-            .filter(|tab| tab.mode == super::ViewMode::Browser)
+            .filter(|tab| tab.mode == super::ViewMode::BROWSER)
             .map(|tab| (browser_url(tab), browser_id(tab)))
         else {
             // The Chromium surface is shared. A split group can still show a
@@ -469,7 +565,7 @@ impl super::Workspace {
         else {
             return;
         };
-        if tab.mode != super::ViewMode::Browser {
+        if tab.mode != super::ViewMode::BROWSER {
             return;
         }
         set_browser_state(tab, &state.url, &state.title);
@@ -526,7 +622,7 @@ impl super::Workspace {
                 .active_group_state
                 .tabs
                 .iter()
-                .filter(|tab| tab.mode == super::ViewMode::Browser)
+                .filter(|tab| tab.mode == super::ViewMode::BROWSER)
                 .filter_map(browser_id)
                 .collect();
             if let Some(view) = self.browser.view() {
@@ -603,5 +699,38 @@ impl super::Workspace {
         } else {
             self.report("The browser has no page to open yet", cx);
         }
+    }
+}
+
+impl super::Workspace {
+    /// Browser commands the shell forwards to this pane. False means the id
+    /// belongs to another pane or the workspace.
+    pub(super) fn run_browser_command(
+        &mut self,
+        id: &str,
+        window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) -> bool {
+        match id {
+            "browser:open" | "browser:new" => self.open_browser(window, cx),
+            "browser:toggle" => self.toggle_browser(window, cx),
+            "browser:close" => self.close_browser(window, cx),
+            "browser:back" => self.browser_back(cx),
+            "browser:forward" => self.browser_forward(cx),
+            "browser:reload" => self.browser_reload(cx),
+            "browser:focus-address" => self.browser_focus_address(window, cx),
+            "browser:find" => self.browser_find(window, cx),
+            "browser:find-next" => self.browser_find_next(true, cx),
+            "browser:find-previous" => self.browser_find_next(false, cx),
+            "browser:zoom-in" => self.browser_zoom(1, cx),
+            "browser:zoom-out" => self.browser_zoom(-1, cx),
+            "browser:zoom-reset" => self.browser_zoom_reset(cx),
+            "browser:devtools" => self.browser_devtools(cx),
+            "browser:print" => self.browser_print(cx),
+            "browser:save-pdf" => self.browser_save_pdf(cx),
+            "browser:open-external" => self.browser_open_external(cx),
+            _ => return false,
+        }
+        true
     }
 }

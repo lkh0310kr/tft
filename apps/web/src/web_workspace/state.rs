@@ -13,10 +13,7 @@ impl WebWorkspace {
         let mode = active.map_or("none", |tab| match tab.mode {
             ViewMode::LivePreview => "live-preview",
             ViewMode::Source => "source",
-            ViewMode::Graph => "graph",
-            ViewMode::Search => "search",
-            ViewMode::Terminal => "terminal",
-            ViewMode::Browser => "browser",
+            ViewMode::Pane(kind) => kind.as_str(),
         });
         let state = js_sys::Object::new();
         let tree_paths = js_sys::Array::new();
@@ -111,10 +108,7 @@ impl WebWorkspace {
             let mode = active.map_or("source", |tab| match tab.mode {
                 ViewMode::LivePreview => "live-preview",
                 ViewMode::Source => "source",
-                ViewMode::Graph => "graph",
-                ViewMode::Search => "search",
-                ViewMode::Terminal => "terminal",
-                ViewMode::Browser => "browser",
+                ViewMode::Pane(kind) => kind.as_str(),
             });
             let left_tab = match self.model.sidebar.tab {
                 SidebarTab::Files => "files",

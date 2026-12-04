@@ -146,7 +146,7 @@ impl Workspace {
         let id = self.terminal.allocate();
         self.flush_save(cx);
         self.active_group_state.stash_active_tab();
-        let mut tab = Tab::empty(ViewMode::Terminal);
+        let mut tab = Tab::empty(ViewMode::TERMINAL);
         set_terminal_id(&mut tab, id);
         self.active_group_state.active_tab = place_new_tab(
             &mut self.active_group_state.tabs,
@@ -163,12 +163,12 @@ impl Workspace {
     /// is a tab, so hiding it selects another tab in the group without
     /// ending the shell; invoking it again opens a terminal tab.
     pub fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_group_state.mode == ViewMode::Terminal {
+        if self.active_group_state.mode == ViewMode::TERMINAL {
             if let Some(ix) = self
                 .active_group_state
                 .tabs
                 .iter()
-                .position(|tab| tab.mode != ViewMode::Terminal)
+                .position(|tab| tab.mode != ViewMode::TERMINAL)
             {
                 self.activate_tab(ix, cx);
             }
@@ -179,7 +179,7 @@ impl Workspace {
 
     /// `terminal:close`: ends the active terminal's shell and closes its tab.
     pub fn close_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_group_state.mode != ViewMode::Terminal {
+        if self.active_group_state.mode != ViewMode::TERMINAL {
             return;
         }
         self.close_tab(self.active_group_state.active_tab, cx);
@@ -188,7 +188,7 @@ impl Workspace {
 
     /// `terminal:rename`: asks for a name for the active terminal's tab.
     pub fn start_rename_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_group_state.mode != ViewMode::Terminal {
+        if self.active_group_state.mode != ViewMode::TERMINAL {
             return;
         }
         let Some(tab) = self
@@ -539,5 +539,35 @@ fn terminal_config(theme: &Theme) -> TerminalConfig {
         copy_on_select: false,
         option_as_meta: true,
         bell: true,
+    }
+}
+
+impl Workspace {
+    /// Terminal commands the shell forwards to this pane. False means the id
+    /// belongs to another pane or the workspace.
+    pub(super) fn run_terminal_command(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        match id {
+            "terminal:open" | "terminal:new" => self.open_terminal(window, cx),
+            "terminal:toggle" => self.toggle_terminal(window, cx),
+            "terminal:close" => self.close_terminal(window, cx),
+            "terminal:rename" => self.start_rename_terminal(window, cx),
+            _ => return false,
+        }
+        true
+    }
+}
+
+impl crate::pane::PaneController for TerminalView {
+    fn kind(&self) -> crate::pane::PaneKind {
+        crate::pane::PaneKind::TERMINAL
+    }
+
+    fn scope(&self) -> crate::pane::PaneScope {
+        crate::pane::PaneScope::PerTab
     }
 }

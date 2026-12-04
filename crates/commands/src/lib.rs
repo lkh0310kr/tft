@@ -115,7 +115,7 @@ pub struct Command {
 }
 
 impl Command {
-    /// The command has an observed desktop name.
+    /// The command has a desktop name distinct from its id.
     pub fn is_named(&self) -> bool {
         self.name != self.id
     }
@@ -201,7 +201,7 @@ impl CommandRegistry {
         self.commands.iter()
     }
 
-    /// Commands with an observed desktop name, in registration order.
+    /// Commands with a desktop name, in registration order.
     pub fn named(&self) -> impl Iterator<Item = &Command> {
         self.commands.iter().filter(|c| c.is_named())
     }
@@ -224,7 +224,7 @@ pub fn known_ids() -> Vec<&'static str> {
         .collect()
 }
 
-/// Observed `(id, name)` pairs in registration order.
+/// `(id, name)` pairs in registration order.
 pub fn known_names() -> Vec<(&'static str, &'static str)> {
     COMMAND_NAMES
         .lines()

@@ -608,8 +608,7 @@ fn highlight_strikethrough_and_math() {
 }
 
 /// `editor:toggle-highlight-red` writes `==🔴word==`; the reader takes
-/// the emoji as the colour and does not show it (Specification.md,
-/// "Observed editing command behavior").
+/// the emoji as the colour and does not show it.
 #[test]
 fn a_colour_emoji_inside_a_highlight_is_the_colour() {
     assert_eq!(

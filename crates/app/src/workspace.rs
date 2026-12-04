@@ -12,21 +12,46 @@ pub enum FileOperationRequest {
     CreateFolder { parent: String },
 }
 
+/// A tool pane's stable identity. The shell stores this in a tab and a
+/// layout leaf instead of a closed enum arm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PaneKind(&'static str);
+
+impl PaneKind {
+    pub const GRAPH: PaneKind = PaneKind("graph");
+    pub const SEARCH: PaneKind = PaneKind("search");
+    pub const TERMINAL: PaneKind = PaneKind("terminal");
+    pub const BROWSER: PaneKind = PaneKind("browser");
+
+    pub const fn as_str(self) -> &'static str {
+        self.0
+    }
+
+    pub fn parse(name: &str) -> Option<PaneKind> {
+        match name {
+            "graph" => Some(Self::GRAPH),
+            "search" => Some(Self::SEARCH),
+            "terminal" => Some(Self::TERMINAL),
+            "browser" => Some(Self::BROWSER),
+            _ => None,
+        }
+    }
+}
+
 /// How a Markdown tab is presented: an Editing tab is shown as Live Preview
-/// or Source.
+/// or Source; every other tab is a tool pane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ViewMode {
     LivePreview,
     Source,
-    Graph,
-    Search,
-    /// A terminal pane (`terminal:open`). The shell runs in the Desktop
-    /// app; this shared mode names the leaf so tabs close and focus like
-    /// the search pane's.
-    Terminal,
-    /// A browser pane (`browser:open`). Chromium (CEF) runs in the Desktop
-    /// app; the shared mode names the leaf and carries no file.
-    Browser,
+    Pane(PaneKind),
+}
+
+impl ViewMode {
+    pub const GRAPH: ViewMode = ViewMode::Pane(PaneKind::GRAPH);
+    pub const SEARCH: ViewMode = ViewMode::Pane(PaneKind::SEARCH);
+    pub const TERMINAL: ViewMode = ViewMode::Pane(PaneKind::TERMINAL);
+    pub const BROWSER: ViewMode = ViewMode::Pane(PaneKind::BROWSER);
 }
 
 /// Pane limit used by workspace split controls and command availability.
@@ -69,10 +94,7 @@ impl ViewMode {
         match self {
             ViewMode::LivePreview => "live",
             ViewMode::Source => "source",
-            ViewMode::Graph => "graph",
-            ViewMode::Search => "search",
-            ViewMode::Terminal => "terminal",
-            ViewMode::Browser => "browser",
+            ViewMode::Pane(kind) => kind.as_str(),
         }
     }
 
@@ -82,11 +104,7 @@ impl ViewMode {
             "reading" => Some(ViewMode::default_editing()),
             "live" => Some(ViewMode::LivePreview),
             "source" => Some(ViewMode::Source),
-            "graph" => Some(ViewMode::Graph),
-            "search" => Some(ViewMode::Search),
-            "terminal" => Some(ViewMode::Terminal),
-            "browser" => Some(ViewMode::Browser),
-            _ => None,
+            name => PaneKind::parse(name).map(ViewMode::Pane),
         }
     }
 }
@@ -116,10 +134,11 @@ pub fn tab_display_name(file_name: &str) -> &str {
 pub fn workspace_leaf_title(path: Option<&str>, mode: ViewMode) -> String {
     match (path, mode) {
         (Some(path), _) => tab_display_name(path.rsplit('/').next().unwrap_or(path)).to_owned(),
-        (None, ViewMode::Graph) => "Graph view".to_owned(),
-        (None, ViewMode::Search) => "Search".to_owned(),
-        (None, ViewMode::Terminal) => "Terminal".to_owned(),
-        (None, ViewMode::Browser) => "Browser".to_owned(),
+        (None, ViewMode::GRAPH) => "Graph view".to_owned(),
+        (None, ViewMode::SEARCH) => "Search".to_owned(),
+        (None, ViewMode::TERMINAL) => "Terminal".to_owned(),
+        (None, ViewMode::BROWSER) => "Browser".to_owned(),
+        (None, ViewMode::Pane(kind)) => kind.as_str().to_owned(),
         (None, _) => "New tab".to_owned(),
     }
 }
@@ -159,7 +178,7 @@ pub fn linked_note_opens_new_tab(
     explicitly_new_tab: bool,
 ) -> bool {
     explicitly_new_tab
-        || matches!(mode, ViewMode::Terminal | ViewMode::Browser)
+        || matches!(mode, ViewMode::TERMINAL | ViewMode::BROWSER)
         || (active_tab_pinned && active_path != Some(target_path))
 }
 
@@ -171,7 +190,7 @@ pub fn document_history_state(
     mode_before_graph: Option<ViewMode>,
     selection_start: usize,
 ) -> (ViewMode, usize) {
-    let document_mode = if mode == ViewMode::Graph {
+    let document_mode = if mode == ViewMode::GRAPH {
         mode_before_graph.unwrap_or(ViewMode::default_editing())
     } else {
         mode
@@ -420,10 +439,10 @@ impl Tab {
     }
 
     pub fn default_title(&self) -> String {
-        if self.mode == ViewMode::Search {
+        if self.mode == ViewMode::SEARCH {
             return "Search".to_string();
         }
-        if self.mode == ViewMode::Browser {
+        if self.mode == ViewMode::BROWSER {
             return self
                 .view_state
                 .as_ref()
@@ -1377,6 +1396,21 @@ impl WorkspaceModel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tool_view_modes_round_trip_through_pane_kinds() {
+        for kind in [
+            PaneKind::GRAPH,
+            PaneKind::SEARCH,
+            PaneKind::TERMINAL,
+            PaneKind::BROWSER,
+        ] {
+            let mode = ViewMode::Pane(kind);
+            assert_eq!(mode.as_str(), kind.as_str());
+            assert_eq!(ViewMode::parse(mode.as_str()), Some(mode));
+        }
+        assert_eq!(ViewMode::parse("reading"), Some(ViewMode::LivePreview));
+    }
 
     #[test]
     fn tabs_open_after_active_and_close_without_losing_one() {

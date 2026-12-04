@@ -99,11 +99,11 @@ impl WebWorkspace {
                 ViewMode::markdown_document_mode(
                     active_tab
                         .map(|tab| tab.mode)
-                        .filter(|mode| *mode != ViewMode::Graph),
+                        .filter(|mode| *mode != ViewMode::GRAPH),
                 )
             }
         } else if is_graph {
-            ViewMode::Graph
+            ViewMode::GRAPH
         } else {
             ViewMode::Source
         };

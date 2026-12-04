@@ -19,6 +19,7 @@ use gpui::{
 };
 use serde_json::{json, Value};
 use std::sync::Arc;
+use tft_app::{DocumentBinding, DocumentState};
 use tft_canvas::{
     anchor, arrow_head, edge_ends, edge_path_points, edge_stub, facing_side, hit_edge, hit_handle,
     hit_node, nodes_in, side_normal, snap, visible_nodes, Color, Handle, Point as CPoint, Rect,
@@ -28,10 +29,8 @@ use tft_canvas::{
 use tft_formats::canvas::{Canvas, Edge, Node, NodeType, Side};
 
 // ---- constants ----------------------------------------------------------------
-// Screen measurements observed in Obsidian 1.14.4 on 2026-10-21 (see
-// `docs/Specification.md`, "Observed canvas view behavior"). Labels
-// and edges scale with the square root of the zoom: Obsidian draws them in
-// canvas space and counter-scales them by `1 / sqrt(scale)`.
+// Labels and edges scale with the square root of the zoom: they are drawn in
+// canvas space and counter-scaled by `1 / sqrt(scale)`.
 
 /// Padding around the content when the view frames it (Shift+1).
 const FIT_PADDING: f64 = 40.0;
@@ -40,8 +39,8 @@ const ZOOM_STEP: f64 = 0.5;
 /// A press that travels less than this is a click, not a drag.
 const DRAG_THRESHOLD: f64 = 3.0;
 /// The dot pattern doubles its spacing while it would fall below this on
-/// screen: 20 units at scale 1, 20 px again at scale 0.5, 14.14 px at 0.177.
-const MIN_DOT_SPACING: f64 = 14.142_135_623_730_951;
+/// screen.
+const MIN_DOT_SPACING: f64 = std::f64::consts::SQRT_2 * 10.0;
 /// A dot's radius, screen pixels, at every zoom.
 const DOT_RADIUS: f32 = 0.7;
 /// The connector dot drawn at a hovered card's side midpoints (TFT's
@@ -81,8 +80,8 @@ const MENU_RISE: f32 = 10.0;
 const SWATCH: f32 = 18.0;
 const PALETTE_GAP: f32 = 6.0;
 /// Space a group made around a selection leaves around its members, in
-/// canvas units. OBSERVE.
-const GROUP_PADDING: f64 = 40.0;
+/// canvas units.
+const OBSERVED_GROUP_PADDING: f64 = 40.0;
 /// Where a duplicate lands relative to its original, in canvas units.
 const DUPLICATE_OFFSET: f64 = tft_canvas::GRID;
 /// How close to a group's frame a press counts as the frame: a group's
@@ -240,11 +239,9 @@ struct Prepared {
 pub struct CanvasView {
     pub scene: Scene,
     pub cards: Cards,
-    /// The vault path on screen; `None` when nothing is loaded.
-    path: Option<String>,
-    /// The file's bytes as last read or written, so a watcher event for the
-    /// view's own save is told from a change made by someone else.
-    saved_text: String,
+    /// The vault path and the file text last read or written, so a watcher
+    /// event for the view's own save is told from a change by someone else.
+    binding: DocumentBinding,
     /// Why the file could not be drawn, shown in place of the canvas.
     error: Option<String>,
     viewport: Viewport,
@@ -341,8 +338,7 @@ impl CanvasView {
         CanvasView {
             scene: Scene::new(Canvas::default()),
             cards,
-            path: None,
-            saved_text: String::new(),
+            binding: DocumentBinding::default(),
             error: None,
             viewport: Viewport::default(),
             framed: false,
@@ -362,7 +358,7 @@ impl CanvasView {
     }
 
     pub fn path(&self) -> Option<&str> {
-        self.path.as_deref()
+        self.binding.path()
     }
 
     /// Where the view looks and how big it is: what Export as image's
@@ -509,7 +505,7 @@ impl CanvasView {
             .node(&id)
             .and_then(|n| n.text.clone())
             .unwrap_or_default();
-        let name: SharedString = self.path.clone().unwrap_or_default().into();
+        let name: SharedString = self.path().unwrap_or_default().into();
         let editor = cx.new(|cx| crate::new_editor(window, cx));
         if let Some(state) = self.state.clone() {
             let embed_source: Arc<dyn crate::reading::EmbedSource + Send + Sync> = state.clone();
@@ -556,8 +552,8 @@ impl CanvasView {
     }
 
     /// Ends the editing session: the card keeps the final text, an emptied
-    /// card is removed (observed: Obsidian deletes a card left empty), the
-    /// step is committed and the keyboard comes back to the canvas.
+    /// card is removed, the step is committed and the keyboard comes back
+    /// to the canvas.
     fn close_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(card) = self.card_editor.take() else {
             return;
@@ -633,8 +629,8 @@ impl CanvasView {
             cx.notify();
             return;
         }
-        // Escape ends an editing session and leaves the card selected
-        // (observed); a second Escape clears the selection.
+        // Escape ends an editing session and leaves the card selected; a
+        // second Escape clears the selection.
         if self.editing.take().is_some() {
             cx.notify();
             return;
@@ -708,7 +704,7 @@ impl CanvasView {
             return;
         }
         self.scene.begin();
-        self.scene.group_selection(GROUP_PADDING);
+        self.scene.group_selection(OBSERVED_GROUP_PADDING);
         self.scene.commit();
         self.edited(cx);
     }
@@ -934,7 +930,7 @@ impl CanvasView {
     }
 
     /// The node a press lands on. A group counts only by its frame: a
-    /// press inside its body is a press on the background (observed).
+    /// press inside its body is a press on the background.
     fn node_at(&self, at: CPoint) -> Option<usize> {
         let ix = hit_node(&self.scene.canvas, at)?;
         let node = &self.scene.canvas.nodes[ix];
@@ -1101,7 +1097,7 @@ impl CanvasView {
         // The background.
         if event.click_count == 2 {
             // A new card is centred on the pointer, unsnapped, and opens
-            // for editing (observed).
+            // for editing.
             let (w, h) = tft_canvas::DEFAULT_CARD;
             self.scene.begin();
             let id = self.scene.add_text_card(
@@ -1268,10 +1264,8 @@ impl CanvasView {
                 let (to, to_side) = match target {
                     Some(found) => found,
                     None => {
-                        // Dropped on empty space: Obsidian makes a new card
-                        // there, its near side on the drop point, and
-                        // connects it. OBSERVE: whether the card opens for
-                        // editing at once.
+                        // Dropped on empty space: a new card is made there,
+                        // its near side on the drop point, and connected.
                         let to_side = opposite(side);
                         let (w, h) = tft_canvas::DEFAULT_CARD;
                         let top_left = match to_side {
@@ -2330,15 +2324,14 @@ impl CanvasView {
         state: Arc<VaultState>,
         cx: &mut Context<Self>,
     ) {
-        if self.path.as_deref() != Some(path) {
+        if self.path() != Some(path) {
             self.editing = None;
             self.drag = None;
             self.hovered = None;
         }
         self.cards.set_canvas_path(Some(path.to_string()));
-        self.path = Some(path.to_string());
+        self.binding.bind(path, text);
         self.state = Some(state);
-        self.saved_text = text.to_string();
         match parse(text) {
             Ok(canvas) => {
                 self.scene = Scene::new(canvas);
@@ -2367,7 +2360,7 @@ impl CanvasView {
     /// is replaced, the selection kept where it still applies, and the
     /// history dropped, since its snapshots describe a file that is gone.
     pub fn reload(&mut self, text: &str, cx: &mut Context<Self>) {
-        self.saved_text = text.to_string();
+        self.binding.mark_saved(text);
         match parse(text) {
             Ok(canvas) => {
                 self.scene.reload(canvas);
@@ -2385,9 +2378,8 @@ impl CanvasView {
     /// Nothing is on screen: the data goes, so a later load of the same
     /// path reads the file afresh.
     pub fn release(&mut self, cx: &mut Context<Self>) {
-        self.path = None;
+        self.binding.clear();
         self.scene = Scene::new(Canvas::default());
-        self.saved_text.clear();
         self.error = None;
         self.editing = None;
         self.drag = None;
@@ -2399,22 +2391,31 @@ impl CanvasView {
     /// Whether `text`, read from the file, is what the view last read or
     /// wrote: a watcher event carrying it is the view's own save.
     pub fn matches_file(&self, text: &str) -> bool {
-        self.saved_text == text
+        self.binding.unchanged(text)
     }
 
     pub fn is_dirty(&self) -> bool {
         self.scene.is_dirty() && self.error.is_none()
     }
 
-    /// The bytes to write, as Obsidian would write them.
+    /// The file text to write, as Obsidian would write it.
     pub fn to_json(&self) -> String {
         self.scene.to_json()
     }
 
-    /// The save landed: these are the bytes on disk now.
+    /// The save landed: this is the file text now.
     pub fn mark_saved(&mut self, text: String) {
-        self.saved_text = text;
+        self.binding.mark_saved(&text);
         self.scene.mark_saved();
+    }
+
+    /// A rename or move carries the open canvas with it.
+    pub fn rename_document(&mut self, from: &str, to: &str, cx: &mut Context<Self>) {
+        if self.binding.rename(from, to) {
+            self.cards
+                .set_canvas_path(self.binding.path().map(str::to_string));
+            cx.notify();
+        }
     }
 
     /// A vault file changed, was renamed or removed: a card showing it is rebuilt.
@@ -2445,7 +2446,7 @@ impl CanvasView {
     /// What the view shows, for the control socket's state dump.
     pub fn describe(&self, cx: &App) -> Value {
         json!({
-            "path": self.path,
+            "path": self.path(),
             "error": self.error,
             "nodes": self.scene.canvas.nodes.len(),
             "edges": self.scene.canvas.edges.len(),
@@ -2471,6 +2472,28 @@ impl CanvasView {
                 Drag::Connect { .. } => "connect",
             }),
         })
+    }
+}
+
+impl DocumentState for CanvasView {
+    fn path(&self, _cx: &App) -> Option<String> {
+        CanvasView::path(self).map(str::to_string)
+    }
+
+    fn is_dirty(&self, _cx: &App) -> bool {
+        CanvasView::is_dirty(self)
+    }
+
+    fn text_to_write(&self, _cx: &App) -> String {
+        self.to_json()
+    }
+
+    fn unchanged(&self, _cx: &App, on_disk: &str) -> bool {
+        self.matches_file(on_disk)
+    }
+
+    fn mark_saved(&mut self, _cx: &mut App, on_disk: &str) {
+        CanvasView::mark_saved(self, on_disk.to_string());
     }
 }
 

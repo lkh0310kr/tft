@@ -514,7 +514,7 @@ fn an_empty_tab_and_a_graph_tab_write_their_own_leaf_types() {
     let empty = leaf_json(&Tab::empty(ViewMode::LivePreview));
     assert_eq!(empty["state"]["type"], json!("empty"));
     assert_eq!(empty["state"]["title"], json!("New tab"));
-    let graph = leaf_json(&Tab::empty(ViewMode::Graph));
+    let graph = leaf_json(&Tab::empty(ViewMode::GRAPH));
     assert_eq!(graph["state"]["type"], json!("graph"));
     assert_eq!(graph["state"]["icon"], json!("lucide-git-fork"));
 }
@@ -534,7 +534,7 @@ fn an_empty_leaf_is_called_new_tab_wherever_its_name_is_shown() {
         assert_eq!(leaf_title(None, mode), "New tab");
         assert_eq!(Tab::empty(mode).title(), "New tab");
     }
-    assert_eq!(leaf_title(None, ViewMode::Graph), "Graph view");
+    assert_eq!(leaf_title(None, ViewMode::GRAPH), "Graph view");
     assert_eq!(
         leaf_title(Some("Folder/Note.md"), ViewMode::LivePreview),
         "Note"
@@ -1485,7 +1485,7 @@ fn the_main_area_paints_no_editor_without_a_file_behind_it() {
         );
     }
     assert_eq!(
-        Workspace::main_view_for(ViewMode::Graph, false, false, false, false, false),
+        Workspace::main_view_for(ViewMode::GRAPH, false, false, false, false, false),
         MainView::Graph,
         "the graph needs no file"
     );
@@ -1506,14 +1506,14 @@ fn the_main_area_paints_no_editor_without_a_file_behind_it() {
         );
     }
     assert_eq!(
-        Workspace::main_view_for(ViewMode::Graph, false, false, false, false, true),
+        Workspace::main_view_for(ViewMode::GRAPH, false, false, false, false, true),
         MainView::Graph,
         "the graph wins over a PDF"
     );
     // The graph is the one view that outranks a file: a canvas open
     // behind it stays behind it.
     assert_eq!(
-        Workspace::main_view_for(ViewMode::Graph, false, false, false, true, false),
+        Workspace::main_view_for(ViewMode::GRAPH, false, false, false, true, false),
         MainView::Graph,
         "the graph wins over a canvas"
     );

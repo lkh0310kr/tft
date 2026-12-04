@@ -19,9 +19,7 @@ pub fn bind_keys(cx: &mut App) {
 /// A dropdown's options: what each row reads and what it writes.
 ///
 /// The labels are Obsidian's, as the Settings tab shows them; the values
-/// are what it puts in the file, which the phase 3 probe confirmed for
-/// every one of these keys. See
-/// observed settings write behavior, Obsidian 1.14.4.
+/// are what it puts in the file.
 type Options = &'static [(&'static str, &'static str)];
 
 /// A setting that is not a toggle: the key it writes and the one pair of

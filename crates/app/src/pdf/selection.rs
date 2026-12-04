@@ -1,9 +1,7 @@
 //! Text selection in a PDF: where a point falls among a page's text items,
 //! what a selection covers, the text it copies and the link it names.
 //!
-//! What it does is observed (Obsidian 1.15.0, 2026-11-15, written up in
-//! observed PDF text selection, Obsidian 1.15.0): pdf.js's
-//! text layer is one span per text item, so a drag selects characters of
+//! pdf.js's text layer is one span per text item, so a drag selects characters of
 //! items, a double click a word, a triple click one item (one line of a
 //! paragraph, not the paragraph); `Ctrl+C` and "Copy" write the selection
 //! with every line break as a space ("Line one Line two"); "Copy as quote"
@@ -84,8 +82,7 @@ pub fn hit(items: &[TextItem], x: f32, y: f32) -> Option<(usize, usize)> {
 }
 
 /// The word around character `offset` of `item`, as a character range: a
-/// run of letters and digits, a run of spaces, or one other character
-/// (observed: a double click on `world` of `Hello world` selects `world`).
+/// run of letters and digits, a run of spaces, or one other character.
 pub fn word_at(item: &TextItem, offset: usize) -> (usize, usize) {
     let chars: Vec<char> = item.text.chars().collect();
     if chars.is_empty() {
@@ -182,9 +179,7 @@ pub fn selected_text(
     out
 }
 
-/// What "Copy" and `Ctrl+C` write: every line break a space (observed:
-/// `Line one Line two`, and the selection's `llo world\nKern ed\nWide gap`
-/// copied as `llo world Kern ed Wide gap`).
+/// What "Copy" and `Ctrl+C` write: every line break a space.
 pub fn copy_text(text: &str) -> String {
     text.replace('\n', " ")
 }
@@ -208,8 +203,8 @@ pub fn link_selection(items: &[TextItem], start: TextPos, end: TextPos) -> Optio
 }
 
 /// A link's `selection=` back as positions on `page`, clamped to the
-/// items; `None` when it names an item the page does not have (observed:
-/// `selection=999,0,999,4` lands on the page and marks nothing).
+/// items; `None` when it names an item the page does not have, so the page
+/// still opens and marks nothing.
 pub fn resolve_selection(
     items: &[TextItem],
     page: usize,

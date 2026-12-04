@@ -14,6 +14,7 @@
 
 use crate::assets::icon;
 use crate::files::SortOrder;
+use crate::pane::{PaneController, PaneEvent, PaneKind, PaneScope};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
 use crate::ui::{focus_ring, menu, menu_item, toggle, tooltip};
@@ -78,27 +79,6 @@ enum Highlight {
     Match,
 }
 
-pub enum SearchEvent {
-    /// Open a file at a byte offset.
-    Open(String, Option<usize>),
-    /// "Copy search results" from the count's menu: open the copy modal
-    /// over the listed files, in list order.
-    CopyResults(Vec<CopyEntry>),
-    /// Escape with nothing left to clear: the keyboard goes back to the
-    /// main view.
-    Dismiss,
-    /// One of the six serialised keys changed; the layout wants saving.
-    StateChanged,
-    /// A right click on a result: the file menu over the result's file, a
-    /// file row's or a match row's (`file_row`), which the workspace draws.
-    /// Observed: the click neither focuses nor marks the row.
-    ContextMenu {
-        path: String,
-        file_row: bool,
-        position: Point<Pixels>,
-    },
-}
-
 /// One line of the "Copy search results" modal: a file in the result list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CopyEntry {
@@ -109,6 +89,24 @@ pub struct CopyEntry {
 /// `.search-result-container` padding, and the row metrics inside it.
 const CONTAINER_PAD: f32 = 12.;
 const FILE_ROW_HEIGHT: f32 = 25.;
+const FILE_ROW_RADIUS: f32 = 8.;
+const FILE_ROW_GAP: f32 = 2.;
+const FILE_ROW_LEFT_PAD: f32 = 24.;
+const FILE_ROW_RIGHT_PAD: f32 = 8.;
+const FILE_ROW_CHEVRON_INSET: f32 = 4.;
+const FILE_ROW_CHEVRON_SLOT: f32 = 16.;
+const FILE_ROW_CHEVRON_SIZE: f32 = 10.;
+const FILE_ROW_COUNT_GAP: f32 = 8.;
+const MATCH_TOP: f32 = 4.;
+const MATCH_BOTTOM: f32 = 8.;
+const MATCH_RADIUS: f32 = 4.;
+const MATCH_PAD_X: f32 = 12.;
+const MATCH_PAD_RIGHT: f32 = 20.;
+const MATCH_PAD_Y: f32 = 8.;
+const MATCH_LINE_HEIGHT: f32 = 1.3;
+const MATCH_CHEVRON_INSET: f32 = 2.;
+const MATCH_CHEVRON_PAD_X: f32 = 3.;
+const MATCH_CHEVRON_PAD_Y: f32 = 1.;
 /// The accent at a third: Obsidian's match-row hover wash.
 /// The accent at a tenth: the wash behind an active header button.
 const ACTIVE_ALPHA: f32 = 0.1;
@@ -150,7 +148,17 @@ pub struct SearchPane {
     _subscriptions: Vec<Subscription>,
 }
 
-impl EventEmitter<SearchEvent> for SearchPane {}
+impl EventEmitter<PaneEvent> for SearchPane {}
+
+impl PaneController for SearchPane {
+    fn kind(&self) -> PaneKind {
+        PaneKind::SEARCH
+    }
+
+    fn scope(&self) -> PaneScope {
+        PaneScope::Singleton
+    }
+}
 
 impl Focusable for SearchPane {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
@@ -177,7 +185,7 @@ impl SearchPane {
                     this.expanded.clear();
                     this.focused = None;
                     this.run(cx);
-                    cx.emit(SearchEvent::StateChanged);
+                    cx.emit(PaneEvent::StateChanged);
                 }
                 InputEvent::Down => this.focus_step(1, cx),
                 InputEvent::Up => this.focus_step(-1, cx),
@@ -187,7 +195,7 @@ impl SearchPane {
                         this.focused = None;
                         cx.notify();
                     } else {
-                        cx.emit(SearchEvent::Dismiss);
+                        cx.emit(PaneEvent::Dismiss);
                     }
                 }
             }
@@ -462,13 +470,16 @@ impl SearchPane {
             Row::File { .. } => None,
             Row::Match { m, .. } => Some(file.matches[m].offset),
         };
-        cx.emit(SearchEvent::Open(file.path.clone(), offset));
+        cx.emit(PaneEvent::OpenPath {
+            path: file.path.clone(),
+            offset,
+        });
     }
 
     fn set_matching_case(&mut self, on: bool, cx: &mut Context<Self>) {
         self.matching_case = on;
         self.run(cx);
-        cx.emit(SearchEvent::StateChanged);
+        cx.emit(PaneEvent::StateChanged);
         cx.notify();
     }
 
@@ -476,7 +487,7 @@ impl SearchPane {
         self.collapse_all = on;
         self.toggled.clear();
         self.rebuild_rows();
-        cx.emit(SearchEvent::StateChanged);
+        cx.emit(PaneEvent::StateChanged);
         cx.notify();
     }
 
@@ -484,13 +495,13 @@ impl SearchPane {
         self.extra_context = on;
         // Every match's height changes: measure them again.
         self.list.splice(0..self.rows.len(), self.rows.len());
-        cx.emit(SearchEvent::StateChanged);
+        cx.emit(PaneEvent::StateChanged);
         cx.notify();
     }
 
     fn set_explain(&mut self, on: bool, cx: &mut Context<Self>) {
         self.explain = on;
-        cx.emit(SearchEvent::StateChanged);
+        cx.emit(PaneEvent::StateChanged);
         cx.notify();
     }
 
@@ -515,7 +526,7 @@ impl SearchPane {
                 .iter()
                 .position(|r| matches!(r, Row::File { ix } if self.results[*ix].path == path));
         }
-        cx.emit(SearchEvent::StateChanged);
+        cx.emit(PaneEvent::StateChanged);
         cx.notify();
     }
 
@@ -625,9 +636,7 @@ impl SearchPane {
         }
     }
 
-    /// Obsidian's `tree-item-self search-result-file-title`: 13 px text in
-    /// a 25 px row with an 8 px radius, padded 24 px at the left where the
-    /// collapse chevron sits, the match count as a faint flair at the right.
+    /// Obsidian's `tree-item-self search-result-file-title`.
     fn render_file_row(
         &self,
         ix: usize,
@@ -647,13 +656,13 @@ impl SearchPane {
             .relative()
             .w_full()
             .h(px(FILE_ROW_HEIGHT))
-            .mb(px(2.))
-            .pl(px(24.))
-            .pr(px(8.))
+            .mb(px(FILE_ROW_GAP))
+            .pl(px(FILE_ROW_LEFT_PAD))
+            .pr(px(FILE_ROW_RIGHT_PAD))
             .flex()
             .flex_row()
             .items_center()
-            .rounded(px(8.))
+            .rounded(px(FILE_ROW_RADIUS))
             .cursor_pointer()
             .hover(|s| s.bg(theme.tokens.nav_item_background_hover))
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -664,7 +673,7 @@ impl SearchPane {
                 let path = file.path.clone();
                 cx.listener(move |_, event: &MouseDownEvent, _, cx| {
                     cx.stop_propagation();
-                    cx.emit(SearchEvent::ContextMenu {
+                    cx.emit(PaneEvent::ContextMenu {
                         path: path.clone(),
                         file_row: true,
                         position: event.position,
@@ -672,13 +681,12 @@ impl SearchPane {
                 })
             })
             .child(
-                // `tree-item-icon collapse-icon`: 16 px wide in the row's
-                // left gutter, the 10 px chevron faint at 85 %.
+                // `tree-item-icon collapse-icon`
                 div()
                     .absolute()
-                    .left(px(4.))
+                    .left(px(FILE_ROW_CHEVRON_INSET))
                     .top(px(0.))
-                    .w(px(16.))
+                    .w(px(FILE_ROW_CHEVRON_SLOT))
                     .h_full()
                     .flex()
                     .items_center()
@@ -690,7 +698,7 @@ impl SearchPane {
                         } else {
                             "chevron-down"
                         },
-                        10.,
+                        FILE_ROW_CHEVRON_SIZE,
                         theme.tokens.collapse_icon_color,
                     )),
             )
@@ -710,7 +718,7 @@ impl SearchPane {
             .child(
                 div()
                     .flex_shrink_0()
-                    .pl(px(8.))
+                    .pl(px(FILE_ROW_COUNT_GAP))
                     .text_size(px(FONT_UI_SMALLER))
                     .text_color(theme.tokens.text_faint)
                     .child(count),
@@ -719,13 +727,12 @@ impl SearchPane {
             .into_any_element()
     }
 
-    /// One `search-result-file-match` in its file's card
-    /// (`search-result-file-matches`: the note's background, a 4 px radius,
-    /// 4 px above and 8 px below). The rows are separate list items, so
-    /// each paints its share of the card: the first its top corners, the
-    /// last its bottom ones and the margin under it, and every row after
-    /// the first the hairline above it. Under the pointer the row takes
-    /// the accent wash and shows its "Show more context" chevrons.
+    /// One `search-result-file-match` in its file's card. The rows are
+    /// separate list items, so each paints its share of the card: the first
+    /// its top corners, the last its bottom ones and the margin under it,
+    /// and every row after the first the hairline above it. Under the
+    /// pointer the row takes the accent wash and shows its "Show more
+    /// context" chevrons.
     fn render_match_row(
         &self,
         ix: usize,
@@ -774,12 +781,12 @@ impl SearchPane {
                     row_ix,
                 ))
                 .absolute()
-                .right(px(2.))
-                .when(up, |d| d.top(px(2.)))
-                .when(!up, |d| d.bottom(px(2.)))
-                .px(px(3.))
-                .py(px(1.))
-                .rounded(px(4.))
+                .right(px(MATCH_CHEVRON_INSET))
+                .when(up, |d| d.top(px(MATCH_CHEVRON_INSET)))
+                .when(!up, |d| d.bottom(px(MATCH_CHEVRON_INSET)))
+                .px(px(MATCH_CHEVRON_PAD_X))
+                .py(px(MATCH_CHEVRON_PAD_Y))
+                .rounded(px(MATCH_RADIUS))
                 .cursor_pointer()
                 .invisible()
                 .group_hover("search-match", |s| s.visible())
@@ -804,8 +811,8 @@ impl SearchPane {
             // `.search-result-file-matches`: `--search-result-background`,
             // the rows parted by `--background-modifier-border`.
             .bg(theme.tokens.search_result_background)
-            .when(first, |d| d.mt(px(4.)).rounded_t(px(4.)))
-            .when(last, |d| d.mb(px(8.)).rounded_b(px(4.)))
+            .when(first, |d| d.mt(px(MATCH_TOP)).rounded_t(px(MATCH_RADIUS)))
+            .when(last, |d| d.mb(px(MATCH_BOTTOM)).rounded_b(px(MATCH_RADIUS)))
             // The light theme rings the card with a hairline; the dark one
             // has only the hairlines between rows.
             .when(light, |d| {
@@ -819,23 +826,26 @@ impl SearchPane {
                 d.border_t_1()
                     .border_color(theme.tokens.background_modifier_border)
             })
-            .pl(px(12.))
-            .pr(px(20.))
-            .py(px(8.))
+            .pl(px(MATCH_PAD_X))
+            .pr(px(MATCH_PAD_RIGHT))
+            .py(px(MATCH_PAD_Y))
             .cursor_pointer()
             .hover(move |s| s.bg(wash))
             .on_click({
                 let path = path.clone();
                 cx.listener(move |this, _, _, cx| {
                     this.focused = Some(row_ix);
-                    cx.emit(SearchEvent::Open(path.clone(), Some(offset)));
+                    cx.emit(PaneEvent::OpenPath {
+                        path: path.clone(),
+                        offset: Some(offset),
+                    });
                 })
             })
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |_, event: &MouseDownEvent, _, cx| {
                     cx.stop_propagation();
-                    cx.emit(SearchEvent::ContextMenu {
+                    cx.emit(PaneEvent::ContextMenu {
                         path: path.clone(),
                         file_row: false,
                         position: event.position,
@@ -845,14 +855,14 @@ impl SearchPane {
             .child(
                 div()
                     .text_size(px(FONT_UI_SMALLER))
-                    .line_height(relative(1.3))
+                    .line_height(relative(MATCH_LINE_HEIGHT))
                     .text_color(theme.tokens.text_muted)
                     .group_hover("search-match", |s| s.text_color(theme.tokens.text_normal))
                     .child(text),
             )
             .children(has_above.then(|| chevron(true, cx)))
             .children(has_below.then(|| chevron(false, cx)))
-            .children(focused.then(|| focus_ring(4., theme)))
+            .children(focused.then(|| focus_ring(MATCH_RADIUS, theme)))
             .into_any_element()
     }
 
@@ -1179,7 +1189,12 @@ impl SearchPane {
         )
         .on_click(cx.listener(|this, _, _, cx| {
             this.count_menu_open = false;
-            cx.emit(SearchEvent::CopyResults(this.copy_entries()));
+            let entries = this
+                .copy_entries()
+                .into_iter()
+                .map(|entry| (entry.path, entry.name))
+                .collect();
+            cx.emit(PaneEvent::CopyResults(entries));
             cx.notify();
         }))];
         let list = menu("search-count-menu", theme)

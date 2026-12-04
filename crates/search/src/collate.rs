@@ -121,7 +121,7 @@ mod tests {
     }
 
     /// The order a real Obsidian 1.14.4 produced for these names under
-    /// `alphabetical`, captured and written up in docs/Specification.md.
+    /// `alphabetical`.
     #[test]
     fn reproduces_the_observed_reference_order() {
         let mut names = vec![

@@ -418,6 +418,9 @@ impl Workspace {
             self.command_state.recent.insert(0, id.to_string());
             self.command_state.recent.truncate(20);
         }
+        if self.run_terminal_command(id, window, cx) || self.run_browser_command(id, window, cx) {
+            return;
+        }
         match id {
             "editor:save-file" => self.flush_save(cx),
             "editor:open-search" => self.open_find("", false, window, cx),
@@ -439,9 +442,9 @@ impl Workspace {
             "graph:open" => self.open_graph_action(&OpenGraph, window, cx),
             "canvas:new-file" => self.new_canvas("", cx),
             // The properties block is the same editable widget in reading
-            // view, and `editor:toggle-fold-properties` was observed running
-            // there with the preview leaf active (Specification.md, "Folding"),
-            // so these three ask only that the note hold the keyboard.
+            // view, and `editor:toggle-fold-properties` runs there with the
+            // preview leaf active, so these three ask only that the note
+            // hold the keyboard.
             //
             // Obsidian opens an unnamed property row and writes nothing until
             // it is named, which is what `add_property_row` does.
@@ -585,9 +588,8 @@ impl Workspace {
                     }
                 }
             }
-            // "Toggle heading" is a real palette entry whose check passes and changes
-            // nothing (Specification.md, "Observed editing command behavior"); doing
-            // nothing is parity, not a bug.
+            // "Toggle heading" is a real palette entry whose check passes and
+            // changes nothing; doing nothing is parity, not a bug.
             "editor:set-heading" => {
                 self.editing_or_report(id, window, cx);
             }
@@ -833,27 +835,6 @@ impl Workspace {
             }
             // Zoom in/out/reset: half a level between -2.5 and +3, on the vault
             // window (see window zoom).
-            "terminal:open" | "terminal:new" => self.open_terminal(window, cx),
-            "terminal:toggle" => self.toggle_terminal(window, cx),
-            "terminal:close" => self.close_terminal(window, cx),
-            "terminal:rename" => self.start_rename_terminal(window, cx),
-            "browser:open" | "browser:new" => self.open_browser(window, cx),
-            "browser:toggle" => self.toggle_browser(window, cx),
-            "browser:close" => self.close_browser(window, cx),
-            "browser:back" => self.browser_back(cx),
-            "browser:forward" => self.browser_forward(cx),
-            "browser:reload" => self.browser_reload(cx),
-            "browser:focus-address" => self.browser_focus_address(window, cx),
-            "browser:find" => self.browser_find(window, cx),
-            "browser:find-next" => self.browser_find_next(true, cx),
-            "browser:find-previous" => self.browser_find_next(false, cx),
-            "browser:zoom-in" => self.browser_zoom(1, cx),
-            "browser:zoom-out" => self.browser_zoom(-1, cx),
-            "browser:zoom-reset" => self.browser_zoom_reset(cx),
-            "browser:devtools" => self.browser_devtools(cx),
-            "browser:print" => self.browser_print(cx),
-            "browser:save-pdf" => self.browser_save_pdf(cx),
-            "browser:open-external" => self.browser_open_external(cx),
             "window:zoom-in" => self.zoom_main(zoom::stepped(self.main_window.zoom_level(), 1), cx),
             "window:zoom-out" => {
                 self.zoom_main(zoom::stepped(self.main_window.zoom_level(), -1), cx)
@@ -953,7 +934,7 @@ impl Workspace {
     fn has_markdown_leaf(&self) -> bool {
         let live = std::iter::once((
             self.active_group_state.current.as_deref(),
-            self.active_group_state.mode == ViewMode::Graph,
+            self.active_group_state.mode == ViewMode::GRAPH,
         ));
         let mine = self
             .active_group_state
@@ -961,14 +942,14 @@ impl Workspace {
             .iter()
             .enumerate()
             .filter(|(ix, _)| *ix != self.active_group_state.active_tab)
-            .map(|(_, t)| (t.path.as_deref(), t.mode == ViewMode::Graph));
+            .map(|(_, t)| (t.path.as_deref(), t.mode == ViewMode::GRAPH));
         let others = self
             .groups
             .iter()
             .enumerate()
             .filter(|(ix, _)| *ix != self.active_group)
             .flat_map(|(_, g)| g.state.tabs.iter())
-            .map(|t| (t.path.as_deref(), t.mode == ViewMode::Graph));
+            .map(|t| (t.path.as_deref(), t.mode == ViewMode::GRAPH));
         any_markdown_leaf(live.chain(mine).chain(others))
     }
 

@@ -182,7 +182,7 @@ impl Workspace {
                         )
                     });
                     self.release_buffer(cx);
-                    self.active_group_state.mode = ViewMode::Graph;
+                    self.active_group_state.mode = ViewMode::GRAPH;
                     self.graph
                         .update(cx, |g, cx| g.open_document(path.to_string(), &text, cx));
                     self.feedback.set_status(path.to_string());

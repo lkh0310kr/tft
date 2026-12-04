@@ -65,7 +65,7 @@ impl Workspace {
             .active_group_state
             .tabs
             .iter()
-            .position(|tab| tab.mode == ViewMode::Search)
+            .position(|tab| tab.mode == ViewMode::SEARCH)
         {
             self.activate_tab(ix, cx);
         } else {
@@ -74,7 +74,7 @@ impl Workspace {
             self.active_group_state.active_tab = place_new_tab(
                 &mut self.active_group_state.tabs,
                 self.active_group_state.active_tab,
-                Tab::empty(ViewMode::Search),
+                Tab::empty(ViewMode::SEARCH),
             );
             self.load_tab(cx);
         }

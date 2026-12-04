@@ -792,7 +792,7 @@ impl WebWorkspace {
             .model
             .active()
             .and_then(|group| group.active())
-            .filter(|tab| tab.mode == ViewMode::Graph)
+            .filter(|tab| tab.mode == ViewMode::GRAPH)
             .and_then(|tab| tab.node)
         else {
             return;

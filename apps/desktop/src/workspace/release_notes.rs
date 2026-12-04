@@ -81,7 +81,7 @@ pub(super) fn leaf(version: &str) -> Value {
 /// The version a tab shows release notes for, or `None` when it is not a
 /// release-notes tab. A leaf without `currentVersion` shows this build's.
 pub(super) fn version_of(tab: &Tab) -> Option<String> {
-    if tab.path.is_some() || !tab.history.is_empty() || tab.mode == ViewMode::Graph {
+    if tab.path.is_some() || !tab.history.is_empty() || tab.mode == ViewMode::GRAPH {
         return None;
     }
     let state = tab.leaf.as_ref()?.get("state")?;

@@ -79,54 +79,68 @@ impl FileDrag {
     }
 }
 
-/// The ghost under the pointer: Obsidian's `drag-ghost` (2026-11-07
-/// `explorer-drag-look`): 85 % black, `6px 8px`, radius 4, a shadow, at most
-/// 300 px; the icon (`lucide-file`, `lucide-folder-open` for a folder) at 0.7
-/// and the name at 13 px weight 500, then the action at 12 px and 0.7.
+/// The ghost under the pointer, following Obsidian's `drag-ghost`.
 ///
 /// gpui draws a drag's view where the row was grabbed, so the view pads
-/// itself by the grab point to sit 5 px below and right of the pointer,
-/// where Obsidian's sits (`s03`: the ghost at the pointer plus 5).
+/// itself by the grab point to sit below and right of the pointer.
 pub struct FileGhost(pub FileDrag, pub Point<Pixels>);
+
+mod ghost_metrics {
+    pub const POINTER_GAP: f32 = 5.;
+    pub const MAX_WIDTH: f32 = 300.;
+    pub const PAD_X: f32 = 8.;
+    pub const PAD_Y: f32 = 6.;
+    pub const RADIUS: f32 = 4.;
+    pub const BACKGROUND_ALPHA: f32 = 0.85;
+    pub const NAME_SIZE: f32 = 13.;
+    pub const ACTION_SIZE: f32 = 12.;
+    pub const ACTION_TOP: f32 = 2.;
+    pub const FADED_ALPHA: f32 = 0.7;
+    pub const ICON_GAP: f32 = 4.;
+}
 
 impl Render for FileGhost {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        use ghost_metrics as m;
         let action = self.0.action.borrow().clone();
         let white = gpui::white();
         let mut faded = white;
-        faded.a = 0.7;
+        faded.a = m::FADED_ALPHA;
         let grab = self.1;
-        div().pl(grab.x + px(5.)).pt(grab.y + px(5.)).child(
-            div()
-                .max_w(px(300.))
-                .px(px(8.))
-                .py(px(6.))
-                .rounded(px(4.))
-                .bg(gpui::hsla(0., 0., 0., 0.85))
-                .shadow_md()
-                .text_size(px(13.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(white)
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .child(div().mr(px(4.)).child(icon(
-                            if self.0.folder { "folder-open" } else { "file" },
-                            ICON_SIZE,
-                            faded,
-                        )))
-                        .child(self.0.name.clone()),
-                )
-                .children(action.map(|a| {
-                    div()
-                        .pt(px(2.))
-                        .text_size(px(12.))
-                        .text_color(faded)
-                        .child(a)
-                })),
-        )
+        div()
+            .pl(grab.x + px(m::POINTER_GAP))
+            .pt(grab.y + px(m::POINTER_GAP))
+            .child(
+                div()
+                    .max_w(px(m::MAX_WIDTH))
+                    .px(px(m::PAD_X))
+                    .py(px(m::PAD_Y))
+                    .rounded(px(m::RADIUS))
+                    .bg(gpui::hsla(0., 0., 0., m::BACKGROUND_ALPHA))
+                    .shadow_md()
+                    .text_size(px(m::NAME_SIZE))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(white)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .child(div().mr(px(m::ICON_GAP)).child(icon(
+                                if self.0.folder { "folder-open" } else { "file" },
+                                ICON_SIZE,
+                                faded,
+                            )))
+                            .child(self.0.name.clone()),
+                    )
+                    .children(action.map(|a| {
+                        div()
+                            .pt(px(m::ACTION_TOP))
+                            .text_size(px(m::ACTION_SIZE))
+                            .text_color(faded)
+                            .child(a)
+                    })),
+            )
     }
 }
 
@@ -150,11 +164,8 @@ pub enum FilesEvent {
     },
     /// Enter in a row being renamed in place: the name typed into the
     /// label, without the extension the row never showed. The workspace
-    /// validates it and renames; the field stays open until it says the
-    /// rename went through, which is what Obsidian does with a name the
-    /// filesystem refuses (the 2026-10-25 pass typed a colliding name and
-    /// an empty one and the editor stayed up with neither a notice nor a
-    /// modal).
+    /// validates it and renames; the field stays open until it confirms
+    /// the rename, including when the filesystem refuses the name.
     RenameTo {
         path: String,
         name: String,
@@ -370,11 +381,9 @@ impl FilesView {
         cx.notify();
     }
 
-    /// Turns a row's own label into a field with the whole name selected:
-    /// what F2 on a focused row and the menu's "Rename..." both do in
-    /// Obsidian (2026-10-25,
-    /// steps `s09` and `s11`). The name is the one the row shows, so a
-    /// file's extension is neither selected nor typed over.
+    /// Turns a row's own label into a field with the whole name selected.
+    /// The name is the one the row shows, so a file's extension is neither
+    /// selected nor typed over.
     pub fn start_rename(&mut self, path: &str, cx: &mut Context<Self>) {
         self.reveal(path, cx);
         let Some(row) = self
@@ -964,13 +973,6 @@ impl FilesView {
                 let name: SharedString = row.name.clone().into();
                 let renaming = self.renaming.as_ref().is_some_and(|e| e.path == row.path);
                 let tag: Option<SharedString> = row.tag.clone().map(Into::into);
-                // A drag in progress: the dragged row is `is-being-dragged`
-                // (the accent fill, white text); the target folder's whole
-                // block ??its row and the rows inside it ??is
-                // `is-being-dragged-over`, the accent at a tenth with a 4 px
-                // radius, and the folder's own name turns accent
-                // (2026-11-07 `explorer-drag-look`). The root target has no
-                // wash.
                 let dragged = self.dragging.as_deref() == Some(row.path.as_str());
                 let in_block = |path: &str| {
                     self.drop.as_deref().is_some_and(|t| {
@@ -985,9 +987,6 @@ impl FilesView {
                     name: row.name.clone().into(),
                     action: Rc::new(RefCell::new(None)),
                 };
-                // TFT's row: 13 px text in a 24 px row, square and edge to edge
-                // in the sidebar, which is Zed's tree rather than Obsidian's
-                // 25 px rows with an 8 px radius and a gap between them.
                 let t = &theme.tokens;
                 let selected = self.selection.contains(&row.path);
                 let row_el = crate::ui::file_tree_row(
@@ -998,16 +997,14 @@ impl FilesView {
                     focused,
                     &theme,
                 );
-                // A file's row previews it; a folder's previews nothing.
                 let row_el = if row.is_folder {
                     row_el
                 } else {
                     let path = row.path.clone();
                     let this = cx.weak_entity();
-                    // The row's 2 px ring border is part of its box.
                     crate::hover_preview::hover_row_bordered(
                         row_el,
-                        2.,
+                        crate::ui::file_tree_metrics::ROW_RING,
                         move |over, anchor, modifiers, _, cx| {
                             let path = path.clone();
                             this.update(cx, |_, cx| {
@@ -1066,22 +1063,7 @@ impl FilesView {
                                 this.open_menu(ix, event.position, cx)
                             }),
                         )
-                        // The wash runs through the rows of the block, covering
-                        // each row's 2 px ring border, so the block reads as one
-                        // box; the rows themselves sit flush against each other.
-                        .when(washed, |d| {
-                            let mut wash = t.interactive_accent;
-                            wash.a = 0.1;
-                            d.child(
-                                div()
-                                    .absolute()
-                                    .top(px(-2.))
-                                    .left(px(-2.))
-                                    .right(px(-2.))
-                                    .bottom(px(-2.))
-                                    .bg(wash),
-                            )
-                        })
+                        .when(washed, |d| d.child(crate::ui::file_tree_drag_wash(&theme)))
                         .child(crate::ui::file_tree_row_marker(
                             row.is_folder,
                             self.tree.is_collapsed(&row.path),
@@ -1112,8 +1094,7 @@ impl FilesView {
 /// Enter and Escape in a row being renamed. Enter only *reports* the name:
 /// the workspace owns the validator and the link rewrite, and closes the
 /// field with [`FilesView::end_rename`] once the rename has happened.
-/// Escape leaves the name as it was and the row keeps the focus ring, which
-/// is what the 2026-10-25 pass saw.
+/// Escape leaves the name as it was and the row keeps the focus ring.
 impl inline_field::Host for FilesView {
     fn editing(&mut self) -> Option<&mut inline_field::Editing> {
         self.renaming.as_mut().map(|edit| &mut edit.editing)

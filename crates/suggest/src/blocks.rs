@@ -3,9 +3,8 @@
 //! Accepting a block row whose block carries no id of its own means writing
 //! one into the *target* note. Obsidian does it in exactly two shapes — a
 //! block whose text ends a line takes the id inline, a block that spans
-//! lines takes it on a line of its own with a blank line either side — and
-//! both were observed byte for byte: see
-//! observed block reference behavior, Obsidian 1.14.4.
+//! lines takes it on a line of its own with a blank line either side. Both
+//! shapes are written byte for byte.
 //!
 //! The planning here is over the target's **raw bytes**, never through the
 //! editor's text model, so a file's own line endings and byte order mark
@@ -36,9 +35,9 @@ impl Placement {
             | SectionKind::Callout
             | SectionKind::Blockquote
             | SectionKind::Math => Placement::OwnLine,
-            // Nothing observed writes an id onto these, so TFT does not
-            // offer them: a thematic break, the frontmatter, an HTML block,
-            // a footnote definition, a comment, and the list as a whole.
+            // These get no id, so TFT does not offer them: a thematic
+            // break, the frontmatter, an HTML block, a footnote definition,
+            // a comment, and the list as a whole.
             _ => return None,
         })
     }

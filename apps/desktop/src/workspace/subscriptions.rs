@@ -8,11 +8,12 @@ use crate::editor::{Editor, EditorEvent};
 use crate::export_modals::{ImageExport, ImageExportEvent, PdfExport, PdfExportEvent};
 use crate::file_menu;
 use crate::files::{FilesEvent, FilesView};
-use crate::graph::{GraphEvent, GraphView};
+use crate::graph::GraphPane;
+use crate::pane::{PaneEvent, PaneKind};
 use crate::pdf::view::{PdfEvent, PdfView};
 use crate::prompt::{Prompt, PromptEvent};
 use crate::reading::{PropertyItemRemoved, ReadingEvent, ReadingView, TaskToggled};
-use crate::search::{SearchEvent, SearchPane};
+use crate::search::SearchPane;
 use crate::settings::{SettingsEvent, SettingsView};
 use crate::switcher::{QuickSwitcher, SwitcherEvent};
 use gpui::{Anchor, ClipboardItem, Context, Entity, Subscription, Window};
@@ -40,36 +41,13 @@ pub(super) fn workspace_subscriptions(
     reading: &Entity<ReadingView>,
     canvas: &Entity<CanvasView>,
     pdf: &Entity<PdfView>,
-    graph: &Entity<GraphView>,
+    graph: &Entity<GraphPane>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> Vec<Subscription> {
     let mut subscriptions = vec![
-        cx.subscribe_in(graph, window, |this, _, event: &GraphEvent, window, cx| {
-            match event {
-                GraphEvent::Open(path) => {
-                    let back = this.active_group_state.mode_before_graph;
-                    this.set_mode(back, window, cx);
-                    this.open_file(path.clone(), None, cx);
-                }
-                // A graph node previews its file on Mod by default (observed).
-                GraphEvent::Hover(Some(hover)) => {
-                    let where_ = this.window_of_group(this.groups[this.active_group].state.id);
-                    this.row_hover(
-                        crate::hover_preview::Source::Graph,
-                        where_,
-                        crate::hover_preview::exact(&hover.path),
-                        hover.path.clone(),
-                        true,
-                        hover.anchor,
-                        hover.modifiers,
-                        cx,
-                    )
-                }
-                GraphEvent::Hover(None) => {
-                    this.source_left(crate::hover_preview::Source::Graph, cx)
-                }
-            }
+        cx.subscribe_in(graph, window, |this, _, event: &PaneEvent, window, cx| {
+            this.handle_pane_event(PaneKind::GRAPH, event, window, cx)
         }),
         cx.subscribe_in(
             files,
@@ -183,55 +161,9 @@ pub(super) fn workspace_subscriptions(
                 ReadingEvent::ContextMenu { .. } | ReadingEvent::Hover(_) => {}
             },
         ),
-        cx.subscribe_in(
-            search,
-            window,
-            |this, _, event: &SearchEvent, window, cx| match event {
-                SearchEvent::Open(path, offset) => {
-                    let existing = this.active_group_state.tabs.iter().position(|tab| {
-                        tab.path
-                            .as_deref()
-                            .is_some_and(|open| open.eq_ignore_ascii_case(path))
-                    });
-                    if let Some(ix) = existing {
-                        this.activate_tab(ix, cx);
-                    } else {
-                        this.open_in_new_tab(path.clone(), None, cx);
-                    }
-                    if let Some(offset) = *offset {
-                        this.reveal_offset(offset, cx);
-                    }
-                }
-                SearchEvent::CopyResults(entries) => {
-                    this.open_copy_results(entries.clone(), window, cx);
-                }
-                SearchEvent::Dismiss => {
-                    if this.active_group_state.mode == tft_app::ViewMode::Search {
-                        let ix = this.active_group_state.active_tab;
-                        this.close_tab(ix, cx);
-                    } else {
-                        this.focus_main(window, cx);
-                    }
-                }
-                SearchEvent::StateChanged => {}
-                SearchEvent::ContextMenu {
-                    path,
-                    file_row,
-                    position,
-                } => {
-                    this.file_menu_state.menu = Some(file_menu::Menu {
-                        position: *position,
-                        submenu: false,
-                        anchor: Anchor::TopLeft,
-                        target: file_menu::Target::Search {
-                            path: path.clone(),
-                            file_row: *file_row,
-                        },
-                    });
-                    cx.notify();
-                }
-            },
-        ),
+        cx.subscribe_in(search, window, |this, _, event: &PaneEvent, window, cx| {
+            this.handle_pane_event(PaneKind::SEARCH, event, window, cx)
+        }),
         cx.subscribe_in(
             switcher,
             window,
@@ -423,4 +355,94 @@ pub(super) fn view_subscriptions(
             },
         ),
     ]
+}
+
+impl Workspace {
+    /// One event shape for every registered tool pane; the kind decides the
+    /// few places where the shell's response differs.
+    fn handle_pane_event(
+        &mut self,
+        kind: PaneKind,
+        event: &PaneEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            PaneEvent::OpenPath { path, offset } => match kind {
+                PaneKind::GRAPH => {
+                    let back = self.active_group_state.mode_before_graph;
+                    self.set_mode(back, window, cx);
+                    self.open_file(path.clone(), None, cx);
+                }
+                PaneKind::SEARCH => {
+                    let existing = self.active_group_state.tabs.iter().position(|tab| {
+                        tab.path
+                            .as_deref()
+                            .is_some_and(|open| open.eq_ignore_ascii_case(path))
+                    });
+                    if let Some(ix) = existing {
+                        self.activate_tab(ix, cx);
+                    } else {
+                        self.open_in_new_tab(path.clone(), None, cx);
+                    }
+                    if let Some(offset) = offset {
+                        self.reveal_offset(*offset, cx);
+                    }
+                }
+                _ => {}
+            },
+            PaneEvent::Hover(Some(hover)) if kind == PaneKind::GRAPH => {
+                let where_ = self.window_of_group(self.groups[self.active_group].state.id);
+                self.row_hover(
+                    crate::hover_preview::Source::Graph,
+                    where_,
+                    crate::hover_preview::exact(&hover.path),
+                    hover.path.clone(),
+                    true,
+                    hover.anchor,
+                    hover.modifiers,
+                    cx,
+                );
+            }
+            PaneEvent::Hover(None) if kind == PaneKind::GRAPH => {
+                self.source_left(crate::hover_preview::Source::Graph, cx)
+            }
+            PaneEvent::CopyResults(entries) if kind == PaneKind::SEARCH => {
+                let entries = entries
+                    .iter()
+                    .map(|(path, name)| crate::search::CopyEntry {
+                        path: path.clone(),
+                        name: name.clone(),
+                    })
+                    .collect();
+                self.open_copy_results(entries, window, cx);
+            }
+            PaneEvent::Dismiss if kind == PaneKind::SEARCH => {
+                if self.active_group_state.mode == tft_app::ViewMode::SEARCH {
+                    let ix = self.active_group_state.active_tab;
+                    self.close_tab(ix, cx);
+                } else {
+                    self.focus_main(window, cx);
+                }
+            }
+            PaneEvent::ContextMenu {
+                path,
+                file_row,
+                position,
+            } if kind == PaneKind::SEARCH => {
+                self.file_menu_state.menu = Some(file_menu::Menu {
+                    position: *position,
+                    submenu: false,
+                    anchor: Anchor::TopLeft,
+                    target: file_menu::Target::Search {
+                        path: path.clone(),
+                        file_row: *file_row,
+                    },
+                });
+                cx.notify();
+            }
+            PaneEvent::Edited if kind == PaneKind::GRAPH => self.schedule_graph_save(cx),
+            _ => {}
+        }
+    }
 }

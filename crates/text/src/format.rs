@@ -212,8 +212,7 @@ fn set_checkbox(p: &lists::Prefix, checked: bool) -> (Range<usize>, String) {
     (t.start..t.start + 3, with.to_string())
 }
 
-/// What `editor:toggle-checklist-status` (Mod+L) writes on `lines`
-/// (Specification.md, "Observed editing command behavior"). One line
+/// What `editor:toggle-checklist-status` (Mod+L) writes on `lines`. One line
 /// gains `- [ ] ` when it has no checkbox — after a list marker, a `> `
 /// and leading whitespace — and flips the one it has otherwise, any
 /// status but a space counting as checked. Over a selection the decision
@@ -854,8 +853,7 @@ mod tests {
         assert_eq!(toggle_wrap(text, 3..4, "*", 3), Toggle::Wrap(3..4));
     }
 
-    /// Mod+L on one line: the probe's table (Specification.md, "Observed
-    /// editing command behavior").
+    /// Mod+L on one line.
     #[test]
     fn mod_l_adds_a_checkbox_or_flips_the_one_there() {
         let one = |line: &str| {

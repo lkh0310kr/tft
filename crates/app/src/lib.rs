@@ -6,6 +6,9 @@ pub mod assets;
 pub mod canvas;
 #[cfg(feature = "gpui-ui")]
 pub mod command_palette;
+pub mod document;
+#[cfg(feature = "gpui-ui")]
+pub mod document_state;
 #[cfg(feature = "gpui-ui")]
 pub mod editor;
 pub mod effect;
@@ -54,6 +57,9 @@ pub mod title_field;
 pub mod ui;
 pub mod workspace;
 
+pub use document::DocumentBinding;
+#[cfg(feature = "gpui-ui")]
+pub use document_state::DocumentState;
 pub use effect::VaultEffect;
 pub use link::{
     resolve_internal_link, resolve_link_navigation, InternalLinkResolution, LinkNavigation,
@@ -67,9 +73,9 @@ pub use workspace::{
     insert_tab_at_boundary, normalized_split_position, place_new_tab, push_history_entry,
     selection_step, split_dimensions_at, subpath_offset, tab_close_action_available,
     tab_close_action_keeps, transfer_tab_between_strips, update_history_entry_state,
-    ClosedTabHistory, FileOperationRequest, HistoryDirection, HistoryEntry, Layout, SidebarTab,
-    SplitDirection, Tab, TabCloseAction, TabDragSource, TabGroup, TabTransferOutcome, ViewMode,
-    WorkspaceModel, WorkspaceSidebarState,
+    ClosedTabHistory, FileOperationRequest, HistoryDirection, HistoryEntry, Layout, PaneKind,
+    SidebarTab, SplitDirection, Tab, TabCloseAction, TabDragSource, TabGroup, TabTransferOutcome,
+    ViewMode, WorkspaceModel, WorkspaceSidebarState,
 };
 
 pub use tft_cache as cache;

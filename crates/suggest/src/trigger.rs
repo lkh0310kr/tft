@@ -2,9 +2,8 @@
 //!
 //! Obsidian scans back from the cursor on the cursor's line only, and
 //! nothing suppresses it: a `[[` inside a code span, a fenced block, a
-//! `%%comment%%` or frontmatter all open the link suggester (see
-//! observed autocompletion behavior, Obsidian 1.14.4).
-//! That is why this is a scan over one line and not a parse.
+//! `%%comment%%` or frontmatter all open the link suggester. That is why
+//! this is a scan over one line and not a parse.
 
 use std::ops::Range;
 use tft_markdown::is_tag_char;

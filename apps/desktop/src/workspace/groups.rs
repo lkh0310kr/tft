@@ -25,10 +25,10 @@ impl ClosedTabHistory {
     fn remember(&mut self, ix: usize, tab: Tab) {
         // Empty tabs are not worth bringing back.
         let restorable = tab.path.is_some()
-            || tab.mode == ViewMode::Graph
-            || tab.mode == ViewMode::Search
-            || tab.mode == ViewMode::Terminal
-            || tab.mode == ViewMode::Browser
+            || tab.mode == ViewMode::GRAPH
+            || tab.mode == ViewMode::SEARCH
+            || tab.mode == ViewMode::TERMINAL
+            || tab.mode == ViewMode::BROWSER
             || release_notes::version_of(&tab).is_some();
         self.shared.remember(ix, tab, restorable);
     }
@@ -258,11 +258,11 @@ impl Workspace {
         };
         self.active_group_state.history = tab.history;
         self.active_group_state.history_ix = tab.history_ix;
-        if tab.mode == ViewMode::Graph && self.active_group_state.mode != ViewMode::Graph {
+        if tab.mode == ViewMode::GRAPH && self.active_group_state.mode != ViewMode::GRAPH {
             self.active_group_state.mode_before_graph = self.active_group_state.mode;
         }
         self.active_group_state.mode = tab.mode;
-        if tab.mode == ViewMode::Terminal {
+        if tab.mode == ViewMode::TERMINAL {
             self.ensure_terminal_for_active(cx);
         }
         // Browser tabs share one Chromium surface; the call also handles a
@@ -404,10 +404,10 @@ impl Workspace {
         ) else {
             return;
         };
-        if tab.mode == ViewMode::Terminal {
+        if tab.mode == ViewMode::TERMINAL {
             self.close_terminal_tabs(std::iter::once(&tab));
         }
-        if tab.mode == ViewMode::Browser {
+        if tab.mode == ViewMode::BROWSER {
             if let Some(id) = super::browser::browser_id(&tab) {
                 self.close_browser_for_tab(id, cx);
             }
@@ -442,7 +442,8 @@ impl Workspace {
         self.closed_tab_history.remember(ix, tab);
     }
 
-    /// `workspace:close-others`: every tab but the active one and the pinned ones (observed).
+    /// `workspace:close-others`: every tab but the active one and the
+    /// pinned ones.
     pub(super) fn close_other_tabs(&mut self, cx: &mut Context<Self>) {
         let active = self.active_group_state.active_tab;
         self.close_tabs_but(
@@ -454,8 +455,9 @@ impl Workspace {
         );
     }
 
-    /// The tab header's "Close all": every tab but the pinned ones, the first of which
-    /// stays active (observed). With none pinned, tabs close from the right.
+    /// The tab header's "Close all": every tab but the pinned ones, the
+    /// first of which stays active. With none pinned, tabs close from the
+    /// right.
     pub(super) fn close_all_tabs(&mut self, cx: &mut Context<Self>) {
         self.active_group_state.stash_active_tab();
         if self.active_group_state.tabs.iter().any(|t| t.pinned) {
@@ -515,7 +517,7 @@ impl Workspace {
         }
         self.close_terminal_tabs(closed.iter().map(|(_, tab)| tab));
         for (_, tab) in &closed {
-            if tab.mode == ViewMode::Browser {
+            if tab.mode == ViewMode::BROWSER {
                 if let Some(id) = super::browser::browser_id(tab) {
                     self.close_browser_for_tab(id, cx);
                 }
@@ -663,8 +665,8 @@ impl Workspace {
         id
     }
 
-    /// `workspace:split-vertical`/`split-horizontal`: a new group beside the active one
-    /// showing the same note and mode, taking the focus (see observed tab group behavior).
+    /// `workspace:split-vertical`/`split-horizontal`: a new group beside the
+    /// active one showing the same note and mode, taking the focus.
     pub(super) fn split(
         &mut self,
         direction: SplitDirection,
@@ -709,7 +711,7 @@ impl Workspace {
                 (tab, mode)
             }
         };
-        if tab.mode == ViewMode::Terminal {
+        if tab.mode == ViewMode::TERMINAL {
             tab.view_state = Some(self.terminal.new_view_state());
         }
         let id = self.new_group(tab.mode, window, cx);

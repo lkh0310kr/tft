@@ -2,8 +2,7 @@
 //! editor and the reading view share one set of folds, and the record kept
 //! outside the vault so a fold survives a reload and a relaunch.
 //!
-//! Every rule here is from `docs/Specification.md`, "Observed heading
-//! fold behavior": a heading folds through the line before the next heading
+//! A heading folds through the line before the next heading
 //! of the same or a higher level, trailing blank lines included, and the
 //! last heading folds to the end of the file; a list parent folds its own
 //! lines and not the blank line after them; a heading in a blockquote or a
@@ -63,8 +62,8 @@ pub fn foldables(doc: &Document<'_>, text: &str, opts: FoldOptions) -> Vec<Folda
     let last_line = index.line_count() - 1;
     let mut out = Vec::new();
     if opts.headings {
-        // Only top-level headings: one in a blockquote or a callout was
-        // observed not to fold.
+        // Only top-level headings: one in a blockquote or a callout does
+        // not fold.
         let headings: Vec<(usize, u8, String)> = doc
             .blocks
             .iter()
@@ -199,7 +198,7 @@ impl Folds {
 
     /// The folds from a stored record: each `from` line that is a foldable
     /// line folds; the stored `to` is advisory and the extent is the
-    /// foldable's own, as the editor was observed re-deriving it.
+    /// foldable's own.
     pub fn from_record(foldables: &[Foldable], froms: impl IntoIterator<Item = usize>) -> Folds {
         let mut folds = Folds::default();
         for from in froms {

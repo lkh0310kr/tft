@@ -234,11 +234,11 @@ impl Workspace {
 
         // Whether the graph is on screen is the shell's to say; the view
         // itself only knows what it would draw.
-        let mut graph = self.graph.read(cx).describe();
+        let mut graph = self.graph.read(cx).describe(cx);
         if let Some(object) = graph.as_object_mut() {
             object.insert(
                 "open".into(),
-                json!(matches!(self.active_group_state.mode, ViewMode::Graph)),
+                json!(matches!(self.active_group_state.mode, ViewMode::GRAPH)),
             );
         }
         // Page preview's popovers, first to last: each one's window, the

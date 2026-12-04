@@ -23,7 +23,7 @@ impl WebWorkspace {
             .map(|tab| (tab.node, tab.path.clone(), tab.mode));
         if let Some((node, selected_path, mode)) = selected {
             if let (Some(node), Some(path)) = (node, selected_path.as_deref()) {
-                if mode != ViewMode::Graph && !self.has_text(node) {
+                if mode != ViewMode::GRAPH && !self.has_text(node) {
                     self.request_note_text(node, path, cx);
                 }
             }
@@ -183,7 +183,7 @@ impl WebWorkspace {
         let path = path.unwrap_or_default();
         // A split can expose a tab that was never active, so its lazy body
         // has not been requested yet. Only Markdown has a text body.
-        if mode != ViewMode::Graph && !path.is_empty() {
+        if mode != ViewMode::GRAPH && !path.is_empty() {
             if let Some(node) = node {
                 let is_markdown = matches!(
                     self.vault.node(node).map(|entry| &entry.kind),
@@ -340,7 +340,7 @@ impl WebWorkspace {
         let restorable = closed.path.is_some()
             || matches!(
                 closed.mode,
-                ViewMode::Graph | ViewMode::Search | ViewMode::Terminal
+                ViewMode::GRAPH | ViewMode::SEARCH | ViewMode::TERMINAL
             );
         // The tab's close button is a split pane's only close button: closing
         // its last tab closes the pane, as Desktop's does. The main area's sole
@@ -462,7 +462,7 @@ impl WebWorkspace {
             let restorable = tab.path.is_some()
                 || matches!(
                     tab.mode,
-                    ViewMode::Graph | ViewMode::Search | ViewMode::Terminal
+                    ViewMode::GRAPH | ViewMode::SEARCH | ViewMode::TERMINAL
                 );
             self.closed_tab_history.remember(index, tab, restorable);
         }

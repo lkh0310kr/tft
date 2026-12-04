@@ -9,21 +9,18 @@ use gpui::{
     actions, canvas, div, fill, point, prelude::*, px, size, App, Bounds, Context, DispatchPhase,
     Entity, EventEmitter, FocusHandle, Focusable, HitboxBehavior, Hsla, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, Point, ScrollWheelEvent,
-    SharedString, Subscription, Task, TextAlign, Window,
+    SharedString, Subscription, TextAlign, Window,
 };
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tft_app::{DocumentBinding, DocumentState};
 use tft_formats::config::{GraphColor, GraphColorGroup, GraphConfig};
 #[cfg(test)]
 use tft_graph::layout_options_for_degrees;
 use tft_graph::{build_graph, layout_options, node_radius, GraphDocument, GraphNodeKind};
 use tft_graph::{Forces, Layout, LayoutOptions};
-
-/// How long after the last change the panel waits before writing the graph
-/// file, so a dragged slider is one write rather than one per pixel.
-const SAVE_DELAY: Duration = Duration::from_millis(300);
 
 /// The colours a new group cycles through; Obsidian offers a picker.
 const GROUP_COLORS: &[u32] = &[
@@ -235,6 +232,8 @@ pub enum GraphEvent {
     /// off the one it was on, for page preview: the node's path, the box it
     /// anchors to, and the modifiers held.
     Hover(Option<GraphHover>),
+    /// A setting changed; the workspace schedules the file write.
+    Edited,
 }
 
 #[derive(Clone, Debug)]
@@ -259,9 +258,9 @@ pub struct GraphView {
     focus_handle: FocusHandle,
     state: Option<Arc<VaultState>>,
     config: GraphConfig,
-    /// The `.graph` document on screen; its path and settings are written
-    /// back when the panel changes them.
-    document: Option<String>,
+    /// The `.graph` document on screen and the file text last read or written,
+    /// so the workspace can tell its own save from a change by someone else.
+    binding: DocumentBinding,
     /// The current graph's layout options, kept for restarting the layout
     /// without rebuilding the node list.
     layout_options: LayoutOptions,
@@ -272,8 +271,6 @@ pub struct GraphView {
     editing_group: Option<usize>,
     /// The slider the mouse is holding.
     slider_drag: Option<Slider>,
-    /// The debounced write of the graph file.
-    save_task: Option<Task<()>>,
     /// The panel changed something the file does not have yet, so a vault
     /// refresh must not reload the config over it.
     config_dirty: bool,
@@ -341,13 +338,12 @@ impl GraphView {
             focus_handle: cx.focus_handle(),
             state: None,
             config: GraphConfig::default(),
-            document: None,
+            binding: DocumentBinding::default(),
             layout_options: LayoutOptions::default(),
             search,
             group_field,
             editing_group: None,
             slider_drag: None,
-            save_task: None,
             config_dirty: false,
             _subscriptions: subscriptions,
             nodes: Arc::new(Vec::new()),
@@ -369,14 +365,18 @@ impl GraphView {
         }
     }
 
-    pub fn set_state(&mut self, state: Arc<VaultState>, cx: &mut Context<Self>) {
+    pub fn set_state(
+        &mut self,
+        state: Arc<VaultState>,
+        document: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
         // A change the panel has not written yet outranks the file.
         if !self.config_dirty {
-            if let Some(path) = self.document.clone() {
-                if let Ok(text) = std::fs::read_to_string(state.vault().absolute(&path)) {
-                    if let Ok(document) = GraphDocument::parse(&text) {
-                        self.load_config(document.config, cx);
-                    }
+            if let Some(text) = document {
+                if let Ok(parsed) = GraphDocument::parse(text) {
+                    self.binding.mark_saved(text);
+                    self.load_config(parsed.config, cx);
                 }
             }
         }
@@ -408,7 +408,7 @@ impl GraphView {
             eprintln!("{path} is not a graph document: {err}");
             GraphDocument::default()
         });
-        self.document = Some(path);
+        self.binding.bind(path, text);
         self.load_config(document.config, cx);
         self.user_adjusted = false;
         self.adopted_scale = None;
@@ -423,7 +423,7 @@ impl GraphView {
     /// The graph file's root folder: the folder holding the file, or `None`
     /// for the whole vault.
     fn scope(&self) -> Option<&str> {
-        self.document.as_deref().and_then(GraphDocument::root_of)
+        self.binding.path().and_then(GraphDocument::root_of)
     }
 
     /// What the graph is showing, for the control socket's state dump. The
@@ -438,7 +438,7 @@ impl GraphView {
         };
         json!({
             "nodes": self.nodes.len(),
-            "document": self.document,
+            "document": self.binding.path(),
             "scope": self.scope(),
             "layout_bounds": world,
             "scale": self.scale,
@@ -985,34 +985,58 @@ impl GraphView {
         cx.notify();
     }
 
-    /// Writes the graph file a beat after the last change, so a slider drag
-    /// is one write rather than one per pixel.
+    /// A setting changed: the workspace owns the debounce and the write.
     fn schedule_save(&mut self, cx: &mut Context<Self>) {
         self.config_dirty = true;
-        self.save_task = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(SAVE_DELAY).await;
-            this.update(cx, |view, _| view.save_now()).ok();
-        }));
+        cx.emit(GraphEvent::Edited);
     }
 
-    /// The write itself: the graph document on screen is written whole.
-    fn save_now(&mut self) {
-        self.save_task = None;
-        let Some(state) = self.state.clone() else {
-            return;
-        };
-        let Some(path) = self.document.clone() else {
-            return;
-        };
-        let document = GraphDocument {
+    /// The document's path, when a `.graph` file is on screen.
+    pub fn document_path(&self) -> Option<&str> {
+        self.binding.path()
+    }
+
+    /// Whether the panel holds changes the file does not have yet.
+    pub fn is_dirty(&self) -> bool {
+        self.config_dirty
+    }
+
+    /// The file text to write for the settings on screen.
+    pub fn to_json(&self) -> String {
+        GraphDocument {
             config: self.config.clone(),
-        };
-        let result = state
-            .vault()
-            .write_bytes(&path, document.to_json().as_bytes());
-        match result {
-            Ok(()) => self.config_dirty = false,
-            Err(err) => eprintln!("graph settings could not be written: {err}"),
+        }
+        .to_json()
+    }
+
+    /// Whether `text`, read from the file, is what the view last read or
+    /// wrote: a watcher event carrying it is the view's own save.
+    pub fn matches_file(&self, text: &str) -> bool {
+        self.binding.unchanged(text)
+    }
+
+    /// The workspace wrote the document: this is the file text now.
+    pub fn mark_saved(&mut self, text: String) {
+        self.binding.mark_saved(&text);
+        self.config_dirty = false;
+    }
+
+    /// A `.graph` file changed underneath the view. Unsaved settings win.
+    pub fn reload_document(&mut self, text: &str, cx: &mut Context<Self>) {
+        if self.config_dirty {
+            return;
+        }
+        if let Ok(document) = GraphDocument::parse(text) {
+            self.binding.mark_saved(text);
+            self.load_config(document.config, cx);
+            cx.notify();
+        }
+    }
+
+    /// A move or rename carries the open document with it.
+    pub fn rename_document(&mut self, from: &str, to: &str, cx: &mut Context<Self>) {
+        if self.binding.rename(from, to) {
+            self.rebuild(cx);
         }
     }
 
@@ -1579,6 +1603,28 @@ fn finish(nodes: Vec<Node>, edges: Vec<(u32, u32)>, show_orphans: bool) -> Built
         edges: out_edges,
         neighbors,
         layout_options,
+    }
+}
+
+impl DocumentState for GraphView {
+    fn path(&self, _cx: &App) -> Option<String> {
+        self.document_path().map(str::to_string)
+    }
+
+    fn is_dirty(&self, _cx: &App) -> bool {
+        GraphView::is_dirty(self)
+    }
+
+    fn text_to_write(&self, _cx: &App) -> String {
+        self.to_json()
+    }
+
+    fn unchanged(&self, _cx: &App, on_disk: &str) -> bool {
+        self.matches_file(on_disk)
+    }
+
+    fn mark_saved(&mut self, _cx: &mut App, on_disk: &str) {
+        GraphView::mark_saved(self, on_disk.to_string());
     }
 }
 

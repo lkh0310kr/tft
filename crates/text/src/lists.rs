@@ -247,9 +247,8 @@ pub fn outdent_width(ws: &str, tab_size: u8) -> usize {
 }
 
 /// The indentation unit for Tab (`useTab`, `tabSize`): a tab, or four
-/// spaces whatever `tabSize` says — with `useTab: false` Obsidian was
-/// observed inserting four spaces under `tabSize: 2` (Specification.md,
-/// "Observed editing command behavior").
+/// spaces whatever `tabSize` says — with `useTab: false` four spaces are
+/// inserted even under `tabSize: 2`.
 pub fn indent_unit(use_tab: bool, tab_size: u8) -> String {
     let _ = tab_size;
     if use_tab {
@@ -588,7 +587,7 @@ mod tests {
 
     /// Shift+Tab removes one unit of display columns, clamped at zero, a
     /// tab counting `tabSize` columns and the rest written back as tabs
-    /// then spaces (Specification.md, "Observed editing command behavior").
+    /// then spaces.
     #[test]
     fn shift_tab_removes_one_unit_of_columns() {
         let sp = |n: usize| format!("{}- b", " ".repeat(n));

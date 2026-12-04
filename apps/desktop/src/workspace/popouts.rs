@@ -379,7 +379,7 @@ impl Workspace {
         self.flush_save(cx);
         self.stash_active_group();
         let mut tab = self.active_group_state.copy_of_active_tab();
-        if tab.mode == ViewMode::Terminal {
+        if tab.mode == ViewMode::TERMINAL {
             tab.view_state = Some(self.terminal.new_view_state());
         }
         self.open_group_in_new_window(vec![tab], 0, window, cx);

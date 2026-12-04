@@ -1026,9 +1026,8 @@ fn every_canvas_reference_saved_is_written_back_byte_identical() {
     for path in &canvases {
         let before = std::fs::read_to_string(path).unwrap();
         // `canvas:new-file` writes a zero-byte file, and 기준 앱 puts JSON
-        // in it only once the canvas holds something (see
-        // observed canvas write behavior), so an untouched
-        // new canvas is a real vault state with nothing to round trip. It is
+        // in it only once the canvas holds something, so an untouched new
+        // canvas is a real vault state with nothing to round trip. It is
         // skipped rather than failed: a vault that holds one is not a vault
         // the writer has mangled.
         if before.trim().is_empty() {

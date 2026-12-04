@@ -1,4 +1,4 @@
-//! Optional folder-oriented radial explorer, isolated from GraphView.
+//! Optional folder-oriented radial explorer, isolated from the force graph.
 
 use gpui::{AppContext, Context, Entity, FocusHandle, Subscription, Window};
 use radial_tree_explorer::{RadialTree, RadialTreeEvent, TreeViewOptions};
