@@ -67,11 +67,12 @@ impl Workspace {
                 && (g.editor.read(cx).focus_handle_ref().is_focused(window)
                     || g.reading.focus_handle(cx).is_focused(window)
                     || g.state.tabs.iter().any(|tab| {
-                        self.panes
-                            .focus_tab(PaneKind::CANVAS, tab.id, cx)
-                            .is_some_and(|handle| handle.is_focused(window))
-                    })
-                    || g.pdf.focus_handle(cx).is_focused(window))
+                        [PaneKind::CANVAS, PaneKind::PDF].iter().any(|kind| {
+                            self.panes
+                                .focus_tab(*kind, tab.id, cx)
+                                .is_some_and(|handle| handle.is_focused(window))
+                        })
+                    }))
         })
     }
 
@@ -225,12 +226,6 @@ impl Workspace {
         }
         if self.active_reading().focus_handle(cx).is_focused(window) {
             return "reading";
-        }
-        if let Some(field) = self.active_pdf().read(cx).focused_field(window, cx) {
-            return field;
-        }
-        if self.active_pdf().focus_handle(cx).is_focused(window) {
-            return "pdf";
         }
         // Tool panes answer by their registration: graph, search, terminal,
         // browser, preview, and any pane added later.

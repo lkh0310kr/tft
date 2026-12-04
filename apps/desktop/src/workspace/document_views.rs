@@ -3,7 +3,7 @@
 use super::{debug_status, PaneKind, VaultState, Workspace};
 use crate::pane::PaneHost;
 use crate::reading::{self, LinkTarget};
-use gpui::{ClipboardItem, Context};
+use gpui::Context;
 use std::sync::Arc;
 use std::time::Instant;
 use tft_app::HistoryEntry;
@@ -199,11 +199,20 @@ impl Workspace {
                 // Nothing of a note may show through: reading emptied, editor let go.
                 self.active_reading().update(cx, |r, cx| r.clear_note(cx));
                 self.release_buffer(cx);
-                if self.active_pdf().read(cx).path() != Some(path) {
-                    let absolute = state.vault().absolute(path);
-                    self.active_pdf()
-                        .update(cx, |p, cx| p.load(path, absolute, cx));
-                }
+                let Some(tab_id) = self.active_tab_id() else {
+                    return;
+                };
+                let context = crate::pane::PaneFactoryContext {
+                    tab_id: Some(tab_id),
+                    vault_root: self.vault_root(),
+                };
+                self.panes.ensure_tab(PaneKind::PDF, tab_id, &context, cx);
+                let host = PaneHost {
+                    vault: Some(state),
+                    requests: None,
+                };
+                self.panes
+                    .open_tab_path(PaneKind::PDF, tab_id, path, &host, cx);
                 self.feedback.set_status(path.to_string());
             }
             // An image, audio or video file is drawn by its tab's preview pane.
@@ -277,8 +286,8 @@ impl Workspace {
     /// Lets go of the PDF on screen, if any, the same way. Nothing is
     /// flushed first: the view never writes.
     pub(super) fn release_pdf(&mut self, cx: &mut Context<Self>) {
-        if self.active_pdf().read(cx).path().is_some() {
-            self.active_pdf().update(cx, |p, cx| p.release(cx));
+        if let Some(tab_id) = self.active_tab_id() {
+            self.panes.release_document(PaneKind::PDF, tab_id, cx);
         }
     }
 
@@ -362,18 +371,21 @@ impl Workspace {
         if FileKind::from_path(path) == FileKind::Pdf {
             if let Subpath::Headings(names) = subpath {
                 let raw = names.join("#");
-                // `#page=99`, `#page=0` and `#page=abc` leave the view put;
-                // `selection=` marks the text and brings it near the top.
-                let parsed = tft_pdf::parse_subpath(&raw);
-                if let Some(page) = parsed.page {
-                    if self.active_pdf().read(cx).path() == Some(path) {
-                        self.active_pdf()
-                            .update(cx, |p, cx| match parsed.selection {
-                                Some(selection) => p.go_to_selection(page, selection, cx),
-                                None => p.go_to_page(page, false, cx),
-                            });
-                    }
-                }
+                let Some(tab_id) = self.active_tab_id() else {
+                    return;
+                };
+                let context = crate::pane::PaneFactoryContext {
+                    tab_id: Some(tab_id),
+                    vault_root: self.vault_root(),
+                };
+                self.panes.ensure_tab(PaneKind::PDF, tab_id, &context, cx);
+                let host = PaneHost {
+                    vault: Some(state),
+                    requests: None,
+                };
+                let target = format!("{path}#{raw}");
+                self.panes
+                    .open_tab_path(PaneKind::PDF, tab_id, &target, &host, cx);
             }
             return;
         }
@@ -384,29 +396,6 @@ impl Workspace {
         if let Some(offset) = offset {
             self.reveal_offset(offset, cx);
         }
-    }
-
-    /// Copy link/quote in a PDF: a wikilink to the file at the vault's link format,
-    /// subpath and alias after it; the quote is `> text`, a blank line, the link.
-    pub(super) fn copy_pdf_link(
-        &mut self,
-        path: &str,
-        subpath: &str,
-        alias: &str,
-        quote: Option<&str>,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(state) = self.vault_session.state.clone() else {
-            return;
-        };
-        let target =
-            tft_cache::links::link_path(state.cache().resolver(), path, path, state.link_format());
-        let link = format!("[[{target}#{subpath}|{alias}]]");
-        let text = match quote {
-            Some(text) => crate::pdf::selection::quote(text, &link),
-            None => link,
-        };
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
     }
 
     // ----- page preview ------------------------------------------------------------

@@ -38,6 +38,7 @@ drive-web = { path = "drive-web" }
 formats = { path = "../../crates/formats" }
 canvas = { path = "../../plugins/canvas/canvas" }
 graph = { path = "../../plugins/graph/graph" }
+pdf-view = { path = "../../plugins/pdf/pdf-view" }
 cache = { path = "../../crates/cache" }
 markdown = { path = "../../crates/markdown" }
 search = { path = "../../crates/search" }

@@ -238,7 +238,6 @@ dependencies = [
  "math",
  "mermaid",
  "paste 0.7.0",
- "pdf",
  "rayon",
  "search",
  "serde",
@@ -1037,7 +1036,6 @@ dependencies = [
  "formats",
  "gpui",
  "markdown",
- "pdf",
  "plugin-api",
  "serde_json",
  "tempfile",
@@ -1944,6 +1942,7 @@ dependencies = [
  "objc2",
  "paste 0.7.0",
  "pdf",
+ "pdf-plugin",
  "plugin-api",
  "radial-tree-plugin",
  "raw-window-handle",
@@ -5323,6 +5322,30 @@ name = "pdf"
 version = "0.7.0"
 dependencies = [
  "hayro",
+ "serde_json",
+]
+
+[[package]]
+name = "pdf-plugin"
+version = "0.7.0"
+dependencies = [
+ "app",
+ "cache",
+ "gpui",
+ "pdf",
+ "pdf-view",
+ "plugin-api",
+ "serde_json",
+]
+
+[[package]]
+name = "pdf-view"
+version = "0.7.0"
+dependencies = [
+ "app",
+ "gpui",
+ "image",
+ "pdf",
  "serde_json",
 ]
 

@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tft_app::editor::Editor;
 use tft_app::file_tree::{FileTree, SortOrder};
-use tft_app::pdf::view::PdfView;
+use tft_pdf_view::view::PdfView;
 use tft_app::reading::{
     self, EmbedSource, PropertyItemRemoved, ReadingEvent, ReadingView, TaskToggled,
 };

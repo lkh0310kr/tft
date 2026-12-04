@@ -1,0 +1,22 @@
+[package]
+name = "pdf-view"
+description = "The PDF tab view: pages, toolbar, outline, find and selection"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "tft_pdf_view"
+
+[dependencies]
+app = { workspace = true, features = ["gpui-ui"] }
+pdf.workspace = true
+gpui.workspace = true
+image.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

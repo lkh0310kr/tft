@@ -165,7 +165,6 @@ dependencies = [
  "math",
  "mermaid",
  "paste 0.7.0",
- "pdf",
  "rayon",
  "search",
  "serde",
@@ -4652,6 +4651,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pdf-view"
+version = "0.7.0"
+dependencies = [
+ "app",
+ "gpui",
+ "image",
+ "pdf",
+ "serde_json",
+]
+
+[[package]]
 name = "pdf-writer"
 version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7446,6 +7456,7 @@ dependencies = [
  "graph",
  "js-sys",
  "markdown",
+ "pdf-view",
  "radial-tree-explorer",
  "search",
  "serde_json",

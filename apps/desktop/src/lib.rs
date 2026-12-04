@@ -8,9 +8,6 @@ pub use tft_app::{
     editor, fixed, fold, gutter, inline_field, math, media, mermaid, preview, properties, reading,
     rtl, suggest, title_field,
 };
-pub(crate) mod pane;
-pub(crate) mod plugin;
-pub use tft_app::pdf;
 mod chooser;
 mod clipboard_extra;
 mod control_server;
@@ -19,6 +16,8 @@ mod export_modals;
 mod file_menu;
 mod files;
 mod hover_preview;
+pub(crate) mod pane;
+pub(crate) mod plugin;
 mod popout;
 mod remote;
 mod settings;
@@ -278,7 +277,9 @@ pub fn bind_all_keys(cx: &mut App, registry: &CommandRegistry) {
     if let Some(bind_keys) = tft_terminal_plugin::PLUGIN.manifest.bind_keys {
         bind_keys(cx);
     }
-    pdf::view::bind_keys(cx);
+    if let Some(bind_keys) = tft_pdf_plugin::PLUGIN.manifest.bind_keys {
+        bind_keys(cx);
+    }
     files::bind_keys(cx);
     file_menu::bind_keys(cx);
     settings::bind_keys(cx);

@@ -1261,7 +1261,6 @@ impl ReadingView {
             // A note handed over in an editing mode and not built yet.
             "pending": self.is_pending(),
             // An embedded PDF's pages are images with no title, so the dump names it.
-            "pdfs": crate::pdf::embed::describe_all(&self.model.blocks),
         })
     }
 
@@ -2997,16 +2996,6 @@ impl<'a> Renderer<'a> {
                     )
                     .children(self.blocks(blocks, false))
                     .into_any_element()
-            }
-            // `![[x.pdf]]`: `pdf::embed` draws the pages, asking the document cache
-            // when painted; the model held only path and subpath.
-            EmbedKind::Pdf(pdf) => {
-                let on_link = self.on_link.clone();
-                let open: crate::pdf::embed::OpenPath =
-                    Rc::new(move |path: &str, window: &mut Window, cx: &mut App| {
-                        on_link(LinkTarget::Internal(path.to_string()), window, cx)
-                    });
-                crate::pdf::embed::render(pdf, t, self.available, open)
             }
             // `![[x.mp3]]`: the player; `![[x.mp4]]`: TFT's card (`media`).
             EmbedKind::Audio(media) => crate::media::audio(media, t),

@@ -6,7 +6,6 @@ use super::{
     client_frame, debug_status, window_controls, window_handle, Modal, PaneKind, Workspace,
 };
 use crate::editor::Editor;
-use crate::pdf::view::PdfView;
 use crate::theme::Theme;
 use gpui::{
     deferred, div, prelude::*, px, relative, App, Context, DragMoveEvent, Entity, MouseButton,
@@ -46,7 +45,6 @@ pub(super) struct GroupView {
     pub(super) history_ix: usize,
     detached: Option<SharedString>,
     editor: Entity<Editor>,
-    pdf: Entity<PdfView>,
 }
 
 impl Workspace {
@@ -135,7 +133,10 @@ impl Workspace {
             && self
                 .active_tab_id()
                 .is_some_and(|id| self.panes.has_document(PaneKind::CANVAS, id, cx));
-        let pdf = current.is_some() && self.active_pdf().read(cx).path() == current;
+        let pdf = current.is_some()
+            && self
+                .active_tab_id()
+                .is_some_and(|id| self.panes.has_document(PaneKind::PDF, id, cx));
         Self::main_view_for(
             self.active_group_state.mode(),
             current,
@@ -182,7 +183,11 @@ impl Workspace {
                 .tabs
                 .get(view.active_tab)
                 .is_some_and(|tab| self.panes.has_document(PaneKind::CANVAS, tab.id, cx));
-        let pdf = view.current.is_some() && view.pdf.read(cx).path() == view.current.as_deref();
+        let pdf = view.current.is_some()
+            && view
+                .tabs
+                .get(view.active_tab)
+                .is_some_and(|tab| self.panes.has_document(PaneKind::PDF, tab.id, cx));
         Self::main_view_for(view.mode, view.current.as_deref(), has_buffer, canvas, pdf)
     }
 
@@ -201,7 +206,6 @@ impl Workspace {
                 history_ix: self.active_group_state.history_ix(),
                 detached: self.active_group_state.detached.clone(),
                 editor: self.active_editor().clone(),
-                pdf: self.active_pdf().clone(),
             };
         }
         let tab = g.state.tabs.get(g.state.active_tab);
@@ -216,7 +220,6 @@ impl Workspace {
             history_ix: tab.map(|t| t.history_ix).unwrap_or(0),
             detached: g.state.detached.clone().map(Into::into),
             editor: g.editor.clone(),
-            pdf: g.pdf.clone(),
         }
     }
 

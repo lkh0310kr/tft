@@ -31,7 +31,6 @@ pub mod media;
 pub mod mermaid;
 pub mod page_preview;
 #[cfg(feature = "gpui-ui")]
-pub mod pdf;
 #[cfg(feature = "gpui-ui")]
 pub mod preview;
 #[cfg(feature = "gpui-ui")]
@@ -91,8 +90,6 @@ pub use tft_math as math_core;
 #[cfg(feature = "mermaid")]
 pub use tft_mermaid as mermaid_core;
 pub use tft_paste as paste;
-#[cfg(feature = "pdf")]
-pub use tft_pdf as pdf_core;
 pub use tft_search as search;
 pub use tft_suggest as suggest_core;
 pub use tft_text as text;

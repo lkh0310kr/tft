@@ -166,6 +166,8 @@ pub enum PaneEvent {
     PickFiles {
         media: bool,
     },
+    /// Text a pane wants on the clipboard.
+    CopyText(String),
 }
 
 /// The read-only host data a pane can see while it is borrowed from the

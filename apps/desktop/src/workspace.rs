@@ -7,7 +7,6 @@ use crate::export_modals::PdfExport;
 use crate::file_menu::{self, Pick};
 use crate::files::FilesView;
 use crate::inline_field;
-use crate::pdf::view::PdfView;
 use crate::reading::{LinkTarget, ReadingView};
 use crate::settings::SettingsView;
 use crate::switcher::QuickSwitcher;
@@ -246,7 +245,6 @@ impl Workspace {
         let pdf_export = cx.new(PdfExport::new);
         let reading = cx.new(ReadingView::new);
         let editor = cx.new(|cx| crate::new_editor(window, cx));
-        let pdf = cx.new(PdfView::new);
         let subscriptions = workspace_subscriptions(
             &files,
             &switcher,
@@ -257,7 +255,6 @@ impl Workspace {
             &pdf_export,
             &editor,
             &reading,
-            &pdf,
             window,
             cx,
         );
@@ -265,7 +262,6 @@ impl Workspace {
             0,
             editor.clone(),
             reading.clone(),
-            pdf.clone(),
             PaneKind::EDITOR,
         )];
         // Closing the window must not lose edits waiting for the autosave.
@@ -281,6 +277,7 @@ impl Workspace {
             tft_search_plugin::PLUGIN,
             tft_canvas_plugin::PLUGIN,
             tft_radial_tree_plugin::PLUGIN,
+            tft_pdf_plugin::PLUGIN,
             tft_terminal_plugin::PLUGIN,
             tft_browser_plugin::PLUGIN,
         ]);

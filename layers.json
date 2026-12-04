@@ -35,7 +35,8 @@
       "graph-plugin",
       "search-plugin",
       "canvas-plugin",
-      "radial-tree-plugin"
+      "radial-tree-plugin",
+      "pdf-plugin"
     ],
     "host": [
       "desktop",
@@ -53,7 +54,8 @@
       "browser",
       "browser-cef",
       "graph",
-      "radial-tree-explorer"
+      "radial-tree-explorer",
+      "pdf-view"
     ]
   },
   "allowed": {

@@ -1,0 +1,24 @@
+[package]
+name = "pdf-plugin"
+description = "The PDF feature plugin: a document tab for PDF files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "tft_pdf_plugin"
+
+[dependencies]
+app = { workspace = true, features = ["gpui-ui"] }
+plugin-api.workspace = true
+pdf-view.workspace = true
+pdf.workspace = true
+cache.workspace = true
+gpui.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -614,20 +614,6 @@ impl Workspace {
                 crate::media::players(cx).invalidate(&state.vault().absolute(path));
             }
         }
-        // A changed `.pdf` is forgotten by the shared cache and every view holding
-        // it reloads, keeping its page and zoom.
-        for change in &changes.files {
-            let path = change.path();
-            if FileKind::from_path(path) != FileKind::Pdf {
-                continue;
-            }
-            crate::pdf::documents(cx).invalidate(&state.vault().absolute(path), cx);
-            for group in &self.groups {
-                if group.pdf.read(cx).path() == Some(path) {
-                    group.pdf.update(cx, |p, cx| p.reload(cx));
-                }
-            }
-        }
         // An open `.graph` follows a change made outside the panel. TFT's own
         // save carries the bytes the view last wrote, so it is ignored.
         if let Some(graph) = self.panes.document(PaneKind::GRAPH) {

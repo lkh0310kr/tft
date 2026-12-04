@@ -36,6 +36,8 @@ members = [
     "plugins/search",
     "plugins/canvas",
     "plugins/radial-tree",
+    "plugins/pdf",
+    "plugins/pdf/pdf-view",
 ]
 
 [workspace.package]
@@ -57,6 +59,8 @@ graph-plugin = { path = "plugins/graph" }
 search-plugin = { path = "plugins/search" }
 canvas-plugin = { path = "plugins/canvas" }
 radial-tree-plugin = { path = "plugins/radial-tree" }
+pdf-plugin = { path = "plugins/pdf" }
+pdf-view = { path = "plugins/pdf/pdf-view" }
 domain = { path = "crates/domain" }
 vault = { path = "crates/vault" }
 markdown = { path = "crates/markdown" }

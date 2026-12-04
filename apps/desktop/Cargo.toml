@@ -34,6 +34,7 @@ graph-plugin.workspace = true
 search-plugin.workspace = true
 canvas-plugin.workspace = true
 radial-tree-plugin.workspace = true
+pdf-plugin.workspace = true
 domain.workspace = true
 vault.workspace = true
 markdown.workspace = true
@@ -44,7 +45,6 @@ formats.workspace = true
 search.workspace = true
 suggest.workspace = true
 text.workspace = true
-pdf.workspace = true
 math.workspace = true
 mermaid.workspace = true
 lyon.workspace = true
@@ -97,6 +97,7 @@ web-sys = { version = "0.3", features = ["Clipboard", "Navigator", "Window"] }
 embed-resource.workspace = true
 
 [dev-dependencies]
+pdf.workspace = true
 tempfile.workspace = true
 
 [lints]

@@ -19,16 +19,10 @@
 //! same page — the leaf stays alive behind an inactive tab, and
 //! `workspace.json` never records a page, zoom or scroll.
 
-use crate::assets::icon;
-use crate::keymap;
-use crate::pdf::selection::{self, TextPos};
-use crate::pdf::{
+use crate::selection::{self, TextPos};
+use crate::{
     adapt_to_theme, documents, page_source, theming, toggle_adapt_to_theme, DocState, Loaded,
 };
-use crate::text_input::{InputEvent, TextInput};
-use crate::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
-use crate::ui::tooltip;
-use crate::ui::{menu, menu_item};
 use gpui::{
     actions, anchored, canvas, deferred, div, img, point, prelude::*, px, Anchor, AnyElement, App,
     Bounds, BoxShadow, ClickEvent, ClipboardItem, Context, Entity, EventEmitter, FocusHandle,
@@ -41,6 +35,12 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use tft_app::assets::icon;
+use tft_app::keymap;
+use tft_app::text_input::{InputEvent, TextInput};
+use tft_app::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
+use tft_app::ui::tooltip;
+use tft_app::ui::{menu, menu_item};
 use tft_pdf::{OutlineItem, PageSize, Selection, TextItem, Theming};
 
 // ---- pdf.js's constants ---------------------------------------------------------
@@ -963,7 +963,7 @@ impl PdfView {
             "visible": self.visible,
             "requested": self.requested,
             "rendered": self.rendered,
-            "cached_bytes": cx.try_global::<crate::pdf::Documents>().map_or(0, |d| d.cached_bytes()),
+            "cached_bytes": cx.try_global::<crate::Documents>().map_or(0, |d| d.cached_bytes()),
         })
     }
 
@@ -972,7 +972,7 @@ impl PdfView {
     /// Page `page`'s text items if they are read.
     fn items(&self, page: usize, cx: &App) -> Option<Arc<Vec<TextItem>>> {
         let absolute = self.absolute.as_ref()?;
-        cx.try_global::<crate::pdf::Documents>()?
+        cx.try_global::<crate::Documents>()?
             .cached_text(absolute, page)
     }
 
@@ -1565,7 +1565,7 @@ impl PdfView {
         on_click: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        crate::ui::toolbar_button(
+        tft_app::ui::toolbar_button(
             id,
             name,
             tip,
@@ -2190,7 +2190,7 @@ impl PdfView {
         // `.thumbnail.selected` and `:hover` colour the 8 px border with the
         // hover wash; the image is framed by `--pdf-thumbnail-shadow`.
         let selected: Hsla = theme.tokens.background_modifier_hover;
-        let frame = crate::theme::box_shadows(&theme.tokens.pdf_thumbnail_shadow);
+        let frame = tft_app::theme::box_shadows(&theme.tokens.pdf_thumbnail_shadow);
         let mut column = div()
             .flex()
             .flex_col()
@@ -2402,7 +2402,7 @@ impl PdfView {
         let cache = documents(cx);
         let themed = theming(cx);
         let ground = themed.map_or(gpui::white(), theming_colour);
-        let shadow = crate::theme::box_shadows(&theme.tokens.pdf_shadow);
+        let shadow = tft_app::theme::box_shadows(&theme.tokens.pdf_shadow);
         let selection = self.ordered_selection();
         let mut accent = theme.tokens.color_accent;
         accent.a *= TEXT_LAYER_OPACITY;

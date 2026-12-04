@@ -300,7 +300,10 @@ impl Workspace {
                 .active_tab_id()
                 .and_then(|id| self.panes.describe_tab(PaneKind::CANVAS, id, cx, 0))
                 .unwrap_or(Value::Null),
-            "pdf": self.active_pdf().read(cx).state_json(cx),
+            "pdf": self
+                .active_tab_id()
+                .and_then(|id| self.panes.describe_tab(PaneKind::PDF, id, cx, 0))
+                .unwrap_or(Value::Null),
             "browser": self.panes.describe(PaneKind::BROWSER, cx, 0),
             "status": self.feedback.status_text(),
             "status_text": self.leaf_status_text(cx),

@@ -4,7 +4,6 @@ use super::layout_write::desktop_split_node;
 use super::subscriptions::view_subscriptions;
 use super::{leaf_id, set_dimension, Layout, PaneKind, SplitDirection, VaultState, Workspace};
 use crate::editor::Editor;
-use crate::pdf::view::PdfView;
 use crate::reading::ReadingView;
 use gpui::{AppContext, Context, Entity, SharedString, Window};
 use serde_json::{json, Value};
@@ -184,7 +183,6 @@ pub(super) struct TabGroup {
     pub(super) state: tft_app::TabGroup,
     pub(super) editor: Entity<Editor>,
     pub(super) reading: Entity<ReadingView>,
-    pub(super) pdf: Entity<PdfView>,
 }
 
 impl TabGroup {
@@ -192,7 +190,6 @@ impl TabGroup {
         id: u64,
         editor: Entity<Editor>,
         reading: Entity<ReadingView>,
-        pdf: Entity<PdfView>,
         mode: PaneKind,
     ) -> TabGroup {
         let mut state = tft_app::TabGroup::new(id, mode);
@@ -202,7 +199,6 @@ impl TabGroup {
             state,
             editor,
             reading,
-            pdf,
         }
     }
 
@@ -232,10 +228,6 @@ impl Workspace {
             .tabs
             .get(self.active_group_state.active_tab)
             .map(|tab| tab.id)
-    }
-
-    pub(super) fn active_pdf(&self) -> &Entity<PdfView> {
-        &self.groups[self.active_group].pdf
     }
 
     /// The active group's editor, exposed for the Desktop app's editor integrations.
@@ -393,20 +385,12 @@ impl Workspace {
 
     /// Gives the active tab adapters over this group's document entities.
     fn ensure_document_panes(&mut self, id: u64) {
-        use super::document_panes::{EditorPaneInstance, PdfPaneInstance};
-        for kind in [PaneKind::EDITOR, PaneKind::PDF] {
-            self.panes.remove_tab(kind, id);
-        }
+        use super::document_panes::EditorPaneInstance;
+        self.panes.remove_tab(PaneKind::EDITOR, id);
         self.panes.insert_tab(
             id,
             Box::new(EditorPaneInstance {
                 editor: self.active_editor().clone(),
-            }),
-        );
-        self.panes.insert_tab(
-            id,
-            Box::new(PdfPaneInstance {
-                pdf: self.active_pdf().clone(),
             }),
         );
     }
@@ -723,15 +707,13 @@ impl Workspace {
     ) -> u64 {
         let editor = cx.new(|cx| crate::new_editor(window, cx));
         let reading = cx.new(ReadingView::new);
-        let pdf = cx.new(PdfView::new);
         self._subscriptions
-            .extend(view_subscriptions(&editor, &reading, &pdf, cx));
+            .extend(view_subscriptions(&editor, &reading, cx));
         let id = self.group_registry.allocate_id();
         if let Some(state) = self.vault_session.state.clone() {
             Self::give_editor_the_vault(&editor, &state, cx);
         }
-        self.groups
-            .push(TabGroup::new(id, editor, reading, pdf, mode));
+        self.groups.push(TabGroup::new(id, editor, reading, mode));
         if let Some(state) = self.vault_session.state.clone() {
             self.apply_app_config(&state, cx);
         }

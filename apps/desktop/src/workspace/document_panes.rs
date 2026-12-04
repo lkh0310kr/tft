@@ -6,7 +6,6 @@ use crate::editor::Editor;
 use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneScope, PaneSpec};
 use gpui::{App, Entity, FocusHandle, Focusable};
 use serde_json::Value;
-use tft_app::pdf::view::PdfView;
 
 /// Registers the document views the host still owns. Plugin documents
 /// register their own factory.
@@ -15,7 +14,6 @@ pub(super) fn install(panes: &mut PaneRegistry) {
         PaneKind::EDITOR,
         PaneSpec::new(PaneScope::PerTab).leaf(crate::pane::PaneLeaf::Empty),
     );
-    panes.register(PaneKind::PDF, PaneSpec::new(PaneScope::PerTab));
 }
 
 pub(super) struct EditorPaneInstance {
@@ -37,30 +35,6 @@ impl PaneInstance for EditorPaneInstance {
 
     fn describe(&self, cx: &App, _limit: usize) -> Value {
         self.editor.read(cx).describe(false, cx)
-    }
-
-    fn refresh(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}
-}
-
-pub(super) struct PdfPaneInstance {
-    pub(super) pdf: Entity<PdfView>,
-}
-
-impl PaneInstance for PdfPaneInstance {
-    fn kind(&self) -> PaneKind {
-        PaneKind::PDF
-    }
-
-    fn view(&self) -> gpui::AnyView {
-        self.pdf.clone().into()
-    }
-
-    fn focus(&self, cx: &App) -> FocusHandle {
-        self.pdf.read(cx).focus_handle(cx)
-    }
-
-    fn describe(&self, cx: &App, _limit: usize) -> Value {
-        self.pdf.read(cx).state_json(cx)
     }
 
     fn refresh(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}

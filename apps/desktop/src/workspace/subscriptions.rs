@@ -8,7 +8,6 @@ use crate::export_modals::{PdfExport, PdfExportEvent};
 use crate::file_menu;
 use crate::files::{FilesEvent, FilesView};
 use crate::pane::{OpenPathMode, PaneEvent, PaneKind};
-use crate::pdf::view::{PdfEvent, PdfView};
 use crate::reading::{PropertyItemRemoved, ReadingEvent, ReadingView, TaskToggled};
 use crate::settings::{SettingsEvent, SettingsView};
 use crate::switcher::{QuickSwitcher, SwitcherEvent};
@@ -31,7 +30,6 @@ pub(super) fn workspace_subscriptions(
     pdf_export: &Entity<PdfExport>,
     editor: &Entity<Editor>,
     reading: &Entity<ReadingView>,
-    pdf: &Entity<PdfView>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> Vec<Subscription> {
@@ -193,7 +191,7 @@ pub(super) fn workspace_subscriptions(
             ws.window_activated(None, cx);
         }
     }));
-    subscriptions.extend(view_subscriptions(editor, reading, pdf, cx));
+    subscriptions.extend(view_subscriptions(editor, reading, cx));
     subscriptions
 }
 
@@ -202,23 +200,9 @@ pub(super) fn workspace_subscriptions(
 pub(super) fn view_subscriptions(
     editor: &Entity<Editor>,
     reading: &Entity<ReadingView>,
-    pdf: &Entity<PdfView>,
     cx: &mut Context<Workspace>,
 ) -> Vec<Subscription> {
     vec![
-        cx.subscribe(pdf, |this, pdf, event: &PdfEvent, cx| match event {
-            PdfEvent::Report(message) => this.report(message.clone(), cx),
-            PdfEvent::CopyLink {
-                subpath,
-                alias,
-                quote,
-            } => {
-                let Some(path) = pdf.read(cx).path().map(str::to_string) else {
-                    return;
-                };
-                this.copy_pdf_link(&path, subpath, alias, quote.as_deref(), cx);
-            }
-        }),
         cx.subscribe(
             reading,
             |this, reading, event: &ReadingEvent, cx| match event {
@@ -391,6 +375,9 @@ impl Workspace {
             PaneEvent::PickFiles { media } => {
                 self.render_requests.request_canvas_pick(*media);
                 cx.notify();
+            }
+            PaneEvent::CopyText(text) => {
+                cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
             }
         }
     }

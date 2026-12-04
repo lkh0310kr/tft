@@ -22,7 +22,7 @@ plugins/browser/cef-host     CEF host process
 crates/commands     command ID, registry, 기본 hotkey
 crates/domain       정본 VaultData 그래프, domain 식별자와 불변 조건
 apps/web/drive-web    Google Drive browser adapter for web platform
-crates/export       PDF 내보내기 (krilla), 이미지 내보내기 (tiny-skia)
+crates/export       PDF 내보내기 (krilla)
 crates/formats      디스크 형식: file kind, .tft config, JSON Canvas, Bases YAML
 plugins/graph/graph        Graph document(.graph), vault graph data, force layout, tuning
 crates/highlight    Prism tokenizer와 85개 언어 grammar
@@ -140,9 +140,9 @@ Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Se
 
 ### Canvas — 자유 배치
 
-**목표**: 노트·이미지·PDF를 공간에 배치해 사고를 정리합니다.
+**목표**: 노트와 이미지를 공간에 배치해 사고를 정리합니다.
 
-- 이동/확대/선택/크기 조절, note/image/PDF card, label이 있는 edge, group, 정렬, undo.
+- 이동/확대/선택/크기 조절, note/image card, label이 있는 edge, group, 정렬, undo.
 - `.canvas`로 저장합니다.
 
 ### PDF — 문서 읽기
@@ -150,7 +150,7 @@ Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Se
 **목표**: Vault 안의 PDF를 앱에서 바로 읽고 인용합니다.
 
 - 페이지 렌더링, toolbar, thumbnail, 검색, text 선택, spread.
-- `![[x.pdf]]` embed와 `#page=` 링크를 지원합니다.
+- `.pdf` 파일은 PDF plugin의 탭에서 열립니다.
 
 ### Media — 오디오/비디오
 
@@ -162,7 +162,7 @@ Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Se
 
 - **Math** — KaTeX 호환 display·inline 수식.
 - **Mermaid** — diagram을 배치하고 그립니다.
-- **Export** — PDF와 Canvas 이미지로 내보냅니다.
+- **Export** — PDF로 내보냅니다.
 
 ## 5. Markdown
 
