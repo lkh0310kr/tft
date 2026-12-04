@@ -11,7 +11,6 @@ use std::sync::Arc;
 use tft_app::prompt::Prompt;
 use tft_app::prompt::{PromptAction, PromptButton, PromptSpec};
 use tft_app::{DocumentState, FileOperationRequest};
-use tft_canvas_plugin::CanvasView;
 use tft_formats::{validate_renamed_file, FileKind};
 use tft_vault::{TrashOption, VaultError, WriteStatus};
 
@@ -241,57 +240,22 @@ impl Workspace {
         Some((path, result))
     }
 
-    /// Writes the canvas file now if dirty, through the editor save's checks: the path
-    /// is checked for links, and a file written by someone else is left alone.
-    pub(super) fn flush_canvas_save(&mut self, state: &Arc<VaultState>, cx: &mut Context<Self>) {
-        let canvas = self.active_canvas().clone();
-        let Some((path, result)) = Self::save_bound_document(state, &canvas, cx) else {
-            return;
-        };
-        match result {
-            Ok(WriteStatus::Written) => self.report(format!("{path} saved"), cx),
-            Ok(WriteStatus::ChangedOnDisk) => self.report(
-                format!("{path} changed on disk; not overwritten, your edits are still here"),
-                cx,
-            ),
-            Ok(WriteStatus::Missing) => self.report(
-                format!("{path} is no longer on disk; your edits are kept but not saved"),
-                cx,
-            ),
-            Err(err) => self.report(format!("{path} not saved: {err}"), cx),
-        }
-        cx.notify();
-    }
-
     /// A canvas view moved: the tab records where it looks, so `workspace.json` gets it
     /// whether or not the tab is live. The wheel reaches an inactive pane.
     pub(super) fn record_canvas_view_state(
         &mut self,
-        canvas: &Entity<CanvasView>,
+        tab_id: u64,
         view_state: Value,
-        cx: &mut Context<Self>,
+        _cx: &mut Context<Self>,
     ) {
-        let path = canvas.read(cx).path().map(str::to_string);
-        if path.is_none() {
-            return;
-        }
-        if canvas == self.active_canvas() {
-            let active = self.active_group_state.active_tab;
-            let matches = self.active_group_state.current() == path.as_deref();
-            if let Some(tab) = self.active_group_state.tabs.get_mut(active) {
-                if matches {
-                    tab.view_state = Some(view_state);
-                }
+        let apply = |tabs: &mut Vec<tft_app::Tab>| {
+            if let Some(tab) = tabs.iter_mut().find(|tab| tab.id == tab_id) {
+                tab.view_state = Some(view_state.clone());
             }
-            return;
-        }
-        if let Some(group) = self.groups.iter_mut().find(|g| g.canvas == *canvas) {
-            let active_tab = group.state.active_tab;
-            if let Some(tab) = group.state.tabs.get_mut(active_tab) {
-                if tab.path == path {
-                    tab.view_state = Some(view_state);
-                }
-            }
+        };
+        apply(&mut self.active_group_state.tabs);
+        for group in self.groups.iter_mut() {
+            apply(&mut group.state.tabs);
         }
     }
 
@@ -914,11 +878,6 @@ impl Workspace {
                     e.set_name(new.to_string());
                 }
             });
-            group.canvas.update(cx, |c, cx| {
-                for (from, to) in &renamed {
-                    c.rename_document(from, to, cx);
-                }
-            });
             group.reading.update(cx, |r, _| {
                 if let Some(new) = r.path.as_deref().and_then(|p| renamed.get(p)) {
                     r.path = Some(new.to_string());
@@ -929,6 +888,9 @@ impl Workspace {
             for (from, to) in &renamed {
                 document.rename_document(from, to, cx);
             }
+        }
+        for (from, to) in &renamed {
+            self.panes.rename_document(from, to, cx);
         }
         if let Some(current) = self.active_group_state.current().map(str::to_owned) {
             if let Some(new) = renamed.get(current.as_str()) {

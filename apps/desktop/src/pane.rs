@@ -7,8 +7,8 @@ use std::collections::HashMap;
 
 pub use tft_app::{PaneKind, PaneScope};
 pub use tft_plugin_api::{
-    OpenPathMode, PaneDocument, PaneEvent, PaneFactory, PaneFactoryContext, PaneHeader, PaneHost,
-    PaneInstance, PaneLeaf, PaneRequest, PaneSpec,
+    CanvasExport, OpenPathMode, PaneDocument, PaneEvent, PaneFactory, PaneFactoryContext,
+    PaneHeader, PaneHost, PaneInstance, PaneLeaf, PaneRequest, PaneSpec,
 };
 
 #[derive(Clone, Copy)]
@@ -254,10 +254,8 @@ impl PaneRegistry {
     pub fn focus_name(&self, window: &gpui::Window, cx: &App) -> Option<&'static str> {
         let mut keys: Vec<PaneKey> = self.entries.keys().copied().collect();
         keys.sort_by_key(|key| key.order());
-        keys.into_iter().find_map(|key| {
-            let pane = self.entries.get(&key)?;
-            pane.focus(cx).is_focused(window).then(|| pane.focus_name())
-        })
+        keys.into_iter()
+            .find_map(|key| self.entries.get(&key)?.focused_name(window, cx))
     }
 
     /// Whether a pane other than `painted` holds the keyboard. Such a handle is
@@ -299,6 +297,67 @@ impl PaneRegistry {
         if let Some(pane) = self.entries.get_mut(&PaneKey::Tab(kind, id)) {
             pane.open_path(path, host, cx);
         }
+    }
+
+    pub fn has_document(&self, kind: PaneKind, id: u64, cx: &App) -> bool {
+        self.tab(kind, id).is_some_and(|pane| pane.has_document(cx))
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the arguments are the document the pane is asked to load"
+    )]
+    pub fn load_document(
+        &mut self,
+        kind: PaneKind,
+        id: u64,
+        path: &str,
+        text: &str,
+        view_state: Option<&Value>,
+        host: &PaneHost<'_>,
+        cx: &mut App,
+    ) {
+        if let Some(pane) = self.entries.get_mut(&PaneKey::Tab(kind, id)) {
+            pane.load_document(path, text, view_state, host, cx);
+        }
+    }
+
+    pub fn release_document(&mut self, kind: PaneKind, id: u64, cx: &mut App) {
+        if let Some(pane) = self.entries.get_mut(&PaneKey::Tab(kind, id)) {
+            pane.release_document(cx);
+        }
+    }
+
+    pub fn document_view_state(&self, kind: PaneKind, id: u64, cx: &App) -> Option<Value> {
+        self.tab(kind, id)?.document_view_state(cx)
+    }
+
+    pub fn pick_file(&mut self, kind: PaneKind, id: u64, path: &str, media: bool, cx: &mut App) {
+        if let Some(pane) = self.entries.get_mut(&PaneKey::Tab(kind, id)) {
+            pane.pick_file(path, media, cx);
+        }
+    }
+
+    pub fn canvas_export(&self, kind: PaneKind, id: u64, cx: &App) -> Option<CanvasExport> {
+        self.tab(kind, id)?.canvas_export(cx)
+    }
+
+    /// Rebuilds every document showing a changed vault file.
+    pub fn invalidate_document(&mut self, path: &str, cx: &mut App) {
+        for pane in self.entries.values_mut() {
+            pane.invalidate_document(path, cx);
+        }
+    }
+
+    /// Lets every document follow a vault rename.
+    pub fn rename_document(&mut self, from: &str, to: &str, cx: &mut App) {
+        for pane in self.entries.values_mut() {
+            pane.rename_document(from, to, cx);
+        }
+    }
+
+    pub fn describe_tab(&self, kind: PaneKind, id: u64, cx: &App, limit: usize) -> Option<Value> {
+        self.tab(kind, id).map(|pane| pane.describe(cx, limit))
     }
 
     pub fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App) {
@@ -362,6 +421,7 @@ impl PaneRegistry {
 
     pub fn flush(&mut self, host: &PaneHost<'_>, cx: &mut App) {
         for pane in self.entries.values_mut() {
+            pane.flush_document(host, cx);
             pane.flush(host, cx);
         }
     }

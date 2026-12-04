@@ -17,6 +17,7 @@ canvas.workspace = true
 formats.workspace = true
 markdown.workspace = true
 pdf.workspace = true
+vault.workspace = true
 gpui.workspace = true
 serde_json.workspace = true
 

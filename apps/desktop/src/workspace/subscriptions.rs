@@ -16,7 +16,6 @@ use gpui::{Anchor, ClipboardItem, Context, Entity, Subscription, Window};
 use tft_app::command_palette::{CommandPalette, PaletteEvent};
 use tft_app::prompt::{Prompt, PromptEvent};
 use tft_app::FileOperationRequest;
-use tft_canvas_plugin::{CanvasEvent, CanvasView};
 
 /// Connects every Workspace-owned view and panel entity to the Workspace event handlers.
 #[allow(
@@ -35,7 +34,6 @@ pub(super) fn workspace_subscriptions(
     image_export: &Entity<ImageExport>,
     editor: &Entity<Editor>,
     reading: &Entity<ReadingView>,
-    canvas: &Entity<CanvasView>,
     pdf: &Entity<PdfView>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
@@ -191,9 +189,12 @@ pub(super) fn workspace_subscriptions(
                     };
                     this.overlay.modal = Modal::None;
                     match purpose {
-                        ChooserPurpose::CanvasFile => this
-                            .active_canvas()
-                            .update(cx, |c, cx| c.add_file_card_at_center(value, cx)),
+                        ChooserPurpose::CanvasFile { media } => {
+                            if let Some(tab_id) = this.active_tab_id() {
+                                this.panes
+                                    .pick_file(PaneKind::CANVAS, tab_id, value, media, cx);
+                            }
+                        }
                     }
                     this.focus_main(window, cx);
                     cx.notify();
@@ -216,7 +217,7 @@ pub(super) fn workspace_subscriptions(
             ws.window_activated(None, cx);
         }
     }));
-    subscriptions.extend(view_subscriptions(editor, reading, canvas, pdf, cx));
+    subscriptions.extend(view_subscriptions(editor, reading, pdf, cx));
     subscriptions
 }
 
@@ -225,7 +226,6 @@ pub(super) fn workspace_subscriptions(
 pub(super) fn view_subscriptions(
     editor: &Entity<Editor>,
     reading: &Entity<ReadingView>,
-    canvas: &Entity<CanvasView>,
     pdf: &Entity<PdfView>,
     cx: &mut Context<Workspace>,
 ) -> Vec<Subscription> {
@@ -243,23 +243,6 @@ pub(super) fn view_subscriptions(
                 this.copy_pdf_link(&path, subpath, alias, quote.as_deref(), cx);
             }
         }),
-        cx.subscribe(
-            canvas,
-            |this, canvas, event: &CanvasEvent, cx| match event {
-                CanvasEvent::Edited => this.schedule_save(cx),
-                CanvasEvent::OpenLink(target) => this.follow_link(target.clone(), false, cx),
-                CanvasEvent::OpenLinkInNewTab(target) => this.follow_link(target.clone(), true, cx),
-                CanvasEvent::Viewport(view_state) => {
-                    this.record_canvas_view_state(&canvas, view_state.clone(), cx)
-                }
-                // The chooser needs a window to take focus, which this subscription
-                // lacks; the next render opens it.
-                CanvasEvent::PickFile(kind) => {
-                    this.render_requests.request_canvas_pick(*kind);
-                    cx.notify();
-                }
-            },
-        ),
         cx.subscribe(
             reading,
             |this, reading, event: &ReadingEvent, cx| match event {
@@ -430,6 +413,17 @@ impl Workspace {
             PaneEvent::TabTitle { tab, title } => self.set_terminal_tab_title(*tab, title, cx),
             PaneEvent::OpenLink { target, cwd } => {
                 self.open_terminal_link(target.clone(), cwd.clone(), cx)
+            }
+            PaneEvent::Edited => self.schedule_save(cx),
+            PaneEvent::FollowLink { target, new_tab } => {
+                self.follow_link(target.clone(), *new_tab, cx)
+            }
+            PaneEvent::ViewState { tab, value } => {
+                self.record_canvas_view_state(*tab, value.clone(), cx)
+            }
+            PaneEvent::PickFiles { media } => {
+                self.render_requests.request_canvas_pick(*media);
+                cx.notify();
             }
         }
     }

@@ -7,18 +7,15 @@ use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneScope, Pan
 use gpui::{App, Entity, FocusHandle, Focusable};
 use serde_json::Value;
 use tft_app::pdf::view::PdfView;
-use tft_canvas_plugin::CanvasView;
 
-/// Registers the document views. The host owns their pooled entities and
-/// inserts an adapter per tab; the registry only records the scope here.
+/// Registers the document views the host still owns. Plugin documents
+/// register their own factory.
 pub(super) fn install(panes: &mut PaneRegistry) {
     panes.register(
         PaneKind::EDITOR,
         PaneSpec::new(PaneScope::PerTab).leaf(crate::pane::PaneLeaf::Empty),
     );
-    for kind in [PaneKind::CANVAS, PaneKind::PDF] {
-        panes.register(kind, PaneSpec::new(PaneScope::PerTab));
-    }
+    panes.register(PaneKind::PDF, PaneSpec::new(PaneScope::PerTab));
 }
 
 pub(super) struct EditorPaneInstance {
@@ -40,30 +37,6 @@ impl PaneInstance for EditorPaneInstance {
 
     fn describe(&self, cx: &App, _limit: usize) -> Value {
         self.editor.read(cx).describe(false, cx)
-    }
-
-    fn refresh(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}
-}
-
-pub(super) struct CanvasPaneInstance {
-    pub(super) canvas: Entity<CanvasView>,
-}
-
-impl PaneInstance for CanvasPaneInstance {
-    fn kind(&self) -> PaneKind {
-        PaneKind::CANVAS
-    }
-
-    fn view(&self) -> gpui::AnyView {
-        self.canvas.clone().into()
-    }
-
-    fn focus(&self, cx: &App) -> FocusHandle {
-        self.canvas.read(cx).focus_handle(cx)
-    }
-
-    fn describe(&self, cx: &App, _limit: usize) -> Value {
-        self.canvas.read(cx).describe(cx)
     }
 
     fn refresh(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}

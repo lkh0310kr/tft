@@ -296,7 +296,10 @@ impl Workspace {
             "editor": self.active_editor().read(cx).describe(text, cx),
             "reading": self.active_reading().read(cx).describe(cx),
             "graph": graph,
-            "canvas": self.active_canvas().read(cx).describe(cx),
+            "canvas": self
+                .active_tab_id()
+                .and_then(|id| self.panes.describe_tab(PaneKind::CANVAS, id, cx, 0))
+                .unwrap_or(Value::Null),
             "pdf": self.active_pdf().read(cx).state_json(cx),
             "browser": self.panes.describe(PaneKind::BROWSER, cx, 0),
             "status": self.feedback.status_text(),

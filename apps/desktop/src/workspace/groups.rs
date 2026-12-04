@@ -10,7 +10,6 @@ use gpui::{AppContext, Context, Entity, SharedString, Window};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use tft_app::{place_new_tab, ClosedTabHistory as SharedClosedTabHistory, HistoryEntry, Tab};
-use tft_canvas_plugin::CanvasView;
 use tft_markdown::Subpath;
 
 /// Session-local undo history for closed tabs, oldest first.
@@ -185,7 +184,6 @@ pub(super) struct TabGroup {
     pub(super) state: tft_app::TabGroup,
     pub(super) editor: Entity<Editor>,
     pub(super) reading: Entity<ReadingView>,
-    pub(super) canvas: Entity<CanvasView>,
     pub(super) pdf: Entity<PdfView>,
 }
 
@@ -194,7 +192,6 @@ impl TabGroup {
         id: u64,
         editor: Entity<Editor>,
         reading: Entity<ReadingView>,
-        canvas: Entity<CanvasView>,
         pdf: Entity<PdfView>,
         mode: PaneKind,
     ) -> TabGroup {
@@ -205,7 +202,6 @@ impl TabGroup {
             state,
             editor,
             reading,
-            canvas,
             pdf,
         }
     }
@@ -231,8 +227,11 @@ impl Workspace {
         &self.groups[self.active_group].reading
     }
 
-    pub(super) fn active_canvas(&self) -> &Entity<CanvasView> {
-        &self.groups[self.active_group].canvas
+    pub(super) fn active_tab_id(&self) -> Option<u64> {
+        self.active_group_state
+            .tabs
+            .get(self.active_group_state.active_tab)
+            .map(|tab| tab.id)
     }
 
     pub(super) fn active_pdf(&self) -> &Entity<PdfView> {
@@ -394,20 +393,14 @@ impl Workspace {
 
     /// Gives the active tab adapters over this group's document entities.
     fn ensure_document_panes(&mut self, id: u64) {
-        use super::document_panes::{CanvasPaneInstance, EditorPaneInstance, PdfPaneInstance};
-        for kind in [PaneKind::EDITOR, PaneKind::CANVAS, PaneKind::PDF] {
+        use super::document_panes::{EditorPaneInstance, PdfPaneInstance};
+        for kind in [PaneKind::EDITOR, PaneKind::PDF] {
             self.panes.remove_tab(kind, id);
         }
         self.panes.insert_tab(
             id,
             Box::new(EditorPaneInstance {
                 editor: self.active_editor().clone(),
-            }),
-        );
-        self.panes.insert_tab(
-            id,
-            Box::new(CanvasPaneInstance {
-                canvas: self.active_canvas().clone(),
             }),
         );
         self.panes.insert_tab(
@@ -436,6 +429,18 @@ impl Workspace {
                     view_state.insert("editor".into(), state);
                     tab.view_state = Some(Value::Object(view_state));
                 }
+            }
+        }
+        let Some(tab_id) = self.active_tab_id() else {
+            return;
+        };
+        if let Some(view_state) = self.panes.document_view_state(PaneKind::CANVAS, tab_id, cx) {
+            if let Some(tab) = self
+                .active_group_state
+                .tabs
+                .get_mut(self.active_group_state.active_tab)
+            {
+                tab.view_state = Some(view_state);
             }
         }
     }
@@ -476,6 +481,7 @@ impl Workspace {
             return;
         };
         self.panes.remove_tab(PaneKind::PREVIEW, tab.id);
+        self.panes.remove_tab(PaneKind::CANVAS, tab.id);
         if tab.mode == PaneKind::TERMINAL {
             self.close_terminal_tabs(std::iter::once(&tab));
         }
@@ -588,6 +594,7 @@ impl Workspace {
         self.close_terminal_tabs(closed.iter().map(|(_, tab)| tab));
         for (_, tab) in &closed {
             self.panes.remove_tab(PaneKind::PREVIEW, tab.id);
+            self.panes.remove_tab(PaneKind::CANVAS, tab.id);
             if tab.mode == PaneKind::BROWSER {
                 self.close_browser_for_tab(tab.id, cx);
             }
@@ -716,16 +723,15 @@ impl Workspace {
     ) -> u64 {
         let editor = cx.new(|cx| crate::new_editor(window, cx));
         let reading = cx.new(ReadingView::new);
-        let canvas = cx.new(CanvasView::new);
         let pdf = cx.new(PdfView::new);
         self._subscriptions
-            .extend(view_subscriptions(&editor, &reading, &canvas, &pdf, cx));
+            .extend(view_subscriptions(&editor, &reading, &pdf, cx));
         let id = self.group_registry.allocate_id();
         if let Some(state) = self.vault_session.state.clone() {
             Self::give_editor_the_vault(&editor, &state, cx);
         }
         self.groups
-            .push(TabGroup::new(id, editor, reading, canvas, pdf, mode));
+            .push(TabGroup::new(id, editor, reading, pdf, mode));
         if let Some(state) = self.vault_session.state.clone() {
             self.apply_app_config(&state, cx);
         }
@@ -866,6 +872,7 @@ impl Workspace {
             let tabs = std::mem::take(&mut self.active_group_state.tabs);
             for tab in &tabs {
                 self.panes.remove_tab(PaneKind::PREVIEW, tab.id);
+                self.panes.remove_tab(PaneKind::CANVAS, tab.id);
             }
             self.close_terminal_tabs(tabs.iter());
             if remember {
@@ -891,6 +898,7 @@ impl Workspace {
         let group_tabs = self.groups[ix].state.tabs.clone();
         for tab in &group_tabs {
             self.panes.remove_tab(PaneKind::PREVIEW, tab.id);
+            self.panes.remove_tab(PaneKind::CANVAS, tab.id);
         }
         self.close_terminal_tabs(group_tabs.iter());
         if remember {

@@ -24,7 +24,6 @@ use std::path::PathBuf;
 use tft_app::command_palette::CommandPalette;
 use tft_app::prompt::Prompt;
 use tft_cache::basename;
-use tft_canvas_plugin::CanvasView;
 
 // Files from outside the vault: insert attachment, download attachments, open file.
 mod attachments;
@@ -267,7 +266,6 @@ impl Workspace {
         let image_export = cx.new(ImageExport::new);
         let reading = cx.new(ReadingView::new);
         let editor = cx.new(|cx| crate::new_editor(window, cx));
-        let canvas = cx.new(CanvasView::new);
         let pdf = cx.new(PdfView::new);
         let subscriptions = workspace_subscriptions(
             &files,
@@ -281,7 +279,6 @@ impl Workspace {
             &image_export,
             &editor,
             &reading,
-            &canvas,
             &pdf,
             window,
             cx,
@@ -290,7 +287,6 @@ impl Workspace {
             0,
             editor.clone(),
             reading.clone(),
-            canvas.clone(),
             pdf.clone(),
             PaneKind::EDITOR,
         )];

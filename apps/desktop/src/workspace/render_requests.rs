@@ -2,22 +2,22 @@
 
 use crate::editor::{Editor, IncomingAttachments};
 use gpui::Entity;
-use tft_canvas_plugin::FilePick;
 
 #[derive(Default)]
 pub(super) struct RenderRequests {
-    canvas_pick: Option<FilePick>,
+    /// A canvas asked for a vault file: `true` for media, `false` for a note.
+    canvas_pick: Option<bool>,
     title_rename: Option<String>,
     slash: Vec<(Entity<Editor>, Option<String>)>,
     attachments: Vec<(Entity<Editor>, IncomingAttachments)>,
 }
 
 impl RenderRequests {
-    pub(super) fn request_canvas_pick(&mut self, pick: FilePick) {
-        self.canvas_pick = Some(pick);
+    pub(super) fn request_canvas_pick(&mut self, media: bool) {
+        self.canvas_pick = Some(media);
     }
 
-    pub(super) fn take_canvas_pick(&mut self) -> Option<FilePick> {
+    pub(super) fn take_canvas_pick(&mut self) -> Option<bool> {
         self.canvas_pick.take()
     }
 

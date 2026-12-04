@@ -139,6 +139,7 @@ impl Workspace {
         // Terminal tabs in a group that was already gone must not leave a
         // shell running for a vault that is no longer open.
         self.panes.clear_tabs(PaneKind::TERMINAL);
+        self.panes.clear_tabs(PaneKind::CANVAS);
         self.windows.clear();
         self.closed_tab_history.clear();
         self.active_group_state.detached = None;
@@ -604,12 +605,9 @@ impl Workspace {
         } else {
             format!("{n} files changed")
         });
-        // A card showing one of these files is rebuilt, whichever group's canvas holds it.
+        // A card showing one of these files is rebuilt, whichever tab's canvas holds it.
         for change in &changes.files {
-            let path = change.path().to_string();
-            for group in &self.groups {
-                group.canvas.update(cx, |c, cx| c.invalidate(&path, cx));
-            }
+            self.panes.invalidate_document(change.path(), cx);
         }
         // A changed audio or video file is read again and its player stopped.
         for change in &changes.files {

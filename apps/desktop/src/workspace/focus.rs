@@ -66,7 +66,11 @@ impl Workspace {
             ix != self.active_group
                 && (g.editor.read(cx).focus_handle_ref().is_focused(window)
                     || g.reading.focus_handle(cx).is_focused(window)
-                    || g.canvas.focus_handle(cx).is_focused(window)
+                    || g.state.tabs.iter().any(|tab| {
+                        self.panes
+                            .focus_tab(PaneKind::CANVAS, tab.id, cx)
+                            .is_some_and(|handle| handle.is_focused(window))
+                    })
                     || g.pdf.focus_handle(cx).is_focused(window))
         })
     }
@@ -170,8 +174,9 @@ impl Workspace {
                 "editor"
             }
             "canvas-editor" => {
-                if let Some(editor) = self.active_canvas().read(cx).card_editor().cloned() {
-                    editor.update(cx, |e, cx| e.type_text(text, window, cx));
+                if let Some(tab_id) = self.active_tab_id() {
+                    self.panes
+                        .type_input(PaneKind::CANVAS, tab_id, text, window, cx);
                 }
                 "canvas-editor"
             }
@@ -220,17 +225,6 @@ impl Workspace {
         }
         if self.active_reading().focus_handle(cx).is_focused(window) {
             return "reading";
-        }
-        if self
-            .active_canvas()
-            .read(cx)
-            .card_editor()
-            .is_some_and(|e| e.read(cx).focus_handle_ref().is_focused(window))
-        {
-            return "canvas-editor";
-        }
-        if self.active_canvas().focus_handle(cx).is_focused(window) {
-            return "canvas";
         }
         if let Some(field) = self.active_pdf().read(cx).focused_field(window, cx) {
             return field;

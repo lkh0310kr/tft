@@ -327,7 +327,6 @@ impl Workspace {
         let Some(state) = self.vault_session.state.clone() else {
             return;
         };
-        self.flush_canvas_save(&state, cx);
         self.panes.flush(
             &crate::pane::PaneHost {
                 vault: Some(&state),

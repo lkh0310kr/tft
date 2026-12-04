@@ -7,7 +7,6 @@ use gpui::{ClipboardItem, Context};
 use std::sync::Arc;
 use std::time::Instant;
 use tft_app::HistoryEntry;
-use tft_canvas_plugin::CanvasView;
 use tft_formats::FileKind;
 use tft_markdown::Subpath;
 
@@ -74,30 +73,30 @@ impl Workspace {
                     // Nothing of a note may show through: the reading view is emptied, the editor let go.
                     self.active_reading().update(cx, |r, cx| r.clear_note(cx));
                     self.release_buffer(cx);
-                    // The view keeps its scene when the file is what it last read or wrote,
-                    // keeps unsaved edits, and reloads otherwise.
-                    let (same, matches, dirty) = {
-                        let c = self.active_canvas().read(cx);
-                        (c.path() == Some(path), c.matches_file(&text), c.is_dirty())
+                    let Some(tab_id) = self.active_tab_id() else {
+                        return;
                     };
-                    if same && matches {
-                        // Own write or an unrelated event.
-                    } else if same && dirty {
-                        self.report(format!("{path} changed on disk; unsaved edits kept"), cx);
-                    } else if same {
-                        self.active_canvas().update(cx, |c, cx| c.reload(&text, cx));
-                    } else {
-                        // Where the tab last looked, when restored from the layout for this file.
-                        let view_state = self
-                            .active_group_state
-                            .tabs
-                            .get(self.active_group_state.active_tab)
-                            .filter(|t| t.path.as_deref() == Some(path))
-                            .and_then(|t| CanvasView::viewport_from_json(t.view_state.as_ref()));
-                        let state = state.clone();
-                        self.active_canvas()
-                            .update(cx, |c, cx| c.load(path, &text, view_state, state, cx));
-                    }
+                    self.ensure_canvas(tab_id, cx);
+                    // Where the tab last looked, when restored from the layout for this file.
+                    let view_state = self
+                        .active_group_state
+                        .tabs
+                        .get(self.active_group_state.active_tab)
+                        .filter(|t| t.path.as_deref() == Some(path))
+                        .and_then(|t| t.view_state.clone());
+                    let host = PaneHost {
+                        vault: Some(state),
+                        requests: None,
+                    };
+                    self.panes.load_document(
+                        PaneKind::CANVAS,
+                        tab_id,
+                        path,
+                        &text,
+                        view_state.as_ref(),
+                        &host,
+                        cx,
+                    );
                     self.feedback.set_status(path.to_string());
                 }
                 Err(err) => self.unreadable(path, previous, &err, state, cx),
@@ -257,8 +256,8 @@ impl Workspace {
     /// Lets go of the canvas on screen; its edits were flushed already, and otherwise
     /// `main_view` would keep painting a file that is no longer shown.
     pub(super) fn release_canvas(&mut self, cx: &mut Context<Self>) {
-        if self.active_canvas().read(cx).path().is_some() {
-            self.active_canvas().update(cx, |c, cx| c.release(cx));
+        if let Some(tab_id) = self.active_tab_id() {
+            self.panes.release_document(PaneKind::CANVAS, tab_id, cx);
         }
     }
 

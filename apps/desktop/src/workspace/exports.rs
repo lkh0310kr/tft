@@ -22,8 +22,17 @@ use crate::settings::SettingChange;
 use crate::theme::Theme;
 use gpui::{App, Context, Focusable, Hsla, Window};
 use std::collections::HashMap;
+use tft_canvas::Viewport;
 use tft_export as ex;
+use tft_formats::canvas::Canvas;
 use tft_formats::{config::PdfExportSettings, FileKind};
+
+/// The canvas on screen and the view area image export draws.
+struct CanvasToExport {
+    canvas: Canvas,
+    view: (Viewport, (f64, f64)),
+    path: String,
+}
 
 impl Workspace {
     /// The exports' check callbacks; `None` for any other id.
@@ -35,7 +44,9 @@ impl Workspace {
             // A canvas only.
             "canvas:export-as-image" => Some(
                 self.main_view(cx) == PaneKind::CANVAS
-                    && self.active_canvas().read(cx).path().is_some(),
+                    && self
+                        .active_tab_id()
+                        .is_some_and(|id| self.panes.has_document(PaneKind::CANVAS, id, cx)),
             ),
             _ => None,
         }
@@ -179,17 +190,29 @@ impl Workspace {
         .detach();
     }
 
+    /// The canvas on screen as export draws it, and where its tab keeps it.
+    fn canvas_for_export(&self, cx: &App) -> Option<CanvasToExport> {
+        let tab_id = self.active_tab_id()?;
+        let path = self.active_group_state.current()?.to_string();
+        let export = self.panes.canvas_export(PaneKind::CANVAS, tab_id, cx)?;
+        let canvas = Canvas::from_json(&export.scene.to_string()).ok()?;
+        let (x, y, zoom) = export.viewport;
+        Some(CanvasToExport {
+            canvas,
+            view: (Viewport { x, y, zoom }, export.size),
+            path,
+        })
+    }
+
     /// `canvas:export-as-image`: the modal over the canvas on screen, every
     /// row at its default.
     fn show_export_image(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let view = self.active_canvas().read(cx);
-        let Some(path) = view.path().map(str::to_string) else {
+        let Some(export) = self.canvas_for_export(cx) else {
             return;
         };
-        let canvas = view.scene.canvas.clone();
-        let area = view.view_area();
-        self.image_export
-            .update(cx, |m, cx| m.open(basename(&path), canvas, area, cx));
+        self.image_export.update(cx, |m, cx| {
+            m.open(basename(&export.path), export.canvas, export.view, cx)
+        });
         self.overlay.modal = Modal::ImageExport;
         window.focus(&self.image_export.focus_handle(cx), cx);
         cx.notify();
@@ -219,11 +242,9 @@ impl Workspace {
         let Some(state) = self.vault_session.state.clone() else {
             return;
         };
-        let view = self.active_canvas().read(cx);
-        let Some(path) = view.path().map(str::to_string) else {
+        let Some(CanvasToExport { canvas, path, .. }) = self.canvas_for_export(cx) else {
             return;
         };
-        let canvas = view.scene.canvas.clone();
         let theme = cx.global::<Theme>().clone();
         let text = export_palette(&theme);
         let contents = card_contents(&canvas, &path, &state, &theme, &text);
@@ -291,13 +312,13 @@ pub(crate) fn canvas_palette(theme: &Theme) -> ex::CanvasPalette {
 /// a text card's Markdown and a note's (or its section's) through the
 /// reading view's model, an image file's bytes, a line for the rest.
 pub(crate) fn card_contents(
-    canvas: &tft_formats::canvas::Canvas,
+    canvas: &Canvas,
     canvas_path: &str,
     state: &VaultState,
     theme: &Theme,
     palette: &ex::Palette,
 ) -> HashMap<String, ex::CardContent> {
-    use tft_canvas_plugin::cards::{locate, subpath_linktext};
+    use tft_app::canvas::{locate, subpath_linktext};
     use tft_formats::canvas::NodeType;
     let opts = state.build_options();
     let mut out = HashMap::new();
@@ -758,7 +779,7 @@ mod tests {
         ],"edges":[]}"##;
         std::fs::write(root.join("Board.canvas"), json).unwrap();
         let state = VaultState::load(&root).unwrap();
-        let canvas = tft_formats::canvas::Canvas::from_json(json).unwrap();
+        let canvas = Canvas::from_json(json).unwrap();
         let theme = Theme::dark();
         let text = export_palette(&theme);
         let contents = card_contents(&canvas, "Board.canvas", &state, &theme, &text);

@@ -13,7 +13,6 @@ use gpui::{
     SharedString, Window,
 };
 use tft_app::{Layout, SplitDirection, Tab};
-use tft_canvas_plugin::CanvasView;
 use tft_formats::FileKind;
 
 /// An Outline row as drawn, with the offset the pane scrolls the note to.
@@ -47,7 +46,6 @@ pub(super) struct GroupView {
     pub(super) history_ix: usize,
     detached: Option<SharedString>,
     editor: Entity<Editor>,
-    canvas: Entity<CanvasView>,
     pdf: Entity<PdfView>,
 }
 
@@ -133,7 +131,10 @@ impl Workspace {
     pub(super) fn main_view(&self, cx: &App) -> PaneKind {
         let current = self.active_group_state.current();
         let has_buffer = !self.active_editor().read(cx).name.is_empty();
-        let canvas = current.is_some() && self.active_canvas().read(cx).path() == current;
+        let canvas = current.is_some()
+            && self
+                .active_tab_id()
+                .is_some_and(|id| self.panes.has_document(PaneKind::CANVAS, id, cx));
         let pdf = current.is_some() && self.active_pdf().read(cx).path() == current;
         Self::main_view_for(
             self.active_group_state.mode(),
@@ -171,8 +172,11 @@ impl Workspace {
     /// stashed group reads the entities it kept.
     pub(super) fn group_main_view(&self, view: &GroupView, cx: &App) -> PaneKind {
         let has_buffer = !view.editor.read(cx).name.is_empty();
-        let canvas =
-            view.current.is_some() && view.canvas.read(cx).path() == view.current.as_deref();
+        let canvas = view.current.is_some()
+            && view
+                .tabs
+                .get(view.active_tab)
+                .is_some_and(|tab| self.panes.has_document(PaneKind::CANVAS, tab.id, cx));
         let pdf = view.current.is_some() && view.pdf.read(cx).path() == view.current.as_deref();
         Self::main_view_for(view.mode, view.current.as_deref(), has_buffer, canvas, pdf)
     }
@@ -192,7 +196,6 @@ impl Workspace {
                 history_ix: self.active_group_state.history_ix(),
                 detached: self.active_group_state.detached.clone(),
                 editor: self.active_editor().clone(),
-                canvas: self.active_canvas().clone(),
                 pdf: self.active_pdf().clone(),
             };
         }
@@ -208,7 +211,6 @@ impl Workspace {
             history_ix: tab.map(|t| t.history_ix).unwrap_or(0),
             detached: g.state.detached.clone().map(Into::into),
             editor: g.editor.clone(),
-            canvas: g.canvas.clone(),
             pdf: g.pdf.clone(),
         }
     }
