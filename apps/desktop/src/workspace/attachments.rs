@@ -565,6 +565,7 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::workspace::commands::RUNNABLE;
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\nprobe";
 

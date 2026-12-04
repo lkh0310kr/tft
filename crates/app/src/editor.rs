@@ -8716,7 +8716,7 @@ mod tests {
         assert_eq!(shown("1. ![[pic.png]]\n"), Some(("1. ".to_string(), 0)));
         assert_eq!(
             shown("- [ ] ![[pic.png]]\n"),
-            Some((format!("{} ", crate::preview::TASK_BOX), 0))
+            Some((format!("{} ", preview::TASK_BOX), 0))
         );
         assert_eq!(shown("> > ![[pic.png]]\n"), Some((String::new(), 2)));
         assert_eq!(
@@ -8924,7 +8924,8 @@ mod tests {
         let lines = highlight_lines(&doc);
         let spans = &lines[0];
         let mut display = preview::display_line(src, spans, &[]);
-        display.unresolved = vec![0..display.text.len()];
+        let full = 0..display.text.len();
+        display.unresolved = vec![full];
         let palette = Palette::default();
         let runs = runs_for_display(&display, spans, &[], &TextStyle::default(), &palette);
         let link = runs
@@ -8961,7 +8962,7 @@ mod tests {
         assert_eq!(source_index(&d, d.text.len()), 7);
 
         let d = display("- [ ] task");
-        assert_eq!(d.text, format!("{} task", crate::preview::TASK_BOX));
+        assert_eq!(d.text, format!("{} task", preview::TASK_BOX));
         assert_eq!(source_index(&d, d.text.len()), 10);
     }
 

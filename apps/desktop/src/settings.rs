@@ -48,12 +48,6 @@ impl Typed {
             .unwrap_or(0)
     }
 
-    /// The selected option's static label, which the tests read back.
-    #[cfg(test)]
-    fn label(&self, state: &VaultState) -> &'static str {
-        self.options[self.selected(state)].0
-    }
-
     /// Option `ix`'s label.
     fn option_label(&self, ix: usize) -> String {
         self.options[ix].0.to_string()

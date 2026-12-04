@@ -629,7 +629,7 @@ mod tests {
             "\u{feff}{\n  \"trashOption\": \"local\",\n  \"somethingTFTDoesNotModel\": 7\n}";
         fs::write(&path, original).unwrap();
         let vault = Vault::open(dir.path()).unwrap();
-        let mut app = vault.app_config().unwrap();
+        let app = vault.app_config().unwrap();
         assert_eq!(
             app.trash_option.as_deref(),
             Some("local"),
@@ -685,7 +685,7 @@ mod tests {
         let cleared = "{\n  \"userIgnoreFilters\": null,\n  \"probeUnknownKey\": {\n    \"kept\": true\n  }\n}";
         assert_eq!(fs::read_to_string(&path).unwrap(), cleared);
         // Read back, the `null` stays put when another setting is written.
-        let mut app = vault.app_config().unwrap();
+        let app = vault.app_config().unwrap();
         assert!(app.ignore_filters().is_empty());
         vault.write_config("app.json", &app).unwrap();
         let written = fs::read_to_string(&path).unwrap();

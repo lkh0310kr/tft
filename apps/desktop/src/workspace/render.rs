@@ -31,7 +31,7 @@ pub(crate) fn context_names(window: &Window) -> Vec<String> {
 /// A file the main view shows as the embed `![[file]]` would draw it, in
 /// every mode: an image, the audio player, TFT's video card. None has a
 /// source to edit.
-fn shown_as_embed(kind: FileKind) -> bool {
+pub(super) fn shown_as_embed(kind: FileKind) -> bool {
     matches!(kind, FileKind::Image | FileKind::Audio | FileKind::Video)
 }
 

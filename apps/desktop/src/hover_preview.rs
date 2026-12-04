@@ -474,6 +474,7 @@ pub fn render(
 mod tests {
     use super::*;
     use std::path::PathBuf;
+    use tft_formats::config::PagePreviewConfig;
 
     #[test]
     fn only_the_reading_view_previews_without_mod_by_default() {

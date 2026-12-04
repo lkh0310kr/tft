@@ -723,6 +723,7 @@ fn muted_line(text: &str, palette: &ex::Palette) -> ex::Block {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::workspace::commands::RUNNABLE;
 
     #[test]
     fn export_pdf_is_runnable() {

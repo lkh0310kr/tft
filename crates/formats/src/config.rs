@@ -609,7 +609,7 @@ mod tests {
         assert_eq!(cfg.color_groups[0].query, "tag:#x");
         assert_eq!(cfg.color_groups[0].color.rgb, 0xff0000);
         assert_eq!(cfg.extra["collapse-filter"], serde_json::json!(true));
-        let back: serde_json::Value = serde_json::to_value(&cfg).unwrap();
+        let back: Value = serde_json::to_value(&cfg).unwrap();
         assert_eq!(back["collapse-filter"], serde_json::json!(true));
         assert_eq!(
             back["colorGroups"][0]["color"]["rgb"],

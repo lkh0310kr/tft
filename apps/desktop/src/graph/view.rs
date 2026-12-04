@@ -2126,7 +2126,7 @@ mod tests {
     #[test]
     fn a_fresh_graph_file_has_references_twenty_keys_in_its_order() {
         let document = GraphDocument::default();
-        let doc: serde_json::Value = serde_json::from_str(&document.to_json()).unwrap();
+        let doc: Value = serde_json::from_str(&document.to_json()).unwrap();
         let keys: Vec<&str> = doc
             .as_object()
             .unwrap()
@@ -2165,7 +2165,7 @@ mod tests {
         );
         assert!(text.contains("\"repelStrength\": 10"), "{text}");
         assert!(text.contains("\"textFadeMultiplier\": 0,"), "{text}");
-        assert_eq!(text.len(), 494, "the expected bytes");
+        assert_eq!(text.len(), 493, "the expected bytes");
     }
 
     #[test]

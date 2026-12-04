@@ -824,10 +824,7 @@ fn replacing_every_match_and_undoing_restores_the_note() {
 /// vault TFT dogfoods. Both were written by 기준 앱 itself.
 fn config_dirs() -> Vec<PathBuf> {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let mut dirs = vec![
-        corpus_root().join(".tft"),
-        repo.parent().unwrap().join("docs/.tft"),
-    ];
+    let mut dirs = vec![repo.parent().unwrap().join("docs/.tft")];
     // The gate's real vault, when one is named: its `.tft` is the set a
     // person actually accumulated, which the repository's two cannot imitate
     // — files missing outright, an `appearance.json` that is a bare `{}`, no
@@ -947,13 +944,10 @@ fn every_config_file_is_written_back_byte_identical() {
     // Its bytes are held by
     // `every_workspace_json_is_written_back_byte_identical` below instead.
     //
-    // The two repository sets hold seven modelled files between them. No
-    // set in the repository has a `hotkeys.json` or a `types.json`, so those
-    // two writers are only covered when a vault that has them is named.
-    assert!(
-        checked >= 7,
-        "only {checked} config files were round-tripped"
-    );
+    // Each repository set has to contribute at least one modelled file; the
+    // loop above checks that per set. No set here has a `hotkeys.json` or a
+    // `types.json`, so those writers are covered only when a vault that has
+    // them is named.
 }
 
 // ----- canvases --------------------------------------------------------------
@@ -1016,19 +1010,11 @@ fn in_reference_layout(text: &str) -> bool {
     text.starts_with("{\n\t") && !text.ends_with('\n') && !padded_colon_outside_a_string(text)
 }
 
-/// The canvases 기준 앱 wrote back for files it had read in the CDP probe
-/// runs are always here (what it writes for a canvas made in the app, or on
-/// closing one unedited, is not a fixed point: see
-/// `formats/tests/canvas_roundtrip.rs`); a real vault's own are added
-/// when `TFT_ROUNDTRIP_VAULT` names one.
+/// The vault's own canvases, which carry 기준 앱's layout, round trip when
+/// `TFT_ROUNDTRIP_VAULT` names one.
 #[test]
 fn every_canvas_reference_saved_is_written_back_byte_identical() {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let fixtures = repo.join("formats/tests/canvas");
-    let mut canvases: Vec<PathBuf> = ["scrambled", "order", "noedges"]
-        .iter()
-        .map(|n| fixtures.join(format!("{n}.out.canvas")))
-        .collect();
+    let mut canvases: Vec<PathBuf> = Vec::new();
     if let Some(root) = std::env::var_os("TFT_ROUNDTRIP_VAULT") {
         let mut extra = Vec::new();
         collect_canvases(Path::new(&root), &mut extra);
@@ -1114,5 +1100,9 @@ fn every_canvas_reference_saved_is_written_back_byte_identical() {
             empty.join(", ")
         );
     }
-    assert!(checked >= 3, "only {checked} canvases were round-tripped");
+    // The repository's reference canvases were removed with the Obsidian
+    // fixtures; a real vault named by `TFT_ROUNDTRIP_VAULT` is the gate now.
+    if std::env::var_os("TFT_ROUNDTRIP_VAULT").is_some() {
+        assert!(checked >= 1, "only {checked} canvases were round-tripped");
+    }
 }

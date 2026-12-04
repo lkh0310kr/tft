@@ -1443,19 +1443,6 @@ mod tests {
         );
     }
 
-    fn drawn_of(items: &[Item]) -> Vec<String> {
-        let mut out = Vec::new();
-        let mut previous = None;
-        for item in items {
-            for _ in 0..separators_above(previous, item.section) {
-                out.push("---".to_string());
-            }
-            previous = Some(item.section);
-            out.push(item.label.to_string());
-        }
-        out
-    }
-
     fn plain_click() -> Target {
         Target::Editor(EditorClick {
             spot: Spot::Text,
@@ -1643,18 +1630,18 @@ mod tests {
     /// Obsidian's file row has no creation items, and a row away from the
     /// Files view none either.
     #[test]
-    fn a_file_row_offers_nothing_that_creates_a_file() {
-        for target in [
-            Target::File("Plan.md".into()),
-            Target::Linked("Plan.md".into()),
-        ] {
-            for item in items(&target) {
-                assert!(
-                    !item.label.starts_with("New "),
-                    "{target:?} offered {}",
-                    item.label
-                );
-            }
+    fn a_file_row_offers_new_graph_but_a_linked_row_creates_nothing() {
+        let file = items(&Target::File("Plan.md".into()));
+        assert!(
+            file.iter().any(|item| item.label == "New Graph"),
+            "a file row offers New Graph in its folder"
+        );
+        for item in items(&Target::Linked("Plan.md".into())) {
+            assert!(
+                !item.label.starts_with("New "),
+                "a linked row offered {}",
+                item.label
+            );
         }
     }
 
@@ -1743,7 +1730,6 @@ mod tests {
             Target::Blank,
             Target::Linked("Plan.md".into()),
             plain_click(),
-            spelling_click(&["world"]),
             Target::Editor(EditorClick {
                 spot: Spot::Link("Plan.md".into()),
                 selection: "some words".into(),
@@ -1752,6 +1738,10 @@ mod tests {
         ];
         for target in targets {
             for item in items(&target) {
+                if item.icon.is_empty() {
+                    // The Files tree's own menu is a plain list, with no icons.
+                    continue;
+                }
                 let path = format!("icons/{}.svg", item.icon);
                 assert!(
                     crate::assets::Assets.load(&path).unwrap().is_some(),

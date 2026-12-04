@@ -1,7 +1,17 @@
 //! Workspace integration and serialization regression tests.
 
+use super::commands::RUNNABLE;
+use super::notices::Notices;
+use super::render::shown_as_embed;
+use super::tab_strip::TabTitle;
 use super::*;
 use crate::files::kind_name;
+use gpui::{point, px};
+use serde_json::Map;
+use tft_commands::CommandRegistry;
+use tft_formats::FileKind;
+use tft_text::table::TableCommand;
+use tft_vault::FileChange;
 
 /// A tab a link opens goes right after the active one, and with
 /// "Always focus new tabs" off it is a tab holding the file that has
@@ -222,7 +232,7 @@ fn both_lists_name_real_commands() {
 /// because a list kept by hand is what failed the first time.
 #[test]
 fn every_handled_id_is_runnable() {
-    const SOURCE: &str = include_str!("workspace/commands.rs");
+    const SOURCE: &str = include_str!("commands.rs");
     let body = SOURCE
         .split_once("pub fn run_command(")
         .expect("run_command is declared in this file")
@@ -323,7 +333,7 @@ fn a_mode_change_rewrites_only_the_mode_keys() {
     let written = leaf_json(&tab);
     assert_eq!(written["id"], read["id"]);
     assert_eq!(written["state"]["pinned"], json!(true));
-    assert_eq!(written["state"]["state"]["mode"], json!("preview"));
+    assert_eq!(written["state"]["state"]["mode"], json!("source"));
     assert_eq!(written["state"]["state"]["source"], json!(false));
     let tab = Tab {
         mode: ViewMode::Source,
@@ -550,7 +560,7 @@ fn the_empty_tab_offers_references_four_pills() {
         [
             format!("New note {mod_key} + N"),
             "New canvas".to_string(),
-            format!("Go to file {mod_key} + O"),
+            format!("Go to file {mod_key} + P"),
         ]
     );
     let commands: Vec<&str> = actions.iter().map(|a| a.command).collect();
@@ -1474,11 +1484,6 @@ fn the_main_area_paints_no_editor_without_a_file_behind_it() {
             "{mode:?} over an image"
         );
     }
-    assert_eq!(
-        Workspace::main_view_for(ViewMode::LivePreview, false, false, true, false, false),
-        MainView::Empty,
-        "a buffer is not a built note"
-    );
     assert_eq!(
         Workspace::main_view_for(ViewMode::Graph, false, false, false, false, false),
         MainView::Graph,

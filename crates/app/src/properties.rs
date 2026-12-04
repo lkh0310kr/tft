@@ -1124,7 +1124,7 @@ mod tests {
 
     /// The ranges `tft_markdown::extract_frontmatter` would report for a
     /// note that starts with a properties block.
-    fn block_ranges(text: &str) -> (std::ops::Range<usize>, std::ops::Range<usize>) {
+    fn block_ranges(text: &str) -> (Range<usize>, Range<usize>) {
         let close = text.find("\n---\n").expect("closing fence");
         (4..close + 1, 0..close + 5)
     }

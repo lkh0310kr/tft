@@ -415,18 +415,10 @@ mod tests {
         let mut terminal = TerminalState::new(80, 24, event_proxy);
 
         terminal.process_bytes(b"\x1b[>1u");
-        assert!(
-            terminal
-                .mode()
-                .contains(alacritty_terminal::term::TermMode::DISAMBIGUATE_ESC_CODES)
-        );
+        assert!(terminal.mode().contains(TermMode::DISAMBIGUATE_ESC_CODES));
 
         terminal.process_bytes(b"\x1b[>0u");
-        assert!(
-            !terminal
-                .mode()
-                .contains(alacritty_terminal::term::TermMode::DISAMBIGUATE_ESC_CODES)
-        );
+        assert!(!terminal.mode().contains(TermMode::DISAMBIGUATE_ESC_CODES));
     }
 
     #[test]
