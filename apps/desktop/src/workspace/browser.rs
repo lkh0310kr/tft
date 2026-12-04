@@ -30,23 +30,6 @@ pub(super) fn set_browser_url(tab: &mut Tab, url: &str) {
     tab.view_state = Some(Value::Object(state));
 }
 
-pub(super) fn browser_id(tab: &Tab) -> Option<u64> {
-    tab.view_state
-        .as_ref()
-        .and_then(|state| state.get("browser"))
-        .and_then(Value::as_u64)
-}
-
-pub(super) fn set_browser_id(tab: &mut Tab, id: u64) {
-    let mut state = tab
-        .view_state
-        .take()
-        .and_then(|value| value.as_object().cloned())
-        .unwrap_or_default();
-    state.insert("browser".into(), Value::from(id));
-    tab.view_state = Some(Value::Object(state));
-}
-
 pub(super) fn set_browser_state(tab: &mut Tab, url: &str, title: &str) {
     let mut state = tab
         .view_state
@@ -63,25 +46,26 @@ pub(super) fn set_browser_state(tab: &mut Tab, url: &str, title: &str) {
 }
 
 #[cfg(target_os = "macos")]
-pub(super) use macos::BrowserPaneState;
+pub(super) use macos::install;
 
 #[cfg(target_os = "macos")]
 mod macos {
     use gpui::{
-        div, prelude::*, App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement,
-        Render, Subscription, Window,
+        div, prelude::*, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
+        IntoElement, Render, Subscription, Window,
     };
     use tft_browser_cef::{BrowserEvent, BrowserView};
 
     use crate::pane::{
-        PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneRequest, PaneScope, PaneSpec,
+        PaneEvent, PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneRequest, PaneScope, PaneSpec,
     };
 
-    /// The stable registry entry for the one browser surface. The lifecycle
-    /// stays in `BrowserPaneState`; this entity only paints and focuses the
-    /// view that state currently holds.
+    /// The one Chromium surface. It owns the view, its subscription and the
+    /// workspace-tab selection; the registry instance only adapts it to the
+    /// pane contract.
     pub(crate) struct BrowserPane {
         view: Option<Entity<BrowserView>>,
+        subscription: Option<Subscription>,
         focus: FocusHandle,
     }
 
@@ -89,19 +73,63 @@ mod macos {
         fn new(cx: &mut Context<Self>) -> Self {
             Self {
                 view: None,
+                subscription: None,
                 focus: cx.focus_handle(),
             }
         }
 
-        fn set_view(&mut self, view: Option<Entity<BrowserView>>, cx: &mut Context<Self>) {
-            self.view = view;
+        fn show(&mut self, workspace_tab: u64, url: &str, cx: &mut Context<Self>) {
+            if let Some(view) = self.view.clone() {
+                view.update(cx, |view, cx| {
+                    view.select_workspace_tab(workspace_tab, url, cx)
+                });
+                return;
+            }
+            let view = cx.new(|cx| BrowserView::new(1, workspace_tab, url, cx));
+            let subscription =
+                cx.subscribe(&view, move |_, _, event: &BrowserEvent, cx| match event {
+                    BrowserEvent::StateChanged(state) => cx.emit(PaneEvent::TabState {
+                        tab: workspace_tab,
+                        url: state.url.clone(),
+                        title: state.title.clone(),
+                    }),
+                    BrowserEvent::OpenTab { url, foreground } => cx.emit(PaneEvent::OpenUrl {
+                        url: url.clone(),
+                        foreground: *foreground,
+                    }),
+                    BrowserEvent::OpenExternal { url } => {
+                        cx.emit(PaneEvent::OpenExternal(url.clone()))
+                    }
+                });
+            self.view = Some(view);
+            self.subscription = Some(subscription);
             cx.notify();
+        }
+
+        fn hide(&self, cx: &mut Context<Self>) {
+            if let Some(view) = self.view.clone() {
+                view.update(cx, |view, _| view.hide());
+            }
+        }
+
+        fn close_workspace_tab(&self, workspace_tab: u64, cx: &mut Context<Self>) {
+            if let Some(view) = self.view.clone() {
+                view.update(cx, |view, cx| view.close_workspace_tab(workspace_tab, cx));
+            }
+        }
+
+        fn retain_tabs(&self, keep: &std::collections::HashSet<u64>, cx: &mut Context<Self>) {
+            if let Some(view) = self.view.clone() {
+                view.update(cx, |view, cx| view.retain_tabs(keep, cx));
+            }
         }
 
         fn current_view(&self) -> Option<Entity<BrowserView>> {
             self.view.clone()
         }
     }
+
+    impl EventEmitter<PaneEvent> for BrowserPane {}
 
     impl Focusable for BrowserPane {
         fn focus_handle(&self, cx: &App) -> FocusHandle {
@@ -133,11 +161,22 @@ mod macos {
 
     pub(crate) struct BrowserPaneInstance {
         pane: Entity<BrowserPane>,
+        events: std::rc::Rc<std::cell::RefCell<Vec<PaneEvent>>>,
+        _subscription: Subscription,
     }
 
     impl BrowserPaneInstance {
-        pub(crate) fn new(pane: Entity<BrowserPane>) -> Self {
-            Self { pane }
+        pub(crate) fn new(pane: Entity<BrowserPane>, cx: &mut App) -> Self {
+            let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+            let queued = events.clone();
+            let subscription = cx.subscribe(&pane, move |_, event: &PaneEvent, _| {
+                queued.borrow_mut().push(event.clone());
+            });
+            Self {
+                pane,
+                events,
+                _subscription: subscription,
+            }
         }
     }
 
@@ -157,12 +196,35 @@ mod macos {
         fn describe(&self, cx: &App, _limit: usize) -> serde_json::Value {
             self.pane
                 .read(cx)
-                .view
+                .current_view()
                 .as_ref()
                 .map_or(serde_json::Value::Null, |view| view_state_json(view, cx))
         }
 
         fn refresh(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}
+
+        fn sync_tab(&mut self, tab: Option<&tft_app::Tab>, _host: &PaneHost<'_>, cx: &mut App) {
+            let Some(tab) = tab.filter(|tab| tab.mode == PaneKind::BROWSER) else {
+                self.pane.update(cx, |pane, cx| pane.hide(cx));
+                return;
+            };
+            let url = super::browser_url(tab);
+            let tab_id = tab.id;
+            self.pane.update(cx, |pane, cx| pane.show(tab_id, &url, cx));
+        }
+
+        fn close_tab(&mut self, tab_id: u64, cx: &mut App) {
+            self.pane
+                .update(cx, |pane, cx| pane.close_workspace_tab(tab_id, cx));
+        }
+
+        fn prune_tabs(&mut self, keep: &std::collections::HashSet<u64>, cx: &mut App) {
+            self.pane.update(cx, |pane, cx| pane.retain_tabs(keep, cx));
+        }
+
+        fn take_events(&mut self, _cx: &mut App) -> Vec<PaneEvent> {
+            std::mem::take(&mut *self.events.borrow_mut())
+        }
 
         fn command(
             &mut self,
@@ -297,131 +359,24 @@ mod macos {
         })
     }
 
-    pub(crate) struct BrowserPaneState {
-        pub(crate) view: Option<Entity<BrowserView>>,
-        pub(crate) subscription: Option<Subscription>,
-        pub(crate) next_id: u64,
-        pane: Entity<BrowserPane>,
-    }
-
-    impl BrowserPaneState {
-        pub(crate) fn new(cx: &mut Context<super::super::Workspace>) -> Self {
-            Self {
-                view: None,
-                subscription: None,
-                next_id: 0,
-                pane: cx.new(BrowserPane::new),
-            }
-        }
-
-        pub(crate) fn install(&self, panes: &mut PaneRegistry, _cx: &App) {
-            panes.register(
-                PaneKind::BROWSER,
-                PaneSpec::new(PaneScope::Singleton).missing("The browser is starting"),
-            );
-            panes.insert(Box::new(BrowserPaneInstance::new(self.pane.clone())));
-        }
-
-        pub(crate) fn view(&self) -> Option<Entity<BrowserView>> {
-            self.view.clone()
-        }
-
-        pub(crate) fn allocate_id(&mut self) -> u64 {
-            if self.next_id == 0 {
-                self.next_id = 1;
-            }
-            let id = self.next_id;
-            self.next_id += 1;
-            id
-        }
-
-        pub(crate) fn note_id(&mut self, id: u64) {
-            self.next_id = self.next_id.max(id + 1);
-        }
-
-        pub(crate) fn create(
-            &mut self,
-            workspace_tab: u64,
-            url: String,
-            cx: &mut Context<super::super::Workspace>,
-        ) -> FocusHandle {
-            let view = cx.new(|cx| BrowserView::new(1, workspace_tab, url, cx));
-            let subscription =
-                cx.subscribe(
-                    &view,
-                    move |this, _, event: &BrowserEvent, cx| match event {
-                        BrowserEvent::StateChanged(state) => {
-                            this.store_browser_state(workspace_tab, state.clone(), cx)
-                        }
-                        BrowserEvent::OpenTab { url, foreground } => {
-                            this.open_browser_url(url, *foreground, cx)
-                        }
-                        BrowserEvent::OpenExternal { url } => cx.open_url(url),
-                    },
-                );
-            let focus = view.read(cx).focus_handle(cx);
-            self.pane
-                .update(cx, |pane, cx| pane.set_view(Some(view.clone()), cx));
-            self.view = Some(view);
-            self.subscription = Some(subscription);
-            focus
-        }
-
-        pub(crate) fn select(
-            &self,
-            workspace_tab: u64,
-            url: &str,
-            cx: &mut Context<super::super::Workspace>,
-        ) {
-            let Some(view) = self.view.clone() else {
-                return;
-            };
-            view.update(cx, |view, cx| {
-                view.select_workspace_tab(workspace_tab, url, cx)
-            });
-        }
-
-        pub(crate) fn close(&self, workspace_tab: u64, cx: &mut Context<super::super::Workspace>) {
-            let Some(view) = self.view.clone() else {
-                return;
-            };
-            view.update(cx, |view, cx| view.close_workspace_tab(workspace_tab, cx));
-        }
-
-        pub(crate) fn hide(&self, cx: &mut Context<super::super::Workspace>) {
-            if let Some(view) = self.view.clone() {
-                view.update(cx, |view, _| view.hide());
-            }
-        }
+    /// Creates the one browser surface and registers it.
+    pub(crate) fn install(panes: &mut PaneRegistry, cx: &mut App) {
+        let pane = cx.new(BrowserPane::new);
+        panes.register(
+            PaneKind::BROWSER,
+            PaneSpec::new(PaneScope::Singleton).missing("The browser is starting"),
+        );
+        panes.insert(Box::new(BrowserPaneInstance::new(pane, cx)));
     }
 }
 
 #[cfg(not(target_os = "macos"))]
-#[derive(Default)]
-pub(super) struct BrowserPaneState {
-    next_id: u64,
-}
-
-#[cfg(not(target_os = "macos"))]
-impl BrowserPaneState {
-    pub(crate) fn new(_cx: &mut gpui::Context<super::Workspace>) -> Self {
-        Self::default()
-    }
-
-    pub(crate) fn register(&self, _panes: &mut crate::pane::PaneRegistry, _cx: &gpui::App) {}
-
-    pub(crate) fn allocate_id(&mut self) -> u64 {
-        if self.next_id == 0 {
-            self.next_id = 1;
-        }
-        let id = self.next_id;
-        self.next_id += 1;
-        id
-    }
-
-    pub(crate) fn note_id(&mut self, id: u64) {
-        self.next_id = self.next_id.max(id + 1);
-    }
+pub(super) fn install(panes: &mut crate::pane::PaneRegistry, _cx: &mut gpui::App) {
+    panes.register(
+        super::PaneKind::BROWSER,
+        crate::pane::PaneSpec::new(crate::pane::PaneScope::Singleton)
+            .missing("The browser is starting"),
+    );
 }
 
 impl super::Workspace {
@@ -431,10 +386,7 @@ impl super::Workspace {
         self.flush_save(cx);
         self.stash_active_tab(cx);
         let mut tab = Tab::empty(super::PaneKind::BROWSER);
-        let start = start_url();
-        let id = self.browser.allocate_id();
-        set_browser_id(&mut tab, id);
-        set_browser_url(&mut tab, &start);
+        set_browser_url(&mut tab, &start_url());
         let index = tft_app::place_new_tab(
             &mut self.active_group_state.tabs,
             self.active_group_state.active_tab,
@@ -450,8 +402,6 @@ impl super::Workspace {
     pub fn open_browser_url(&mut self, url: &str, foreground: bool, cx: &mut gpui::Context<Self>) {
         self.stash_active_tab(cx);
         let mut tab = Tab::empty(super::PaneKind::BROWSER);
-        let id = self.browser.allocate_id();
-        set_browser_id(&mut tab, id);
         set_browser_url(&mut tab, url);
         let index = tft_app::place_new_tab(
             &mut self.active_group_state.tabs,
@@ -494,7 +444,6 @@ impl super::Workspace {
 
     /// Whether a group other than the one being loaded has a browser tab on
     /// its active tab. That group paints the shared Chromium surface.
-    #[cfg(target_os = "macos")]
     fn another_group_shows_browser(&self) -> bool {
         let current = self.active_group_id();
         self.groups.iter().any(|group| {
@@ -507,93 +456,66 @@ impl super::Workspace {
         })
     }
 
-    #[cfg(target_os = "macos")]
     pub(super) fn ensure_browser_for_active(&mut self, cx: &mut gpui::Context<Self>) {
         let index = self.active_group_state.active_tab;
-        let Some((url, id)) = self
+        let tab = self
             .active_group_state
             .tabs
             .get(index)
             .filter(|tab| tab.mode == super::PaneKind::BROWSER)
-            .map(|tab| (browser_url(tab), browser_id(tab)))
-        else {
+            .cloned();
+        if tab.is_none() {
             // The Chromium surface is shared. A split group can still show a
             // browser tab while the focused group shows a note; hiding here
             // would blank that pane (and does so while restoring a layout
             // whose active leaf is the note side).
-            if !self.another_group_shows_browser() {
-                self.browser.hide(cx);
+            if self.another_group_shows_browser() {
+                return;
             }
-            return;
-        };
-        let id = match id {
-            Some(id) => {
-                self.browser.note_id(id);
-                id
-            }
-            None => {
-                let id = self.browser.allocate_id();
-                if let Some(tab) = self.active_group_state.tabs.get_mut(index) {
-                    set_browser_id(tab, id);
-                }
-                id
-            }
-        };
-        if self.browser.view().is_none() {
-            self.browser.create(id, url, cx);
-        } else {
-            self.browser.select(id, &url, cx);
         }
+        let host = crate::pane::PaneHost {
+            vault: None,
+            requests: None,
+        };
+        self.panes
+            .sync_tab(super::PaneKind::BROWSER, tab.as_ref(), &host, cx);
     }
 
-    #[cfg(not(target_os = "macos"))]
-    pub(super) fn ensure_browser_for_active(&mut self, _cx: &mut gpui::Context<Self>) {}
-
-    #[cfg(target_os = "macos")]
-    fn store_browser_state(
+    /// A browser tab asked for its URL/title to be stored.
+    pub(super) fn store_browser_state(
         &mut self,
         workspace_tab: u64,
-        state: tft_browser::BrowserState,
+        url: &str,
+        title: &str,
         cx: &mut gpui::Context<Self>,
     ) {
         let Some(tab) = self
             .active_group_state
             .tabs
             .iter_mut()
-            .find(|tab| browser_id(tab) == Some(workspace_tab))
+            .find(|tab| tab.id == workspace_tab)
         else {
             return;
         };
         if tab.mode != super::PaneKind::BROWSER {
             return;
         }
-        set_browser_state(tab, &state.url, &state.title);
+        set_browser_state(tab, url, title);
         cx.notify();
     }
 
     pub(super) fn close_browser_for_tab(&mut self, id: u64, cx: &mut gpui::Context<Self>) {
-        #[cfg(target_os = "macos")]
-        self.browser.close(id, cx);
-        #[cfg(not(target_os = "macos"))]
-        let _ = (id, cx);
+        self.panes.close_tab(super::PaneKind::BROWSER, id, cx);
     }
 
     pub(super) fn prune_browser_tabs(&mut self, cx: &mut gpui::Context<Self>) {
-        #[cfg(target_os = "macos")]
-        {
-            use std::collections::HashSet;
-            let keep: HashSet<u64> = self
-                .active_group_state
-                .tabs
-                .iter()
-                .filter(|tab| tab.mode == super::PaneKind::BROWSER)
-                .filter_map(browser_id)
-                .collect();
-            if let Some(view) = self.browser.view() {
-                view.update(cx, |view, cx| view.retain_tabs(&keep, cx));
-            }
-        }
-        #[cfg(not(target_os = "macos"))]
-        let _ = cx;
+        let keep: std::collections::HashSet<u64> = self
+            .active_group_state
+            .tabs
+            .iter()
+            .filter(|tab| tab.mode == super::PaneKind::BROWSER)
+            .map(|tab| tab.id)
+            .collect();
+        self.panes.prune_tabs(super::PaneKind::BROWSER, &keep, cx);
     }
 }

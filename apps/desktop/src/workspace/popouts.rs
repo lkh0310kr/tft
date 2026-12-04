@@ -378,10 +378,7 @@ impl Workspace {
     pub(super) fn open_in_new_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.flush_save(cx);
         self.stash_active_group(cx);
-        let mut tab = self.active_group_state.copy_of_active_tab();
-        if tab.mode == PaneKind::TERMINAL {
-            tab.view_state = Some(self.terminal.new_view_state());
-        }
+        let tab = self.active_group_state.copy_of_active_tab();
         self.open_group_in_new_window(vec![tab], 0, window, cx);
     }
 

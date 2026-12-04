@@ -419,6 +419,11 @@ impl Workspace {
                 cx.notify();
             }
             PaneEvent::Report(message) => self.report(message.clone(), cx),
+            PaneEvent::TabState { tab, url, title } => {
+                self.store_browser_state(*tab, url, title, cx)
+            }
+            PaneEvent::OpenUrl { url, foreground } => self.open_browser_url(url, *foreground, cx),
+            PaneEvent::OpenExternal(url) => cx.open_url(url),
             _ => {}
         }
     }

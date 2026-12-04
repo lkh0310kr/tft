@@ -176,8 +176,14 @@ impl Workspace {
                 "canvas-editor"
             }
             "terminal" => {
-                if let Some(session) = self.active_terminal_session() {
-                    session.write(text, window, cx);
+                let tab_id = self
+                    .active_group_state
+                    .tabs
+                    .get(self.active_group_state.active_tab)
+                    .map(|tab| tab.id);
+                if let Some(tab_id) = tab_id {
+                    self.panes
+                        .type_input(PaneKind::TERMINAL, tab_id, text, window, cx);
                 }
                 "terminal"
             }

@@ -1,13 +1,9 @@
 //! The terminal pane: spawning the shell, painting its view, and the tab that holds it.
 
-use std::collections::HashMap;
-
-use gpui::{px, App, Context, Edges, Entity, EntityId, FocusHandle, Hsla, Subscription, Window};
+use gpui::{px, App, Context, Edges, FocusHandle, Hsla, Subscription, Window};
 use serde_json::{json, Value};
 use tft_app::{place_new_tab, Tab};
-use tft_terminal::{
-    ColorPalette, TerminalConfig, TerminalLink, TerminalSession, TerminalTitle, TerminalView,
-};
+use tft_terminal::{ColorPalette, TerminalConfig, TerminalLink, TerminalSession, TerminalTitle};
 
 use super::Workspace;
 use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneScope, PaneSpec};
@@ -19,77 +15,6 @@ pub(super) fn install(panes: &mut PaneRegistry) {
         PaneKind::TERMINAL,
         PaneSpec::new(PaneScope::PerTab).missing("The terminal is not running"),
     );
-}
-
-/// Every terminal tab's shell, keyed by the id stored in the tab's
-/// `viewState`. Tabs own their sessions: a new terminal tab starts a new
-/// shell, and closing it ends that shell.
-pub(super) struct TerminalPaneState {
-    sessions: HashMap<u64, TerminalSession>,
-    next_id: u64,
-    /// Keeps each session's title and link subscriptions alive; removing
-    /// the session ends them with it.
-    subscriptions: HashMap<u64, Vec<Subscription>>,
-}
-
-impl Default for TerminalPaneState {
-    fn default() -> Self {
-        TerminalPaneState {
-            sessions: HashMap::new(),
-            next_id: 1,
-            subscriptions: HashMap::new(),
-        }
-    }
-}
-
-impl TerminalPaneState {
-    fn allocate(&mut self) -> u64 {
-        let id = self.next_id;
-        self.next_id += 1;
-        id
-    }
-
-    fn session(&self, id: u64) -> Option<&TerminalSession> {
-        self.sessions.get(&id)
-    }
-
-    /// A fresh session id for a terminal tab copied into a split or popout.
-    pub(super) fn new_view_state(&mut self) -> Value {
-        let id = self.allocate();
-        json!({ "terminal": id })
-    }
-
-    fn close(&mut self, id: u64) {
-        // Dropping the session kills its shell; its subscriptions end with
-        // the view they point at.
-        self.sessions.remove(&id);
-        self.subscriptions.remove(&id);
-    }
-
-    /// Ends every shell and forgets every subscription; a vault switch starts
-    /// from no terminals.
-    pub(super) fn close_all(&mut self) {
-        self.sessions.clear();
-        self.subscriptions.clear();
-    }
-}
-
-/// The session id a terminal tab carries in its `viewState`.
-pub(super) fn terminal_id(tab: &Tab) -> Option<u64> {
-    tab.view_state
-        .as_ref()
-        .and_then(|value| value.get("terminal"))
-        .and_then(Value::as_u64)
-}
-
-fn set_terminal_id(tab: &mut Tab, id: u64) {
-    let mut state = tab
-        .view_state
-        .take()
-        .and_then(|value| value.as_object().cloned())
-        .unwrap_or_default();
-    state.insert("terminal".into(), json!(id));
-    tab.view_state = Some(Value::Object(state));
 }
 
 fn set_tab_title(tab: &mut Tab, title: &str) {
@@ -153,17 +78,15 @@ impl Workspace {
     /// terminal tabs keep their sessions; invoke this again for another one.
     pub fn open_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.reset_preview(cx);
-        let id = self.terminal.allocate();
         self.flush_save(cx);
         self.stash_active_tab(cx);
-        let mut tab = Tab::empty(PaneKind::TERMINAL);
-        set_terminal_id(&mut tab, id);
+        let tab = Tab::empty(PaneKind::TERMINAL);
         self.active_group_state.active_tab = place_new_tab(
             &mut self.active_group_state.tabs,
             self.active_group_state.active_tab,
             tab,
         );
-        // `load_tab` starts the shell for the id the tab carries.
+        // `load_tab` starts the shell for the tab.
         self.load_tab(cx);
         self.focus_main(window, cx);
         cx.notify();
@@ -214,11 +137,6 @@ impl Workspace {
             .and_then(|value| value.get("title"))
             .and_then(Value::as_str)
             .map(str::to_string)
-            .or_else(|| {
-                terminal_id(tab)
-                    .and_then(|id| self.terminal.session(id))
-                    .and_then(|session| session.title())
-            })
             .unwrap_or_else(|| "Terminal".to_string());
         self.open_prompt(
             super::PendingOp::RenameTerminal,
@@ -244,13 +162,11 @@ impl Workspace {
         else {
             return;
         };
-        let Some(id) = terminal_id(tab) else {
-            return;
-        };
+        let tab_id = tab.id;
         let locked = !title.is_empty();
         let apply = |tabs: &mut Vec<Tab>| {
             for tab in tabs.iter_mut() {
-                if terminal_id(tab) == Some(id) {
+                if tab.id == tab_id && tab.mode == PaneKind::TERMINAL {
                     set_tab_title(tab, title);
                     set_tab_title_locked(tab, locked);
                 }
@@ -266,40 +182,24 @@ impl Workspace {
     /// Starts the active terminal tab's shell when it has none, or when the
     /// last one exited.
     pub(super) fn ensure_terminal_for_active(&mut self, cx: &mut Context<Self>) {
-        let Some(tab) = self
+        let Some(tab_id) = self
             .active_group_state
             .tabs
             .get(self.active_group_state.active_tab)
+            .filter(|tab| tab.mode == PaneKind::TERMINAL)
+            .map(|tab| tab.id)
         else {
             return;
         };
-        let tab_id = tab.id;
-        let terminal_id = match terminal_id(tab) {
-            Some(id) => id,
-            None => {
-                let id = self.terminal.allocate();
-                set_terminal_id(
-                    &mut self.active_group_state.tabs[self.active_group_state.active_tab],
-                    id,
-                );
-                id
-            }
-        };
-        self.ensure_terminal(terminal_id, tab_id, cx);
+        self.ensure_terminal(tab_id, cx);
     }
 
-    /// Starts the shell for `id`. The registry keys its view by the workspace
-    /// tab, the same key every per-tab pane uses.
-    pub(super) fn ensure_terminal(&mut self, id: u64, tab_id: u64, cx: &mut Context<Self>) {
-        if self
-            .terminal
-            .session(id)
-            .is_some_and(|session| !session.has_exited())
-        {
+    /// Starts the shell for `tab_id`. The pane instance owns the session, so
+    /// dropping the instance is what ends the shell.
+    pub(super) fn ensure_terminal(&mut self, tab_id: u64, cx: &mut Context<Self>) {
+        if self.panes.is_alive(PaneKind::TERMINAL, tab_id, cx) {
             return;
         }
-        // Dropping an exited session kills its child and closes the PTY.
-        self.terminal.close(id);
         self.panes.remove_tab(PaneKind::TERMINAL, tab_id);
         let theme = cx.global::<Theme>().clone();
         let config = terminal_config(&theme);
@@ -310,53 +210,38 @@ impl Workspace {
         match TerminalSession::spawn(&cwd, None, config, cx) {
             Ok(session) => {
                 let view = session.view().clone();
-                self.panes
-                    .insert_tab(tab_id, Box::new(TerminalInstance::new(view.clone())));
-                self.terminal.sessions.insert(id, session);
-                let subscription = cx.subscribe(&view, |this, view, event: &TerminalTitle, cx| {
-                    this.apply_terminal_title(view.entity_id(), &event.0, cx);
-                });
+                let subscription =
+                    cx.subscribe(&view, move |this, _, event: &TerminalTitle, cx| {
+                        this.apply_terminal_title(tab_id, &event.0, cx);
+                    });
                 let link_subscription = cx.subscribe(&view, |this, _, event: &TerminalLink, cx| {
                     this.open_terminal_link(event.target.clone(), event.cwd.clone(), cx);
                 });
-                self.terminal
-                    .subscriptions
-                    .entry(id)
-                    .or_default()
-                    .extend([subscription, link_subscription]);
+                self.panes.insert_tab(
+                    tab_id,
+                    Box::new(TerminalInstance::new(
+                        session,
+                        vec![subscription, link_subscription],
+                    )),
+                );
             }
             Err(err) => self.report(format!("Could not open the terminal: {err}"), cx),
         }
     }
 
-    pub(super) fn active_terminal_session(&self) -> Option<&TerminalSession> {
-        let tab = self
-            .active_group_state
-            .tabs
-            .get(self.active_group_state.active_tab)?;
-        self.terminal.session(terminal_id(tab)?)
-    }
-
     /// The theme's colours and monospace face as the terminal's config. Each
     /// session keeps its own grid size; only colours and the font change.
-    pub(super) fn refresh_terminal_theme(&self, cx: &mut App) {
-        let theme = cx.global::<Theme>().clone();
-        let colors = terminal_colors(&theme);
-        for session in self.terminal.sessions.values() {
-            let mut config = session.config(cx).clone();
-            config.font_family = theme.mono_font.to_string();
-            config.colors = colors.clone();
-            session.update_config(config, cx);
-        }
+    pub(super) fn refresh_terminal_theme(&mut self, cx: &mut App) {
+        self.panes.theme_changed(cx);
     }
 
-    /// Kills the shells of terminal tabs that are being closed.
+    /// Drops the shells of terminal tabs that are being closed.
     pub(super) fn close_terminal_tabs<'a>(&mut self, tabs: impl Iterator<Item = &'a Tab>) {
-        let ids: Vec<(u64, u64)> = tabs
-            .filter_map(|tab| Some((terminal_id(tab)?, tab.id)))
+        let ids: Vec<u64> = tabs
+            .filter(|tab| tab.mode == PaneKind::TERMINAL)
+            .map(|tab| tab.id)
             .collect();
-        for (id, tab_id) in ids {
-            self.terminal.close(id);
+        for tab_id in ids {
             self.panes.remove_tab(PaneKind::TERMINAL, tab_id);
         }
     }
@@ -465,24 +350,15 @@ impl Workspace {
 
     /// An OSC 0/2 title from a terminal: write it into every tab holding that
     /// session, so the strip, view header and window title all follow it.
-    fn apply_terminal_title(&mut self, view: EntityId, title: &str, cx: &mut Context<Self>) {
-        let Some(id) = self
-            .terminal
-            .sessions
-            .iter()
-            .find(|(_, session)| session.view().entity_id() == view)
-            .map(|(id, _)| *id)
-        else {
-            return;
-        };
+    fn apply_terminal_title(&mut self, tab_id: u64, title: &str, cx: &mut Context<Self>) {
         for tab in self.active_group_state.tabs.iter_mut() {
-            if terminal_id(tab) == Some(id) && !tab_title_locked(tab) {
+            if tab.id == tab_id && tab.mode == PaneKind::TERMINAL && !tab_title_locked(tab) {
                 set_tab_title(tab, title);
             }
         }
         for group in self.groups.iter_mut() {
             for tab in group.state.tabs.iter_mut() {
-                if terminal_id(tab) == Some(id) && !tab_title_locked(tab) {
+                if tab.id == tab_id && tab.mode == PaneKind::TERMINAL && !tab_title_locked(tab) {
                     set_tab_title(tab, title);
                 }
             }
@@ -554,12 +430,16 @@ fn terminal_config(theme: &Theme) -> TerminalConfig {
 }
 
 pub struct TerminalInstance {
-    view: Entity<TerminalView>,
+    session: TerminalSession,
+    _subscriptions: Vec<Subscription>,
 }
 
 impl TerminalInstance {
-    fn new(view: Entity<TerminalView>) -> Self {
-        Self { view }
+    fn new(session: TerminalSession, subscriptions: Vec<Subscription>) -> Self {
+        Self {
+            session,
+            _subscriptions: subscriptions,
+        }
     }
 }
 
@@ -569,12 +449,29 @@ impl PaneInstance for TerminalInstance {
     }
 
     fn view(&self) -> gpui::AnyView {
-        self.view.clone().into()
+        self.session.view().clone().into()
     }
 
     fn focus(&self, cx: &App) -> FocusHandle {
-        self.view.read(cx).focus_handle().clone()
+        self.session.view().read(cx).focus_handle().clone()
     }
 
     fn refresh(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}
+
+    fn alive(&self, _cx: &App) -> bool {
+        !self.session.has_exited()
+    }
+
+    fn type_input(&mut self, text: &str, window: &mut Window, cx: &mut App) -> bool {
+        self.session.write(text, window, cx);
+        true
+    }
+
+    fn theme_changed(&mut self, cx: &mut App) {
+        let theme = cx.global::<Theme>().clone();
+        let mut config = self.session.config(cx).clone();
+        config.font_family = theme.mono_font.to_string();
+        config.colors = terminal_colors(&theme);
+        self.session.update_config(config, cx);
+    }
 }

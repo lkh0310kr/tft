@@ -470,9 +470,7 @@ impl Workspace {
             self.close_terminal_tabs(std::iter::once(&tab));
         }
         if tab.mode == PaneKind::BROWSER {
-            if let Some(id) = super::browser::browser_id(&tab) {
-                self.close_browser_for_tab(id, cx);
-            }
+            self.close_browser_for_tab(tab.id, cx);
         }
         self.prune_browser_tabs(cx);
         self.remember_closed(ix, tab);
@@ -581,9 +579,7 @@ impl Workspace {
         for (_, tab) in &closed {
             self.panes.remove_tab(PaneKind::PREVIEW, tab.id);
             if tab.mode == PaneKind::BROWSER {
-                if let Some(id) = super::browser::browser_id(tab) {
-                    self.close_browser_for_tab(id, cx);
-                }
+                self.close_browser_for_tab(tab.id, cx);
             }
         }
         for (index, tab) in closed.into_iter().rev() {
@@ -761,13 +757,10 @@ impl Workspace {
         self.flush_save(cx);
         self.stash_active_group(cx);
         let from = self.active_group_id();
-        let mut tab = match path {
+        let tab = match path {
             None => self.active_group_state.copy_of_active_tab(),
             Some(path) => self.fresh_tab(path),
         };
-        if tab.mode == PaneKind::TERMINAL {
-            tab.view_state = Some(self.terminal.new_view_state());
-        }
         let id = self.new_group(tab.mode, window, cx);
         self.place_beside(from, id, direction, true);
         let Some(ix) = self.group_ix(id) else {

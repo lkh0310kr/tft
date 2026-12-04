@@ -37,6 +37,18 @@ pub enum PaneEvent {
     StateChanged,
     /// Something the user should see, in the shell's status surface.
     Report(String),
+    /// A tab-owned view's persisted URL/title changed.
+    TabState {
+        tab: u64,
+        url: String,
+        title: String,
+    },
+    /// A page asked for another browser tab.
+    OpenUrl {
+        url: String,
+        foreground: bool,
+    },
+    OpenExternal(String),
 }
 
 pub use tft_app::{PaneKind, PaneScope};
@@ -157,6 +169,22 @@ pub trait PaneInstance: 'static {
     fn rerun(&mut self, _cx: &mut App) {}
     /// Writes any dirty document now. The host calls this when a save is due.
     fn flush(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}
+    /// Makes the pane show `tab` (or hide when it has none for this pane).
+    fn sync_tab(&mut self, _tab: Option<&tft_app::Tab>, _host: &PaneHost<'_>, _cx: &mut App) {}
+    /// Drops the view state belonging to a closed workspace tab.
+    fn close_tab(&mut self, _tab_id: u64, _cx: &mut App) {}
+    /// Drops every per-tab view not named in `keep`.
+    fn prune_tabs(&mut self, _keep: &std::collections::HashSet<u64>, _cx: &mut App) {}
+    /// Whether a per-tab pane is still running (a terminal's shell, say).
+    fn alive(&self, _cx: &App) -> bool {
+        true
+    }
+    /// Sends typed text to the pane's own input.
+    fn type_input(&mut self, _text: &str, _window: &mut gpui::Window, _cx: &mut App) -> bool {
+        false
+    }
+    /// Re-reads the global theme.
+    fn theme_changed(&mut self, _cx: &mut App) {}
     fn query(&self, _cx: &App) -> String {
         String::new()
     }
@@ -415,6 +443,59 @@ impl PaneRegistry {
     pub fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App) {
         for pane in self.entries.values_mut() {
             pane.refresh(host, cx);
+        }
+    }
+
+    /// Points a singleton pane at the tab it shows, or hides it.
+    pub fn sync_tab(
+        &mut self,
+        kind: PaneKind,
+        tab: Option<&tft_app::Tab>,
+        host: &PaneHost<'_>,
+        cx: &mut App,
+    ) {
+        if let Some(pane) = self.singleton_mut(kind) {
+            pane.sync_tab(tab, host, cx);
+        }
+    }
+
+    pub fn is_alive(&self, kind: PaneKind, tab_id: u64, cx: &App) -> bool {
+        self.tab(kind, tab_id).is_some_and(|pane| pane.alive(cx))
+    }
+
+    pub fn type_input(
+        &mut self,
+        kind: PaneKind,
+        tab_id: u64,
+        text: &str,
+        window: &mut gpui::Window,
+        cx: &mut App,
+    ) -> bool {
+        self.entries
+            .get_mut(&PaneKey::Tab(kind, tab_id))
+            .is_some_and(|pane| pane.type_input(text, window, cx))
+    }
+
+    pub fn theme_changed(&mut self, cx: &mut App) {
+        for pane in self.entries.values_mut() {
+            pane.theme_changed(cx);
+        }
+    }
+
+    pub fn close_tab(&mut self, kind: PaneKind, tab_id: u64, cx: &mut App) {
+        if let Some(pane) = self.singleton_mut(kind) {
+            pane.close_tab(tab_id, cx);
+        }
+    }
+
+    pub fn prune_tabs(
+        &mut self,
+        kind: PaneKind,
+        keep: &std::collections::HashSet<u64>,
+        cx: &mut App,
+    ) {
+        if let Some(pane) = self.singleton_mut(kind) {
+            pane.prune_tabs(keep, cx);
         }
     }
 

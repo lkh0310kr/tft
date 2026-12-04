@@ -101,12 +101,10 @@ pub(super) use tab_strip::leaf_title;
 use tft_app::workspace::tab_display_name;
 mod settings_window;
 use settings_window::SettingsWindowState;
-mod terminal;
-use terminal::TerminalPaneState;
 mod browser;
-use browser::BrowserPaneState;
 mod subscriptions;
 mod tab_strip;
+mod terminal;
 mod uri_handler;
 mod vault_switcher;
 use vault_switcher::VaultSwitcherState;
@@ -182,10 +180,6 @@ pub struct Workspace {
     switcher: Entity<QuickSwitcher>,
     /// The command palette (`Mod+Shift+P`).
     command_palette: Entity<CommandPalette>,
-    /// The shell pane and its PTY session, spawned by `terminal:open`.
-    terminal: TerminalPaneState,
-    /// The Chromium surface shared by `browser:open` tabs.
-    browser: BrowserPaneState,
     chooser: Entity<Chooser>,
     /// Attachment import and download modal lifecycle.
     attachments: attachments::AttachmentState,
@@ -302,14 +296,13 @@ impl Workspace {
             }
             true
         });
-        let browser = BrowserPaneState::new(cx);
         let mut panes = PaneRegistry::default();
         crate::graph::install(&mut panes, cx);
         crate::search::install(&mut panes, cx);
         terminal::install(&mut panes);
         preview_view::install(&mut panes);
         document_panes::install(&mut panes);
-        browser.install(&mut panes, cx);
+        browser::install(&mut panes, cx);
         let mut ws = Workspace {
             focus: WorkspaceFocusState::new(cx.focus_handle()),
             theme_appearance: ThemeAppearanceState::new(true),
@@ -319,8 +312,6 @@ impl Workspace {
             files,
             switcher,
             command_palette,
-            terminal: TerminalPaneState::default(),
-            browser,
             chooser,
             attachments: attachments::AttachmentState::default(),
             render_requests: RenderRequests::default(),
