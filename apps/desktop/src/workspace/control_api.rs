@@ -247,7 +247,10 @@ impl Workspace {
         if let Some(object) = graph.as_object_mut() {
             object.insert(
                 "open".into(),
-                json!(matches!(self.active_group_state.mode, ViewMode::GRAPH)),
+                json!(matches!(
+                    self.active_group_state.mode,
+                    ViewMode::Pane(PaneKind::GRAPH)
+                )),
             );
         }
         // Page preview's popovers, first to last: each one's window, the

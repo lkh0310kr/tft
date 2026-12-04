@@ -182,11 +182,6 @@ enum MainView {
 }
 
 impl MainView {
-    const GRAPH: MainView = MainView::Pane(PaneKind::GRAPH);
-    const SEARCH: MainView = MainView::Pane(PaneKind::SEARCH);
-    const BROWSER: MainView = MainView::Pane(PaneKind::BROWSER);
-    const TERMINAL: MainView = MainView::Pane(PaneKind::TERMINAL);
-
     /// The name the socket's `focus` and `state` use for this view.
     fn as_str(self) -> &'static str {
         match self {

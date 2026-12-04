@@ -1,3 +1,4 @@
+use tft_app::PaneKind;
 use super::*;
 
 impl WebWorkspace {
@@ -23,7 +24,7 @@ impl WebWorkspace {
             .map(|tab| (tab.node, tab.path.clone(), tab.mode));
         if let Some((node, selected_path, mode)) = selected {
             if let (Some(node), Some(path)) = (node, selected_path.as_deref()) {
-                if mode != ViewMode::GRAPH && !self.has_text(node) {
+                if mode != ViewMode::Pane(PaneKind::GRAPH) && !self.has_text(node) {
                     self.request_note_text(node, path, cx);
                 }
             }
@@ -183,7 +184,7 @@ impl WebWorkspace {
         let path = path.unwrap_or_default();
         // A split can expose a tab that was never active, so its lazy body
         // has not been requested yet. Only Markdown has a text body.
-        if mode != ViewMode::GRAPH && !path.is_empty() {
+        if mode != ViewMode::Pane(PaneKind::GRAPH) && !path.is_empty() {
             if let Some(node) = node {
                 let is_markdown = matches!(
                     self.vault.node(node).map(|entry| &entry.kind),
@@ -340,7 +341,7 @@ impl WebWorkspace {
         let restorable = closed.path.is_some()
             || matches!(
                 closed.mode,
-                ViewMode::GRAPH | ViewMode::SEARCH | ViewMode::TERMINAL
+                ViewMode::Pane(PaneKind::GRAPH) | ViewMode::Pane(PaneKind::SEARCH) | ViewMode::Pane(PaneKind::TERMINAL)
             );
         // The tab's close button is a split pane's only close button: closing
         // its last tab closes the pane, as Desktop's does. The main area's sole
@@ -462,7 +463,7 @@ impl WebWorkspace {
             let restorable = tab.path.is_some()
                 || matches!(
                     tab.mode,
-                    ViewMode::GRAPH | ViewMode::SEARCH | ViewMode::TERMINAL
+                    ViewMode::Pane(PaneKind::GRAPH) | ViewMode::Pane(PaneKind::SEARCH) | ViewMode::Pane(PaneKind::TERMINAL)
                 );
             self.closed_tab_history.remember(index, tab, restorable);
         }

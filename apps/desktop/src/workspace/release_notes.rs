@@ -24,6 +24,7 @@ use gpui::{Context, Entity};
 use serde_json::json;
 use serde_json::Value;
 use std::cell::RefCell;
+use tft_app::PaneKind;
 use tft_app::{Tab, ViewMode};
 
 /// Dedicated reader entity and its currently loaded release version.
@@ -81,7 +82,8 @@ pub(super) fn leaf(version: &str) -> Value {
 /// The version a tab shows release notes for, or `None` when it is not a
 /// release-notes tab. A leaf without `currentVersion` shows this build's.
 pub(super) fn version_of(tab: &Tab) -> Option<String> {
-    if tab.path.is_some() || !tab.history.is_empty() || tab.mode == ViewMode::GRAPH {
+    if tab.path.is_some() || !tab.history.is_empty() || tab.mode == ViewMode::Pane(PaneKind::GRAPH)
+    {
         return None;
     }
     let state = tab.leaf.as_ref()?.get("state")?;

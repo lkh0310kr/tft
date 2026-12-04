@@ -16,6 +16,7 @@ use gpui::{
     Window,
 };
 use serde_json::Value;
+use tft_app::PaneKind;
 
 impl Workspace {
     pub(super) fn described_title(&self, window: &Window) -> SharedString {
@@ -379,7 +380,7 @@ impl Workspace {
         self.flush_save(cx);
         self.stash_active_group();
         let mut tab = self.active_group_state.copy_of_active_tab();
-        if tab.mode == ViewMode::TERMINAL {
+        if tab.mode == ViewMode::Pane(PaneKind::TERMINAL) {
             tab.view_state = Some(self.terminal.new_view_state());
         }
         self.open_group_in_new_window(vec![tab], 0, window, cx);

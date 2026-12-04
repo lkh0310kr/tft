@@ -1,3 +1,4 @@
+use tft_app::PaneKind;
 use super::*;
 
 impl WebWorkspace {
@@ -15,7 +16,7 @@ impl WebWorkspace {
         else {
             return;
         };
-        if mode != ViewMode::GRAPH {
+        if mode != ViewMode::Pane(PaneKind::GRAPH) {
             return;
         }
         if self.radial_tree_active.remove(&group_id) {

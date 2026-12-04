@@ -38,16 +38,7 @@ pub enum PaneEvent {
     Edited,
 }
 
-pub use tft_app::PaneKind;
-
-/// How many instances a pane has.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PaneScope {
-    /// One view shared by every tab, painted in one group at a time.
-    Singleton,
-    /// One view per tab.
-    PerTab,
-}
+pub use tft_app::{PaneKind, PaneScope};
 
 /// The part of a pane the workspace needs before it can render or focus it.
 pub trait PaneController: Render + Focusable + 'static {

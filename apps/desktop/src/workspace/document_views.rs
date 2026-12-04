@@ -7,6 +7,7 @@ use gpui::{ClipboardItem, Context};
 use std::sync::Arc;
 use std::time::Instant;
 use tft_app::HistoryEntry;
+use tft_app::PaneKind;
 use tft_formats::FileKind;
 use tft_markdown::Subpath;
 
@@ -182,7 +183,7 @@ impl Workspace {
                         )
                     });
                     self.release_buffer(cx);
-                    self.active_group_state.mode = ViewMode::GRAPH;
+                    self.active_group_state.mode = ViewMode::Pane(PaneKind::GRAPH);
                     if let Some(graph) = self.graph_pane() {
                         graph.update(cx, |g, cx| g.open_document(path.to_string(), &text, cx));
                     }

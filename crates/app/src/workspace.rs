@@ -17,6 +17,15 @@ pub enum FileOperationRequest {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PaneKind(&'static str);
 
+/// How many instances a pane has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaneScope {
+    /// One view shared by every tab, painted in one group at a time.
+    Singleton,
+    /// One view per tab.
+    PerTab,
+}
+
 impl PaneKind {
     pub const GRAPH: PaneKind = PaneKind("graph");
     pub const SEARCH: PaneKind = PaneKind("search");
@@ -45,13 +54,6 @@ pub enum ViewMode {
     LivePreview,
     Source,
     Pane(PaneKind),
-}
-
-impl ViewMode {
-    pub const GRAPH: ViewMode = ViewMode::Pane(PaneKind::GRAPH);
-    pub const SEARCH: ViewMode = ViewMode::Pane(PaneKind::SEARCH);
-    pub const TERMINAL: ViewMode = ViewMode::Pane(PaneKind::TERMINAL);
-    pub const BROWSER: ViewMode = ViewMode::Pane(PaneKind::BROWSER);
 }
 
 /// Pane limit used by workspace split controls and command availability.
@@ -134,10 +136,10 @@ pub fn tab_display_name(file_name: &str) -> &str {
 pub fn workspace_leaf_title(path: Option<&str>, mode: ViewMode) -> String {
     match (path, mode) {
         (Some(path), _) => tab_display_name(path.rsplit('/').next().unwrap_or(path)).to_owned(),
-        (None, ViewMode::GRAPH) => "Graph view".to_owned(),
-        (None, ViewMode::SEARCH) => "Search".to_owned(),
-        (None, ViewMode::TERMINAL) => "Terminal".to_owned(),
-        (None, ViewMode::BROWSER) => "Browser".to_owned(),
+        (None, ViewMode::Pane(PaneKind::GRAPH)) => "Graph view".to_owned(),
+        (None, ViewMode::Pane(PaneKind::SEARCH)) => "Search".to_owned(),
+        (None, ViewMode::Pane(PaneKind::TERMINAL)) => "Terminal".to_owned(),
+        (None, ViewMode::Pane(PaneKind::BROWSER)) => "Browser".to_owned(),
         (None, ViewMode::Pane(kind)) => kind.as_str().to_owned(),
         (None, _) => "New tab".to_owned(),
     }
@@ -178,7 +180,10 @@ pub fn linked_note_opens_new_tab(
     explicitly_new_tab: bool,
 ) -> bool {
     explicitly_new_tab
-        || matches!(mode, ViewMode::TERMINAL | ViewMode::BROWSER)
+        || matches!(
+            mode,
+            ViewMode::Pane(PaneKind::TERMINAL) | ViewMode::Pane(PaneKind::BROWSER)
+        )
         || (active_tab_pinned && active_path != Some(target_path))
 }
 
@@ -190,7 +195,7 @@ pub fn document_history_state(
     mode_before_graph: Option<ViewMode>,
     selection_start: usize,
 ) -> (ViewMode, usize) {
-    let document_mode = if mode == ViewMode::GRAPH {
+    let document_mode = if mode == ViewMode::Pane(PaneKind::GRAPH) {
         mode_before_graph.unwrap_or(ViewMode::default_editing())
     } else {
         mode
@@ -439,10 +444,10 @@ impl Tab {
     }
 
     pub fn default_title(&self) -> String {
-        if self.mode == ViewMode::SEARCH {
+        if self.mode == ViewMode::Pane(PaneKind::SEARCH) {
             return "Search".to_string();
         }
-        if self.mode == ViewMode::BROWSER {
+        if self.mode == ViewMode::Pane(PaneKind::BROWSER) {
             return self
                 .view_state
                 .as_ref()

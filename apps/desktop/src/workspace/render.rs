@@ -61,7 +61,7 @@ impl Workspace {
     pub fn leaf_status_items(&self, cx: &App) -> Vec<String> {
         if matches!(
             self.active_group_state.mode,
-            ViewMode::SEARCH | ViewMode::TERMINAL
+            ViewMode::Pane(PaneKind::SEARCH) | ViewMode::Pane(PaneKind::TERMINAL)
         ) {
             return Vec::new();
         }
@@ -182,7 +182,7 @@ impl Workspace {
         pdf: bool,
     ) -> MainView {
         match mode {
-            ViewMode::TERMINAL => MainView::TERMINAL,
+            ViewMode::Pane(PaneKind::TERMINAL) => MainView::Pane(PaneKind::TERMINAL),
             ViewMode::Pane(kind) => MainView::Pane(kind),
             _ if canvas => MainView::Canvas,
             _ if pdf => MainView::Pdf,
@@ -369,7 +369,10 @@ impl Workspace {
             // and Browser's tab title + toolbar already identify the view; a
             // document header there just takes vertical space.
             .when(
-                !matches!(view.mode, ViewMode::SEARCH | ViewMode::BROWSER),
+                !matches!(
+                    view.mode,
+                    ViewMode::Pane(PaneKind::SEARCH) | ViewMode::Pane(PaneKind::BROWSER)
+                ),
                 |d| d.child(self.render_header(&view, theme, cx)),
             )
             .child(

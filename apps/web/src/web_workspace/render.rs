@@ -1,3 +1,4 @@
+use tft_app::PaneKind;
 use super::*;
 
 impl Render for WebWorkspace {
@@ -1830,14 +1831,14 @@ impl Render for WebWorkspace {
                                     tft_app::ui::workspace_view_header_tools(
                                             "web-document-header-tools",
                                         )
-                                        .when(active_mode != ViewMode::TERMINAL, |tools| {
+                                        .when(active_mode != ViewMode::Pane(PaneKind::TERMINAL), |tools| {
                                             tools
                                                 .child(
                                                     tft_app::ui::workspace_graph_engine_button(
                                                         "web-radial-tree",
                                                         "web-radial-tree",
                                                         true,
-                                                        active_mode == ViewMode::GRAPH
+                                                        active_mode == ViewMode::Pane(PaneKind::GRAPH)
                                                             && radial_tree_active,
                                                         &theme,
                                                     )

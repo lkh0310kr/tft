@@ -70,11 +70,13 @@ impl Workspace {
             .unwrap_or_else(|| self.focus.handle.clone());
         let unpainted =
             |view: MainView, handle: &FocusHandle| painted != view && handle.is_focused(window);
-        if painted != MainView::TERMINAL && self.panes.any_tab_focus(PaneKind::TERMINAL, window) {
+        if painted != MainView::Pane(PaneKind::TERMINAL)
+            && self.panes.any_tab_focus(PaneKind::TERMINAL, window)
+        {
             return true;
         }
         if let Some(handle) = self.panes.focus(PaneKind::BROWSER) {
-            if unpainted(MainView::BROWSER, &handle) {
+            if unpainted(MainView::Pane(PaneKind::BROWSER), &handle) {
                 return true;
             }
         }
@@ -82,11 +84,11 @@ impl Workspace {
             MainView::Editor,
             self.active_editor().read(cx).focus_handle_ref(),
         ) || unpainted(MainView::Reading, &self.active_reading().focus_handle(cx))
-            || unpainted(MainView::GRAPH, &graph_focus)
-            || unpainted(MainView::SEARCH, &search_focus)
+            || unpainted(MainView::Pane(PaneKind::GRAPH), &graph_focus)
+            || unpainted(MainView::Pane(PaneKind::SEARCH), &search_focus)
             || self
                 .terminal_focus(cx)
-                .is_some_and(|handle| unpainted(MainView::TERMINAL, &handle))
+                .is_some_and(|handle| unpainted(MainView::Pane(PaneKind::TERMINAL), &handle))
             || unpainted(MainView::Canvas, &self.active_canvas().focus_handle(cx))
             || unpainted(MainView::Pdf, &self.active_pdf().focus_handle(cx))
             || unpainted(
@@ -364,10 +366,10 @@ impl Workspace {
             "workspace" => return Ok(None),
             "editor" => MainView::Editor,
             "reading" => MainView::Reading,
-            "graph" => MainView::GRAPH,
-            "search" => MainView::SEARCH,
-            "terminal" => MainView::TERMINAL,
-            "browser" => MainView::BROWSER,
+            "graph" => MainView::Pane(PaneKind::GRAPH),
+            "search" => MainView::Pane(PaneKind::SEARCH),
+            "terminal" => MainView::Pane(PaneKind::TERMINAL),
+            "browser" => MainView::Pane(PaneKind::BROWSER),
             "canvas" => MainView::Canvas,
             "pdf" => MainView::Pdf,
             "release-notes" => MainView::ReleaseNotes,

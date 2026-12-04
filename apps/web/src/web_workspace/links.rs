@@ -1,3 +1,4 @@
+use tft_app::PaneKind;
 use super::*;
 
 impl WebWorkspace {
@@ -32,7 +33,7 @@ impl WebWorkspace {
                 active_tab
                     .as_ref()
                     .map(|tab| tab.0)
-                    .filter(|mode| *mode != ViewMode::GRAPH),
+                    .filter(|mode| *mode != ViewMode::Pane(PaneKind::GRAPH)),
             );
             self.stash_group_view_state(group_id, cx);
             self.model.navigate_node(group_id, node, path.clone(), mode);

@@ -1,3 +1,4 @@
+use tft_app::PaneKind;
 use super::*;
 
 impl WebWorkspace {
@@ -792,7 +793,7 @@ impl WebWorkspace {
             .model
             .active()
             .and_then(|group| group.active())
-            .filter(|tab| tab.mode == ViewMode::GRAPH)
+            .filter(|tab| tab.mode == ViewMode::Pane(PaneKind::GRAPH))
             .and_then(|tab| tab.node)
         else {
             return;

@@ -1,3 +1,4 @@
+use tft_app::PaneKind;
 use super::*;
 
 impl WebWorkspace {
@@ -99,11 +100,11 @@ impl WebWorkspace {
                 ViewMode::markdown_document_mode(
                     active_tab
                         .map(|tab| tab.mode)
-                        .filter(|mode| *mode != ViewMode::GRAPH),
+                        .filter(|mode| *mode != ViewMode::Pane(PaneKind::GRAPH)),
                 )
             }
         } else if is_graph {
-            ViewMode::GRAPH
+            ViewMode::Pane(PaneKind::GRAPH)
         } else {
             ViewMode::Source
         };

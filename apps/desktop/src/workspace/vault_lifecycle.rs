@@ -10,6 +10,7 @@ use gpui::{App, Context, Entity, SharedString, Window};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
+use tft_app::PaneKind;
 use tft_formats::properties::PropertiesInDocument;
 use tft_formats::FileKind;
 use tft_vault::FileChange;
@@ -137,7 +138,7 @@ impl Workspace {
         // Terminal tabs in a group that was already gone must not leave a
         // shell running for a vault that is no longer open.
         self.terminal.close_all();
-        self.panes.clear_tabs(crate::pane::PaneKind::TERMINAL);
+        self.panes.clear_tabs(PaneKind::TERMINAL);
         self.windows.clear();
         self.closed_tab_history.clear();
         self.active_group_state.detached = None;

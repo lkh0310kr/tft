@@ -8,6 +8,7 @@ use super::*;
 use crate::files::kind_name;
 use gpui::{point, px};
 use serde_json::Map;
+use tft_app::PaneKind;
 use tft_commands::CommandRegistry;
 use tft_formats::FileKind;
 use tft_text::table::TableCommand;
@@ -514,7 +515,7 @@ fn an_empty_tab_and_a_graph_tab_write_their_own_leaf_types() {
     let empty = leaf_json(&Tab::empty(ViewMode::LivePreview));
     assert_eq!(empty["state"]["type"], json!("empty"));
     assert_eq!(empty["state"]["title"], json!("New tab"));
-    let graph = leaf_json(&Tab::empty(ViewMode::GRAPH));
+    let graph = leaf_json(&Tab::empty(ViewMode::Pane(PaneKind::GRAPH)));
     assert_eq!(graph["state"]["type"], json!("graph"));
     assert_eq!(graph["state"]["icon"], json!("lucide-git-fork"));
 }
@@ -534,7 +535,10 @@ fn an_empty_leaf_is_called_new_tab_wherever_its_name_is_shown() {
         assert_eq!(leaf_title(None, mode), "New tab");
         assert_eq!(Tab::empty(mode).title(), "New tab");
     }
-    assert_eq!(leaf_title(None, ViewMode::GRAPH), "Graph view");
+    assert_eq!(
+        leaf_title(None, ViewMode::Pane(PaneKind::GRAPH)),
+        "Graph view"
+    );
     assert_eq!(
         leaf_title(Some("Folder/Note.md"), ViewMode::LivePreview),
         "Note"
@@ -1485,8 +1489,15 @@ fn the_main_area_paints_no_editor_without_a_file_behind_it() {
         );
     }
     assert_eq!(
-        Workspace::main_view_for(ViewMode::GRAPH, false, false, false, false, false),
-        MainView::GRAPH,
+        Workspace::main_view_for(
+            ViewMode::Pane(PaneKind::GRAPH),
+            false,
+            false,
+            false,
+            false,
+            false
+        ),
+        MainView::Pane(PaneKind::GRAPH),
         "the graph needs no file"
     );
     for mode in [
@@ -1506,15 +1517,29 @@ fn the_main_area_paints_no_editor_without_a_file_behind_it() {
         );
     }
     assert_eq!(
-        Workspace::main_view_for(ViewMode::GRAPH, false, false, false, false, true),
-        MainView::GRAPH,
+        Workspace::main_view_for(
+            ViewMode::Pane(PaneKind::GRAPH),
+            false,
+            false,
+            false,
+            false,
+            true
+        ),
+        MainView::Pane(PaneKind::GRAPH),
         "the graph wins over a PDF"
     );
     // The graph is the one view that outranks a file: a canvas open
     // behind it stays behind it.
     assert_eq!(
-        Workspace::main_view_for(ViewMode::GRAPH, false, false, false, true, false),
-        MainView::GRAPH,
+        Workspace::main_view_for(
+            ViewMode::Pane(PaneKind::GRAPH),
+            false,
+            false,
+            false,
+            true,
+            false
+        ),
+        MainView::Pane(PaneKind::GRAPH),
         "the graph wins over a canvas"
     );
 }

@@ -418,7 +418,7 @@ impl Workspace {
                 self.open_copy_results(entries, window, cx);
             }
             PaneEvent::Dismiss if kind == PaneKind::SEARCH => {
-                if self.active_group_state.mode == tft_app::ViewMode::SEARCH {
+                if self.active_group_state.mode == tft_app::ViewMode::Pane(PaneKind::SEARCH) {
                     let ix = self.active_group_state.active_tab;
                     self.close_tab(ix, cx);
                 } else {

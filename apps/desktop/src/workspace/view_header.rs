@@ -6,6 +6,7 @@ use super::tab_strip::TabTitle;
 use super::{leaf_title, ViewMode, Workspace};
 use crate::theme::Theme;
 use gpui::{div, prelude::*, px, Context};
+use tft_app::PaneKind;
 
 /// Whether the view header carries the mode switch: no on an empty tab (nothing to
 /// read or edit), and the graph has its own toggle.
@@ -68,11 +69,15 @@ impl Workspace {
                 })
                 .child(self.render_title(view, title.clone(), title_color, theme, cx)),
             crate::ui::workspace_view_header_tools(("document-header-tools", id)).child(
-                if release_notes_leaf || matches!(view.mode, ViewMode::TERMINAL | ViewMode::BROWSER)
+                if release_notes_leaf
+                    || matches!(
+                        view.mode,
+                        ViewMode::Pane(PaneKind::TERMINAL) | ViewMode::Pane(PaneKind::BROWSER)
+                    )
                 {
                     // The release notes and a terminal are not notes: no graph and no mode switch.
                     div()
-                } else if view.mode == ViewMode::GRAPH {
+                } else if view.mode == ViewMode::Pane(PaneKind::GRAPH) {
                     // The radial tree is a second engine for a graph document,
                     // not a graph a note can switch into.
                     div().flex().flex_row().gap(px(2.)).child(

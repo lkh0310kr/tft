@@ -12,6 +12,7 @@ use crate::reading::{self, ReadingView};
 use gpui::{AppContext, Context, Entity, SharedString, Window};
 use serde_json::{json, Value};
 use std::sync::Arc;
+use tft_app::PaneKind;
 use tft_app::{place_new_tab, ClosedTabHistory as SharedClosedTabHistory, HistoryEntry, Tab};
 use tft_markdown::Subpath;
 
@@ -25,10 +26,10 @@ impl ClosedTabHistory {
     fn remember(&mut self, ix: usize, tab: Tab) {
         // Empty tabs are not worth bringing back.
         let restorable = tab.path.is_some()
-            || tab.mode == ViewMode::GRAPH
-            || tab.mode == ViewMode::SEARCH
-            || tab.mode == ViewMode::TERMINAL
-            || tab.mode == ViewMode::BROWSER
+            || tab.mode == ViewMode::Pane(PaneKind::GRAPH)
+            || tab.mode == ViewMode::Pane(PaneKind::SEARCH)
+            || tab.mode == ViewMode::Pane(PaneKind::TERMINAL)
+            || tab.mode == ViewMode::Pane(PaneKind::BROWSER)
             || release_notes::version_of(&tab).is_some();
         self.shared.remember(ix, tab, restorable);
     }
@@ -258,11 +259,13 @@ impl Workspace {
         };
         self.active_group_state.history = tab.history;
         self.active_group_state.history_ix = tab.history_ix;
-        if tab.mode == ViewMode::GRAPH && self.active_group_state.mode != ViewMode::GRAPH {
+        if tab.mode == ViewMode::Pane(PaneKind::GRAPH)
+            && self.active_group_state.mode != ViewMode::Pane(PaneKind::GRAPH)
+        {
             self.active_group_state.mode_before_graph = self.active_group_state.mode;
         }
         self.active_group_state.mode = tab.mode;
-        if tab.mode == ViewMode::TERMINAL {
+        if tab.mode == ViewMode::Pane(PaneKind::TERMINAL) {
             self.ensure_terminal_for_active(cx);
         }
         // Browser tabs share one Chromium surface; the call also handles a
@@ -404,10 +407,10 @@ impl Workspace {
         ) else {
             return;
         };
-        if tab.mode == ViewMode::TERMINAL {
+        if tab.mode == ViewMode::Pane(PaneKind::TERMINAL) {
             self.close_terminal_tabs(std::iter::once(&tab));
         }
-        if tab.mode == ViewMode::BROWSER {
+        if tab.mode == ViewMode::Pane(PaneKind::BROWSER) {
             if let Some(id) = super::browser::browser_id(&tab) {
                 self.close_browser_for_tab(id, cx);
             }
@@ -517,7 +520,7 @@ impl Workspace {
         }
         self.close_terminal_tabs(closed.iter().map(|(_, tab)| tab));
         for (_, tab) in &closed {
-            if tab.mode == ViewMode::BROWSER {
+            if tab.mode == ViewMode::Pane(PaneKind::BROWSER) {
                 if let Some(id) = super::browser::browser_id(tab) {
                     self.close_browser_for_tab(id, cx);
                 }
@@ -711,7 +714,7 @@ impl Workspace {
                 (tab, mode)
             }
         };
-        if tab.mode == ViewMode::TERMINAL {
+        if tab.mode == ViewMode::Pane(PaneKind::TERMINAL) {
             tab.view_state = Some(self.terminal.new_view_state());
         }
         let id = self.new_group(tab.mode, window, cx);

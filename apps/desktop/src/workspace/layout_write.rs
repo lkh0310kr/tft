@@ -191,12 +191,12 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
                     "title": title,
                 },
             }),
-            (None, ViewMode::GRAPH) => json!({
+            (None, ViewMode::Pane(PaneKind::GRAPH)) => json!({
                 "id": leaf_id(),
                 "type": "leaf",
                 "state": {"type": "graph", "state": {}, "icon": "lucide-git-fork", "title": title},
             }),
-            (None, ViewMode::SEARCH) => json!({
+            (None, ViewMode::Pane(PaneKind::SEARCH)) => json!({
                 "id": leaf_id(),
                 "type": "leaf",
                 "state": {"type": "empty", "state": {}, "icon": "lucide-file", "title": "New tab"},
@@ -204,12 +204,12 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
             // TFT's terminal has no Obsidian leaf type: it reads back as
             // an empty tab, as the Search pane does, and `terminal:open`
             // brings a shell back.
-            (None, ViewMode::TERMINAL) => json!({
+            (None, ViewMode::Pane(PaneKind::TERMINAL)) => json!({
                 "id": leaf_id(),
                 "type": "leaf",
                 "state": {"type": "empty", "state": {}, "icon": "lucide-file", "title": title},
             }),
-            (None, ViewMode::BROWSER) => {
+            (None, ViewMode::Pane(PaneKind::BROWSER)) => {
                 let url = tab
                     .view_state
                     .as_ref()

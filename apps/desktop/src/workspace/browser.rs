@@ -2,7 +2,7 @@
 //! browser tabs, with each tab's URL/title persisted in its `viewState`.
 
 use serde_json::Value;
-use tft_app::Tab;
+use tft_app::{PaneKind, Tab};
 
 /// `TFT_BROWSER_START` lets tests point a new browser tab at a local page.
 pub(super) fn start_url() -> String {
@@ -430,7 +430,7 @@ impl super::Workspace {
         self.reset_preview(cx);
         self.flush_save(cx);
         self.active_group_state.stash_active_tab();
-        let mut tab = Tab::empty(super::ViewMode::BROWSER);
+        let mut tab = Tab::empty(super::ViewMode::Pane(PaneKind::BROWSER));
         let start = start_url();
         let id = self.browser.allocate_id();
         set_browser_id(&mut tab, id);
@@ -449,7 +449,7 @@ impl super::Workspace {
     /// Opens a browser tab for a page-requested target (Cmd/middle click).
     pub fn open_browser_url(&mut self, url: &str, foreground: bool, cx: &mut gpui::Context<Self>) {
         self.active_group_state.stash_active_tab();
-        let mut tab = Tab::empty(super::ViewMode::BROWSER);
+        let mut tab = Tab::empty(super::ViewMode::Pane(PaneKind::BROWSER));
         let id = self.browser.allocate_id();
         set_browser_id(&mut tab, id);
         set_browser_url(&mut tab, url);
@@ -468,12 +468,12 @@ impl super::Workspace {
 
     /// `browser:toggle`: leave the browser for the previous tab, or open one.
     pub fn toggle_browser(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
-        if self.active_group_state.mode == super::ViewMode::BROWSER {
+        if self.active_group_state.mode == super::ViewMode::Pane(PaneKind::BROWSER) {
             if let Some(index) = self
                 .active_group_state
                 .tabs
                 .iter()
-                .position(|tab| tab.mode != super::ViewMode::BROWSER)
+                .position(|tab| tab.mode != super::ViewMode::Pane(PaneKind::BROWSER))
             {
                 self.activate_tab(index, cx);
             }
@@ -484,7 +484,7 @@ impl super::Workspace {
 
     /// `browser:close`: close the active browser tab.
     pub fn close_browser(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
-        if self.active_group_state.mode != super::ViewMode::BROWSER {
+        if self.active_group_state.mode != super::ViewMode::Pane(PaneKind::BROWSER) {
             return;
         }
         let index = self.active_group_state.active_tab;
@@ -503,7 +503,7 @@ impl super::Workspace {
                     .state
                     .tabs
                     .get(group.state.active_tab)
-                    .is_some_and(|tab| tab.mode == super::ViewMode::BROWSER)
+                    .is_some_and(|tab| tab.mode == super::ViewMode::Pane(PaneKind::BROWSER))
         })
     }
 
@@ -514,7 +514,7 @@ impl super::Workspace {
             .active_group_state
             .tabs
             .get(index)
-            .filter(|tab| tab.mode == super::ViewMode::BROWSER)
+            .filter(|tab| tab.mode == super::ViewMode::Pane(PaneKind::BROWSER))
             .map(|tab| (browser_url(tab), browser_id(tab)))
         else {
             // The Chromium surface is shared. A split group can still show a
@@ -541,7 +541,7 @@ impl super::Workspace {
         };
         if self.browser.view().is_none() {
             let focus = self.browser.create(id, url, cx);
-            self.panes.set_focus(crate::pane::PaneKind::BROWSER, focus);
+            self.panes.set_focus(PaneKind::BROWSER, focus);
         } else {
             self.browser.select(id, &url, cx);
         }
@@ -565,7 +565,7 @@ impl super::Workspace {
         else {
             return;
         };
-        if tab.mode != super::ViewMode::BROWSER {
+        if tab.mode != super::ViewMode::Pane(PaneKind::BROWSER) {
             return;
         }
         set_browser_state(tab, &state.url, &state.title);
@@ -622,7 +622,7 @@ impl super::Workspace {
                 .active_group_state
                 .tabs
                 .iter()
-                .filter(|tab| tab.mode == super::ViewMode::BROWSER)
+                .filter(|tab| tab.mode == super::ViewMode::Pane(PaneKind::BROWSER))
                 .filter_map(browser_id)
                 .collect();
             if let Some(view) = self.browser.view() {
