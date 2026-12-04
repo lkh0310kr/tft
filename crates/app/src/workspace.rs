@@ -62,6 +62,64 @@ impl PaneKind {
     }
 }
 
+/// The tab-level facts every host reads from a pane kind. They sit beside
+/// [`PaneKind`] because the shared tab model uses them; a host's pane
+/// registry adds its own host-only facts on top.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PaneTraits {
+    /// The tab shows a tool with no file of its own.
+    pub tool: bool,
+    /// A note opened from this view goes to a fresh tab.
+    pub link_opens_new_tab: bool,
+    /// A note opened into this view replaces the tool in the same tab.
+    pub reuses_tab_for_document: bool,
+    /// The tab's name while it has no path.
+    pub untitled: &'static str,
+}
+
+impl PaneKind {
+    pub fn traits(self) -> PaneTraits {
+        match self {
+            Self::GRAPH => PaneTraits {
+                tool: true,
+                link_opens_new_tab: false,
+                reuses_tab_for_document: true,
+                untitled: "Graph view",
+            },
+            Self::SEARCH => PaneTraits {
+                tool: true,
+                link_opens_new_tab: false,
+                reuses_tab_for_document: true,
+                untitled: "Search",
+            },
+            Self::TERMINAL => PaneTraits {
+                tool: true,
+                link_opens_new_tab: true,
+                reuses_tab_for_document: false,
+                untitled: "Terminal",
+            },
+            Self::BROWSER => PaneTraits {
+                tool: true,
+                link_opens_new_tab: true,
+                reuses_tab_for_document: false,
+                untitled: "Browser",
+            },
+            Self::EMPTY | Self::EDITOR => PaneTraits {
+                tool: false,
+                link_opens_new_tab: false,
+                reuses_tab_for_document: false,
+                untitled: "New tab",
+            },
+            other => PaneTraits {
+                tool: false,
+                link_opens_new_tab: false,
+                reuses_tab_for_document: false,
+                untitled: other.as_str(),
+            },
+        }
+    }
+}
+
 /// Pane limit used by workspace split controls and command availability.
 pub const MAX_WORKSPACE_GROUPS: usize = 8;
 
@@ -92,14 +150,9 @@ pub fn tab_display_name(file_name: &str) -> &str {
 
 /// The title shared by a workspace tab and its view header.
 pub fn workspace_leaf_title(path: Option<&str>, mode: PaneKind) -> String {
-    match (path, mode) {
-        (Some(path), _) => tab_display_name(path.rsplit('/').next().unwrap_or(path)).to_owned(),
-        (None, PaneKind::EDITOR) => "New tab".to_owned(),
-        (None, PaneKind::GRAPH) => "Graph view".to_owned(),
-        (None, PaneKind::SEARCH) => "Search".to_owned(),
-        (None, PaneKind::TERMINAL) => "Terminal".to_owned(),
-        (None, PaneKind::BROWSER) => "Browser".to_owned(),
-        (None, kind) => kind.as_str().to_owned(),
+    match path {
+        Some(path) => tab_display_name(path.rsplit('/').next().unwrap_or(path)).to_owned(),
+        None => mode.traits().untitled.to_owned(),
     }
 }
 
@@ -138,7 +191,7 @@ pub fn linked_note_opens_new_tab(
     explicitly_new_tab: bool,
 ) -> bool {
     explicitly_new_tab
-        || matches!(mode, PaneKind::TERMINAL | PaneKind::BROWSER)
+        || mode.traits().link_opens_new_tab
         || (active_tab_pinned && active_path != Some(target_path))
 }
 
@@ -1352,6 +1405,43 @@ mod tests {
         assert_eq!(PaneKind::parse("editing"), Some(PaneKind::EDITOR));
         assert_eq!(PaneKind::parse("source"), Some(PaneKind::EDITOR));
         assert_eq!(PaneKind::parse("reading"), Some(PaneKind::EDITOR));
+    }
+
+    #[test]
+    fn pane_traits_describe_the_tab_without_naming_it_at_call_sites() {
+        let graph = PaneKind::GRAPH.traits();
+        assert!(graph.tool);
+        assert!(graph.reuses_tab_for_document);
+        assert!(!graph.link_opens_new_tab);
+        assert_eq!(graph.untitled, "Graph view");
+
+        let search = PaneKind::SEARCH.traits();
+        assert!(search.tool);
+        assert!(search.reuses_tab_for_document);
+
+        let terminal = PaneKind::TERMINAL.traits();
+        assert!(terminal.tool);
+        assert!(terminal.link_opens_new_tab);
+        assert!(!terminal.reuses_tab_for_document);
+
+        let browser = PaneKind::BROWSER.traits();
+        assert!(browser.tool);
+        assert!(browser.link_opens_new_tab);
+
+        for kind in [
+            PaneKind::EDITOR,
+            PaneKind::EMPTY,
+            PaneKind::PREVIEW,
+            PaneKind::CANVAS,
+            PaneKind::PDF,
+        ] {
+            let traits = kind.traits();
+            assert!(!traits.tool, "{kind:?}");
+            assert!(!traits.link_opens_new_tab, "{kind:?}");
+            assert!(!traits.reuses_tab_for_document, "{kind:?}");
+        }
+        assert_eq!(PaneKind::EDITOR.traits().untitled, "New tab");
+        assert_eq!(PaneKind::EMPTY.traits().untitled, "New tab");
     }
 
     #[test]

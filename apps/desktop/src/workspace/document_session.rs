@@ -149,10 +149,12 @@ impl Workspace {
         // quick switcher runs while the search tab is active; the note must
         // replace the search view instead of opening underneath it. A graph
         // restored from an old layout with no file behaves the same way.
-        if matches!(
-            self.active_group_state.mode,
-            PaneKind::SEARCH | PaneKind::GRAPH
-        ) {
+        if self
+            .active_group_state
+            .mode
+            .traits()
+            .reuses_tab_for_document
+        {
             self.active_group_state.mode = self.default_mode();
         }
         if self.active_group_state.current.as_deref() != Some(path.as_str()) {

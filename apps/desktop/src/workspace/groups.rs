@@ -22,11 +22,7 @@ pub(super) struct ClosedTabHistory {
 impl ClosedTabHistory {
     fn remember(&mut self, ix: usize, tab: Tab) {
         // Empty tabs are not worth bringing back.
-        let restorable = tab.path.is_some()
-            || tab.mode == PaneKind::GRAPH
-            || tab.mode == PaneKind::SEARCH
-            || tab.mode == PaneKind::TERMINAL
-            || tab.mode == PaneKind::BROWSER;
+        let restorable = tab.path.is_some() || tab.mode.traits().tool;
         self.shared.remember(ix, tab, restorable);
     }
 
