@@ -71,10 +71,11 @@ mod macos {
         div, prelude::*, App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement,
         Render, Subscription, Window,
     };
-    use tft_browser::BrowserState;
     use tft_browser_cef::{BrowserEvent, BrowserView};
 
-    use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneScope, PaneSpec};
+    use crate::pane::{
+        PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneRequest, PaneScope, PaneSpec,
+    };
 
     /// The stable registry entry for the one browser surface. The lifecycle
     /// stays in `BrowserPaneState`; this entity only paints and focuses the
@@ -95,6 +96,10 @@ mod macos {
         fn set_view(&mut self, view: Option<Entity<BrowserView>>, cx: &mut Context<Self>) {
             self.view = view;
             cx.notify();
+        }
+
+        fn current_view(&self) -> Option<Entity<BrowserView>> {
+            self.view.clone()
         }
     }
 
@@ -158,6 +163,54 @@ mod macos {
         }
 
         fn refresh(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}
+
+        fn command(
+            &mut self,
+            id: &str,
+            host: &mut PaneHost<'_>,
+            window: &mut Window,
+            cx: &mut App,
+        ) -> bool {
+            let request = match id {
+                "browser:open" | "browser:new" => PaneRequest::Open(PaneKind::BROWSER),
+                "browser:toggle" => PaneRequest::Toggle(PaneKind::BROWSER),
+                "browser:close" => PaneRequest::Close(PaneKind::BROWSER),
+                _ => {
+                    let Some(view) = self.pane.read(cx).current_view() else {
+                        return false;
+                    };
+                    match id {
+                        "browser:back" => view.update(cx, |view, cx| view.go_back(cx)),
+                        "browser:forward" => view.update(cx, |view, cx| view.go_forward(cx)),
+                        "browser:reload" => view.update(cx, |view, cx| view.reload(cx)),
+                        "browser:focus-address" => {
+                            view.update(cx, |view, cx| view.focus_address(window, cx))
+                        }
+                        "browser:find" => view.update(cx, |view, cx| view.open_find(window, cx)),
+                        "browser:find-next" => view.update(cx, |view, cx| view.find_next(true, cx)),
+                        "browser:find-previous" => {
+                            view.update(cx, |view, cx| view.find_next(false, cx))
+                        }
+                        "browser:zoom-in" => view.update(cx, |view, cx| view.zoom(1, cx)),
+                        "browser:zoom-out" => view.update(cx, |view, cx| view.zoom(-1, cx)),
+                        "browser:zoom-reset" => view.update(cx, |view, cx| view.zoom_reset(cx)),
+                        "browser:devtools" => view.update(cx, |view, cx| view.open_devtools(cx)),
+                        "browser:print" => view.update(cx, |view, _| view.print()),
+                        "browser:save-pdf" => view.update(cx, |view, cx| view.save_pdf(cx)),
+                        "browser:open-external" => {
+                            let url = view.read(cx).state().url.clone();
+                            cx.open_url(&url);
+                        }
+                        _ => return false,
+                    }
+                    return true;
+                }
+            };
+            if let Some(requests) = host.requests.as_mut() {
+                requests.push(request);
+            }
+            true
+        }
     }
 
     fn view_state_json(view: &Entity<BrowserView>, cx: &App) -> serde_json::Value {
@@ -340,80 +393,6 @@ mod macos {
                 view.update(cx, |view, _| view.hide());
             }
         }
-
-        pub(crate) fn find(&self, window: &mut Window, cx: &mut Context<super::super::Workspace>) {
-            if let Some(view) = self.view.clone() {
-                view.update(cx, |view, cx| view.open_find(window, cx));
-            }
-        }
-
-        pub(crate) fn save_pdf(&self, cx: &mut Context<super::super::Workspace>) {
-            if let Some(view) = self.view.clone() {
-                view.update(cx, |view, cx| view.save_pdf(cx));
-            }
-        }
-
-        pub(crate) fn print(&self, cx: &mut Context<super::super::Workspace>) {
-            if let Some(view) = self.view.clone() {
-                view.update(cx, |view, _| view.print());
-            }
-        }
-
-        pub(crate) fn devtools(&self, cx: &mut Context<super::super::Workspace>) {
-            if let Some(view) = self.view.clone() {
-                view.update(cx, |view, cx| view.open_devtools(cx));
-            }
-        }
-
-        pub(crate) fn find_next(&self, forward: bool, cx: &mut Context<super::super::Workspace>) {
-            if let Some(view) = self.view.clone() {
-                view.update(cx, |view, cx| view.find_next(forward, cx));
-            }
-        }
-
-        pub(crate) fn zoom(&self, steps: i32, cx: &mut Context<super::super::Workspace>) {
-            if let Some(view) = self.view.clone() {
-                view.update(cx, |view, cx| view.zoom(steps, cx));
-            }
-        }
-
-        pub(crate) fn zoom_reset(&self, cx: &mut Context<super::super::Workspace>) {
-            if let Some(view) = self.view.clone() {
-                view.update(cx, |view, cx| view.zoom_reset(cx));
-            }
-        }
-
-        pub(crate) fn back(&self, cx: &mut Context<super::super::Workspace>) {
-            if let Some(view) = self.view.clone() {
-                view.update(cx, |view, cx| view.go_back(cx));
-            }
-        }
-
-        pub(crate) fn forward(&self, cx: &mut Context<super::super::Workspace>) {
-            if let Some(view) = self.view.clone() {
-                view.update(cx, |view, cx| view.go_forward(cx));
-            }
-        }
-
-        pub(crate) fn reload(&self, cx: &mut Context<super::super::Workspace>) {
-            if let Some(view) = self.view.clone() {
-                view.update(cx, |view, cx| view.reload(cx));
-            }
-        }
-
-        pub(crate) fn focus_address(
-            &self,
-            window: &mut Window,
-            cx: &mut Context<super::super::Workspace>,
-        ) {
-            if let Some(view) = self.view.clone() {
-                view.update(cx, |view, cx| view.focus_address(window, cx));
-            }
-        }
-
-        pub(crate) fn browser_state(&self, cx: &App) -> Option<BrowserState> {
-            self.view.as_ref().map(|view| view.read(cx).state().clone())
-        }
     }
 }
 
@@ -592,41 +571,6 @@ impl super::Workspace {
         cx.notify();
     }
 
-    pub fn browser_back(&mut self, cx: &mut gpui::Context<Self>) {
-        #[cfg(target_os = "macos")]
-        self.browser.back(cx);
-        #[cfg(not(target_os = "macos"))]
-        let _ = cx;
-    }
-
-    pub fn browser_forward(&mut self, cx: &mut gpui::Context<Self>) {
-        #[cfg(target_os = "macos")]
-        self.browser.forward(cx);
-        #[cfg(not(target_os = "macos"))]
-        let _ = cx;
-    }
-
-    pub fn browser_reload(&mut self, cx: &mut gpui::Context<Self>) {
-        #[cfg(target_os = "macos")]
-        self.browser.reload(cx);
-        #[cfg(not(target_os = "macos"))]
-        let _ = cx;
-    }
-
-    pub fn browser_focus_address(
-        &mut self,
-        window: &mut gpui::Window,
-        cx: &mut gpui::Context<Self>,
-    ) {
-        #[cfg(target_os = "macos")]
-        self.browser.focus_address(window, cx);
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = window;
-            let _ = cx;
-        }
-    }
-
     pub(super) fn close_browser_for_tab(&mut self, id: u64, cx: &mut gpui::Context<Self>) {
         #[cfg(target_os = "macos")]
         self.browser.close(id, cx);
@@ -651,106 +595,5 @@ impl super::Workspace {
         }
         #[cfg(not(target_os = "macos"))]
         let _ = cx;
-    }
-
-    pub fn browser_find(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
-        #[cfg(target_os = "macos")]
-        self.browser.find(window, cx);
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = window;
-            let _ = cx;
-        }
-    }
-
-    pub fn browser_save_pdf(&mut self, cx: &mut gpui::Context<Self>) {
-        #[cfg(target_os = "macos")]
-        self.browser.save_pdf(cx);
-        #[cfg(not(target_os = "macos"))]
-        let _ = cx;
-    }
-
-    pub fn browser_print(&mut self, cx: &mut gpui::Context<Self>) {
-        #[cfg(target_os = "macos")]
-        self.browser.print(cx);
-        #[cfg(not(target_os = "macos"))]
-        let _ = cx;
-    }
-
-    pub fn browser_devtools(&mut self, cx: &mut gpui::Context<Self>) {
-        #[cfg(target_os = "macos")]
-        self.browser.devtools(cx);
-        #[cfg(not(target_os = "macos"))]
-        let _ = cx;
-    }
-
-    pub fn browser_find_next(&mut self, forward: bool, cx: &mut gpui::Context<Self>) {
-        #[cfg(target_os = "macos")]
-        self.browser.find_next(forward, cx);
-        #[cfg(not(target_os = "macos"))]
-        let _ = (forward, cx);
-    }
-
-    pub fn browser_zoom(&mut self, steps: i32, cx: &mut gpui::Context<Self>) {
-        #[cfg(target_os = "macos")]
-        self.browser.zoom(steps, cx);
-        #[cfg(not(target_os = "macos"))]
-        let _ = (steps, cx);
-    }
-
-    pub fn browser_zoom_reset(&mut self, cx: &mut gpui::Context<Self>) {
-        #[cfg(target_os = "macos")]
-        self.browser.zoom_reset(cx);
-        #[cfg(not(target_os = "macos"))]
-        let _ = cx;
-    }
-
-    pub fn browser_open_external(&mut self, cx: &mut gpui::Context<Self>) {
-        #[cfg(target_os = "macos")]
-        let url = self
-            .browser
-            .browser_state(cx)
-            .map(|state| state.url)
-            .filter(|url: &String| !url.is_empty());
-        #[cfg(not(target_os = "macos"))]
-        let url: Option<String> = None;
-        if let Some(url) = url {
-            cx.open_url(&url);
-        } else {
-            self.report("The browser has no page to open yet", cx);
-        }
-    }
-}
-
-impl super::Workspace {
-    /// Browser commands the shell forwards to this pane. False means the id
-    /// belongs to another pane or the workspace.
-    pub(super) fn run_browser_command(
-        &mut self,
-        id: &str,
-        window: &mut gpui::Window,
-        cx: &mut gpui::Context<Self>,
-    ) -> bool {
-        match id {
-            "browser:open" | "browser:new" => self.open_browser(window, cx),
-            "browser:toggle" => self.toggle_browser(window, cx),
-            "browser:close" => self.close_browser(window, cx),
-            "browser:back" => self.browser_back(cx),
-            "browser:forward" => self.browser_forward(cx),
-            "browser:reload" => self.browser_reload(cx),
-            "browser:focus-address" => self.browser_focus_address(window, cx),
-            "browser:find" => self.browser_find(window, cx),
-            "browser:find-next" => self.browser_find_next(true, cx),
-            "browser:find-previous" => self.browser_find_next(false, cx),
-            "browser:zoom-in" => self.browser_zoom(1, cx),
-            "browser:zoom-out" => self.browser_zoom(-1, cx),
-            "browser:zoom-reset" => self.browser_zoom_reset(cx),
-            "browser:devtools" => self.browser_devtools(cx),
-            "browser:print" => self.browser_print(cx),
-            "browser:save-pdf" => self.browser_save_pdf(cx),
-            "browser:open-external" => self.browser_open_external(cx),
-            _ => return false,
-        }
-        true
     }
 }

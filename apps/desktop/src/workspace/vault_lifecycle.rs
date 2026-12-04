@@ -434,6 +434,7 @@ impl Workspace {
         self.panes.refresh(
             &PaneHost {
                 vault: Some(&state),
+                requests: None,
             },
             cx,
         );

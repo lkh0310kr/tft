@@ -45,6 +45,15 @@ pub use tft_app::{PaneKind, PaneScope};
 /// registry. It deliberately contains no registry or whole-Workspace handle.
 pub struct PaneHost<'a> {
     pub vault: Option<&'a Arc<VaultState>>,
+    pub requests: Option<&'a mut Vec<PaneRequest>>,
+}
+
+/// A shell action a pane asks for while handling a command. The host applies
+/// these after the pane borrow ends; a pane never calls the Workspace back.
+pub enum PaneRequest {
+    Open(PaneKind),
+    Toggle(PaneKind),
+    Close(PaneKind),
 }
 
 /// A pane's document lifecycle, when it owns a file-backed document.
@@ -121,6 +130,17 @@ pub trait PaneInstance: 'static {
 
     fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App);
     fn open_path(&mut self, _path: &str, _host: &PaneHost<'_>, _cx: &mut App) {}
+    /// Handles a command id this pane owns, asking for shell actions through
+    /// the host's request queue. `false` lets the next pane or the shell try.
+    fn command(
+        &mut self,
+        _id: &str,
+        _host: &mut PaneHost<'_>,
+        _window: &mut gpui::Window,
+        _cx: &mut App,
+    ) -> bool {
+        false
+    }
     /// Whether this pane's header control for `action` is selected.
     fn header_selected(&self, _action: PaneHeader, _cx: &App) -> bool {
         false
@@ -302,6 +322,32 @@ impl PaneRegistry {
     pub fn header_selected(&self, kind: PaneKind, action: PaneHeader, cx: &App) -> bool {
         self.singleton(kind)
             .is_some_and(|pane| pane.header_selected(action, cx))
+    }
+
+    /// Offers `id` to every registered pane in key order. `Some` carries the
+    /// shell actions the handler asked for; `None` means no pane owns it.
+    pub fn command(
+        &mut self,
+        id: &str,
+        window: &mut gpui::Window,
+        cx: &mut App,
+    ) -> Option<Vec<PaneRequest>> {
+        let mut requests = Vec::new();
+        let mut host = PaneHost {
+            vault: None,
+            requests: Some(&mut requests),
+        };
+        let mut keys: Vec<PaneKey> = self.entries.keys().copied().collect();
+        keys.sort_by_key(|key| key.order());
+        for key in keys {
+            let Some(pane) = self.entries.get_mut(&key) else {
+                continue;
+            };
+            if pane.command(id, &mut host, window, cx) {
+                return Some(requests);
+            }
+        }
+        None
     }
 
     /// Runs a singleton pane's header action, if it has one.

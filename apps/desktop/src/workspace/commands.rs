@@ -409,6 +409,27 @@ impl Workspace {
         self.run_command(&id, window, cx);
     }
 
+    /// Applies the shell actions a pane asked for while handling a command.
+    fn apply_pane_requests(
+        &mut self,
+        requests: Vec<crate::pane::PaneRequest>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::pane::PaneRequest;
+        for request in requests {
+            match request {
+                PaneRequest::Open(PaneKind::TERMINAL) => self.open_terminal(window, cx),
+                PaneRequest::Open(PaneKind::BROWSER) => self.open_browser(window, cx),
+                PaneRequest::Toggle(PaneKind::TERMINAL) => self.toggle_terminal(window, cx),
+                PaneRequest::Toggle(PaneKind::BROWSER) => self.toggle_browser(window, cx),
+                PaneRequest::Close(PaneKind::TERMINAL) => self.close_terminal(window, cx),
+                PaneRequest::Close(PaneKind::BROWSER) => self.close_browser(window, cx),
+                PaneRequest::Open(_) | PaneRequest::Toggle(_) | PaneRequest::Close(_) => {}
+            }
+        }
+    }
+
     /// Runs a command by its Obsidian id; unknown or not-yet-implemented
     /// ids are reported in the status text.
     pub fn run_command(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -417,7 +438,11 @@ impl Workspace {
             self.command_state.recent.insert(0, id.to_string());
             self.command_state.recent.truncate(20);
         }
-        if self.run_terminal_command(id, window, cx) || self.run_browser_command(id, window, cx) {
+        if let Some(requests) = self.panes.command(id, window, cx) {
+            self.apply_pane_requests(requests, window, cx);
+            return;
+        }
+        if self.run_terminal_command(id, window, cx) {
             return;
         }
         match id {

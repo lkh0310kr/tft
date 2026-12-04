@@ -131,6 +131,24 @@ fn set_tab_title_locked(tab: &mut Tab, locked: bool) {
 }
 
 impl Workspace {
+    /// Terminal ids handled before any terminal view exists: opening the
+    /// first terminal tab cannot wait for a pane instance.
+    pub(super) fn run_terminal_command(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        match id {
+            "terminal:open" | "terminal:new" => self.open_terminal(window, cx),
+            "terminal:toggle" => self.toggle_terminal(window, cx),
+            "terminal:close" => self.close_terminal(window, cx),
+            "terminal:rename" => self.start_rename_terminal(window, cx),
+            _ => return false,
+        }
+        true
+    }
+
     /// `terminal:open`: a new terminal tab with its own shell. Existing
     /// terminal tabs keep their sessions; invoke this again for another one.
     pub fn open_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -532,26 +550,6 @@ fn terminal_config(theme: &Theme) -> TerminalConfig {
         copy_on_select: false,
         option_as_meta: true,
         bell: true,
-    }
-}
-
-impl Workspace {
-    /// Terminal commands the shell forwards to this pane. False means the id
-    /// belongs to another pane or the workspace.
-    pub(super) fn run_terminal_command(
-        &mut self,
-        id: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        match id {
-            "terminal:open" | "terminal:new" => self.open_terminal(window, cx),
-            "terminal:toggle" => self.toggle_terminal(window, cx),
-            "terminal:close" => self.close_terminal(window, cx),
-            "terminal:rename" => self.start_rename_terminal(window, cx),
-            _ => return false,
-        }
-        true
     }
 }
 
