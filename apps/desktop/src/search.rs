@@ -14,7 +14,7 @@
 
 use crate::assets::icon;
 use crate::files::SortOrder;
-use crate::pane::{PaneEvent, PaneHost, PaneInstance, PaneKind, PaneScope};
+use crate::pane::{PaneEvent, PaneHost, PaneInstance, PaneKind};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
 use crate::ui::{focus_ring, menu, menu_item, toggle, tooltip};
@@ -176,16 +176,16 @@ impl PaneInstance for SearchPaneInstance {
         PaneKind::SEARCH
     }
 
-    fn scope(&self) -> PaneScope {
-        PaneScope::Singleton
-    }
-
     fn view(&self) -> gpui::AnyView {
         self.view.clone().into()
     }
 
     fn focus(&self, cx: &App) -> FocusHandle {
         self.view.read(cx).focus_handle(cx)
+    }
+
+    fn focus_name(&self) -> &'static str {
+        "search-input"
     }
 
     fn describe(&self, cx: &App, limit: usize) -> Value {

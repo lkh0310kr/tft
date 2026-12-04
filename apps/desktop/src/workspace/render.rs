@@ -8,7 +8,6 @@ use super::{
 use crate::canvas::CanvasView;
 use crate::editor::Editor;
 use crate::pdf::view::PdfView;
-use crate::reading::ReadingView;
 use crate::theme::Theme;
 use gpui::{
     deferred, div, prelude::*, px, relative, App, Context, DragMoveEvent, Entity, MouseButton,
@@ -48,7 +47,6 @@ pub(super) struct GroupView {
     pub(super) history_ix: usize,
     detached: Option<SharedString>,
     editor: Entity<Editor>,
-    reading: Entity<ReadingView>,
     canvas: Entity<CanvasView>,
     pdf: Entity<PdfView>,
 }
@@ -143,44 +141,35 @@ impl Workspace {
     }
 
     pub(super) fn main_view(&self, cx: &App) -> PaneKind {
-        let has_note = self.active_reading().read(cx).path.is_some();
-        let image = self
-            .active_group_state
-            .current
-            .as_deref()
-            .is_some_and(|p| shown_as_embed(FileKind::from_path(p)));
+        let current = self.active_group_state.current.as_deref();
         let has_buffer = !self.active_editor().read(cx).name.is_empty();
-        let canvas = self.active_group_state.current.is_some()
-            && self.active_canvas().read(cx).path() == self.active_group_state.current.as_deref();
-        let pdf = self.active_group_state.current.is_some()
-            && self.active_pdf().read(cx).path() == self.active_group_state.current.as_deref();
+        let canvas = current.is_some() && self.active_canvas().read(cx).path() == current;
+        let pdf = current.is_some() && self.active_pdf().read(cx).path() == current;
         Self::main_view_for(
             self.active_group_state.mode,
-            has_note,
-            image,
+            current,
             has_buffer,
             canvas,
             pdf,
         )
     }
 
-    /// The rule over what the views have: `has_note`, `image`, `has_buffer`, `canvas`,
-    /// `pdf`. A canvas or PDF has no Reading or Editing mode, so it paints in every mode
-    /// but the graph's.
+    /// The rule over what the active tab holds. A canvas, PDF, graph or media
+    /// file decides its own view; `mode` only speaks for tabs with no file.
     pub(super) fn main_view_for(
         mode: PaneKind,
-        has_note: bool,
-        image: bool,
+        current: Option<&str>,
         has_buffer: bool,
         canvas: bool,
         pdf: bool,
     ) -> PaneKind {
+        let media = current.is_some_and(|path| shown_as_embed(FileKind::from_path(path)));
         match mode {
             PaneKind::GRAPH | PaneKind::SEARCH | PaneKind::TERMINAL | PaneKind::BROWSER => mode,
             _ if canvas => PaneKind::CANVAS,
             _ if pdf => PaneKind::PDF,
             // An image has no source to edit, so it reads the same in every mode.
-            PaneKind::EDITOR if image && has_note => PaneKind::PREVIEW,
+            PaneKind::EDITOR if media => PaneKind::PREVIEW,
             PaneKind::EDITOR if has_buffer => PaneKind::EDITOR,
             _ => PaneKind::EMPTY,
         }
@@ -201,7 +190,6 @@ impl Workspace {
                 history_ix: self.active_group_state.history_ix,
                 detached: self.active_group_state.detached.clone(),
                 editor: self.active_editor().clone(),
-                reading: self.active_reading().clone(),
                 canvas: self.active_canvas().clone(),
                 pdf: self.active_pdf().clone(),
             };
@@ -218,7 +206,6 @@ impl Workspace {
             history_ix: tab.map(|t| t.history_ix).unwrap_or(0),
             detached: g.state.detached.clone().map(Into::into),
             editor: g.editor.clone(),
-            reading: g.reading.clone(),
             canvas: g.canvas.clone(),
             pdf: g.pdf.clone(),
         }
@@ -455,107 +442,66 @@ impl Workspace {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
-        let has_note = view.reading.read(cx).path.is_some();
-        let image = view
-            .current
-            .as_deref()
-            .is_some_and(|p| shown_as_embed(FileKind::from_path(p)));
         let has_buffer = !view.editor.read(cx).name.is_empty();
         let canvas =
             view.current.is_some() && view.canvas.read(cx).path() == view.current.as_deref();
         let pdf = view.current.is_some() && view.pdf.read(cx).path() == view.current.as_deref();
-        match Self::main_view_for(view.mode, has_note, image, has_buffer, canvas, pdf) {
-            kind if kind == PaneKind::SEARCH
-                && self.pane_group(PaneKind::SEARCH) == Some(view.id) =>
-            {
-                self.panes
-                    .render(PaneKind::SEARCH)
-                    .unwrap_or_else(|| div().into_any_element())
-            }
-            kind if kind == PaneKind::GRAPH
-                && self.pane_group(PaneKind::GRAPH) == Some(view.id) =>
-            {
-                if self.radial_tree.active {
-                    self.radial_tree
-                        .view
-                        .as_ref()
-                        .map(|tree| tree.clone().into_any_element())
-                        .unwrap_or_else(|| {
-                            self.panes
-                                .render(PaneKind::GRAPH)
-                                .unwrap_or_else(|| div().into_any_element())
-                        })
-                } else {
-                    self.panes
-                        .render(PaneKind::GRAPH)
-                        .unwrap_or_else(|| div().into_any_element())
-                }
-            }
-            kind if kind == PaneKind::BROWSER => {
-                self.panes.render(PaneKind::BROWSER).unwrap_or_else(|| {
-                    div()
-                        .size_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_color(theme.tokens.text_muted)
-                        .child("The browser is starting")
-                        .into_any_element()
-                })
-            }
-            kind if kind == PaneKind::TERMINAL => view
-                .tabs
-                .get(view.active_tab)
-                .and_then(super::terminal::terminal_id)
-                .and_then(|id| self.panes.render_tab(PaneKind::TERMINAL, id))
-                .unwrap_or_else(|| {
-                    div()
-                        .size_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_color(theme.tokens.text_muted)
-                        .child("The terminal is not running")
-                        .into_any_element()
-                }),
-            PaneKind::CANVAS => view
-                .tabs
-                .get(view.active_tab)
-                .and_then(|tab| self.panes.render_tab(PaneKind::CANVAS, tab.id))
-                .unwrap_or_else(|| div().into_any_element()),
-            PaneKind::PDF => view
-                .tabs
-                .get(view.active_tab)
-                .and_then(|tab| self.panes.render_tab(PaneKind::PDF, tab.id))
-                .unwrap_or_else(|| div().into_any_element()),
-            PaneKind::PREVIEW => view
-                .tabs
-                .get(view.active_tab)
-                .and_then(|tab| self.panes.render_tab(PaneKind::PREVIEW, tab.id))
-                .unwrap_or_else(|| div().into_any_element()),
+        let kind = Self::main_view_for(view.mode, view.current.as_deref(), has_buffer, canvas, pdf);
+        // The one view of a tool pane paints in one group; a second group says
+        // where it is instead of mounting the same view twice.
+        let elsewhere = match kind {
+            PaneKind::GRAPH => "The graph is open in another pane",
+            PaneKind::SEARCH => "Search is open in another pane",
+            _ => "",
+        };
+        if !elsewhere.is_empty() && self.pane_group(kind) != Some(view.id) {
+            return Self::render_notice(elsewhere, theme);
+        }
+        match kind {
             PaneKind::EDITOR => Self::render_editor(&view.editor, view.detached.clone(), theme),
             PaneKind::EMPTY => match view.current.as_deref() {
                 Some(path) => Self::render_unsupported_file(path, theme),
                 None => self.render_empty_tab(theme, cx),
             },
+            // The radial tree is a second engine for one graph, owned by the shell.
+            PaneKind::GRAPH if self.radial_tree.active => self
+                .radial_tree
+                .view
+                .as_ref()
+                .map(|tree| tree.clone().into_any_element())
+                .unwrap_or_else(|| {
+                    self.panes
+                        .render(PaneKind::GRAPH)
+                        .unwrap_or_else(|| div().into_any_element())
+                }),
             kind => {
-                let message = if kind == PaneKind::GRAPH {
-                    "The graph is open in another pane"
-                } else if kind == PaneKind::SEARCH {
-                    "Search is open in another pane"
-                } else {
-                    ""
-                };
-                div()
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_color(theme.tokens.text_muted)
-                    .child(message)
-                    .into_any_element()
+                let tab_id = view.tabs.get(view.active_tab).map(|tab| tab.id);
+                self.panes
+                    .render_active(kind, tab_id)
+                    .unwrap_or_else(|| self.render_missing_pane(kind, theme))
             }
         }
+    }
+
+    /// A tool pane whose registered view is not up yet, or no longer running.
+    fn render_missing_pane(&self, kind: PaneKind, theme: &Theme) -> gpui::AnyElement {
+        let message = match kind {
+            PaneKind::BROWSER => "The browser is starting",
+            PaneKind::TERMINAL => "The terminal is not running",
+            _ => "",
+        };
+        Self::render_notice(message, theme)
+    }
+
+    fn render_notice(message: &'static str, theme: &Theme) -> gpui::AnyElement {
+        div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(theme.tokens.text_muted)
+            .child(message)
+            .into_any_element()
     }
 
     /// The editor, under a line naming the lost file if its buffer is no longer backed

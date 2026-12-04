@@ -57,46 +57,7 @@ impl Workspace {
         // The dock's tree handle is out of the dispatch tree once its pane is hidden or
         // another tab took the dock.
         let painted = self.main_view(cx);
-        let graph_focus = self
-            .radial_tree
-            .active
-            .then(|| self.radial_tree.focus.clone())
-            .flatten()
-            .or_else(|| self.panes.focus(PaneKind::GRAPH, cx))
-            .unwrap_or_else(|| self.focus.handle.clone());
-        let search_focus = self
-            .panes
-            .focus(PaneKind::SEARCH, cx)
-            .unwrap_or_else(|| self.focus.handle.clone());
-        let preview_focus = self
-            .active_group_state
-            .tabs
-            .get(self.active_group_state.active_tab)
-            .and_then(|tab| self.panes.focus_tab(PaneKind::PREVIEW, tab.id, cx))
-            .unwrap_or_else(|| self.focus.handle.clone());
-        let unpainted =
-            |view: PaneKind, handle: &FocusHandle| painted != view && handle.is_focused(window);
-        if painted != PaneKind::TERMINAL && self.panes.any_tab_focus(PaneKind::TERMINAL, window, cx)
-        {
-            return true;
-        }
-        if let Some(handle) = self.panes.focus(PaneKind::BROWSER, cx) {
-            if unpainted(PaneKind::BROWSER, &handle) {
-                return true;
-            }
-        }
-        if unpainted(
-            PaneKind::EDITOR,
-            self.active_editor().read(cx).focus_handle_ref(),
-        ) || unpainted(PaneKind::PREVIEW, &preview_focus)
-            || unpainted(PaneKind::GRAPH, &graph_focus)
-            || unpainted(PaneKind::SEARCH, &search_focus)
-            || self
-                .terminal_focus(cx)
-                .is_some_and(|handle| unpainted(PaneKind::TERMINAL, &handle))
-            || unpainted(PaneKind::CANVAS, &self.active_canvas().focus_handle(cx))
-            || unpainted(PaneKind::PDF, &self.active_pdf().focus_handle(cx))
-        {
+        if self.panes.has_unpainted_focus(painted, window, cx) {
             return true;
         }
         // A view of a group that is no longer active is painted, but the keyboard
@@ -113,40 +74,25 @@ impl Workspace {
     /// Puts the keyboard on whatever the main area paints; a handle on an absent view reaches nothing.
     pub(super) fn focus_main(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus.refocus_main = false;
+        let tab_id = self
+            .active_group_state
+            .tabs
+            .get(self.active_group_state.active_tab)
+            .map(|tab| tab.id);
         let handle = match self.main_view(cx) {
-            PaneKind::PREVIEW => self
-                .active_group_state
-                .tabs
-                .get(self.active_group_state.active_tab)
-                .and_then(|tab| self.panes.focus_tab(PaneKind::PREVIEW, tab.id, cx))
-                .unwrap_or_else(|| self.focus.handle.clone()),
-            PaneKind::EDITOR => self.active_editor().focus_handle(cx),
-            kind if kind == PaneKind::GRAPH => self
-                .radial_tree
-                .active
-                .then(|| self.radial_tree.focus.clone())
-                .flatten()
-                .or_else(|| self.panes.focus(PaneKind::GRAPH, cx))
-                .unwrap_or_else(|| self.focus.handle.clone()),
-            kind if kind == PaneKind::TERMINAL => self
-                .terminal_focus(cx)
-                .unwrap_or_else(|| self.focus.handle.clone()),
-            PaneKind::CANVAS => self
-                .active_group_state
-                .tabs
-                .get(self.active_group_state.active_tab)
-                .and_then(|tab| self.panes.focus_tab(PaneKind::CANVAS, tab.id, cx))
-                .unwrap_or_else(|| self.focus.handle.clone()),
-            PaneKind::PDF => self
-                .active_group_state
-                .tabs
-                .get(self.active_group_state.active_tab)
-                .and_then(|tab| self.panes.focus_tab(PaneKind::PDF, tab.id, cx))
-                .unwrap_or_else(|| self.focus.handle.clone()),
             PaneKind::EMPTY => self.focus.handle.clone(),
+            PaneKind::EDITOR => self.active_editor().focus_handle(cx),
+            // The radial tree is a second engine for one graph; its handle is the
+            // shell's, not the registered graph view's.
+            PaneKind::GRAPH if self.radial_tree.active => self
+                .radial_tree
+                .focus
+                .clone()
+                .or_else(|| self.panes.focus_active(PaneKind::GRAPH, tab_id, cx))
+                .unwrap_or_else(|| self.focus.handle.clone()),
             kind => self
                 .panes
-                .focus(kind, cx)
+                .focus_active(kind, tab_id, cx)
                 .unwrap_or_else(|| self.focus.handle.clone()),
         };
         // gpui's focus is per window, and the active group's views paint in one window:
@@ -278,13 +224,6 @@ impl Workspace {
             return "reading";
         }
         if self
-            .panes
-            .focus(PaneKind::GRAPH, cx)
-            .is_some_and(|handle| handle.is_focused(window))
-        {
-            return "graph";
-        }
-        if self
             .active_canvas()
             .read(cx)
             .card_editor()
@@ -301,6 +240,11 @@ impl Workspace {
         if self.active_pdf().focus_handle(cx).is_focused(window) {
             return "pdf";
         }
+        // Tool panes answer by their registration: graph, search, terminal,
+        // browser, preview, and any pane added later.
+        if let Some(name) = self.panes.focus_name(window, cx) {
+            return name;
+        }
         // The view header's inline rename field, which takes typed text
         // through the workspace's own input handler.
         if self.title_editing.focus.is_focused(window) {
@@ -314,19 +258,6 @@ impl Workspace {
         }
         if self.chooser.focus_handle(cx).is_focused(window) {
             return "chooser-input";
-        }
-        if self
-            .panes
-            .focus(PaneKind::SEARCH, cx)
-            .is_some_and(|handle| handle.is_focused(window))
-        {
-            return "search-input";
-        }
-        if self
-            .terminal_focus(cx)
-            .is_some_and(|handle| handle.is_focused(window))
-        {
-            return "terminal";
         }
         if self.files.focus_handle(cx).is_focused(window) {
             return "files";

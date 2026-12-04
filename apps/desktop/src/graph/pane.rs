@@ -12,9 +12,7 @@ use serde_json::Value;
 
 use super::source::GraphSource;
 use super::view::{GraphEvent, GraphView};
-use crate::pane::{
-    PaneDocument, PaneEvent, PaneHost, PaneHover, PaneInstance, PaneKind, PaneScope,
-};
+use crate::pane::{PaneDocument, PaneEvent, PaneHost, PaneHover, PaneInstance, PaneKind};
 
 use tft_app::DocumentState;
 
@@ -49,10 +47,6 @@ impl GraphPaneInstance {
 impl PaneInstance for GraphPaneInstance {
     fn kind(&self) -> PaneKind {
         PaneKind::GRAPH
-    }
-
-    fn scope(&self) -> PaneScope {
-        PaneScope::Singleton
     }
 
     fn view(&self) -> gpui::AnyView {

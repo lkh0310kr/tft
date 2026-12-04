@@ -10,7 +10,7 @@ use tft_terminal::{
 };
 
 use super::Workspace;
-use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneRequest, PaneScope};
+use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneRequest};
 use crate::theme::Theme;
 
 /// Every terminal tab's shell, keyed by the id stored in the tab's
@@ -43,11 +43,6 @@ impl TerminalPaneState {
 
     fn session(&self, id: u64) -> Option<&TerminalSession> {
         self.sessions.get(&id)
-    }
-
-    pub(super) fn focus(&self, id: u64, cx: &App) -> Option<FocusHandle> {
-        self.session(id)
-            .map(|session| session.view().read(cx).focus_handle().clone())
     }
 
     /// A fresh session id for a terminal tab copied into a split or popout.
@@ -252,7 +247,8 @@ impl Workspace {
         else {
             return;
         };
-        let id = match terminal_id(tab) {
+        let tab_id = tab.id;
+        let terminal_id = match terminal_id(tab) {
             Some(id) => id,
             None => {
                 let id = self.terminal.allocate();
@@ -263,10 +259,12 @@ impl Workspace {
                 id
             }
         };
-        self.ensure_terminal(id, cx);
+        self.ensure_terminal(terminal_id, tab_id, cx);
     }
 
-    pub(super) fn ensure_terminal(&mut self, id: u64, cx: &mut Context<Self>) {
+    /// Starts the shell for `id`. The registry keys its view by the workspace
+    /// tab, the same key every per-tab pane uses.
+    pub(super) fn ensure_terminal(&mut self, id: u64, tab_id: u64, cx: &mut Context<Self>) {
         if self
             .terminal
             .session(id)
@@ -276,7 +274,7 @@ impl Workspace {
         }
         // Dropping an exited session kills its child and closes the PTY.
         self.terminal.close(id);
-        self.panes.remove_tab(PaneKind::TERMINAL, id);
+        self.panes.remove_tab(PaneKind::TERMINAL, tab_id);
         let theme = cx.global::<Theme>().clone();
         let config = terminal_config(&theme);
         let cwd = self
@@ -287,7 +285,7 @@ impl Workspace {
             Ok(session) => {
                 let view = session.view().clone();
                 self.panes
-                    .insert_tab(id, Box::new(TerminalInstance::new(view.clone())));
+                    .insert_tab(tab_id, Box::new(TerminalInstance::new(view.clone())));
                 self.terminal.sessions.insert(id, session);
                 let subscription = cx.subscribe(&view, |this, view, event: &TerminalTitle, cx| {
                     this.apply_terminal_title(view.entity_id(), &event.0, cx);
@@ -313,17 +311,6 @@ impl Workspace {
         self.terminal.session(terminal_id(tab)?)
     }
 
-    pub(super) fn terminal_focus(&self, cx: &App) -> Option<FocusHandle> {
-        let tab = self
-            .active_group_state
-            .tabs
-            .get(self.active_group_state.active_tab)?;
-        let id = terminal_id(tab)?;
-        self.panes
-            .focus_tab(PaneKind::TERMINAL, id, cx)
-            .or_else(|| self.terminal.focus(id, cx))
-    }
-
     /// The theme's colours and monospace face as the terminal's config. Each
     /// session keeps its own grid size; only colours and the font change.
     pub(super) fn refresh_terminal_theme(&self, cx: &mut App) {
@@ -339,10 +326,12 @@ impl Workspace {
 
     /// Kills the shells of terminal tabs that are being closed.
     pub(super) fn close_terminal_tabs<'a>(&mut self, tabs: impl Iterator<Item = &'a Tab>) {
-        let ids: Vec<u64> = tabs.filter_map(terminal_id).collect();
-        for id in ids {
+        let ids: Vec<(u64, u64)> = tabs
+            .filter_map(|tab| Some((terminal_id(tab)?, tab.id)))
+            .collect();
+        for (id, tab_id) in ids {
             self.terminal.close(id);
-            self.panes.remove_tab(PaneKind::TERMINAL, id);
+            self.panes.remove_tab(PaneKind::TERMINAL, tab_id);
         }
     }
 
@@ -571,10 +560,6 @@ impl TerminalInstance {
 impl PaneInstance for TerminalInstance {
     fn kind(&self) -> PaneKind {
         PaneKind::TERMINAL
-    }
-
-    fn scope(&self) -> PaneScope {
-        PaneScope::PerTab
     }
 
     fn view(&self) -> gpui::AnyView {

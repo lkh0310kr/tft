@@ -4,7 +4,7 @@
 
 use crate::canvas::CanvasView;
 use crate::editor::Editor;
-use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneScope};
+use crate::pane::{PaneHost, PaneInstance, PaneKind};
 use gpui::{App, Entity, FocusHandle, Focusable};
 use serde_json::Value;
 use tft_app::pdf::view::PdfView;
@@ -16,10 +16,6 @@ pub(super) struct EditorPaneInstance {
 impl PaneInstance for EditorPaneInstance {
     fn kind(&self) -> PaneKind {
         PaneKind::EDITOR
-    }
-
-    fn scope(&self) -> PaneScope {
-        PaneScope::PerTab
     }
 
     fn view(&self) -> gpui::AnyView {
@@ -46,10 +42,6 @@ impl PaneInstance for CanvasPaneInstance {
         PaneKind::CANVAS
     }
 
-    fn scope(&self) -> PaneScope {
-        PaneScope::PerTab
-    }
-
     fn view(&self) -> gpui::AnyView {
         self.canvas.clone().into()
     }
@@ -72,10 +64,6 @@ pub(super) struct PdfPaneInstance {
 impl PaneInstance for PdfPaneInstance {
     fn kind(&self) -> PaneKind {
         PaneKind::PDF
-    }
-
-    fn scope(&self) -> PaneScope {
-        PaneScope::PerTab
     }
 
     fn view(&self) -> gpui::AnyView {

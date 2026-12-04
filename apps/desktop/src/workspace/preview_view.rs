@@ -2,7 +2,7 @@
 
 use super::VaultState;
 use crate::pane::PaneHost;
-use crate::pane::{PaneInstance, PaneKind, PaneScope};
+use crate::pane::{PaneInstance, PaneKind};
 use crate::reading::{self, ReadingView};
 use gpui::{App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement, Render, Window};
 use std::sync::Arc;
@@ -69,10 +69,6 @@ impl PreviewPaneInstance {
 impl PaneInstance for PreviewPaneInstance {
     fn kind(&self) -> PaneKind {
         PaneKind::PREVIEW
-    }
-
-    fn scope(&self) -> PaneScope {
-        PaneScope::PerTab
     }
 
     fn view(&self) -> gpui::AnyView {

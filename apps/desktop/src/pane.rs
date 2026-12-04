@@ -90,9 +90,12 @@ struct PaneRegistration {
 /// One live pane instance, erased so the workspace never names its view type.
 pub trait PaneInstance: 'static {
     fn kind(&self) -> PaneKind;
-    fn scope(&self) -> PaneScope;
     fn view(&self) -> AnyView;
     fn focus(&self, cx: &App) -> FocusHandle;
+    /// The name this pane answers to while it holds the keyboard.
+    fn focus_name(&self) -> &'static str {
+        self.kind().as_str()
+    }
     fn describe(&self, cx: &App, limit: usize) -> Value {
         let _ = (cx, limit);
         Value::Null
@@ -206,13 +209,7 @@ impl PaneRegistry {
 
     pub fn insert(&mut self, instance: Box<dyn PaneInstance>) {
         let kind = instance.kind();
-        let scope = instance.scope();
-        if scope != PaneScope::Singleton
-            || self
-                .registrations
-                .get(&kind)
-                .is_some_and(|registered| registered.scope != scope)
-        {
+        if self.scope(kind) != Some(PaneScope::Singleton) {
             return;
         }
         self.entries.insert(PaneKey::Singleton(kind), instance);
@@ -220,13 +217,7 @@ impl PaneRegistry {
 
     pub fn insert_tab(&mut self, id: u64, instance: Box<dyn PaneInstance>) {
         let kind = instance.kind();
-        let scope = instance.scope();
-        if scope != PaneScope::PerTab
-            || self
-                .registrations
-                .get(&kind)
-                .is_some_and(|registered| registered.scope != scope)
-        {
+        if self.scope(kind) != Some(PaneScope::PerTab) {
             return;
         }
         self.entries.insert(PaneKey::Tab(kind, id), instance);
@@ -255,20 +246,51 @@ impl PaneRegistry {
             .map(|pane| pane.view().into_any_element())
     }
 
-    pub fn any_tab_focus(&self, kind: PaneKind, window: &gpui::Window, cx: &App) -> bool {
-        self.entries.iter().any(|(key, pane)| {
-            key.kind() == kind
-                && matches!(key, PaneKey::Tab(..))
-                && pane.focus(cx).is_focused(window)
-        })
-    }
-
     pub fn focus(&self, kind: PaneKind, cx: &App) -> Option<FocusHandle> {
         self.singleton(kind).map(|pane| pane.focus(cx))
     }
 
     pub fn focus_tab(&self, kind: PaneKind, id: u64, cx: &App) -> Option<FocusHandle> {
         self.tab(kind, id).map(|pane| pane.focus(cx))
+    }
+
+    /// The focus handle of `kind` for the given tab, by how it is registered.
+    pub fn focus_active(
+        &self,
+        kind: PaneKind,
+        tab_id: Option<u64>,
+        cx: &App,
+    ) -> Option<FocusHandle> {
+        match self.scope(kind)? {
+            PaneScope::Singleton => self.focus(kind, cx),
+            PaneScope::PerTab => self.focus_tab(kind, tab_id?, cx),
+        }
+    }
+
+    /// The view of `kind` for the given tab, by how it is registered.
+    pub fn render_active(&self, kind: PaneKind, tab_id: Option<u64>) -> Option<AnyElement> {
+        match self.scope(kind)? {
+            PaneScope::Singleton => self.render(kind),
+            PaneScope::PerTab => self.render_tab(kind, tab_id?),
+        }
+    }
+
+    /// The name of the pane holding focus, if one registered pane does.
+    pub fn focus_name(&self, window: &gpui::Window, cx: &App) -> Option<&'static str> {
+        let mut keys: Vec<PaneKey> = self.entries.keys().copied().collect();
+        keys.sort_by_key(|key| key.order());
+        keys.into_iter().find_map(|key| {
+            let pane = self.entries.get(&key)?;
+            pane.focus(cx).is_focused(window).then(|| pane.focus_name())
+        })
+    }
+
+    /// Whether a pane other than `painted` holds the keyboard. Such a handle is
+    /// in no frame's dispatch tree, so every key would reach nothing.
+    pub fn has_unpainted_focus(&self, painted: PaneKind, window: &gpui::Window, cx: &App) -> bool {
+        self.entries
+            .iter()
+            .any(|(key, pane)| key.kind() != painted && pane.focus(cx).is_focused(window))
     }
 
     pub fn describe(&self, kind: PaneKind, cx: &App, limit: usize) -> Option<Value> {
@@ -346,6 +368,12 @@ impl PaneRegistry {
 
     pub fn document(&mut self, kind: PaneKind) -> Option<&mut dyn PaneDocument> {
         self.singleton_mut(kind)?.document()
+    }
+
+    fn scope(&self, kind: PaneKind) -> Option<PaneScope> {
+        self.registrations
+            .get(&kind)
+            .map(|registration| registration.scope)
     }
 
     fn singleton(&self, kind: PaneKind) -> Option<&dyn PaneInstance> {

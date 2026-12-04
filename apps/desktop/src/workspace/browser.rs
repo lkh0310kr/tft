@@ -141,10 +141,6 @@ mod macos {
             PaneKind::BROWSER
         }
 
-        fn scope(&self) -> PaneScope {
-            PaneScope::Singleton
-        }
-
         fn view(&self) -> gpui::AnyView {
             self.pane.clone().into()
         }

@@ -590,7 +590,7 @@ fn closing_every_tab_leaves_the_tab_a_fresh_vault_opens_with() {
     assert_eq!(closed.path, fresh.path);
     assert_eq!(closed.title(), fresh.title());
     assert_eq!(
-        Workspace::main_view_for(closed.mode, false, false, false, false, false),
+        Workspace::main_view_for(closed.mode, None, false, false, false),
         PaneKind::EMPTY
     );
     assert_eq!(
@@ -1442,52 +1442,52 @@ fn the_socket_calls_the_pdf_view_pdf() {
 fn the_main_area_paints_no_editor_without_a_file_behind_it() {
     let mode = PaneKind::EDITOR;
     assert_eq!(
-        Workspace::main_view_for(mode, false, false, false, false, false),
+        Workspace::main_view_for(mode, None, false, false, false),
         PaneKind::EMPTY,
         "{mode:?} with nothing open"
     );
     assert_eq!(
-        Workspace::main_view_for(mode, true, false, true, false, false),
+        Workspace::main_view_for(mode, Some("Note.md"), true, false, false),
         PaneKind::EDITOR,
         "{mode:?} with a note open"
     );
     // The `--synthetic` spike hands the editor a note that is in no
     // vault: the buffer names a file, and that is what mounts it.
     assert_eq!(
-        Workspace::main_view_for(mode, false, false, true, false, false),
+        Workspace::main_view_for(mode, None, true, false, false),
         PaneKind::EDITOR,
         "{mode:?} with a buffer that belongs to no vault"
     );
     assert_eq!(
-        Workspace::main_view_for(mode, true, true, true, false, false),
+        Workspace::main_view_for(mode, Some("image.png"), true, false, false),
         PaneKind::PREVIEW,
         "{mode:?} over an image"
     );
     assert_eq!(
-        Workspace::main_view_for(PaneKind::GRAPH, false, false, false, false, false),
+        Workspace::main_view_for(PaneKind::GRAPH, None, false, false, false),
         PaneKind::GRAPH,
         "the graph needs no file"
     );
     let mode = PaneKind::EDITOR;
     assert_eq!(
-        Workspace::main_view_for(mode, false, false, false, true, false),
+        Workspace::main_view_for(mode, Some("doc.canvas"), false, true, false),
         PaneKind::CANVAS,
         "{mode:?} over a canvas"
     );
     assert_eq!(
-        Workspace::main_view_for(mode, false, false, false, false, true),
+        Workspace::main_view_for(mode, Some("doc.pdf"), false, false, true),
         PaneKind::PDF,
         "{mode:?} over a PDF"
     );
     assert_eq!(
-        Workspace::main_view_for(PaneKind::GRAPH, false, false, false, false, true),
+        Workspace::main_view_for(PaneKind::GRAPH, Some("doc.pdf"), false, false, true),
         PaneKind::GRAPH,
         "the graph wins over a PDF"
     );
     // The graph is the one view that outranks a file: a canvas open
     // behind it stays behind it.
     assert_eq!(
-        Workspace::main_view_for(PaneKind::GRAPH, false, false, false, true, false),
+        Workspace::main_view_for(PaneKind::GRAPH, Some("doc.canvas"), false, true, false),
         PaneKind::GRAPH,
         "the graph wins over a canvas"
     );
