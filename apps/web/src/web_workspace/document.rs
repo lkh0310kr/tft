@@ -106,7 +106,7 @@ impl WebWorkspace {
         } else if is_graph {
             ViewMode::Pane(PaneKind::GRAPH)
         } else {
-            ViewMode::Source
+            ViewMode::Editing
         };
         if new_tab || active_node != Some(node) {
             self.stash_group_view_state(self.model.active_group, cx);
@@ -122,7 +122,7 @@ impl WebWorkspace {
             if is_markdown {
                 let text = document_text(&self.vault, node);
                 self.active_editor().update(cx, |editor, cx| {
-                    editor.set_workspace_document(path, text, mode, cx)
+                    editor.set_workspace_document(path, text, cx)
                 });
                 if mode.is_editing() {
                     self.focus_editor(window, cx);

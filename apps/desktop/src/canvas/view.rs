@@ -519,7 +519,6 @@ impl CanvasView {
         }
         editor.update(cx, |e, cx| {
             e.set_readable_line_length(false);
-            e.set_live_preview(true, cx);
             e.set_text(name, text, cx);
         });
         let card = id.clone();

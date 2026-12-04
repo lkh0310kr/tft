@@ -47,12 +47,10 @@ impl PaneKind {
     }
 }
 
-/// How a Markdown tab is presented: an Editing tab is shown as Live Preview
-/// or Source; every other tab is a tool pane.
+/// What kind of view a workspace tab contains.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ViewMode {
-    LivePreview,
-    Source,
+    Editing,
     Pane(PaneKind),
 }
 
@@ -66,46 +64,31 @@ pub fn workspace_can_split(group_count: usize) -> bool {
 impl ViewMode {
     /// Default editing view for a newly opened Markdown document.
     pub const fn default_editing() -> Self {
-        Self::LivePreview
+        Self::Editing
     }
 
-    /// Returns a saved Markdown view mode, falling back to the shared editing
-    /// default for empty tabs and non-document modes such as Graph or Search.
+    /// Returns the Markdown editing mode, falling back for non-document panes.
     pub fn markdown_document_mode(mode: Option<Self>) -> Self {
         match mode {
-            Some(mode @ (Self::LivePreview | Self::Source)) => mode,
+            Some(Self::Editing) => Self::Editing,
             _ => Self::default_editing(),
         }
     }
 
     pub fn is_editing(self) -> bool {
-        matches!(self, ViewMode::LivePreview | ViewMode::Source)
-    }
-
-    /// Switches between the two Markdown editing presentations. Graph,
-    /// Search and Terminal are not source/live-preview states.
-    pub fn toggle_source_preview(self) -> Option<Self> {
-        match self {
-            Self::LivePreview => Some(Self::Source),
-            Self::Source => Some(Self::LivePreview),
-            _ => None,
-        }
+        matches!(self, ViewMode::Editing)
     }
 
     pub fn as_str(self) -> &'static str {
         match self {
-            ViewMode::LivePreview => "live",
-            ViewMode::Source => "source",
+            ViewMode::Editing => "editing",
             ViewMode::Pane(kind) => kind.as_str(),
         }
     }
 
     pub fn parse(name: &str) -> Option<ViewMode> {
         match name {
-            // Older workspace files saved Reading tabs; they open as editing.
-            "reading" => Some(ViewMode::default_editing()),
-            "live" => Some(ViewMode::LivePreview),
-            "source" => Some(ViewMode::Source),
+            "editing" => Some(ViewMode::Editing),
             name => PaneKind::parse(name).map(ViewMode::Pane),
         }
     }
@@ -1030,7 +1013,7 @@ impl TabGroup {
             id,
             tabs: vec![Tab::empty(mode)],
             active_tab: 0,
-            mode_before_graph: ViewMode::LivePreview,
+            mode_before_graph: ViewMode::Editing,
             detached: None,
             node: Map::new(),
         }
@@ -1127,7 +1110,7 @@ impl TabGroup {
             return false;
         }
         if self.tabs.is_empty() {
-            self.tabs.push(Tab::empty(ViewMode::LivePreview));
+            self.tabs.push(Tab::empty(ViewMode::Editing));
         }
         true
     }
@@ -1414,14 +1397,15 @@ mod tests {
             assert_eq!(mode.as_str(), kind.as_str());
             assert_eq!(ViewMode::parse(mode.as_str()), Some(mode));
         }
-        assert_eq!(ViewMode::parse("reading"), Some(ViewMode::LivePreview));
+        assert_eq!(ViewMode::parse("editing"), Some(ViewMode::Editing));
+        assert_eq!(ViewMode::parse("source"), None);
     }
 
     #[test]
     fn tabs_open_after_active_and_close_without_losing_one() {
-        let mut group = TabGroup::new(1, ViewMode::LivePreview);
-        group.open("A.md".into(), ViewMode::LivePreview);
-        group.open("B.md".into(), ViewMode::LivePreview);
+        let mut group = TabGroup::new(1, ViewMode::Editing);
+        group.open("A.md".into(), ViewMode::Editing);
+        group.open("B.md".into(), ViewMode::Editing);
         assert_eq!(group.tabs.len(), 3);
         assert_eq!(group.active().unwrap().path.as_deref(), Some("B.md"));
         assert!(group.close(2));
@@ -1434,14 +1418,14 @@ mod tests {
 
     #[test]
     fn linked_new_tab_keeps_existing_node_tab_and_opens_duplicate_after_active() {
-        let mut group = TabGroup::new(1, ViewMode::Source);
+        let mut group = TabGroup::new(1, ViewMode::Editing);
         group
             .active_mut()
             .unwrap()
-            .open_node(NodeId(1), "A.md".into(), ViewMode::Source, 0);
-        group.open_node(NodeId(2), "B.md".into(), ViewMode::Source);
+            .open_node(NodeId(1), "A.md".into(), ViewMode::Editing, 0);
+        group.open_node(NodeId(2), "B.md".into(), ViewMode::Editing);
 
-        let ix = group.open_node_in_new_tab(NodeId(2), "B.md".into(), ViewMode::Source);
+        let ix = group.open_node_in_new_tab(NodeId(2), "B.md".into(), ViewMode::Editing);
 
         assert_eq!(ix, 2);
         assert_eq!(group.tabs.len(), 3);
@@ -1453,12 +1437,12 @@ mod tests {
 
     #[test]
     fn following_a_link_and_history_navigation_stay_in_the_active_tab() {
-        let mut group = TabGroup::new(1, ViewMode::LivePreview);
+        let mut group = TabGroup::new(1, ViewMode::Editing);
         group
             .active_mut()
             .unwrap()
-            .open_node(NodeId(1), "A.md".into(), ViewMode::LivePreview, 0);
-        assert!(group.navigate_node(NodeId(2), "B.md".into(), ViewMode::LivePreview));
+            .open_node(NodeId(1), "A.md".into(), ViewMode::Editing, 0);
+        assert!(group.navigate_node(NodeId(2), "B.md".into(), ViewMode::Editing));
 
         assert_eq!(group.tabs.len(), 1);
         assert_eq!(group.active().unwrap().path.as_deref(), Some("B.md"));
@@ -1468,9 +1452,9 @@ mod tests {
 
     #[test]
     fn history_back_and_forward_follow_the_model() {
-        let mut tab = Tab::empty(ViewMode::LivePreview);
-        tab.open("A.md".into(), ViewMode::LivePreview, 4);
-        tab.open("B.md".into(), ViewMode::Source, 9);
+        let mut tab = Tab::empty(ViewMode::Editing);
+        tab.open("A.md".into(), ViewMode::Editing, 4);
+        tab.open("B.md".into(), ViewMode::Editing, 9);
         assert_eq!(tab.back().unwrap().path, "A.md");
         assert_eq!(tab.path.as_deref(), Some("A.md"));
         assert_eq!(tab.forward().unwrap().path, "B.md");
@@ -1479,9 +1463,9 @@ mod tests {
 
     #[test]
     fn a_renamed_node_keeps_its_tab() {
-        let mut group = TabGroup::new(1, ViewMode::LivePreview);
-        group.open_node(NodeId(7), "A.md".into(), ViewMode::LivePreview);
-        group.open_node(NodeId(7), "B.md".into(), ViewMode::LivePreview);
+        let mut group = TabGroup::new(1, ViewMode::Editing);
+        group.open_node(NodeId(7), "A.md".into(), ViewMode::Editing);
+        group.open_node(NodeId(7), "B.md".into(), ViewMode::Editing);
         assert_eq!(group.tabs.len(), 2);
         assert_eq!(group.active().unwrap().path.as_deref(), Some("B.md"));
         assert_eq!(group.active().unwrap().node, Some(NodeId(7)));
@@ -1489,7 +1473,7 @@ mod tests {
 
     #[test]
     fn splitting_moves_the_new_group_into_the_layout() {
-        let mut workspace = WorkspaceModel::new(ViewMode::LivePreview);
+        let mut workspace = WorkspaceModel::new(ViewMode::Editing);
         let new = workspace
             .split(1, SplitDirection::Vertical, true)
             .expect("split");

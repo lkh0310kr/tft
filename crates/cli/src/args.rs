@@ -24,7 +24,7 @@ pub struct Flag {
     pub value: Option<&'static str>,
     /// The value a flag that was given bare takes. `Some` makes the value
     /// optional: the next argument is only taken as the value when it does
-    /// not look like a flag, so `--graph --source` is two flags.
+    /// not look like a flag, so a following flag is not mistaken for a value.
     pub default: Option<&'static str>,
     /// The heading it is listed under.
     pub section: &'static str,
@@ -68,13 +68,6 @@ pub const FLAGS: &[Flag] = &[
         None,
         OPENING,
         "Open this note once the vault has indexed: a link target, so `Name`, `Name#Heading` or `Name#^block-id`",
-    ),
-    f(
-        "--source",
-        None,
-        None,
-        OPENING,
-        "Open it in the Source editing view",
     ),
     f(
         "--uri",
@@ -238,8 +231,6 @@ pub struct Args {
     pub switcher: Option<String>,
     /// Open a `.graph` file, or the graph view when the value is not a path.
     pub graph: Option<String>,
-    /// Open the note in Source view.
-    pub source: bool,
     /// Open the find panel with this query.
     pub find: Option<String>,
     /// Open the find panel with this query and select every match (Find all).
@@ -376,7 +367,6 @@ fn apply(args: &mut Args, spec: &Flag, value: Option<String>) -> Result<(), Stri
     let text = value.unwrap_or_default();
     match spec.name {
         "--note" => args.note = Some(text),
-        "--source" => args.source = true,
         "--uri" => {
             if !is_uri(&text) {
                 return Err(format!("--uri wants a tft:// URI, not {text}"));
@@ -509,7 +499,6 @@ mod tests {
     fn a_uri_is_recognized_by_its_scheme_anywhere() {
         for line in [
             vec!["tft://open?file=Basalt"],
-            vec!["--source", "tft://open?file=Basalt"],
             vec!["--uri", "tft://open?file=Basalt"],
         ] {
             assert_eq!(
@@ -532,8 +521,6 @@ mod tests {
         assert_eq!(e, "unknown option: --surce");
         let e = parse(["--note"]).expect_err("refused");
         assert_eq!(e, "--note needs <name>");
-        let e = parse(["--source=yes"]).expect_err("refused");
-        assert_eq!(e, "--source takes no value");
         let e = parse(["--cell", "last"]).expect_err("refused");
         assert_eq!(e, "--cell wants a number, not last");
         let e = parse(["--size", "big"]).expect_err("refused");
@@ -554,10 +541,6 @@ mod tests {
 
     #[test]
     fn an_optional_value_is_not_the_next_flag() {
-        // `--graph --source` is two flags; the old parser ate the second.
-        let a = args(&["--graph", "--source"]);
-        assert_eq!(a.graph.as_deref(), Some("global"));
-        assert!(a.source);
         let a = args(&["--synthetic", "--stress"]);
         assert_eq!(a.synthetic, Some(50_000));
         assert_eq!(a.stress, Some(600));

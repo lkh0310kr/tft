@@ -152,11 +152,22 @@ impl EventEmitter<PaneEvent> for SearchPane {}
 
 pub struct SearchPaneInstance {
     view: Entity<SearchPane>,
+    events: std::rc::Rc<std::cell::RefCell<Vec<PaneEvent>>>,
+    _subscription: Subscription,
 }
 
 impl SearchPaneInstance {
-    pub fn new(view: Entity<SearchPane>) -> Self {
-        Self { view }
+    pub fn new(view: Entity<SearchPane>, cx: &mut App) -> Self {
+        let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let queued = events.clone();
+        let subscription = cx.subscribe(&view, move |_, event: &PaneEvent, _| {
+            queued.borrow_mut().push(event.clone());
+        });
+        Self {
+            view,
+            events,
+            _subscription: subscription,
+        }
     }
 }
 
@@ -199,6 +210,10 @@ impl PaneInstance for SearchPaneInstance {
     fn set_query(&mut self, query: &str, cx: &mut App) {
         self.view
             .update(cx, |search, cx| search.set_query(query, cx));
+    }
+
+    fn take_events(&mut self, _cx: &mut App) -> Vec<PaneEvent> {
+        std::mem::take(&mut *self.events.borrow_mut())
     }
 }
 

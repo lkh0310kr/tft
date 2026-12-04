@@ -40,7 +40,7 @@ impl WebWorkspace {
                 (tab.node == Some(node)).then(|| {
                     self.group_views
                         .get(&group.id)
-                        .map(|views| (views.editor.clone(), tab.mode))
+                        .map(|views| views.editor.clone())
                 })?
             })
             .collect::<Vec<_>>();
@@ -49,9 +49,9 @@ impl WebWorkspace {
                 .get(*depth)
                 .and_then(Option::as_ref)
                 .filter(|preview| preview.node == node)
-                .map(|_| (editing.editor.clone(), ViewMode::LivePreview))
+                .map(|_| editing.editor.clone())
         }));
-        for (editor, mode) in peers {
+        for editor in peers {
             if editor.entity_id() == source_id {
                 continue;
             }
@@ -59,7 +59,6 @@ impl WebWorkspace {
                 editor.set_workspace_document_preserving_selection(
                     path.to_owned(),
                     contents.to_owned(),
-                    mode,
                     cx,
                 );
             });

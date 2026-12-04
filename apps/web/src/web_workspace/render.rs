@@ -1427,7 +1427,6 @@ impl Render for WebWorkspace {
                     }
                     "app:go-back" => this.navigate_history(false, window, cx),
                     "app:go-forward" => this.navigate_history(true, window, cx),
-                    "editor:toggle-source" => this.toggle_source_view(window, cx),
                     "workspace:edit-file-title" => this.edit_active_title(window, cx),
                     "editor:rename-heading" => this.request_rename_heading(cx),
                     "editor:focus-left" => {

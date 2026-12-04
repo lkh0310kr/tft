@@ -801,7 +801,7 @@ pub struct Editor {
     code_runs: Arc<Vec<Vec<CodeRun>>>,
     /// Live Preview's block widgets with the lines each covers, from the same parse.
     widgets: Arc<Vec<(Range<usize>, Widget)>>,
-    /// Live Preview's code-block flairs by opening line, from that same parse; Source view paints none.
+    /// Code-block flairs by opening line, from that same parse.
     flairs: Arc<Vec<Flair>>,
     /// The opening and closing fence lines of fenced blocks, from that same
     /// parse. Live Preview hides them unless a cursor touches the line.
@@ -888,7 +888,6 @@ pub struct Editor {
     /// more h1 lines; the header must reserve all of them.
     inline_title_height: Pixels,
     /// Live Preview: markers hidden and constructs rendered in place, except where the cursor is.
-    live_preview: bool,
     /// Enter continues list and quote markers (`smartIndentList`).
     smart_indent_list: bool,
     /// Tab inserts a tab (`useTab`) or `tab_size` spaces.
@@ -1015,7 +1014,6 @@ impl Editor {
             readable_line_length: true,
             show_inline_title: true,
             inline_title_height: px(0.),
-            live_preview: false,
             smart_indent_list: true,
             use_tab: true,
             tab_size: 4,
@@ -1238,18 +1236,6 @@ impl Editor {
         }
     }
 
-    /// Switches between Live Preview and Source view; switching to Live Preview parses again.
-    pub fn set_live_preview(&mut self, on: bool, cx: &mut Context<Self>) {
-        if self.live_preview != on {
-            self.live_preview = on;
-            self.pending_reveal = true;
-            if on {
-                self.request_parse(cx);
-            }
-            cx.notify();
-        }
-    }
-
     /// Where Live Preview's embeds come from, and the vault's rendering settings.
     pub fn set_vault(
         &mut self,
@@ -1262,16 +1248,13 @@ impl Editor {
         self.request_parse(cx);
     }
 
-    /// Loads a workspace document and applies its persisted reading/editor
-    /// mode before parsing, so restored Live Preview tabs render consistently.
+    /// Loads a workspace document into the real-time Markdown editor.
     pub fn set_workspace_document(
         &mut self,
         name: impl Into<SharedString>,
         raw: String,
-        mode: crate::ViewMode,
         cx: &mut Context<Self>,
     ) {
-        self.live_preview = mode == crate::ViewMode::LivePreview;
         self.set_text(name, raw, cx);
     }
 
@@ -1281,11 +1264,10 @@ impl Editor {
         &mut self,
         name: impl Into<SharedString>,
         raw: String,
-        mode: crate::ViewMode,
         cx: &mut Context<Self>,
     ) {
         let selection = self.selection();
-        self.set_workspace_document(name, raw, mode, cx);
+        self.set_workspace_document(name, raw, cx);
         self.buf.collapse_cursors();
         self.buf.anchor = self.buf.clamp_offset(selection.start);
         self.buf.head = self.buf.clamp_offset(selection.end);
@@ -1789,7 +1771,7 @@ impl Editor {
         let (first, last) = self.visible_line_range();
         let mut out = serde_json::json!({
             "name": self.name.to_string(),
-            "live_preview": self.live_preview,
+            "live_preview": true,
             "dirty": self.buf.is_dirty(),
             "cursor": {"line": cursor.line, "col": cursor.col, "offset": self.buf.head},
             "selection": [sel.start, sel.end],
@@ -2010,7 +1992,7 @@ impl Editor {
     /// What `line` shows: its source, or Live Preview's rendering of it.
     fn display_for(&self, line: usize) -> DisplayLine {
         let text = self.buf.line_text(line);
-        let display = if self.live_preview {
+        let display = {
             let spans = self.highlights.get(line).map(Vec::as_slice).unwrap_or(&[]);
             // An inline formula is a placeholder as wide as it typesets to, at body size.
             let math = |tex: &str, block: bool| -> Option<String> {
@@ -2052,8 +2034,6 @@ impl Editor {
                 Some(spaces.nearest(width).0)
             };
             preview::display_line_scripted(text, spans, &self.touches_on_line(line), &math, &script)
-        } else {
-            DisplayLine::verbatim(text, 1.0, Default::default())
         };
         // A dangling internal link keeps its text but fades; the reading view
         // applies the same rule from the same resolver.
@@ -2076,15 +2056,12 @@ impl Editor {
         // Live Preview hides a fence line: the flair carries its language, and
         // the raw ``` marker would otherwise read as body text. A cursor on
         // the line reveals it, the way every other marker behaves.
-        let display = if self.live_preview
-            && self.fence_lines.contains(&line)
-            && self.touches_on_line(line).is_empty()
-        {
+        let display = if self.fence_lines.contains(&line) && self.touches_on_line(line).is_empty() {
             display.hidden(text.len())
         } else {
             display
         };
-        // A folded line shows `…` after its text in both editing views; Source view folds the same.
+        // A folded line shows `…` after its text.
         if self.folds.is_folded(line) {
             return display.with_fold_placeholder(text.len());
         }
@@ -2311,9 +2288,6 @@ impl Editor {
 
     /// The widget covering `line` when Live Preview shows it rendered with nothing selecting it.
     fn folded_widget(&self, line: usize) -> Option<&(Range<usize>, Widget)> {
-        if !self.live_preview {
-            return None;
-        }
         let ix = self.widgets.partition_point(|(l, _)| l.end <= line);
         let entry = self.widgets.get(ix)?;
         if !entry.0.contains(&line) || entry.0.end > self.line_count() {
@@ -2324,7 +2298,7 @@ impl Editor {
 
     /// Whether the note's properties are drawn as the editable table: Live Preview at the default.
     pub fn draws_properties_table(&self) -> bool {
-        self.live_preview && self.properties_in_document == PropertiesInDocument::Visible
+        self.properties_in_document == PropertiesInDocument::Visible
     }
 
     /// A widget that takes no room: the properties block under `propertiesInDocument: hidden`,
@@ -2370,7 +2344,7 @@ impl Editor {
             code,
             &self.palette,
             self.line_is_rtl(line),
-            self.live_preview,
+            true,
         ))
     }
 
@@ -2779,15 +2753,11 @@ impl Editor {
         let generation = self.generation;
         let text = self.buf.text().to_string();
         let requested_at = Instant::now();
-        let widget_source = self
-            .live_preview
-            .then(|| self.embed_source.clone())
-            .flatten();
+        let widget_source = self.embed_source.clone();
         // Link resolution is decoration too: a dangling link stays faded in
-        // Source view, where widgets are off.
+        // where rendered widgets are on.
         let unresolved_source = self.embed_source.clone();
         let build_options = self.build_options;
-        let live = self.live_preview;
         let path = self.name.to_string();
         let fold_options = self.fold_options();
         self.pending_parse = Some(cx.spawn(async move |this, cx| {
@@ -2806,14 +2776,8 @@ impl Editor {
                         }
                         None => Vec::new(),
                     };
-                    let flairs = match live {
-                        true => code_flairs(&text, &doc),
-                        false => Vec::new(),
-                    };
-                    let fence_lines = match live {
-                        true => fence_lines(&text, &doc),
-                        false => HashSet::new(),
-                    };
+                    let flairs = code_flairs(&text, &doc);
+                    let fence_lines = fence_lines(&text, &doc);
                     let unresolved_links = match &unresolved_source {
                         Some(source) => {
                             unresolved_links_per_line(&text, &lines, source.as_ref(), &path)
@@ -4624,8 +4588,8 @@ impl Editor {
         true
     }
 
-    /// Live Preview clicks on rendered constructs: a checkbox toggles, a link opens (Ctrl+click in
-    /// Source view too). Returns true when the click was consumed.
+    /// Clicks on rendered constructs: a checkbox toggles, a link opens.
+    /// Returns true when the click was consumed.
     fn click_rendered(
         &mut self,
         event: &MouseDownEvent,
@@ -4644,11 +4608,9 @@ impl Editor {
             return false;
         };
         let (line, shaped) = (hit.line, &hit.shaped);
-        if self.live_preview {
-            if let Some((src, HighlightKind::Task)) = shaped.display.sub_at(d) {
-                self.toggle_task_at(line, src.start, Some(window), cx);
-                return true;
-            }
+        if let Some((src, HighlightKind::Task)) = shaped.display.sub_at(d) {
+            self.toggle_task_at(line, src.start, Some(window), cx);
+            return true;
         }
         // Obsidian follows a link on Mod+click: a plain click leaves the
         // caret in the text. Ctrl-click (kept apart from Mod on macOS) opens
@@ -4799,7 +4761,7 @@ impl Editor {
 
     /// Drops item `index` of the list property `key`, as one undo step.
     ///
-    /// Both rendered views remove a pill through here — Live Preview from
+    /// Rendered editing removes a pill through here —
     /// its own remove control, the reading view by way of the workspace —
     /// so the pill writes the same bytes whichever one was clicked. Returns
     /// false, and writes nothing, when the row has no such item: a reading
@@ -5057,8 +5019,7 @@ impl Editor {
     /// row's first cell, which is where an arrow key entering the table
     /// puts it; otherwise it is the cell the caret is in.
     fn ensure_cell_at_caret(&mut self, first: bool, cx: &mut Context<Self>) {
-        if !self.live_preview
-            || self.table_field.is_some()
+        if self.table_field.is_some()
             || self.property_field.is_some()
             || self.title_edit.is_some()
             || !self.buf.extra.is_empty()
@@ -5566,9 +5527,6 @@ impl Editor {
     /// outside its own bounds. The handle takes the press, so the editor
     /// must not also put the caret where it landed.
     fn on_table_handle(&self, position: Point<Pixels>) -> bool {
-        if !self.live_preview {
-            return false;
-        }
         let strip = px(14.);
         self.layout.widgets.iter().any(|w| {
             let b = w.bounds;
@@ -7092,7 +7050,7 @@ fn line_guides(
     let code = shaped.display.decor.code_block;
     // Under the parent's marker: Obsidian's Live Preview bullet stands
     // 0.85 em into its unit and its guide with it; TFT's stands at the
-    // start of its marker, a quarter em in, as Source view's dash does.
+    // start of its marker, a quarter em in, aligned with the raw bullet marker.
     let offset = match (live, code) {
         (true, true) => 0.,
         _ => gutter::GUIDE_SOURCE_EM,
@@ -7354,6 +7312,7 @@ impl Element for EditorElement {
                 editor.unfold_at_cursor();
             }
             let palette = editor.palette.clone();
+            let live = true;
             let highlights = editor.highlights.clone();
             let code_runs = editor.code_runs.clone();
             let flairs = editor.flairs.clone();
@@ -7397,7 +7356,6 @@ impl Element for EditorElement {
             };
             let wrap_width = Some(content_width);
 
-            let live = editor.live_preview;
             let matches: &[Range<usize>] = if editor.find.open {
                 &editor.find.matches
             } else {
@@ -7771,7 +7729,7 @@ impl Element for EditorElement {
                     code,
                     &palette,
                     editor.line_is_rtl(line),
-                    live,
+                    true,
                 );
                 let rows = shaped.rows();
                 let rh = shaped.row_height;
@@ -8642,7 +8600,7 @@ mod tests {
     use super::*;
 
     /// The probe's five carets (`coordsAtPos` left, top and bottom) and the
-    /// menu corner each gave, Live Preview and Source view alike.
+    /// menu corner each gave, in rendered editing.
     #[test]
     fn the_caret_menu_opens_a_pixel_past_the_caret_at_its_lines_middle() {
         for (left, top, bottom, corner) in [

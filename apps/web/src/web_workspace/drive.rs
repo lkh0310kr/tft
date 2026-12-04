@@ -313,7 +313,6 @@ impl WebWorkspace {
                 let Some(node) = tab.node else {
                     continue;
                 };
-                let mode = tab.mode;
                 let text = rewritten_texts.get(path).cloned();
                 if text.is_none() && path != to {
                     continue;
@@ -321,7 +320,7 @@ impl WebWorkspace {
                 views.editor.update(cx, |editor, cx| {
                     if let Some(text) = text {
                         let offset = editor.selection().end;
-                        editor.set_workspace_document(to.to_owned(), text, mode, cx);
+                        editor.set_workspace_document(to.to_owned(), text, cx);
                         editor.reveal_offset(offset, cx);
                     } else {
                         editor.set_name(path.to_owned());

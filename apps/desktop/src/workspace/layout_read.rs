@@ -172,18 +172,10 @@ pub(crate) fn tab_from_leaf(
             if !known(file) {
                 return None;
             }
-            let mode = match inner.and_then(|s| s.get("mode")).and_then(Value::as_str) {
-                Some("preview") => ViewMode::default_editing(),
-                Some("source")
-                    if inner
-                        .and_then(|s| s.get("source"))
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false) =>
-                {
-                    ViewMode::Source
-                }
-                Some("source") => ViewMode::LivePreview,
-                _ => default_mode,
+            let mode = if view == Some("markdown") {
+                ViewMode::Editing
+            } else {
+                default_mode
             };
             Tab {
                 node: None,

@@ -407,7 +407,7 @@ mod tests {
 
     #[test]
     fn a_tab_is_release_notes_only_while_it_holds_nothing_else() {
-        let mut tab = Tab::empty(ViewMode::LivePreview);
+        let mut tab = Tab::empty(ViewMode::Editing);
         assert_eq!(version_of(&tab), None);
         tab.leaf = Some(leaf("0.5.0"));
         assert_eq!(version_of(&tab).as_deref(), Some("0.5.0"));
@@ -415,7 +415,7 @@ mod tests {
         // A note opened in it makes it the note's tab.
         let mut opened = tab.clone();
         opened.path = Some("Note.md".into());
-        opened.history = vec![HistoryEntry::new("Note.md".into(), ViewMode::LivePreview)];
+        opened.history = vec![HistoryEntry::new("Note.md".into(), ViewMode::Editing)];
         assert_eq!(version_of(&opened), None);
         assert_eq!(opened.title(), "Note");
         // A leaf Obsidian wrote names Obsidian's version, and the tab says so.
@@ -442,16 +442,16 @@ mod tests {
                 "title": "Release Notes 0.5.0",
             },
         });
-        let (id, tab) = tab_from_leaf(&leaf, ViewMode::LivePreview, &|_| true).unwrap();
+        let (id, tab) = tab_from_leaf(&leaf, ViewMode::Editing, &|_| true).unwrap();
         assert_eq!(id, "4d2f1c0b9a8e7d6c");
         assert_eq!(version_of(&tab).as_deref(), Some("0.5.0"));
         assert_eq!(leaf_json(&tab), leaf);
         // And a new one, written and read again.
-        let mut fresh = Tab::empty(ViewMode::LivePreview);
+        let mut fresh = Tab::empty(ViewMode::Editing);
         fresh.leaf = Some(super::leaf(VERSION));
         let written = leaf_json(&fresh);
         assert_eq!(written["state"]["type"], json!("release-notes"));
-        let (_, again) = tab_from_leaf(&written, ViewMode::LivePreview, &|_| true).unwrap();
+        let (_, again) = tab_from_leaf(&written, ViewMode::Editing, &|_| true).unwrap();
         assert_eq!(leaf_json(&again), written);
     }
 

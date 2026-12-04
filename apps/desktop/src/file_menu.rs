@@ -243,7 +243,7 @@ pub enum Target {
     /// and "Reveal file in navigation" added at the end.
     Linked(String),
     /// A right click in the editor's text, in either editing view: the
-    /// probe raised the same rows in Live Preview and in Source view.
+    /// probe raised the same rows in rendered editing.
     Editor(EditorClick),
     /// The view header's **More options** over a base leaf
     /// (2026-11-01, `s02`
@@ -301,7 +301,7 @@ pub struct EditorClick {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Spot {
     /// Plain text — and an external Markdown link, and a task checkbox in
-    /// Live Preview, both of which raised the plain menu too.
+    /// rendered editing, which raised the plain menu too.
     Text,
     /// A tag. Obsidian puts "Edit tag" where the plain menu's Format row
     /// sits; both are left out here (Format is a submenu, Edit tag has no

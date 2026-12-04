@@ -139,18 +139,17 @@ pub fn forward(args: &Args, vault_hint: Option<&str>) -> Result<Forward, String>
             .call_timeout("wait_loaded", json!({"timeout_ms": LOAD_MS}), CALL)
             .map_err(describe)?;
     }
-    let mode = args.source.then_some("source");
     if let Some(uri) = &args.uri {
         client
             .call_timeout("uri", json!({"uri": uri}), CALL)
             .map_err(describe)?;
     } else if let Some(path) = &args.open_path {
         client
-            .call_timeout("open_path", params(&[("path", path)], mode), CALL)
+            .call_timeout("open_path", params(&[("path", path)], None), CALL)
             .map_err(describe)?;
     } else if let Some(note) = &args.note {
         let answer = client
-            .call_timeout("open", params(&[("name", note)], mode), CALL)
+            .call_timeout("open", params(&[("name", note)], None), CALL)
             .map_err(describe)?;
         // `open` answers with a null current file for a name that matches
         // nothing, rather than failing: say so, since the window the person
@@ -158,10 +157,6 @@ pub fn forward(args: &Args, vault_hint: Option<&str>) -> Result<Forward, String>
         if answer.get("current").is_some_and(Value::is_null) {
             return Err(format!("no note in the vault is called {note}"));
         }
-    } else if let Some(mode) = mode {
-        client
-            .call_timeout("set_mode", json!({"mode": mode}), CALL)
-            .map_err(describe)?;
     }
     client
         .call_timeout("window", json!({"activate": true}), CALL)
@@ -410,7 +405,7 @@ mod tests {
         let (vault, socket) = env.vault("rocks");
         let seen = listen(&socket);
 
-        let mut args = args_for(&[&vault.to_string_lossy(), "--source"]);
+        let mut args = args_for(&[&vault.to_string_lossy()]);
         args.open_path = Some("Rocks/Basalt.md".into());
         assert_eq!(forward(&args, None), Ok(Forward::Handled));
 
@@ -418,7 +413,7 @@ mod tests {
         let names: Vec<&str> = calls.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names, ["ping", "wait_loaded", "open_path", "window"]);
         assert_eq!(calls[2].1["path"], json!("Rocks/Basalt.md"));
-        assert_eq!(calls[2].1["mode"], json!("source"));
+        assert!(calls[2].1.get("mode").is_none());
         // Raising the window is the whole point of the handover.
         assert_eq!(calls[3].1["activate"], json!(true));
     }
@@ -428,12 +423,12 @@ mod tests {
         let env = Env::new();
         let (vault, socket) = env.vault("rocks");
         let seen = listen(&socket);
-        let args = args_for(&[&vault.to_string_lossy(), "--note", "Basalt", "--source"]);
+        let args = args_for(&[&vault.to_string_lossy(), "--note", "Basalt"]);
         assert_eq!(forward(&args, None), Ok(Forward::Handled));
         let calls: Vec<(String, Value)> = seen.try_iter().collect();
         assert_eq!(calls[2].0, "open");
         assert_eq!(calls[2].1["name"], json!("Basalt"));
-        assert_eq!(calls[2].1["mode"], json!("source"));
+        assert!(calls[2].1.get("mode").is_none());
         assert_eq!(calls.last().expect("a call").0, "window");
 
         // A note the vault has not got is reported rather than passed off as

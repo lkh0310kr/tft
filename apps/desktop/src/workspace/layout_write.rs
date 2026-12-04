@@ -153,9 +153,9 @@ fn pane_leaf_type(kind: PaneKind) -> &'static str {
 /// The `workspace.json` leaf for a tab: the one it was restored from with
 /// its state brought up to date, or a new one.
 pub(crate) fn leaf_json(tab: &Tab) -> Value {
-    let (mode, source) = match tab.mode {
-        ViewMode::Source => ("source", true),
-        ViewMode::LivePreview | ViewMode::Pane(_) => ("source", false),
+    let mode = match tab.mode {
+        ViewMode::Editing => "editing",
+        ViewMode::Pane(kind) => kind.as_str(),
     };
     let title = tab.title();
     let mut leaf = tab
@@ -253,7 +253,6 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
                 .and_then(Value::as_object_mut)
             {
                 inner.insert("mode".into(), json!(mode));
-                inner.insert("source".into(), json!(source));
             }
         }
         // A canvas leaf records where the view looked, when it is known; a

@@ -65,11 +65,6 @@ impl Workspace {
             self.sync_folds(mode.is_editing(), cx);
         }
         self.active_group_state.mode = mode;
-        if mode.is_editing() {
-            self.active_editor().update(cx, |e, cx| {
-                e.set_live_preview(mode == ViewMode::LivePreview, cx)
-            });
-        }
         self.focus_main(window, cx);
         cx.notify();
     }
@@ -91,7 +86,7 @@ impl Workspace {
             .update(cx, |e, cx| e.open_find(query, replace, window, cx));
     }
 
-    /// The editing view a note opens in: Live Preview.
+    /// The only Markdown tab mode.
     pub fn editing_view(&self) -> ViewMode {
         ViewMode::markdown_document_mode(None)
     }

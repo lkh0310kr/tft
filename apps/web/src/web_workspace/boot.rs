@@ -245,7 +245,7 @@ impl WebWorkspace {
                     .map(|entry| entry.offset)
                     .unwrap_or(0);
                 editor.update(cx, |editor, cx| {
-                    editor.set_workspace_document(path.clone(), text.clone(), tab.mode, cx);
+                    editor.set_workspace_document(path.clone(), text.clone(), cx);
                     editor.reveal_offset(offset, cx);
                 });
             }
@@ -375,7 +375,6 @@ impl WebWorkspace {
                             }
                             "app:go-back" => this.navigate_history(false, window, cx),
                             "app:go-forward" => this.navigate_history(true, window, cx),
-                            "editor:toggle-source" => this.toggle_source_view(window, cx),
                             "workspace:edit-file-title" => this.edit_active_title(window, cx),
                             "editor:rename-heading" => this.request_rename_heading(cx),
                             "markdown:add-metadata-property"
@@ -609,13 +608,8 @@ impl WebWorkspace {
                 .and_then(|tab| tab.history.get(tab.history_ix.saturating_sub(1)))
                 .map(|entry| entry.offset)
                 .unwrap_or(0);
-            let mode = model
-                .active()
-                .and_then(|group| group.active())
-                .map(|tab| tab.mode)
-                .unwrap_or(ViewMode::default_editing());
             editor.update(cx, |editor, cx| {
-                editor.set_workspace_document(path, text, mode, cx);
+                editor.set_workspace_document(path, text, cx);
                 editor.reveal_offset(offset, cx);
             });
         }

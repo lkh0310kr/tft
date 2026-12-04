@@ -27,11 +27,22 @@ impl EventEmitter<PaneEvent> for GraphPane {}
 
 pub struct GraphPaneInstance {
     pane: Entity<GraphPane>,
+    events: std::rc::Rc<std::cell::RefCell<Vec<PaneEvent>>>,
+    _subscription: Subscription,
 }
 
 impl GraphPaneInstance {
-    pub fn new(pane: Entity<GraphPane>) -> Self {
-        Self { pane }
+    pub fn new(pane: Entity<GraphPane>, cx: &mut App) -> Self {
+        let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let queued = events.clone();
+        let subscription = cx.subscribe(&pane, move |_, event: &PaneEvent, _| {
+            queued.borrow_mut().push(event.clone());
+        });
+        Self {
+            pane,
+            events,
+            _subscription: subscription,
+        }
     }
 }
 
@@ -66,6 +77,10 @@ impl PaneInstance for GraphPaneInstance {
 
     fn document(&mut self) -> Option<&mut dyn PaneDocument> {
         Some(self)
+    }
+
+    fn take_events(&mut self, _cx: &mut App) -> Vec<PaneEvent> {
+        std::mem::take(&mut *self.events.borrow_mut())
     }
 }
 

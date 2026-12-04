@@ -355,7 +355,6 @@ impl WebWorkspace {
         self.install_embed_source(&editor, cx);
         editor.update(cx, |editor, cx| {
             editor.set_readable_line_length(false);
-            editor.set_live_preview(true, cx);
             editor.set_text(path, text, cx);
         });
         let card_id = id.clone();

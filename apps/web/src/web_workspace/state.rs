@@ -11,8 +11,7 @@ impl WebWorkspace {
             .map_or(0, |text| text.len());
         let editor_text = self.active_editor().read(cx).text().len();
         let mode = active.map_or("none", |tab| match tab.mode {
-            ViewMode::LivePreview => "live-preview",
-            ViewMode::Source => "source",
+            ViewMode::Editing => "editing",
             ViewMode::Pane(kind) => kind.as_str(),
         });
         let state = js_sys::Object::new();
@@ -105,9 +104,8 @@ impl WebWorkspace {
             let node = active
                 .and_then(|tab| tab.node)
                 .map_or(-1, |node| node.0 as i32);
-            let mode = active.map_or("source", |tab| match tab.mode {
-                ViewMode::LivePreview => "live-preview",
-                ViewMode::Source => "source",
+            let mode = active.map_or("none", |tab| match tab.mode {
+                ViewMode::Editing => "editing",
                 ViewMode::Pane(kind) => kind.as_str(),
             });
             let left_tab = match self.model.sidebar.tab {

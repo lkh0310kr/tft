@@ -4,6 +4,7 @@ use super::{
     TreeActivate, TreeDown, TreeLeft, TreeRight, TreeUp, ViewMode, Workspace,
 };
 use crate::editor::Editor;
+use crate::pane::PaneRequest;
 use crate::zoom;
 use gpui::{Action, App, ClipboardItem, Context, Entity, Focusable, Global, KeyBinding, Window};
 use std::path::PathBuf;
@@ -137,7 +138,6 @@ pub const ACTIVE_FILE_ONLY: &[&str] = &[
 /// Command ids the workspace can run; the palette lists only these, as Obsidian hides failed checks.
 pub const RUNNABLE: &[&str] = &[
     "editor:save-file",
-    "editor:toggle-source",
     "editor:open-search",
     "editor:open-search-replace",
     "editor:add-cursor-above",
@@ -419,6 +419,11 @@ impl Workspace {
             self.command_state.recent.insert(0, id.to_string());
             self.command_state.recent.truncate(20);
         }
+        if let Some(PaneRequest::RunCommand(id)) = self.panes.command(id, window, cx) {
+            let _ = self.run_terminal_command(&id, window, cx)
+                || self.run_browser_command(&id, window, cx);
+            return;
+        }
         if self.run_terminal_command(id, window, cx) || self.run_browser_command(id, window, cx) {
             return;
         }
@@ -431,11 +436,6 @@ impl Workspace {
                     let above = id == "editor:add-cursor-above";
                     self.active_editor()
                         .update(cx, |e, cx| e.add_cursor(above, window, cx));
-                }
-            }
-            "editor:toggle-source" => {
-                if let Some(mode) = self.active_group_state.mode.toggle_source_preview() {
-                    self.set_mode(mode, window, cx);
                 }
             }
             "switcher:open" => self.open_switcher("", window, cx),

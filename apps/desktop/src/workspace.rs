@@ -315,7 +315,6 @@ impl Workspace {
         let graph = cx.new(GraphPane::new);
         let subscriptions = workspace_subscriptions(
             &files,
-            &search,
             &switcher,
             &command_palette,
             &chooser,
@@ -329,7 +328,6 @@ impl Workspace {
             &reading,
             &canvas,
             &pdf,
-            &graph,
             window,
             cx,
         );
@@ -354,8 +352,8 @@ impl Workspace {
         panes.register(PaneKind::GRAPH, PaneScope::Singleton);
         panes.register(PaneKind::SEARCH, PaneScope::Singleton);
         panes.register(PaneKind::TERMINAL, PaneScope::PerTab);
-        panes.insert(Box::new(GraphPaneInstance::new(graph.clone())));
-        panes.insert(Box::new(SearchPaneInstance::new(search.clone())));
+        panes.insert(Box::new(GraphPaneInstance::new(graph.clone(), cx)));
+        panes.insert(Box::new(SearchPaneInstance::new(search.clone(), cx)));
         browser.register(&mut panes, cx);
         let mut ws = Workspace {
             focus: WorkspaceFocusState::new(cx.focus_handle()),

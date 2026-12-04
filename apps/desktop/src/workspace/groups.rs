@@ -271,11 +271,6 @@ impl Workspace {
         // Browser tabs share one Chromium surface; the call also handles a
         // group that shows a note while a split still displays a browser.
         self.ensure_browser_for_active(cx);
-        if tab.mode.is_editing() {
-            self.active_editor().update(cx, |e, cx| {
-                e.set_live_preview(tab.mode == ViewMode::LivePreview, cx)
-            });
-        }
         match (tab.path, self.vault_session.state.clone()) {
             (Some(path), Some(state)) => {
                 self.active_group_state.current = None;
@@ -731,11 +726,6 @@ impl Workspace {
             self.active_group_state.current.clone(),
             self.vault_session.state.clone(),
         ) {
-            if self.active_group_state.mode.is_editing() {
-                let live = self.active_group_state.mode == ViewMode::LivePreview;
-                self.active_editor()
-                    .update(cx, |e, cx| e.set_live_preview(live, cx));
-            }
             self.show_file(&path, &state, cx);
         }
     }

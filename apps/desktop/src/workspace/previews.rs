@@ -404,7 +404,6 @@ impl Workspace {
         editor.update(cx, |e, cx| {
             e.set_readable_line_length(false);
             e.set_show_inline_title(false);
-            e.set_live_preview(true, cx);
             e.set_text(path.clone(), text, cx);
         });
         let subscription = cx.subscribe(&editor, |this, editor, event: &EditorEvent, cx| {

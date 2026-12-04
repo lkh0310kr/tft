@@ -187,8 +187,8 @@ impl Workspace {
             _ if canvas => MainView::Canvas,
             _ if pdf => MainView::Pdf,
             // An image has no source to edit, so it reads the same in every mode.
-            ViewMode::LivePreview | ViewMode::Source if image && has_note => MainView::Reading,
-            ViewMode::LivePreview | ViewMode::Source if has_buffer => MainView::Editor,
+            ViewMode::Editing if image && has_note => MainView::Reading,
+            ViewMode::Editing if has_buffer => MainView::Editor,
             _ => MainView::Empty,
         }
     }
@@ -625,6 +625,7 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.drain_pane_events(window, cx);
         let frame = WindowFrame::of(window);
         if let Some(value) = self.render_requests.take_title_rename() {
             cx.defer_in(window, move |this, window, cx| {

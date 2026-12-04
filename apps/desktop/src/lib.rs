@@ -443,7 +443,7 @@ pub fn run() {
         .detach();
 
         // Bound before the startup flags are applied, so `--control`
-        // composes with `--note`, `--source` and the rest of them.
+        // composes with `--note` and the rest of them.
         if let Some(path) = args.control.clone() {
             control::start(path, control::Scope::Full, window, cx);
         }
@@ -456,7 +456,6 @@ pub fn run() {
         let search = args.search.clone();
         let switcher = args.switcher.clone();
         let graph = args.graph.clone();
-        let source = args.source;
         let type_text = args.type_text.clone();
         let accept = args.accept.clone();
         let uri = args.uri.clone();
@@ -475,7 +474,7 @@ pub fn run() {
                     ws.editor().update(cx, |editor, cx| {
                         editor.set_text(format!("synthetic-{lines}.md"), text, cx)
                     });
-                    ws.set_mode(ViewMode::Source, window, cx);
+                    ws.set_mode(ViewMode::Editing, window, cx);
                     // The flag loop below never runs for a synthetic note, so
                     // this is as arranged as the window is going to get.
                     ws.mark_started();
@@ -498,12 +497,8 @@ pub fn run() {
                         if !ws.is_loaded() {
                             return false;
                         }
-                        // The vault's default view mode, unless a flag says
-                        // otherwise — or `workspace.json` restored the tabs,
-                        // each in the mode it recorded.
-                        let mode = if source {
-                            Some(ViewMode::Source)
-                        } else if ws.layout_restored() {
+                        // The vault's default view mode, unless `workspace.json` restored the tabs.
+                        let mode = if ws.layout_restored() {
                             None
                         } else {
                             Some(ws.default_mode())
@@ -617,7 +612,7 @@ pub fn run() {
                         .update(cx, |ws, window, cx| {
                             let open = ws.is_loaded() && ws.current().is_some();
                             if open && !ws.mode().is_editing() {
-                                ws.set_mode(ViewMode::Source, window, cx);
+                                ws.set_mode(ViewMode::Editing, window, cx);
                             }
                             open
                         })

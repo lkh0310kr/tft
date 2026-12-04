@@ -8,12 +8,10 @@ use crate::editor::{Editor, EditorEvent};
 use crate::export_modals::{ImageExport, ImageExportEvent, PdfExport, PdfExportEvent};
 use crate::file_menu;
 use crate::files::{FilesEvent, FilesView};
-use crate::graph::GraphPane;
 use crate::pane::{PaneEvent, PaneKind};
 use crate::pdf::view::{PdfEvent, PdfView};
 use crate::prompt::{Prompt, PromptEvent};
 use crate::reading::{PropertyItemRemoved, ReadingEvent, ReadingView, TaskToggled};
-use crate::search::SearchPane;
 use crate::settings::{SettingsEvent, SettingsView};
 use crate::switcher::{QuickSwitcher, SwitcherEvent};
 use gpui::{Anchor, ClipboardItem, Context, Entity, Subscription, Window};
@@ -27,7 +25,6 @@ use tft_app::FileOperationRequest;
 )]
 pub(super) fn workspace_subscriptions(
     files: &Entity<FilesView>,
-    search: &Entity<SearchPane>,
     switcher: &Entity<QuickSwitcher>,
     command_palette: &Entity<CommandPalette>,
     chooser: &Entity<Chooser>,
@@ -41,14 +38,10 @@ pub(super) fn workspace_subscriptions(
     reading: &Entity<ReadingView>,
     canvas: &Entity<CanvasView>,
     pdf: &Entity<PdfView>,
-    graph: &Entity<GraphPane>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> Vec<Subscription> {
     let mut subscriptions = vec![
-        cx.subscribe_in(graph, window, |this, _, event: &PaneEvent, window, cx| {
-            this.handle_pane_event(PaneKind::GRAPH, event, window, cx)
-        }),
         cx.subscribe_in(
             files,
             window,
@@ -161,9 +154,6 @@ pub(super) fn workspace_subscriptions(
                 ReadingEvent::ContextMenu { .. } | ReadingEvent::Hover(_) => {}
             },
         ),
-        cx.subscribe_in(search, window, |this, _, event: &PaneEvent, window, cx| {
-            this.handle_pane_event(PaneKind::SEARCH, event, window, cx)
-        }),
         cx.subscribe_in(
             switcher,
             window,
@@ -358,6 +348,12 @@ pub(super) fn view_subscriptions(
 }
 
 impl Workspace {
+    pub(super) fn drain_pane_events(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for (kind, event) in self.panes.take_events(cx) {
+            self.handle_pane_event(kind, &event, window, cx);
+        }
+    }
+
     /// One event shape for every registered tool pane; the kind decides the
     /// few places where the shell's response differs.
     fn handle_pane_event(

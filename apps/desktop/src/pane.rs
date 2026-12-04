@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 /// A pointer over a pane's target, for the page preview.
+#[derive(Clone)]
 pub struct PaneHover {
     pub path: String,
     pub anchor: Bounds<Pixels>,
@@ -17,6 +18,7 @@ pub struct PaneHover {
 }
 
 /// What a pane tells the shell, independent of the pane's implementation.
+#[derive(Clone)]
 pub enum PaneEvent {
     OpenPath {
         path: String,
@@ -44,6 +46,12 @@ pub use tft_app::{PaneKind, PaneScope};
 pub struct PaneHost<'a> {
     pub vault: Option<&'a Arc<VaultState>>,
     pub graph_document: Option<&'a str>,
+    pub requests: Option<&'a mut Vec<PaneRequest>>,
+}
+
+/// A shell action a pane asks for while handling a command.
+pub enum PaneRequest {
+    RunCommand(String),
 }
 
 /// A pane's document lifecycle, when it owns a file-backed document.
@@ -70,6 +78,18 @@ pub trait PaneInstance: 'static {
     }
 
     fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App);
+    fn command(
+        &mut self,
+        _id: &str,
+        _host: &mut PaneHost<'_>,
+        _window: &mut gpui::Window,
+        _cx: &mut App,
+    ) -> bool {
+        false
+    }
+    fn take_events(&mut self, _cx: &mut App) -> Vec<PaneEvent> {
+        Vec::new()
+    }
     fn rerun(&mut self, _cx: &mut App) {}
     fn query(&self, _cx: &App) -> String {
         String::new()
@@ -193,6 +213,35 @@ impl PaneRegistry {
         for pane in self.entries.values_mut() {
             pane.refresh(host, cx);
         }
+    }
+
+    pub fn take_events(&mut self, cx: &mut App) -> Vec<(PaneKind, PaneEvent)> {
+        let mut out = Vec::new();
+        for (key, pane) in &mut self.entries {
+            let kind = key.kind();
+            out.extend(pane.take_events(cx).into_iter().map(|event| (kind, event)));
+        }
+        out
+    }
+
+    pub fn command(
+        &mut self,
+        id: &str,
+        window: &mut gpui::Window,
+        cx: &mut App,
+    ) -> Option<PaneRequest> {
+        let mut requests = Vec::new();
+        let mut host = PaneHost {
+            vault: None,
+            graph_document: None,
+            requests: Some(&mut requests),
+        };
+        for pane in self.entries.values_mut() {
+            if pane.command(id, &mut host, window, cx) {
+                break;
+            }
+        }
+        requests.into_iter().next()
     }
 
     pub fn document(&mut self, kind: PaneKind) -> Option<&mut dyn PaneDocument> {

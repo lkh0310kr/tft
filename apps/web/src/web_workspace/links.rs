@@ -40,7 +40,7 @@ impl WebWorkspace {
             self.radial_tree_active.remove(&group_id);
             let text = document_text(&self.vault, node);
             self.active_editor().update(cx, |editor, cx| {
-                editor.set_workspace_document(path, text, mode, cx)
+                editor.set_workspace_document(path, text, cx)
             });
             if mode.is_editing() {
                 self.focus_editor(window, cx);

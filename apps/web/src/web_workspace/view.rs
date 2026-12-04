@@ -61,49 +61,6 @@ impl WebWorkspace {
         self.emit_workspace_state(cx);
     }
 
-    pub(super) fn toggle_source_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((node, path, mode)) = self
-            .model
-            .active()
-            .and_then(|group| group.active())
-            .map(|tab| (tab.node, tab.path.clone(), tab.mode))
-        else {
-            return;
-        };
-        let Some(next) = mode.toggle_source_preview() else {
-            return;
-        };
-        if !self.can_edit_active_markdown() {
-            return;
-        }
-
-        let offset = self.document_view_offset(self.model.active_group, mode, cx);
-        self.store_editor_text(node, cx);
-        if let Some(tab) = self.model.active_mut().and_then(|group| group.active_mut()) {
-            tab.mode = next;
-            if tft_app::workspace::current_history_entry_mut(&mut tab.history, tab.history_ix)
-                .is_some()
-            {
-                tft_app::workspace::update_history_entry_state(
-                    &mut tab.history,
-                    tab.history_ix,
-                    path.as_deref().unwrap_or_default(),
-                    next,
-                    offset,
-                );
-            } else if let (Some(node), Some(path)) = (node, path) {
-                tab.open_node(node, path, next, offset);
-            }
-        }
-        self.active_editor().update(cx, |editor, cx| {
-            editor.set_live_preview(next == ViewMode::LivePreview, cx)
-        });
-        self.focus_editor(window, cx);
-        cx.notify();
-        self.publish_test_state();
-        self.emit_workspace_state(cx);
-    }
-
     pub(super) fn navigate_history(
         &mut self,
         forward: bool,
@@ -125,7 +82,7 @@ impl WebWorkspace {
         let mode = entry.mode;
         let text = document_text(&self.vault, node);
         self.active_editor().update(cx, |editor, cx| {
-            editor.set_workspace_document(entry.path, text, mode, cx);
+            editor.set_workspace_document(entry.path, text, cx);
             editor.reveal_offset(entry.offset, cx);
         });
         if mode.is_editing() {

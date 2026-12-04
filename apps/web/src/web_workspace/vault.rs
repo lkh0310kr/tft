@@ -180,7 +180,7 @@ impl WebWorkspace {
                         .then_some((group.id, tab.mode, group.id == self.model.active_group))
                 })
                 .collect::<Vec<_>>();
-        for (group_id, mode, is_active) in targets {
+        for (group_id, _mode, is_active) in targets {
             let Some(views) = self.group_views.get(&group_id) else {
                 continue;
             };
@@ -194,7 +194,7 @@ impl WebWorkspace {
                 continue;
             }
             editor.update(cx, |editor, cx| {
-                editor.set_workspace_document(path.clone(), contents.clone(), mode, cx)
+                editor.set_workspace_document(path.clone(), contents.clone(), cx)
             });
         }
         self.refresh_embed_source(cx);

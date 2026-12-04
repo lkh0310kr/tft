@@ -86,7 +86,6 @@ editor:toggle-highlight
 editor:toggle-inline-math
 editor:toggle-italics
 editor:toggle-numbered-list
-editor:toggle-source
 editor:toggle-strikethrough
 editor:undo
 editor:unfold-all

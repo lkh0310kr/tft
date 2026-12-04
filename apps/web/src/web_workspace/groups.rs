@@ -52,7 +52,7 @@ impl WebWorkspace {
             let path = selected_path.unwrap_or_default();
             let text = node.map_or_else(String::new, |node| document_text(&self.vault, node));
             self.active_editor().update(cx, |editor, cx| {
-                editor.set_workspace_document(path, text, mode, cx)
+                editor.set_workspace_document(path, text, cx)
             });
         }
         let offset = self
@@ -91,7 +91,7 @@ impl WebWorkspace {
         ) else {
             return;
         };
-        if let Some((path, contents, mode, offset)) = self
+        if let Some((path, contents, offset)) = self
             .model
             .active()
             .and_then(|group| group.tabs.get(active))
@@ -100,7 +100,6 @@ impl WebWorkspace {
                     tab.path.clone().unwrap_or_default(),
                     tab.node
                         .map_or_else(String::new, |node| document_text(&self.vault, node)),
-                    tab.mode,
                     tab.history
                         .get(tab.history_ix.saturating_sub(1))
                         .map_or(0, |entry| entry.offset),
@@ -108,7 +107,7 @@ impl WebWorkspace {
             })
         {
             self.active_editor().update(cx, |editor, cx| {
-                editor.set_workspace_document(path, contents, mode, cx)
+                editor.set_workspace_document(path, contents, cx)
             });
             self.active_editor()
                 .update(cx, |editor, cx| editor.reveal_offset(offset, cx));
@@ -200,7 +199,7 @@ impl WebWorkspace {
             return;
         };
         views.editor.update(cx, |editor, cx| {
-            editor.set_workspace_document(path.clone(), contents.clone(), mode, cx)
+            editor.set_workspace_document(path.clone(), contents.clone(), cx)
         });
     }
 
@@ -366,7 +365,7 @@ impl WebWorkspace {
                 .node
                 .map_or_else(String::new, |node| document_text(&self.vault, node));
             self.active_editor().update(cx, |editor, cx| {
-                editor.set_workspace_document(path, text, tab.mode, cx)
+                editor.set_workspace_document(path, text, cx)
             });
             self.focus_editor(window, cx);
         }
@@ -476,7 +475,7 @@ impl WebWorkspace {
                 .node
                 .map_or_else(String::new, |node| document_text(&self.vault, node));
             self.active_editor().update(cx, |editor, cx| {
-                editor.set_workspace_document(path, text, tab.mode, cx)
+                editor.set_workspace_document(path, text, cx)
             });
             self.focus_editor(window, cx);
         }
@@ -573,7 +572,7 @@ impl WebWorkspace {
             .node
             .map_or_else(String::new, |node| document_text(&self.vault, node));
         editor.update(cx, |editor, cx| {
-            editor.set_workspace_document(path.clone(), text.clone(), tab.mode, cx)
+            editor.set_workspace_document(path.clone(), text.clone(), cx)
         });
         self.register_group_views(group_id, editor.clone(), reading, pdf, cx);
         if let Some(node) = tab.node {

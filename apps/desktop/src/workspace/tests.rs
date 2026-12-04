@@ -21,7 +21,7 @@ use tft_vault::FileChange;
 /// Links, Target, Beta).
 #[test]
 fn a_tab_opened_from_a_link_goes_after_the_active_one() {
-    let note = |p: &str| Tab::unloaded(p.to_string(), ViewMode::LivePreview);
+    let note = |p: &str| Tab::unloaded(p.to_string(), ViewMode::Editing);
     let mut tabs = vec![note("Alpha.md"), note("Links.md"), note("Beta.md")];
     let at = place_new_tab(&mut tabs, 1, note("Target.md"));
     assert_eq!(at, 2);
@@ -30,11 +30,11 @@ fn a_tab_opened_from_a_link_goes_after_the_active_one() {
     // At the end of the strip it is the last tab.
     assert_eq!(place_new_tab(&mut tabs, 3, note("End.md")), 4);
     // The background tab: the file, one entry to go back from.
-    let t = Tab::unloaded("Target.md".into(), ViewMode::LivePreview);
+    let t = Tab::unloaded("Target.md".into(), ViewMode::Editing);
     assert_eq!(t.path.as_deref(), Some("Target.md"));
     assert_eq!(t.history_ix, 1);
     assert_eq!(t.history[0].path, "Target.md");
-    assert_eq!(t.mode, ViewMode::LivePreview);
+    assert_eq!(t.mode, ViewMode::Editing);
     assert!(!t.pinned);
 }
 
@@ -186,7 +186,7 @@ fn focus_on_last_note_is_offered_only_with_a_markdown_leaf() {
 fn history(entries: &[&str]) -> Vec<HistoryEntry> {
     entries
         .iter()
-        .map(|e| HistoryEntry::new(e.to_string(), ViewMode::LivePreview))
+        .map(|e| HistoryEntry::new(e.to_string(), ViewMode::Editing))
         .collect()
 }
 
@@ -282,7 +282,7 @@ fn every_handled_id_is_runnable() {
 /// A deleted note leaves the history, so back and forward cannot land
 /// on a file the vault no longer has. Entries before the cursor take it
 /// back with them; the notes it can still reach do not change.
-fn leaf(id: &str, file: &str, mode: &str, source: bool) -> Value {
+fn leaf(id: &str, file: &str, mode: &str) -> Value {
     // A pinned leaf, in the shape Obsidian writes one (the
     // tab-header probe's `pinnedWorkspace`).
     json!({
@@ -291,7 +291,7 @@ fn leaf(id: &str, file: &str, mode: &str, source: bool) -> Value {
         "pinned": true,
         "state": {
             "type": "markdown",
-            "state": {"file": file, "mode": mode, "source": source},
+            "state": {"file": file, "mode": mode},
             "pinned": true,
             "icon": "lucide-file",
             "title": file.rsplit('/').next().unwrap().trim_end_matches(".md"),
@@ -301,15 +301,12 @@ fn leaf(id: &str, file: &str, mode: &str, source: bool) -> Value {
 
 #[test]
 fn a_restored_leaf_is_written_back_as_it_was_read() {
-    let read = leaf("a1072f377b3d1c69", "Sub/Note.md", "source", false);
+    let read = leaf("a1072f377b3d1c69", "Sub/Note.md", "editing");
     let tab = Tab {
         node: None,
         path: Some("Sub/Note.md".into()),
-        mode: ViewMode::LivePreview,
-        history: vec![HistoryEntry::new(
-            "Sub/Note.md".into(),
-            ViewMode::LivePreview,
-        )],
+        mode: ViewMode::Editing,
+        history: vec![HistoryEntry::new("Sub/Note.md".into(), ViewMode::Editing)],
         history_ix: 1,
         leaf: Some(read.clone()),
         view_state: None,
@@ -319,12 +316,12 @@ fn a_restored_leaf_is_written_back_as_it_was_read() {
 }
 
 #[test]
-fn a_mode_change_rewrites_only_the_mode_keys() {
-    let read = leaf("a1072f377b3d1c69", "Note.md", "source", false);
+fn an_editing_leaf_writes_one_mode() {
+    let read = leaf("a1072f377b3d1c69", "Note.md", "editing");
     let tab = Tab {
         node: None,
         path: Some("Note.md".into()),
-        mode: ViewMode::LivePreview,
+        mode: ViewMode::Editing,
         history: Vec::new(),
         history_ix: 0,
         leaf: Some(read.clone()),
@@ -334,15 +331,7 @@ fn a_mode_change_rewrites_only_the_mode_keys() {
     let written = leaf_json(&tab);
     assert_eq!(written["id"], read["id"]);
     assert_eq!(written["state"]["pinned"], json!(true));
-    assert_eq!(written["state"]["state"]["mode"], json!("source"));
-    assert_eq!(written["state"]["state"]["source"], json!(false));
-    let tab = Tab {
-        mode: ViewMode::Source,
-        ..tab
-    };
-    let written = leaf_json(&tab);
-    assert_eq!(written["state"]["state"]["mode"], json!("source"));
-    assert_eq!(written["state"]["state"]["source"], json!(true));
+    assert_eq!(written["state"]["state"]["mode"], json!("editing"));
 }
 
 /// A canvas tab is written as Obsidian's canvas leaf: its view type and
@@ -353,7 +342,7 @@ fn a_canvas_tab_is_written_as_a_canvas_leaf() {
     let tab = Tab {
         node: None,
         path: Some("Plans/Board.canvas".into()),
-        mode: ViewMode::LivePreview,
+        mode: ViewMode::Editing,
         history: Vec::new(),
         history_ix: 0,
         leaf: None,
@@ -370,7 +359,7 @@ fn a_canvas_tab_is_written_as_a_canvas_leaf() {
     );
     assert!(written["state"]["state"].get("mode").is_none());
     let known = |_: &str| true;
-    let (_, restored) = tab_from_leaf(&written, ViewMode::LivePreview, &known).unwrap();
+    let (_, restored) = tab_from_leaf(&written, ViewMode::Editing, &known).unwrap();
     assert_eq!(restored.view_state, tab.view_state);
     assert_eq!(leaf_json(&restored), written);
 }
@@ -384,7 +373,7 @@ fn audio_and_video_tabs_are_written_as_reference_writes_them() {
     let tab = |path: &str| Tab {
         node: None,
         path: Some(path.into()),
-        mode: ViewMode::LivePreview,
+        mode: ViewMode::Editing,
         history: Vec::new(),
         history_ix: 0,
         leaf: None,
@@ -415,7 +404,7 @@ fn a_pdf_tab_is_written_as_a_file_only_pdf_leaf() {
     let tab = Tab {
         node: None,
         path: Some("Papers/Field.pdf".into()),
-        mode: ViewMode::LivePreview,
+        mode: ViewMode::Editing,
         history: Vec::new(),
         history_ix: 0,
         leaf: None,
@@ -434,7 +423,7 @@ fn a_pdf_tab_is_written_as_a_file_only_pdf_leaf() {
     assert_eq!(tab.title(), "Field", "the strip shows no extension either");
     assert_eq!(tab_display_name("Field.PDF"), "Field");
     let known = |_: &str| true;
-    let (_, restored) = tab_from_leaf(&written, ViewMode::LivePreview, &known).unwrap();
+    let (_, restored) = tab_from_leaf(&written, ViewMode::Editing, &known).unwrap();
     assert_eq!(restored.view_state, None);
     assert_eq!(leaf_json(&restored), written);
     // A leaf somebody else wrote with keys of its own keeps them.
@@ -448,7 +437,7 @@ fn a_pdf_tab_is_written_as_a_file_only_pdf_leaf() {
             "title": "Field"
         }
     });
-    let (_, restored) = tab_from_leaf(&read, ViewMode::LivePreview, &known).unwrap();
+    let (_, restored) = tab_from_leaf(&read, ViewMode::Editing, &known).unwrap();
     assert_eq!(leaf_json(&restored), read, "never moved: written as read");
 }
 
@@ -464,8 +453,7 @@ fn a_pinned_leaf_is_written_in_references_shape() {
     "type": "markdown",
     "state": {
       "file": "Alpha.md",
-      "mode": "source",
-      "source": false
+      "mode": "editing"
     },
     "pinned": true,
     "icon": "lucide-file",
@@ -474,7 +462,7 @@ fn a_pinned_leaf_is_written_in_references_shape() {
 }"#;
     let read: Value = serde_json::from_str(probed).unwrap();
     let known = |_: &str| true;
-    let (_, mut tab) = tab_from_leaf(&read, ViewMode::LivePreview, &known).unwrap();
+    let (_, mut tab) = tab_from_leaf(&read, ViewMode::Editing, &known).unwrap();
     assert!(tab.pinned);
     tab.pinned = false;
     let unpinned = leaf_json(&tab);
@@ -488,11 +476,11 @@ fn a_pinned_leaf_is_written_in_references_shape() {
 
 #[test]
 fn a_tab_that_moved_to_another_note_gets_a_fresh_leaf() {
-    let read = leaf("a1072f377b3d1c69", "Old.md", "source", false);
+    let read = leaf("a1072f377b3d1c69", "Old.md", "editing");
     let tab = Tab {
         node: None,
         path: Some("New.md".into()),
-        mode: ViewMode::LivePreview,
+        mode: ViewMode::Editing,
         history: Vec::new(),
         history_ix: 0,
         leaf: Some(read),
@@ -512,7 +500,7 @@ fn a_tab_that_moved_to_another_note_gets_a_fresh_leaf() {
 
 #[test]
 fn an_empty_tab_and_a_graph_tab_write_their_own_leaf_types() {
-    let empty = leaf_json(&Tab::empty(ViewMode::LivePreview));
+    let empty = leaf_json(&Tab::empty(ViewMode::Editing));
     assert_eq!(empty["state"]["type"], json!("empty"));
     assert_eq!(empty["state"]["title"], json!("New tab"));
     let graph = leaf_json(&Tab::empty(ViewMode::Pane(PaneKind::GRAPH)));
@@ -527,10 +515,10 @@ fn an_empty_tab_and_a_graph_tab_write_their_own_leaf_types() {
 #[test]
 fn an_empty_leaf_is_called_new_tab_wherever_its_name_is_shown() {
     for mode in [
-        ViewMode::LivePreview,
-        ViewMode::LivePreview,
-        ViewMode::Source,
-        ViewMode::LivePreview,
+        ViewMode::Editing,
+        ViewMode::Editing,
+        ViewMode::Editing,
+        ViewMode::Editing,
     ] {
         assert_eq!(leaf_title(None, mode), "New tab");
         assert_eq!(Tab::empty(mode).title(), "New tab");
@@ -540,7 +528,7 @@ fn an_empty_leaf_is_called_new_tab_wherever_its_name_is_shown() {
         "Graph view"
     );
     assert_eq!(
-        leaf_title(Some("Folder/Note.md"), ViewMode::LivePreview),
+        leaf_title(Some("Folder/Note.md"), ViewMode::Editing),
         "Note"
     );
 }
@@ -603,24 +591,18 @@ fn an_empty_tabs_status_text_reads_zero_rather_than_nothing() {
 /// bar -- however the window got there.
 #[test]
 fn closing_every_tab_leaves_the_tab_a_fresh_vault_opens_with() {
-    let fresh = Tab::empty(ViewMode::LivePreview);
-    for mode in [
-        ViewMode::LivePreview,
-        ViewMode::Source,
-        ViewMode::LivePreview,
-    ] {
-        let closed = Tab::empty(mode);
-        assert_eq!(closed.path, fresh.path);
-        assert_eq!(closed.title(), fresh.title());
-        assert_eq!(
-            Workspace::main_view_for(closed.mode, false, false, false, false, false),
-            MainView::Empty
-        );
-        assert_eq!(
-            Workspace::status_items(closed.path.as_deref(), ""),
-            Workspace::status_items(fresh.path.as_deref(), "")
-        );
-    }
+    let fresh = Tab::empty(ViewMode::Editing);
+    let closed = Tab::empty(ViewMode::Editing);
+    assert_eq!(closed.path, fresh.path);
+    assert_eq!(closed.title(), fresh.title());
+    assert_eq!(
+        Workspace::main_view_for(closed.mode, false, false, false, false, false),
+        MainView::Empty
+    );
+    assert_eq!(
+        Workspace::status_items(closed.path.as_deref(), ""),
+        Workspace::status_items(fresh.path.as_deref(), "")
+    );
 }
 
 /// Enter in the view-header title renames the file the field opened on,
@@ -672,15 +654,15 @@ fn nested_main() -> Value {
         "type": "split",
         "children": [
             {"id": "3ab610226e243404", "type": "tabs", "dimension": 29.411764705882355,
-             "children": [leaf("3c245a8fc7dc4598", "A.md", "source", false)]},
+             "children": [leaf("3c245a8fc7dc4598", "A.md", "editing")]},
             {"id": "0fa61223ab358f4f", "type": "split", "dimension": 70.58823529411765,
              "children": [
                 {"id": "6c9c4444fe9200bb", "type": "tabs",
-                 "children": [leaf("f0559f5cf8f3ac65", "B.md", "source", false)]},
+                 "children": [leaf("f0559f5cf8f3ac65", "B.md", "editing")]},
                 {"id": "189916eb401608c6", "type": "tabs", "currentTab": 1,
                  "children": [
-                    leaf("747a588e39ce11fa", "B.md", "source", false),
-                    leaf("52ae6ba5c0105abd", "C.md", "preview", false),
+                    leaf("747a588e39ce11fa", "B.md", "editing"),
+                    leaf("52ae6ba5c0105abd", "C.md", "editing"),
                  ]},
              ],
              "direction": "horizontal"},
@@ -691,7 +673,7 @@ fn nested_main() -> Value {
 
 #[test]
 fn main_is_read_as_a_tree_of_groups_with_their_own_keys() {
-    let spec = read_main(&nested_main(), ViewMode::LivePreview, &|_| true).unwrap();
+    let spec = read_main(&nested_main(), ViewMode::Editing, &|_| true).unwrap();
     let LayoutSpec::Split {
         direction,
         children,
@@ -709,7 +691,7 @@ fn main_is_read_as_a_tree_of_groups_with_their_own_keys() {
     };
     assert_eq!(left.tabs.len(), 1);
     assert_eq!(left.tabs[0].0, "3c245a8fc7dc4598");
-    assert_eq!(left.tabs[0].1.mode, ViewMode::LivePreview);
+    assert_eq!(left.tabs[0].1.mode, ViewMode::Editing);
     assert_eq!(left.node.get("dimension"), Some(&json!(29.411764705882355)));
     let LayoutSpec::Split {
         direction,
@@ -724,17 +706,17 @@ fn main_is_read_as_a_tree_of_groups_with_their_own_keys() {
         panic!("a group");
     };
     assert_eq!(bottom.active_tab, 1);
-    assert_eq!(bottom.tabs[1].1.mode, ViewMode::LivePreview);
+    assert_eq!(bottom.tabs[1].1.mode, ViewMode::Editing);
 }
 
 #[test]
 fn a_group_whose_files_are_all_gone_is_dropped_with_its_empty_split() {
-    let spec = read_main(&nested_main(), ViewMode::LivePreview, &|f| f == "A.md").unwrap();
+    let spec = read_main(&nested_main(), ViewMode::Editing, &|f| f == "A.md").unwrap();
     let LayoutSpec::Split { children, .. } = spec else {
         panic!("the root is a split");
     };
     assert_eq!(children.len(), 1, "the horizontal split had nothing left");
-    assert!(read_main(&nested_main(), ViewMode::LivePreview, &|_| false).is_none());
+    assert!(read_main(&nested_main(), ViewMode::Editing, &|_| false).is_none());
 }
 
 /// A window TFT opens is written with Obsidian's keys in Obsidian's
@@ -1464,30 +1446,29 @@ fn the_socket_calls_the_pdf_view_pdf() {
 /// nothing, and anything typed into it would be saved nowhere.
 #[test]
 fn the_main_area_paints_no_editor_without_a_file_behind_it() {
-    for mode in [ViewMode::LivePreview, ViewMode::Source] {
-        assert_eq!(
-            Workspace::main_view_for(mode, false, false, false, false, false),
-            MainView::Empty,
-            "{mode:?} with nothing open"
-        );
-        assert_eq!(
-            Workspace::main_view_for(mode, true, false, true, false, false),
-            MainView::Editor,
-            "{mode:?} with a note open"
-        );
-        // The `--synthetic` spike hands the editor a note that is in no
-        // vault: the buffer names a file, and that is what mounts it.
-        assert_eq!(
-            Workspace::main_view_for(mode, false, false, true, false, false),
-            MainView::Editor,
-            "{mode:?} with a buffer that belongs to no vault"
-        );
-        assert_eq!(
-            Workspace::main_view_for(mode, true, true, true, false, false),
-            MainView::Reading,
-            "{mode:?} over an image"
-        );
-    }
+    let mode = ViewMode::Editing;
+    assert_eq!(
+        Workspace::main_view_for(mode, false, false, false, false, false),
+        MainView::Empty,
+        "{mode:?} with nothing open"
+    );
+    assert_eq!(
+        Workspace::main_view_for(mode, true, false, true, false, false),
+        MainView::Editor,
+        "{mode:?} with a note open"
+    );
+    // The `--synthetic` spike hands the editor a note that is in no
+    // vault: the buffer names a file, and that is what mounts it.
+    assert_eq!(
+        Workspace::main_view_for(mode, false, false, true, false, false),
+        MainView::Editor,
+        "{mode:?} with a buffer that belongs to no vault"
+    );
+    assert_eq!(
+        Workspace::main_view_for(mode, true, true, true, false, false),
+        MainView::Reading,
+        "{mode:?} over an image"
+    );
     assert_eq!(
         Workspace::main_view_for(
             ViewMode::Pane(PaneKind::GRAPH),
@@ -1500,22 +1481,17 @@ fn the_main_area_paints_no_editor_without_a_file_behind_it() {
         MainView::Pane(PaneKind::GRAPH),
         "the graph needs no file"
     );
-    for mode in [
-        ViewMode::LivePreview,
-        ViewMode::LivePreview,
-        ViewMode::Source,
-    ] {
-        assert_eq!(
-            Workspace::main_view_for(mode, false, false, false, true, false),
-            MainView::Canvas,
-            "{mode:?} over a canvas"
-        );
-        assert_eq!(
-            Workspace::main_view_for(mode, false, false, false, false, true),
-            MainView::Pdf,
-            "{mode:?} over a PDF"
-        );
-    }
+    let mode = ViewMode::Editing;
+    assert_eq!(
+        Workspace::main_view_for(mode, false, false, false, true, false),
+        MainView::Canvas,
+        "{mode:?} over a canvas"
+    );
+    assert_eq!(
+        Workspace::main_view_for(mode, false, false, false, false, true),
+        MainView::Pdf,
+        "{mode:?} over a PDF"
+    );
     assert_eq!(
         Workspace::main_view_for(
             ViewMode::Pane(PaneKind::GRAPH),

@@ -10,7 +10,7 @@ use tft_terminal::{
 };
 
 use super::{ViewMode, Workspace};
-use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneScope};
+use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneRequest, PaneScope};
 use crate::theme::Theme;
 
 /// Every terminal tab's shell, keyed by the id stored in the tab's
@@ -586,4 +586,20 @@ impl PaneInstance for TerminalInstance {
     }
 
     fn refresh(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}
+
+    fn command(
+        &mut self,
+        id: &str,
+        host: &mut PaneHost<'_>,
+        _window: &mut Window,
+        _cx: &mut App,
+    ) -> bool {
+        if !id.starts_with("terminal:") {
+            return false;
+        }
+        if let Some(requests) = host.requests.as_mut() {
+            requests.push(PaneRequest::RunCommand(id.to_string()));
+        }
+        true
+    }
 }

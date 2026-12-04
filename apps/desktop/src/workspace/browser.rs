@@ -74,7 +74,7 @@ mod macos {
     use tft_browser::BrowserState;
     use tft_browser_cef::{BrowserEvent, BrowserView};
 
-    use crate::pane::{PaneInstance, PaneKind, PaneRegistry, PaneScope};
+    use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneRequest, PaneScope};
 
     /// The stable registry entry for the one browser surface. The lifecycle
     /// stays in `BrowserPaneState`; this entity only paints and focuses the
@@ -161,7 +161,23 @@ mod macos {
                 .map_or(serde_json::Value::Null, |view| view_state_json(view, cx))
         }
 
-        fn refresh(&mut self, _host: &crate::pane::PaneHost<'_>, _cx: &mut App) {}
+        fn refresh(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}
+
+        fn command(
+            &mut self,
+            id: &str,
+            host: &mut PaneHost<'_>,
+            _window: &mut Window,
+            _cx: &mut App,
+        ) -> bool {
+            if !id.starts_with("browser:") {
+                return false;
+            }
+            if let Some(requests) = host.requests.as_mut() {
+                requests.push(PaneRequest::RunCommand(id.to_string()));
+            }
+            true
+        }
     }
 
     fn view_state_json(view: &Entity<BrowserView>, cx: &App) -> serde_json::Value {

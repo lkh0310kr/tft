@@ -1114,14 +1114,14 @@ impl Workspace {
         }
     }
 
-    /// `markdown:add-alias`: Live Preview writes the `aliases` key at once; Source view
+    /// `markdown:add-alias`: The editor writes the `aliases` key at once and
     /// reveals the File properties pane's aliases input. Reading view is not offered
     /// (see `can_run`).
     pub(super) fn add_alias(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.active_group_state.mode.is_editing() || !self.note_has_keys(window, cx) {
             return;
         }
-        let in_table = self.active_group_state.mode == ViewMode::LivePreview
+        let in_table = self.active_group_state.mode == ViewMode::Editing
             && self.active_editor().read(cx).draws_properties_table();
         let _ = in_table;
         let changed = self

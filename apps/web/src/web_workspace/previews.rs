@@ -158,7 +158,6 @@ impl WebWorkspace {
         editor.update(cx, |editor, cx| {
             editor.set_readable_line_length(false);
             editor.set_show_inline_title(false);
-            editor.set_live_preview(true, cx);
             editor.set_text(preview.path.clone(), text, cx);
         });
         let subscription = cx.subscribe(

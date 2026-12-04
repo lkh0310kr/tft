@@ -367,7 +367,6 @@ impl WebWorkspace {
             "global-search:open",
             "app:go-back",
             "app:go-forward",
-            "editor:toggle-source",
             "markdown:add-metadata-property",
             "markdown:add-alias",
             "markdown:clear-metadata-properties",
@@ -488,7 +487,6 @@ impl WebWorkspace {
                 "workspace:close-tab-group" => self.model.groups.len() > 1,
                 "app:go-back" => has_history_back,
                 "app:go-forward" => has_history_forward,
-                "editor:toggle-source" => can_edit_markdown,
                 "markdown:add-metadata-property"
                 | "markdown:add-alias"
                 | "markdown:clear-metadata-properties" => can_edit_markdown,
