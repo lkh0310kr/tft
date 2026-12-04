@@ -10,6 +10,7 @@ pub use tft_app::{
 };
 mod canvas;
 pub(crate) mod pane;
+pub(crate) mod plugin;
 pub use tft_app::pdf;
 mod chooser;
 mod clipboard_extra;

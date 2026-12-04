@@ -316,6 +316,7 @@ impl Workspace {
         } else {
             self.restore_layout(&state, window, cx);
         }
+        self.load_plugin_settings(&state, cx);
         self.start_background_index(state.clone(), cx);
         cx.notify();
     }

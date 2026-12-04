@@ -343,6 +343,12 @@ impl PaneRegistry {
         self.entries.remove(&PaneKey::Tab(kind, id));
     }
 
+    /// Removes a kind entirely: its views and its registration.
+    pub fn remove_kind(&mut self, kind: PaneKind) {
+        self.entries.retain(|key, _| key.kind() != kind);
+        self.registrations.remove(&kind);
+    }
+
     pub fn clear_tabs(&mut self, kind: PaneKind) {
         self.entries
             .retain(|key, _| key.kind() != kind || matches!(key, PaneKey::Singleton(_)));

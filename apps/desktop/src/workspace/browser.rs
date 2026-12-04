@@ -48,6 +48,16 @@ pub(super) fn set_browser_state(tab: &mut Tab, url: &str, title: &str) {
 #[cfg(target_os = "macos")]
 pub(super) use macos::install;
 
+pub(super) const PLUGIN: crate::plugin::Plugin = crate::plugin::Plugin {
+    id: "browser",
+    name: "Browser",
+    description: "A Chromium page in a tab.",
+    panes: &[super::PaneKind::BROWSER],
+    command_prefix: "browser:",
+    commands: &[],
+    install,
+};
+
 #[cfg(target_os = "macos")]
 mod macos {
     use gpui::{

@@ -86,7 +86,9 @@ use inline_title::TitleEditingState;
 mod notices;
 mod overlays;
 use crate::pane::PaneRegistry;
+use crate::plugin::Plugins;
 use overlays::{Modal, OverlayState};
+mod plugins;
 mod popouts;
 mod preview_view;
 mod previews;
@@ -205,6 +207,8 @@ pub struct Workspace {
     /// other groups show a placeholder, so this is intentionally not group-owned.
     /// The tool panes the shell paints without naming their concrete view.
     panes: PaneRegistry,
+    /// The feature plugins and which are on.
+    plugins: Plugins,
     /// Live tabs and navigation state for the active group, separate from its stashed snapshot.
     active_group_state: ActiveGroupState,
     /// Tabs eligible for session-local close/restore, with the history limit enforced.
@@ -296,13 +300,16 @@ impl Workspace {
             }
             true
         });
+        let plugins = Plugins::new(vec![
+            crate::graph::PLUGIN,
+            crate::search::PLUGIN,
+            terminal::PLUGIN,
+            browser::PLUGIN,
+        ]);
         let mut panes = PaneRegistry::default();
-        crate::graph::install(&mut panes, cx);
-        crate::search::install(&mut panes, cx);
-        terminal::install(&mut panes);
+        plugins.install_enabled(&mut panes, cx);
         preview_view::install(&mut panes);
         document_panes::install(&mut panes);
-        browser::install(&mut panes, cx);
         let mut ws = Workspace {
             focus: WorkspaceFocusState::new(cx.focus_handle()),
             theme_appearance: ThemeAppearanceState::new(true),
@@ -324,6 +331,7 @@ impl Workspace {
             fold_store: FoldStoreState::default(),
             sidebar: SidebarState::new(cx.focus_handle(), SIDEBAR_WIDTH as f64),
             panes,
+            plugins,
             active_group_state: ActiveGroupState::new(PaneKind::EDITOR),
             closed_tab_history: groups::ClosedTabHistory::default(),
             groups,
@@ -343,6 +351,7 @@ impl Workspace {
             control_api_state: control_api::ControlApiState::default(),
             _subscriptions: subscriptions,
         };
+        ws.sync_plugin_settings(cx);
         if let Some(root) = root {
             ws.load_vault(root, window, cx);
         }

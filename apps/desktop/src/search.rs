@@ -171,6 +171,16 @@ impl SearchPaneInstance {
     }
 }
 
+pub(crate) const PLUGIN: crate::plugin::Plugin = crate::plugin::Plugin {
+    id: "search",
+    name: "Search",
+    description: "Full-text search over the vault.",
+    panes: &[PaneKind::SEARCH],
+    command_prefix: "",
+    commands: &["global-search:open"],
+    install,
+};
+
 /// Registers the Search pane and creates its singleton view.
 pub(crate) fn install(panes: &mut PaneRegistry, cx: &mut App) {
     panes.register_factory(

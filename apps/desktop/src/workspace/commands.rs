@@ -430,6 +430,9 @@ impl Workspace {
     /// Runs a command by its Obsidian id; unknown or not-yet-implemented
     /// ids are reported in the status text.
     pub fn run_command(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.plugins.command_enabled(id) {
+            return;
+        }
         if RUNNABLE.contains(&id) && !self.command_state.running_from_slash {
             self.command_state.recent.retain(|r| r != id);
             self.command_state.recent.insert(0, id.to_string());
@@ -903,7 +906,7 @@ impl Workspace {
     /// Whether a command can run now, which is what the palette lists and the socket
     /// reports; Obsidian hides commands whose check callback fails.
     pub fn can_run(&self, id: &str, window: &Window, cx: &App) -> bool {
-        if !RUNNABLE.contains(&id) {
+        if !RUNNABLE.contains(&id) || !self.plugins.command_enabled(id) {
             return false;
         }
         // Obsidian's table commands are check callbacks: hidden outside Live Preview

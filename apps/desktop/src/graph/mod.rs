@@ -13,6 +13,16 @@ use gpui::AppContext;
 
 use crate::pane::{PaneHeader, PaneKind, PaneRegistry, PaneScope, PaneSpec};
 
+pub(crate) const PLUGIN: crate::plugin::Plugin = crate::plugin::Plugin {
+    id: "graph",
+    name: "Graph",
+    description: "Notes and links as a graph.",
+    panes: &[PaneKind::GRAPH],
+    command_prefix: "graph:",
+    commands: &[],
+    install,
+};
+
 /// Registers the Graph pane and creates its singleton view.
 pub(crate) fn install(panes: &mut PaneRegistry, cx: &mut gpui::App) {
     panes.register_factory(

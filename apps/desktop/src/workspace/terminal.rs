@@ -9,8 +9,18 @@ use super::Workspace;
 use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneScope, PaneSpec};
 use crate::theme::Theme;
 
+pub(super) const PLUGIN: crate::plugin::Plugin = crate::plugin::Plugin {
+    id: "terminal",
+    name: "Terminal",
+    description: "A shell in a tab.",
+    panes: &[PaneKind::TERMINAL],
+    command_prefix: "terminal:",
+    commands: &[],
+    install,
+};
+
 /// Registers the terminal pane; its views are created when a tab starts a shell.
-pub(super) fn install(panes: &mut PaneRegistry) {
+pub(super) fn install(panes: &mut PaneRegistry, _cx: &mut App) {
     panes.register(
         PaneKind::TERMINAL,
         PaneSpec::new(PaneScope::PerTab)

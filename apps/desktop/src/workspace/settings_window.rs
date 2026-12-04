@@ -1,7 +1,7 @@
 //! Workspace ownership and lifecycle for the Desktop Settings panel.
 
 use super::{VaultState, Workspace};
-use crate::settings::SettingsView;
+use crate::settings::{PluginSetting, SettingsView};
 use gpui::{Context, Entity, Window};
 use std::sync::Arc;
 
@@ -18,6 +18,11 @@ impl SettingsWindowState {
     pub(super) fn set_vault_state(&self, state: Arc<VaultState>, cx: &mut Context<Workspace>) {
         self.view
             .update(cx, |settings, cx| settings.set_state(state, cx));
+    }
+
+    pub(super) fn set_plugins(&self, plugins: Vec<PluginSetting>, cx: &mut Context<Workspace>) {
+        self.view
+            .update(cx, |settings, cx| settings.set_plugins(plugins, cx));
     }
 }
 

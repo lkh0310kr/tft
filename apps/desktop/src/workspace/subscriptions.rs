@@ -177,6 +177,16 @@ pub(super) fn workspace_subscriptions(
             window,
             |this, _, event: &SettingsEvent, _window, cx| match event {
                 SettingsEvent::Changed(change) => this.change_setting(change.as_ref().clone(), cx),
+                SettingsEvent::PluginToggled { id, enabled } => {
+                    // The Settings view is still inside its own update; apply the
+                    // toggle after this event returns.
+                    let id = *id;
+                    let enabled = *enabled;
+                    let this = cx.entity();
+                    cx.defer(move |cx| {
+                        this.update(cx, |this, cx| this.set_plugin_enabled(id, enabled, cx));
+                    });
+                }
                 SettingsEvent::Close => {}
             },
         ),
