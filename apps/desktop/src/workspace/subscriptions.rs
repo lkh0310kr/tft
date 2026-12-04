@@ -8,7 +8,7 @@ use crate::editor::{Editor, EditorEvent};
 use crate::export_modals::{ImageExport, ImageExportEvent, PdfExport, PdfExportEvent};
 use crate::file_menu;
 use crate::files::{FilesEvent, FilesView};
-use crate::pane::{PaneEvent, PaneKind};
+use crate::pane::{OpenPathMode, PaneEvent, PaneKind};
 use crate::pdf::view::{PdfEvent, PdfView};
 use crate::reading::{PropertyItemRemoved, ReadingEvent, ReadingView, TaskToggled};
 use crate::settings::{SettingsEvent, SettingsView};
@@ -350,8 +350,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         match event {
-            PaneEvent::OpenPath { path, offset } => match kind {
-                PaneKind::SEARCH => {
+            PaneEvent::OpenPath { path, offset, mode } => match mode {
+                OpenPathMode::ExistingOrNewTab => {
                     let existing = self.active_group_state.tabs.iter().position(|tab| {
                         tab.path
                             .as_deref()
@@ -366,9 +366,9 @@ impl Workspace {
                         self.reveal_offset(*offset, cx);
                     }
                 }
-                _ => self.open_file(path.clone(), None, cx),
+                OpenPathMode::CurrentTab => self.open_file(path.clone(), None, cx),
             },
-            PaneEvent::Hover(Some(hover)) if kind == PaneKind::GRAPH => {
+            PaneEvent::Hover(Some(hover)) => {
                 let where_ = self.window_of_group(self.groups[self.active_group].state.id);
                 self.row_hover(
                     crate::hover_preview::Source::Graph,
@@ -381,10 +381,8 @@ impl Workspace {
                     cx,
                 );
             }
-            PaneEvent::Hover(None) if kind == PaneKind::GRAPH => {
-                self.source_left(crate::hover_preview::Source::Graph, cx)
-            }
-            PaneEvent::CopyResults(entries) if kind == PaneKind::SEARCH => {
+            PaneEvent::Hover(None) => self.source_left(crate::hover_preview::Source::Graph, cx),
+            PaneEvent::CopyResults(entries) => {
                 let entries = entries
                     .iter()
                     .map(|(path, name)| crate::search::CopyEntry {
@@ -394,8 +392,8 @@ impl Workspace {
                     .collect();
                 self.open_copy_results(entries, window, cx);
             }
-            PaneEvent::Dismiss if kind == PaneKind::SEARCH => {
-                if self.active_group_state.mode == PaneKind::SEARCH {
+            PaneEvent::Dismiss => {
+                if self.main_view(cx) == kind {
                     let ix = self.active_group_state.active_tab;
                     self.close_tab(ix, cx);
                 } else {
@@ -406,7 +404,7 @@ impl Workspace {
                 path,
                 file_row,
                 position,
-            } if kind == PaneKind::SEARCH => {
+            } => {
                 self.file_menu_state.menu = Some(file_menu::Menu {
                     position: *position,
                     submenu: false,

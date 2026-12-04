@@ -142,6 +142,7 @@ impl GraphPane {
             GraphEvent::Open(path) => cx.emit(PaneEvent::OpenPath {
                 path: path.clone(),
                 offset: None,
+                mode: crate::pane::OpenPathMode::CurrentTab,
             }),
             GraphEvent::Hover(Some(hover)) => cx.emit(PaneEvent::Hover(Some(PaneHover {
                 path: hover.path.clone(),
@@ -236,7 +237,11 @@ impl GraphPane {
         self.radial._subscription =
             Some(cx.subscribe(&view, |this, _, event: &RadialTreeEvent, cx| {
                 if let Some(Some(path)) = this.radial.paths.get(event.0).cloned() {
-                    cx.emit(PaneEvent::OpenPath { path, offset: None });
+                    cx.emit(PaneEvent::OpenPath {
+                        path,
+                        offset: None,
+                        mode: crate::pane::OpenPathMode::CurrentTab,
+                    });
                 }
             }));
         self.radial.view = Some(view);

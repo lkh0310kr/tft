@@ -543,6 +543,7 @@ impl SearchPane {
         cx.emit(PaneEvent::OpenPath {
             path: file.path.clone(),
             offset,
+            mode: crate::pane::OpenPathMode::ExistingOrNewTab,
         });
     }
 
@@ -908,6 +909,7 @@ impl SearchPane {
                     cx.emit(PaneEvent::OpenPath {
                         path: path.clone(),
                         offset: Some(offset),
+                        mode: crate::pane::OpenPathMode::ExistingOrNewTab,
                     });
                 })
             })

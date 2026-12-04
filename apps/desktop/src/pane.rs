@@ -17,12 +17,22 @@ pub struct PaneHover {
     pub modifiers: Modifiers,
 }
 
+/// Where an open-path request should land.
+#[derive(Debug, Clone, Copy)]
+pub enum OpenPathMode {
+    /// Replace what the active tab shows.
+    CurrentTab,
+    /// Reuse the tab already showing the path, else open a new one.
+    ExistingOrNewTab,
+}
+
 /// What a pane tells the shell, independent of the pane's implementation.
 #[derive(Clone)]
 pub enum PaneEvent {
     OpenPath {
         path: String,
         offset: Option<usize>,
+        mode: OpenPathMode,
     },
     Hover(Option<PaneHover>),
     ContextMenu {
