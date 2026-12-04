@@ -2,10 +2,10 @@
 
 use super::notices::NOTICE_LIFETIME;
 use super::{ChooserPurpose, PendingOp, Workspace};
-use crate::search::CopyEntry;
 use crate::theme::Theme;
 use gpui::{div, prelude::*, px, Context, Focusable, Pixels, SharedString, Window};
 use tft_app::prompt::PromptSpec;
+use tft_app::search_copy::CopyEntry;
 
 /// The modal overlay currently shown by the Desktop workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

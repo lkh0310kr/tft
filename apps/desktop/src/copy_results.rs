@@ -7,7 +7,6 @@
 //! the two native `<select>`s are menus. The text itself comes from
 //! [`copy_text`], which the spec's 24 observed combinations pin down.
 
-use crate::search::{copy_text, CopyEntry, LinkStyle, ListPrefix};
 use crate::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER};
 use crate::ui::{menu, menu_item, toggle};
 use gpui::{
@@ -15,6 +14,7 @@ use gpui::{
     EventEmitter, FocusHandle, Focusable, KeyBinding, Pixels, Point, SharedString, Window,
 };
 use serde_json::{json, Value};
+use tft_app::search_copy::{copy_text, CopyEntry, LinkStyle, ListPrefix};
 
 actions!(copy_results, [Dismiss]);
 

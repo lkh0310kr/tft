@@ -6,13 +6,12 @@ mod source;
 mod view;
 
 use pane::{GraphPane, GraphPaneInstance};
-pub(crate) use view::bind_keys;
 
-use crate::plugin::{CommandContribution, CommandRun, PaneContribution, Plugin, PluginManifest};
 use gpui::AppContext;
 use tft_plugin_api::ShellHost;
+use tft_plugin_api::{CommandContribution, CommandRun, PaneContribution, PluginManifest};
 
-use crate::pane::{PaneHeader, PaneKind, PaneLeaf, PaneScope, PaneSpec};
+use tft_plugin_api::{PaneHeader, PaneKind, PaneLeaf, PaneScope, PaneSpec};
 
 fn open_graph(host: &mut dyn ShellHost) {
     let mut document = tft_graph::GraphDocument::default();
@@ -28,12 +27,12 @@ fn open_graph(host: &mut dyn ShellHost) {
 fn create_pane(
     cx: &mut gpui::App,
     _context: &tft_plugin_api::PaneFactoryContext,
-) -> Option<Box<dyn crate::pane::PaneInstance>> {
+) -> Option<Box<dyn tft_plugin_api::PaneInstance>> {
     let view = cx.new(GraphPane::new);
     Some(Box::new(GraphPaneInstance::new(view, cx)))
 }
 
-pub(crate) const PLUGIN: Plugin = Plugin {
+pub const PLUGIN: tft_plugin_api::Plugin<tft_plugin_api::PaneFactory> = tft_plugin_api::Plugin {
     id: "graph",
     manifest: PluginManifest {
         panes: &[PaneContribution {
@@ -47,5 +46,6 @@ pub(crate) const PLUGIN: Plugin = Plugin {
             id: "graph:open",
             run: CommandRun::Shell(open_graph),
         }],
+        bind_keys: Some(view::bind_keys),
     },
 };

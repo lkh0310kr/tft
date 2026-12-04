@@ -11,7 +11,9 @@ pub trait GraphSource: Send + Sync {
     fn excluded(&self) -> RwLockReadGuard<'_, ExcludeFilters>;
 }
 
-impl GraphSource for crate::workspace::VaultState {
+use tft_app::vault_state::VaultState;
+
+impl GraphSource for VaultState {
     fn data(&self) -> RwLockReadGuard<'_, VaultData> {
         self.data()
     }

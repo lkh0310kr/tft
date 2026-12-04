@@ -390,7 +390,7 @@ impl Workspace {
             PaneEvent::CopyResults(entries) => {
                 let entries = entries
                     .iter()
-                    .map(|(path, name)| crate::search::CopyEntry {
+                    .map(|(path, name)| tft_app::search_copy::CopyEntry {
                         path: path.clone(),
                         name: name.clone(),
                     })

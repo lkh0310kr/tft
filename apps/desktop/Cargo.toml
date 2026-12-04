@@ -28,6 +28,8 @@ app = { workspace = true, features = ["gpui-ui"] }
 plugin-api.workspace = true
 terminal-plugin.workspace = true
 browser-plugin.workspace = true
+graph-plugin.workspace = true
+search-plugin.workspace = true
 domain.workspace = true
 vault.workspace = true
 markdown.workspace = true

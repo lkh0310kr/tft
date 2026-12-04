@@ -44,6 +44,7 @@ pub mod properties;
 pub mod reading;
 #[cfg(feature = "gpui-ui")]
 pub mod rtl;
+pub mod search_copy;
 #[cfg(feature = "gpui-ui")]
 #[cfg(feature = "gpui-ui")]
 pub mod suggest;

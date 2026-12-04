@@ -15,10 +15,10 @@ use serde_json::Value;
 use super::radial::{self, RadialState};
 use super::source::GraphSource;
 use super::view::{GraphEvent, GraphView};
-use crate::pane::{
+use tft_app::vault_state::VaultState;
+use tft_plugin_api::{
     PaneDocument, PaneEvent, PaneHeader, PaneHost, PaneHover, PaneInstance, PaneKind,
 };
-use crate::workspace::VaultState;
 
 use tft_app::DocumentState;
 
@@ -142,7 +142,7 @@ impl GraphPane {
             GraphEvent::Open(path) => cx.emit(PaneEvent::OpenPath {
                 path: path.clone(),
                 offset: None,
-                mode: crate::pane::OpenPathMode::CurrentTab,
+                mode: tft_plugin_api::OpenPathMode::CurrentTab,
             }),
             GraphEvent::Hover(Some(hover)) => cx.emit(PaneEvent::Hover {
                 source: tft_app::page_preview::Source::Graph,
@@ -246,7 +246,7 @@ impl GraphPane {
                     cx.emit(PaneEvent::OpenPath {
                         path,
                         offset: None,
-                        mode: crate::pane::OpenPathMode::CurrentTab,
+                        mode: tft_plugin_api::OpenPathMode::CurrentTab,
                     });
                 }
             }));

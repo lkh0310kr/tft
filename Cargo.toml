@@ -33,6 +33,8 @@ members = [
     "crates/bench",
     "plugins/terminal",
     "plugins/browser",
+    "plugins/graph",
+    "plugins/search",
 ]
 
 [workspace.package]
@@ -48,6 +50,8 @@ app = { path = "crates/app" }
 plugin-api = { path = "crates/plugin-api" }
 terminal-plugin = { path = "plugins/terminal" }
 browser-plugin = { path = "plugins/browser" }
+graph-plugin = { path = "plugins/graph" }
+search-plugin = { path = "plugins/search" }
 domain = { path = "crates/domain" }
 vault = { path = "crates/vault" }
 markdown = { path = "crates/markdown" }

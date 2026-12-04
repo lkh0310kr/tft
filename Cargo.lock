@@ -1938,6 +1938,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "graph",
+ "graph-plugin",
  "highlight",
  "http_client",
  "image",
@@ -1957,6 +1958,7 @@ dependencies = [
  "rayon",
  "regex",
  "search",
+ "search-plugin",
  "serde",
  "serde_json",
  "serde_yaml",
@@ -3293,6 +3295,23 @@ dependencies = [
  "search",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "graph-plugin"
+version = "0.7.0"
+dependencies = [
+ "app",
+ "cache",
+ "formats",
+ "gpui",
+ "graph",
+ "plugin-api",
+ "radial-tree-explorer",
+ "search",
+ "serde_json",
+ "tempfile",
+ "vault",
 ]
 
 [[package]]
@@ -6609,6 +6628,21 @@ dependencies = [
  "cache",
  "regex",
  "serde_yaml",
+]
+
+[[package]]
+name = "search-plugin"
+version = "0.7.0"
+dependencies = [
+ "app",
+ "cache",
+ "formats",
+ "gpui",
+ "plugin-api",
+ "rayon",
+ "search",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

@@ -420,6 +420,7 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
                 run: CommandRun::Pane(PaneKind::BROWSER),
             },
         ],
+        bind_keys: None,
     },
 };
 
@@ -452,5 +453,6 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
                 run: CommandRun::Shell(close_browser),
             },
         ],
+        bind_keys: None,
     },
 };

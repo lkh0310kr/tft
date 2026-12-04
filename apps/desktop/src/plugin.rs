@@ -16,8 +16,6 @@ use crate::pane::{PaneFactory, PaneRegistry, PaneScope};
 /// The host's concrete plugin types.
 pub type Plugin = tft_plugin_api::Plugin<PaneFactory>;
 pub type PluginManifest = tft_plugin_api::PluginManifest<PaneFactory>;
-pub type PaneContribution = tft_plugin_api::PaneContribution<PaneFactory>;
-pub type CommandContribution = tft_plugin_api::CommandContribution;
 pub type CommandRun = tft_plugin_api::CommandRun;
 
 #[derive(Clone, Copy)]
@@ -163,6 +161,7 @@ mod tests {
     const EMPTY: PluginManifest = PluginManifest {
         panes: &[],
         commands: &[],
+        bind_keys: None,
     };
 
     const DEMO: Plugin = Plugin {

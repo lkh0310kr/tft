@@ -3,8 +3,6 @@
 //! `.graph` document that opened the view; the file's folder is its root.
 
 use super::source::GraphSource;
-use crate::text_input::{InputEvent, TextInput};
-use crate::theme::Theme;
 use gpui::{
     actions, canvas, div, fill, point, prelude::*, px, size, App, Bounds, Context, DispatchPhase,
     Entity, EventEmitter, FocusHandle, Focusable, HitboxBehavior, Hsla, MouseButton,
@@ -15,6 +13,8 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tft_app::text_input::{InputEvent, TextInput};
+use tft_app::theme::Theme;
 use tft_app::{DocumentBinding, DocumentState};
 use tft_formats::config::{GraphColor, GraphColorGroup, GraphConfig};
 #[cfg(test)]
@@ -193,9 +193,9 @@ actions!(graph, [ZoomIn, ZoomOut, ResetView]);
 pub fn bind_keys(cx: &mut App) {
     let ctx = Some("GraphView");
     // Mod: Cmd on macOS, Ctrl elsewhere (see `tft_app::keymap`).
-    crate::keymap::bind_mod(cx, ctx, "=", ZoomIn);
-    crate::keymap::bind_mod(cx, ctx, "-", ZoomOut);
-    crate::keymap::bind_mod(cx, ctx, "0", ResetView);
+    tft_app::keymap::bind_mod(cx, ctx, "=", ZoomIn);
+    tft_app::keymap::bind_mod(cx, ctx, "-", ZoomOut);
+    tft_app::keymap::bind_mod(cx, ctx, "0", ResetView);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1205,7 +1205,7 @@ impl GraphView {
         glyph: &'static str,
         theme: &Theme,
     ) -> gpui::Stateful<gpui::Div> {
-        crate::ui::glyph_button(name, glyph, 22., 13., theme)
+        tft_app::ui::glyph_button(name, glyph, 22., 13., theme)
     }
 
     fn section(
@@ -1463,7 +1463,7 @@ impl GraphView {
         glyph: &'static str,
         theme: &Theme,
     ) -> gpui::Stateful<gpui::Div> {
-        crate::ui::glyph_button(SharedString::from(name), glyph, 18., 13., theme)
+        tft_app::ui::glyph_button(SharedString::from(name), glyph, 18., 13., theme)
     }
 }
 
@@ -2138,7 +2138,7 @@ fn arrowhead(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspace::VaultState;
+    use tft_app::vault_state::VaultState;
 
     #[test]
     fn excluded_files_leave_the_graph() {

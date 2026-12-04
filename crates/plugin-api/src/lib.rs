@@ -137,6 +137,8 @@ pub struct PaneContribution<F: 'static> {
 pub struct PluginManifest<F: 'static> {
     pub panes: &'static [PaneContribution<F>],
     pub commands: &'static [CommandContribution],
+    /// Context-scoped keys the plugin binds, e.g. Graph's zoom keys.
+    pub bind_keys: Option<fn(&mut App)>,
 }
 
 /// One feature module.

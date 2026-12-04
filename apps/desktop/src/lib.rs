@@ -19,11 +19,9 @@ mod copy_results;
 mod export_modals;
 mod file_menu;
 mod files;
-mod graph;
 mod hover_preview;
 mod popout;
 mod remote;
-mod search;
 mod settings;
 mod suggestion_source;
 mod switcher;
@@ -273,7 +271,9 @@ pub fn bind_all_keys(cx: &mut App, registry: &CommandRegistry) {
     editor::bind_keys(cx);
     workspace::bind_keys(cx, registry);
     text_input::bind_keys(cx);
-    graph::bind_keys(cx);
+    if let Some(bind_keys) = tft_graph_plugin::PLUGIN.manifest.bind_keys {
+        bind_keys(cx);
+    }
     canvas::view::bind_keys(cx);
     pdf::view::bind_keys(cx);
     files::bind_keys(cx);

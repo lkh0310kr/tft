@@ -12,14 +12,6 @@
 //!
 //! Search state remains in this session and is not restored from workspace layout.
 
-use crate::assets::icon;
-use crate::files::SortOrder;
-use crate::pane::{PaneEvent, PaneHost, PaneInstance, PaneKind, PaneScope, PaneSpec};
-use crate::plugin::{CommandContribution, CommandRun, PaneContribution, Plugin, PluginManifest};
-use crate::text_input::{InputEvent, TextInput};
-use crate::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
-use crate::ui::{focus_ring, menu, menu_item, toggle, tooltip};
-use crate::workspace::VaultState;
 use gpui::{
     anchored, deferred, div, list, prelude::*, px, relative, Anchor, App, ClickEvent, Context,
     Entity, EventEmitter, FocusHandle, Focusable, HighlightStyle, ListAlignment, ListState,
@@ -30,8 +22,20 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
+use tft_app::assets::icon;
+use tft_app::file_tree::SortOrder;
+use tft_app::search_copy::CopyEntry;
+use tft_app::text_input::{InputEvent, TextInput};
+use tft_app::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
+use tft_app::ui::{focus_ring, menu, menu_item, toggle, tooltip};
+use tft_app::vault_state::VaultState;
 use tft_cache::CachedMetadata;
-use tft_plugin_api::ShellHost;
+use tft_plugin_api::{
+    CommandContribution, CommandRun, PaneContribution, Plugin, PluginManifest, ShellHost,
+};
+use tft_plugin_api::{
+    PaneEvent, PaneFactory, PaneHost, PaneInstance, PaneKind, PaneScope, PaneSpec,
+};
 use tft_search::{context_window, match_lines, parse, MatchLine, Query, Search, SearchFile};
 
 #[derive(Debug, Clone)]
@@ -79,13 +83,6 @@ impl Row {
 enum Highlight {
     Name,
     Match,
-}
-
-/// One line of the "Copy search results" modal: a file in the result list.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CopyEntry {
-    pub path: String,
-    pub name: String,
 }
 
 /// `.search-result-container` padding, and the row metrics inside it.
@@ -185,18 +182,19 @@ fn create_pane(
     Some(Box::new(SearchPaneInstance::new(view, cx)))
 }
 
-pub(crate) const PLUGIN: Plugin = Plugin {
+pub const PLUGIN: Plugin<PaneFactory> = Plugin {
     id: "search",
     manifest: PluginManifest {
         panes: &[PaneContribution {
             kind: PaneKind::SEARCH,
-            spec: PaneSpec::new(PaneScope::Singleton).leaf(crate::pane::PaneLeaf::Empty),
+            spec: PaneSpec::new(PaneScope::Singleton).leaf(tft_plugin_api::PaneLeaf::Empty),
             factory: Some(create_pane),
         }],
         commands: &[CommandContribution {
             id: "global-search:open",
             run: CommandRun::Shell(open_search),
         }],
+        bind_keys: None,
     },
 };
 
@@ -558,7 +556,7 @@ impl SearchPane {
         cx.emit(PaneEvent::OpenPath {
             path: file.path.clone(),
             offset,
-            mode: crate::pane::OpenPathMode::ExistingOrNewTab,
+            mode: tft_plugin_api::OpenPathMode::ExistingOrNewTab,
         });
     }
 
@@ -629,7 +627,7 @@ impl SearchPane {
     /// this takes the field's own actions in the capture phase.
     fn capture_left(
         &mut self,
-        _: &crate::text_input::Left,
+        _: &tft_app::text_input::Left,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -640,7 +638,7 @@ impl SearchPane {
 
     fn capture_right(
         &mut self,
-        _: &crate::text_input::Right,
+        _: &tft_app::text_input::Right,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -919,7 +917,7 @@ impl SearchPane {
                     cx.emit(PaneEvent::OpenPath {
                         path: path.clone(),
                         offset: Some(offset),
-                        mode: crate::pane::OpenPathMode::ExistingOrNewTab,
+                        mode: tft_plugin_api::OpenPathMode::ExistingOrNewTab,
                     });
                 })
             })
@@ -1506,95 +1504,11 @@ fn line_number(text: &str, offset: usize) -> Option<usize> {
         .map(|before| before.matches('\n').count())
 }
 
-/// The link style of "Copy search results".
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum LinkStyle {
-    #[default]
-    None,
-    Wikilink,
-    Markdown,
-}
-
-impl LinkStyle {
-    pub const ALL: [LinkStyle; 3] = [LinkStyle::None, LinkStyle::Wikilink, LinkStyle::Markdown];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            LinkStyle::None => "None",
-            LinkStyle::Wikilink => "Wikilink",
-            LinkStyle::Markdown => "Markdown link",
-        }
-    }
-}
-
-/// The list prefix of "Copy search results".
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ListPrefix {
-    #[default]
-    None,
-    Dash,
-    Asterisk,
-    Numbered,
-}
-
-impl ListPrefix {
-    pub const ALL: [ListPrefix; 4] = [
-        ListPrefix::None,
-        ListPrefix::Dash,
-        ListPrefix::Asterisk,
-        ListPrefix::Numbered,
-    ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            ListPrefix::None => "None",
-            ListPrefix::Dash => "Dash (-)",
-            ListPrefix::Asterisk => "Asterisk (*)",
-            ListPrefix::Numbered => "Numbered",
-        }
-    }
-}
-
-/// The text of the "Copy search results" modal: one line per file in list
-/// order, joined by `\n` with no trailing newline. The name form is the
-/// base name without extension, the path form the vault path with its
-/// extension; a Markdown link's text is always the name and its target is
-/// not percent-encoded. These are the 24 combinations the spec records.
-pub fn copy_text(
-    entries: &[CopyEntry],
-    show_path: bool,
-    link: LinkStyle,
-    prefix: ListPrefix,
-) -> String {
-    entries
-        .iter()
-        .enumerate()
-        .map(|(i, e)| {
-            let target = if show_path {
-                e.path.as_str()
-            } else {
-                e.name.as_str()
-            };
-            let body = match link {
-                LinkStyle::None => target.to_string(),
-                LinkStyle::Wikilink => format!("[[{target}]]"),
-                LinkStyle::Markdown => format!("[{}]({target})", e.name),
-            };
-            match prefix {
-                ListPrefix::None => body,
-                ListPrefix::Dash => format!("- {body}"),
-                ListPrefix::Asterisk => format!("* {body}"),
-                ListPrefix::Numbered => format!("{}. {body}", i + 1),
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 #[cfg(test)]
 #[allow(clippy::single_range_in_vec_init)]
 mod tests {
     use super::*;
+    use tft_app::search_copy::{copy_text, LinkStyle, ListPrefix};
 
     /// A vault in a tempdir with `app.json` excluding `Archive/`.
     fn excluding_vault() -> (tempfile::TempDir, VaultState) {

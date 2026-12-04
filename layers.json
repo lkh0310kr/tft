@@ -18,11 +18,9 @@
     "engines": [
       "search",
       "canvas",
-      "graph",
       "pdf",
       "audio",
       "browser",
-      "radial-tree-explorer",
       "export",
       "suggest"
     ],
@@ -36,7 +34,9 @@
     "plugins": [
       "cef-host",
       "terminal-plugin",
-      "browser-plugin"
+      "browser-plugin",
+      "graph-plugin",
+      "search-plugin"
     ],
     "host": [
       "desktop"
@@ -50,7 +50,9 @@
     "plugin-engines": [
       "terminal",
       "browser",
-      "browser-cef"
+      "browser-cef",
+      "graph",
+      "radial-tree-explorer"
     ]
   },
   "allowed": {

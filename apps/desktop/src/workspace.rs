@@ -303,8 +303,8 @@ impl Workspace {
             true
         });
         let mut plugins = Plugins::new(vec![
-            crate::graph::PLUGIN,
-            crate::search::PLUGIN,
+            tft_graph_plugin::PLUGIN,
+            tft_search_plugin::PLUGIN,
             tft_terminal_plugin::PLUGIN,
             tft_browser_plugin::PLUGIN,
         ]);

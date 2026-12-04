@@ -64,6 +64,7 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
                 run: CommandRun::Shell(rename_terminal),
             },
         ],
+        bind_keys: None,
     },
 };
 

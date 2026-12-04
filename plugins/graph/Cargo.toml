@@ -1,0 +1,29 @@
+[package]
+name = "graph-plugin"
+description = "The Graph feature plugin: force graph, radial tree and graph document"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+[lib]
+name = "tft_graph_plugin"
+
+[dependencies]
+app = { workspace = true, features = ["gpui-ui"] }
+plugin-api.workspace = true
+graph.workspace = true
+radial-tree-explorer.workspace = true
+cache.workspace = true
+formats.workspace = true
+search.workspace = true
+vault.workspace = true
+gpui.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
