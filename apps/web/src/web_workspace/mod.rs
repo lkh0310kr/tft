@@ -20,7 +20,6 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tft_app::command_palette::{CommandPalette, PaletteEvent};
 use tft_app::editor::Editor;
 use tft_app::file_tree::{FileTree, SortOrder};
 use tft_app::pdf::view::PdfView;
@@ -109,9 +108,6 @@ pub struct WebWorkspace {
     /// Editor has an embed source, so every Web editor shares this snapshot.
     embed_source: Arc<WebEmbedSource>,
     title_editing: WebTitleEditing,
-    command_palette: Entity<CommandPalette>,
-    command_palette_open: bool,
-    recent_commands: Vec<String>,
     file_preview_views: Vec<Entity<ReadingView>>,
     file_preview_pending: Option<WebFilePreview>,
     file_previews: Vec<Option<WebFilePreview>>,

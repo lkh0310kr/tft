@@ -47,7 +47,6 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
                 .missing("The canvas is loading"),
             factory: Some(create_canvas_pane),
         }],
-        commands: &[],
         bind_keys: Some(view::bind_keys),
     },
 };

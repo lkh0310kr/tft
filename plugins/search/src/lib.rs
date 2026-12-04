@@ -30,9 +30,7 @@ use tft_app::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
 use tft_app::ui::{focus_ring, menu, menu_item, toggle, tooltip};
 use tft_app::vault_state::VaultState;
 use tft_cache::CachedMetadata;
-use tft_plugin_api::{
-    CommandContribution, CommandRun, PaneContribution, Plugin, PluginManifest, ShellHost,
-};
+use tft_plugin_api::{PaneContribution, Plugin, PluginManifest};
 use tft_plugin_api::{
     PaneEvent, PaneFactory, PaneHost, PaneInstance, PaneKind, PaneScope, PaneSpec,
 };
@@ -170,10 +168,6 @@ impl SearchPaneInstance {
     }
 }
 
-fn open_search(host: &mut dyn ShellHost) {
-    host.open_pane(PaneKind::SEARCH);
-}
-
 fn create_pane(
     cx: &mut App,
     _context: &tft_plugin_api::PaneFactoryContext,
@@ -189,10 +183,6 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
             kind: PaneKind::SEARCH,
             spec: PaneSpec::new(PaneScope::Singleton).leaf(tft_plugin_api::PaneLeaf::Empty),
             factory: Some(create_pane),
-        }],
-        commands: &[CommandContribution {
-            id: "global-search:open",
-            run: CommandRun::Shell(open_search),
         }],
         bind_keys: None,
     },

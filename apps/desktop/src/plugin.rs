@@ -1,8 +1,8 @@
 //! Compile-time feature plugins.
 //!
-//! A plugin returns one manifest: the panes it contributes and the commands
-//! it owns. The shell installs the manifest atomically, so there is no
-//! procedural registration order to depend on.
+//! A plugin returns one manifest: the panes it contributes. The shell
+//! installs the manifest atomically, so there is no procedural registration
+//! order to depend on.
 
 use std::collections::HashMap;
 
@@ -16,30 +16,6 @@ use crate::pane::{PaneFactory, PaneRegistry, PaneScope};
 /// The host's concrete plugin types.
 pub type Plugin = tft_plugin_api::Plugin<PaneFactory>;
 pub type PluginManifest = tft_plugin_api::PluginManifest<PaneFactory>;
-pub type CommandRun = tft_plugin_api::CommandRun;
-
-#[derive(Clone, Copy)]
-struct CommandEntry {
-    plugin: &'static str,
-    run: CommandRun,
-}
-
-/// Commands contributed by plugins, and the plugin each belongs to.
-#[derive(Default)]
-pub struct CommandTable {
-    entries: HashMap<&'static str, CommandEntry>,
-}
-
-impl CommandTable {
-    pub fn get(&self, id: &str) -> Option<(&'static str, CommandRun)> {
-        self.entries.get(&id).map(|entry| (entry.plugin, entry.run))
-    }
-
-    fn insert(&mut self, id: &'static str, plugin: &'static str, run: CommandRun) {
-        self.entries.insert(id, CommandEntry { plugin, run });
-    }
-}
-
 /// The plugin set, its enabled flags and the panes each one registered.
 pub struct Plugins {
     all: Vec<Plugin>,
@@ -96,40 +72,23 @@ impl Plugins {
                     .is_some_and(|path| FileKind::from_path(path) == FileKind::RadialTree))
     }
 
-    pub fn install_all(
-        &mut self,
-        panes: &mut PaneRegistry,
-        commands: &mut CommandTable,
-        cx: &mut App,
-    ) {
+    pub fn install_all(&mut self, panes: &mut PaneRegistry, cx: &mut App) {
         for ix in 0..self.all.len() {
             if self.is_enabled(self.all[ix].id) {
-                self.install_at(ix, panes, commands, cx);
+                self.install_at(ix, panes, cx);
             }
         }
     }
 
-    pub fn install_one(
-        &mut self,
-        id: &str,
-        panes: &mut PaneRegistry,
-        commands: &mut CommandTable,
-        cx: &mut App,
-    ) -> bool {
+    pub fn install_one(&mut self, id: &str, panes: &mut PaneRegistry, cx: &mut App) -> bool {
         let Some(ix) = self.all.iter().position(|plugin| plugin.id == id) else {
             return false;
         };
-        self.install_at(ix, panes, commands, cx);
+        self.install_at(ix, panes, cx);
         true
     }
 
-    fn install_at(
-        &mut self,
-        ix: usize,
-        panes: &mut PaneRegistry,
-        commands: &mut CommandTable,
-        cx: &mut App,
-    ) {
+    fn install_at(&mut self, ix: usize, panes: &mut PaneRegistry, cx: &mut App) {
         let plugin = self.all[ix];
         let manifest: PluginManifest = plugin.manifest;
         for contribution in manifest.panes {
@@ -147,9 +106,6 @@ impl Plugins {
                 );
             }
         }
-        for command in manifest.commands {
-            commands.insert(command.id, plugin.id, command.run);
-        }
         let kinds = manifest
             .panes
             .iter()
@@ -165,7 +121,6 @@ mod tests {
 
     const EMPTY: PluginManifest = PluginManifest {
         panes: &[],
-        commands: &[],
         bind_keys: None,
     };
 

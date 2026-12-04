@@ -5,7 +5,6 @@ pub mod assets;
 #[cfg(feature = "gpui-ui")]
 pub mod canvas;
 #[cfg(feature = "gpui-ui")]
-pub mod command_palette;
 pub mod document;
 #[cfg(feature = "gpui-ui")]
 pub mod document_state;

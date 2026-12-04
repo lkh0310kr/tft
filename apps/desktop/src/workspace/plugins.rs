@@ -20,8 +20,7 @@ impl Workspace {
         }
         self.plugins.set_enabled(id, enabled);
         if enabled {
-            self.plugins
-                .install_one(id, &mut self.panes, &mut self.command_table, cx);
+            self.plugins.install_one(id, &mut self.panes, cx);
         } else {
             let active_changed = self.blank_plugin_tabs(id);
             let kinds = self.plugins.panes(id).to_vec();

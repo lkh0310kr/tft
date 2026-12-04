@@ -7,7 +7,6 @@ members = [
     "crates/app",
     "crates/plugin-api",
     "crates/domain",
-    "crates/drive-web",
     "crates/vault",
     "crates/markdown",
     "crates/cache",
@@ -16,14 +15,14 @@ members = [
     "crates/search",
     "crates/text",
     "crates/canvas",
-    "crates/graph",
-    "crates/radial-tree-explorer",
+    "plugins/graph/graph",
+    "plugins/radial-tree/radial-tree-explorer",
     "crates/suggest",
     "crates/pdf",
-    "crates/terminal",
-    "crates/browser",
-    "crates/browser-cef",
-    "crates/cef-host",
+    "plugins/terminal/terminal",
+    "plugins/browser/browser",
+    "plugins/browser/browser-cef",
+    "plugins/browser/cef-host",
     "crates/math",
     "crates/highlight",
     "crates/mermaid",
@@ -67,13 +66,13 @@ commands = { path = "crates/commands" }
 search = { path = "crates/search" }
 text = { path = "crates/text" }
 canvas = { path = "crates/canvas" }
-graph = { path = "crates/graph" }
-radial-tree-explorer = { path = "crates/radial-tree-explorer" }
+graph = { path = "plugins/graph/graph" }
+radial-tree-explorer = { path = "plugins/radial-tree/radial-tree-explorer" }
 suggest = { path = "crates/suggest" }
 pdf = { path = "crates/pdf" }
-terminal = { path = "crates/terminal" }
-browser = { path = "crates/browser" }
-browser-cef = { path = "crates/browser-cef" }
+terminal = { path = "plugins/terminal/terminal" }
+browser = { path = "plugins/browser/browser" }
+browser-cef = { path = "plugins/browser/browser-cef" }
 math = { path = "crates/math" }
 highlight = { path = "crates/highlight" }
 mermaid = { path = "crates/mermaid" }
@@ -193,7 +192,7 @@ png = "0.17"
 cpal = "0.18"
 symphonia = { version = "0.5", default-features = false, features = ["aac", "isomp4", "mp3", "pcm", "wav", "adpcm", "flac", "ogg", "vorbis", "mkv"] }
 opus-decoder = "0.1.1"
-# The terminal pane (`crates/terminal`): alacritty_terminal parses and holds
+# The terminal pane (`plugins/terminal/terminal`): alacritty_terminal parses and holds
 # the grid (Apache-2.0), portable-pty runs the shell on every desktop, and the
 # GPUI view is a vendored MIT/Apache component with TFT's API fixes.
 alacritty_terminal = "0.25.1"

@@ -7,13 +7,9 @@ use pane::{RadialTreePane, RadialTreePaneInstance};
 
 use gpui::AppContext;
 use tft_plugin_api::{
-    CommandContribution, CommandRun, PaneContribution, PaneFactory, PaneFactoryContext, PaneKind,
-    PaneLeaf, PaneScope, PaneSpec, Plugin, PluginManifest, ShellHost,
+    PaneContribution, PaneFactory, PaneFactoryContext, PaneKind, PaneLeaf, PaneScope, PaneSpec,
+    Plugin, PluginManifest,
 };
-
-fn open_radial_tree(host: &mut dyn ShellHost) {
-    host.open_or_create_document("", "Radial tree", "radial-tree", "{}");
-}
 
 fn create_pane(
     cx: &mut gpui::App,
@@ -32,10 +28,6 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
                 .leaf(PaneLeaf::Own)
                 .missing("The radial tree is loading"),
             factory: Some(create_pane),
-        }],
-        commands: &[CommandContribution {
-            id: "radial-tree:open",
-            run: CommandRun::Shell(open_radial_tree),
         }],
         bind_keys: None,
     },

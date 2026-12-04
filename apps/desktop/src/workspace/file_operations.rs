@@ -204,6 +204,37 @@ impl Workspace {
         }
     }
 
+    /// `radial-tree:open`: the vault's first `.radial-tree` file, or a new
+    /// `Radial tree.radial-tree` at the root.
+    pub(super) fn open_radial_tree(&mut self, cx: &mut Context<Self>) {
+        let Some(state) = self.vault_session.state.clone() else {
+            return;
+        };
+        let existing = state
+            .vault()
+            .files()
+            .iter()
+            .find(|file| file.kind == FileKind::RadialTree)
+            .map(|file| file.path.clone());
+        let path = match existing {
+            Some(path) => path,
+            None => {
+                let path = state
+                    .vault()
+                    .available_path("", "Radial tree", "radial-tree");
+                match state.create_note(&path, "{}") {
+                    Ok(changes) => self.after_changes(changes, cx),
+                    Err(err) => {
+                        self.report(err, cx);
+                        return;
+                    }
+                }
+                path
+            }
+        };
+        self.open_file(path, None, cx);
+    }
+
     /// Whether any group's editor holds `path` with bytes other than `on_disk` --
     /// unsaved edits a write would discard.
     pub(super) fn buffer_differs(&self, path: &str, on_disk: &str, cx: &mut Context<Self>) -> bool {

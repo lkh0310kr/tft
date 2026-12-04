@@ -191,17 +191,6 @@ impl PaneRegistry {
         self.command_matching(None, id, window, cx)
     }
 
-    /// Offers `id` only to panes of `kind`.
-    pub fn command_for(
-        &mut self,
-        kind: PaneKind,
-        id: &str,
-        window: &mut gpui::Window,
-        cx: &mut App,
-    ) -> Option<Vec<PaneRequest>> {
-        self.command_matching(Some(kind), id, window, cx)
-    }
-
     fn command_matching(
         &mut self,
         kind: Option<PaneKind>,

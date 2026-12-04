@@ -10,7 +10,7 @@ Rust/GPUI 네이티브 Markdown 지식 베이스입니다. Vault 폴더를 유�
 Specification §2에 없는 항목:
 
 - `docs/` — TFT로 직접 여는 문서 vault.
-- `crates/browser` / `crates/cef-host` / `crates/browser-cef` — Desktop Browser pane. Chromium(CEF)은
+- `plugins/browser/browser` / `plugins/browser/cef-host` / `plugins/browser/browser-cef` — Desktop Browser pane. Chromium(CEF)은
   GPUI와 분리된 `tft-cef-host` 프로세스에서 돌고, Unix socket + 공유 frame 파일로 통신합니다. Web에는
   Browser가 없습니다. 빌드/패키징 요구사항은 `docs/Browser.md` §8을 따릅니다.
 - `tools/browser-verify.py` — control socket + CEF DevTools로 Browser를 자동 검증합니다.

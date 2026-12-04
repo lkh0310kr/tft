@@ -65,49 +65,6 @@ use gpui::{AnyView, App, Bounds, FocusHandle, Modifiers, Pixels, Point};
 use serde_json::Value;
 use tft_app::vault_state::VaultState;
 
-/// The shell actions a plugin command may ask for.
-pub trait ShellHost {
-    /// Open a tab showing `kind`, or focus the one tool view that has one.
-    fn open_pane(&mut self, kind: PaneKind);
-    /// Toggle a tab showing `kind`.
-    fn toggle_pane(&mut self, kind: PaneKind);
-    /// Close the active tab if it shows `kind`.
-    fn close_pane(&mut self, kind: PaneKind);
-    /// Ask the active pane of `kind` for a new name.
-    fn rename_pane(&mut self, kind: PaneKind);
-    fn open_file(&mut self, path: &str);
-    fn report(&mut self, message: &str);
-    /// Open the first file with `extension`, creating it from `contents`
-    /// under `folder`/`name` when there is none.
-    fn open_or_create_document(
-        &mut self,
-        folder: &str,
-        name: &str,
-        extension: &str,
-        contents: &str,
-    );
-}
-
-/// A command the shell host runs.
-pub type ShellCommand = fn(&mut dyn ShellHost);
-
-/// Where a command executes. Both arms are commands; this only says who
-/// handles the id.
-#[derive(Clone, Copy)]
-pub enum CommandRun {
-    /// The shell host runs it, usually because it creates or closes a tab.
-    Shell(ShellCommand),
-    /// The pane of this kind owns the handler.
-    Pane(PaneKind),
-}
-
-/// One command a plugin contributes.
-#[derive(Clone, Copy)]
-pub struct CommandContribution {
-    pub id: &'static str,
-    pub run: CommandRun,
-}
-
 /// One pane a plugin contributes. `F` is the host's pane factory type, so a
 /// plugin never names the host's concrete view types.
 #[derive(Clone, Copy)]
@@ -121,7 +78,6 @@ pub struct PaneContribution<F: 'static> {
 #[derive(Clone, Copy)]
 pub struct PluginManifest<F: 'static> {
     pub panes: &'static [PaneContribution<F>],
-    pub commands: &'static [CommandContribution],
     /// Context-scoped keys the plugin binds, e.g. Graph's zoom keys.
     pub bind_keys: Option<fn(&mut App)>,
 }

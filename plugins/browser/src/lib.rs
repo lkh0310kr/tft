@@ -9,9 +9,8 @@ use serde_json::Value;
 use tft_app::Tab;
 use tft_browser_cef::{BrowserEvent, BrowserView};
 use tft_plugin_api::{
-    CommandContribution, CommandRun, PaneContribution, PaneEvent, PaneFactory, PaneFactoryContext,
-    PaneHost, PaneInstance, PaneKind, PaneLeaf, PaneRequest, PaneScope, PaneSpec, Plugin,
-    PluginManifest, ShellHost,
+    PaneContribution, PaneEvent, PaneFactory, PaneFactoryContext, PaneHost, PaneInstance, PaneKind,
+    PaneLeaf, PaneRequest, PaneScope, PaneSpec, Plugin, PluginManifest,
 };
 
 /// The URL a browser tab should show.
@@ -323,18 +322,6 @@ fn create_pane(cx: &mut App, _context: &PaneFactoryContext) -> Option<Box<dyn Pa
     let pane = cx.new(BrowserPane::new);
     Some(Box::new(BrowserPaneInstance::new(pane, cx)))
 }
-fn open_browser(host: &mut dyn ShellHost) {
-    host.open_pane(PaneKind::BROWSER);
-}
-
-fn toggle_browser(host: &mut dyn ShellHost) {
-    host.toggle_pane(PaneKind::BROWSER);
-}
-
-fn close_browser(host: &mut dyn ShellHost) {
-    host.close_pane(PaneKind::BROWSER);
-}
-
 #[cfg(target_os = "macos")]
 pub const PLUGIN: Plugin<PaneFactory> = Plugin {
     id: "browser",
@@ -346,76 +333,6 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
                 .missing("The browser is starting"),
             factory: Some(create_pane),
         }],
-        commands: &[
-            CommandContribution {
-                id: "browser:open",
-                run: CommandRun::Shell(open_browser),
-            },
-            CommandContribution {
-                id: "browser:toggle",
-                run: CommandRun::Shell(toggle_browser),
-            },
-            CommandContribution {
-                id: "browser:close",
-                run: CommandRun::Shell(close_browser),
-            },
-            CommandContribution {
-                id: "browser:back",
-                run: CommandRun::Pane(PaneKind::BROWSER),
-            },
-            CommandContribution {
-                id: "browser:forward",
-                run: CommandRun::Pane(PaneKind::BROWSER),
-            },
-            CommandContribution {
-                id: "browser:reload",
-                run: CommandRun::Pane(PaneKind::BROWSER),
-            },
-            CommandContribution {
-                id: "browser:focus-address",
-                run: CommandRun::Pane(PaneKind::BROWSER),
-            },
-            CommandContribution {
-                id: "browser:find",
-                run: CommandRun::Pane(PaneKind::BROWSER),
-            },
-            CommandContribution {
-                id: "browser:find-next",
-                run: CommandRun::Pane(PaneKind::BROWSER),
-            },
-            CommandContribution {
-                id: "browser:find-previous",
-                run: CommandRun::Pane(PaneKind::BROWSER),
-            },
-            CommandContribution {
-                id: "browser:zoom-in",
-                run: CommandRun::Pane(PaneKind::BROWSER),
-            },
-            CommandContribution {
-                id: "browser:zoom-out",
-                run: CommandRun::Pane(PaneKind::BROWSER),
-            },
-            CommandContribution {
-                id: "browser:zoom-reset",
-                run: CommandRun::Pane(PaneKind::BROWSER),
-            },
-            CommandContribution {
-                id: "browser:devtools",
-                run: CommandRun::Pane(PaneKind::BROWSER),
-            },
-            CommandContribution {
-                id: "browser:print",
-                run: CommandRun::Pane(PaneKind::BROWSER),
-            },
-            CommandContribution {
-                id: "browser:save-pdf",
-                run: CommandRun::Pane(PaneKind::BROWSER),
-            },
-            CommandContribution {
-                id: "browser:open-external",
-                run: CommandRun::Pane(PaneKind::BROWSER),
-            },
-        ],
         bind_keys: None,
     },
 };
@@ -431,20 +348,6 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
                 .missing("The browser is starting"),
             factory: None,
         }],
-        commands: &[
-            CommandContribution {
-                id: "browser:open",
-                run: CommandRun::Shell(open_browser),
-            },
-            CommandContribution {
-                id: "browser:toggle",
-                run: CommandRun::Shell(toggle_browser),
-            },
-            CommandContribution {
-                id: "browser:close",
-                run: CommandRun::Shell(close_browser),
-            },
-        ],
         bind_keys: None,
     },
 };

@@ -281,20 +281,6 @@ pub fn bind_keys(cx: &mut App, registry: &CommandRegistry) {
     // Tab steps into the Files tree from the main area; the tree's own Tab
     // hands the keyboard back (Explorer's binding, which wins over this one).
     // The editor, text fields and an open menu keep Tab for themselves.
-    // Terminal keys that would otherwise be taken by Workspace's editor
-    // commands (Cmd-F search, Cmd-K insert link): the terminal's own actions
-    // win while its context is focused.
-    cx.bind_keys([
-        KeyBinding::new("secondary-f", tft_terminal::Find, Some("Terminal")),
-        KeyBinding::new("secondary-k", tft_terminal::Clear, Some("Terminal")),
-        // Shift+Enter in the terminal's find field walks back through the
-        // hits, as the editor's find does.
-        KeyBinding::new(
-            "shift-enter",
-            tft_terminal::FindPrevious,
-            Some("Terminal && TextInput"),
-        ),
-    ]);
     // Zed's terminal panel keys: Ctrl+` covers and reveals it, Ctrl+Shift+`
     // starts another shell.
     cx.bind_keys([
@@ -331,6 +317,26 @@ pub fn bind_keys(cx: &mut App, registry: &CommandRegistry) {
     ]);
     crate::reading::view::bind_keys(cx);
     download_modal::bind_keys(cx);
+}
+
+/// The plugin a command belongs to, when turning that plugin off must also
+/// turn its commands off.
+fn plugin_for_command(id: &str) -> Option<&'static str> {
+    if id.starts_with("terminal:") {
+        Some("terminal")
+    } else if id.starts_with("browser:") {
+        Some("browser")
+    } else if id.starts_with("canvas:") {
+        Some("canvas")
+    } else if id.starts_with("radial-tree:") {
+        Some("radial-tree")
+    } else if id == "graph:open" {
+        Some("graph")
+    } else if id == "global-search:open" {
+        Some("search")
+    } else {
+        None
+    }
 }
 
 impl Workspace {
@@ -374,22 +380,9 @@ impl Workspace {
     /// Runs a command by its Obsidian id; unknown or not-yet-implemented
     /// ids are reported in the status text.
     pub fn run_command(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((plugin, route)) = self.command_table.get(id) {
+        if let Some(plugin) = plugin_for_command(id) {
             if !self.plugins.is_enabled(plugin) {
                 return;
-            }
-            match route {
-                crate::plugin::CommandRun::Shell(run) => {
-                    let mut host = self.shell(window, cx);
-                    run(&mut host);
-                    return;
-                }
-                crate::plugin::CommandRun::Pane(kind) => {
-                    if let Some(requests) = self.panes.command_for(kind, id, window, cx) {
-                        self.apply_pane_requests(requests, window, cx);
-                        return;
-                    }
-                }
             }
         }
         if let Some(requests) = self.panes.command(id, window, cx) {
@@ -408,7 +401,17 @@ impl Workspace {
                 }
             }
             "switcher:open" => self.open_switcher("", window, cx),
+            "global-search:open" => self.open_search_action(&OpenSearch, window, cx),
+            "graph:open" => self.open_graph_view(window, cx),
+            "radial-tree:open" => self.open_radial_tree(cx),
             "canvas:new-file" => self.new_canvas("", cx),
+            "terminal:new" => self.open_terminal(window, cx),
+            "terminal:toggle" => self.toggle_terminal(window, cx),
+            "terminal:close" => self.close_terminal(window, cx),
+            "terminal:rename" => self.start_rename_terminal(window, cx),
+            "browser:open" => self.open_browser(window, cx),
+            "browser:toggle" => self.toggle_browser(window, cx),
+            "browser:close" => self.close_browser(window, cx),
             // The properties block is the same editable widget in reading
             // view, and `editor:toggle-fold-properties` runs there with the
             // preview leaf active, so these three ask only that the note
@@ -823,8 +826,10 @@ impl Workspace {
         if !RUNNABLE.contains(&id) {
             return false;
         }
-        if let Some((plugin, _)) = self.command_table.get(id) {
-            return self.plugins.is_enabled(plugin);
+        if let Some(plugin) = plugin_for_command(id) {
+            if !self.plugins.is_enabled(plugin) {
+                return false;
+            }
         }
         // Obsidian's table commands are check callbacks: hidden outside Live Preview
         // and when the command has nothing to do.

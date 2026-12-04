@@ -23,8 +23,7 @@
       "suggest"
     ],
     "shared-ui": [
-      "app",
-      "drive-web"
+      "app"
     ],
     "plugin-api": [
       "plugin-api"

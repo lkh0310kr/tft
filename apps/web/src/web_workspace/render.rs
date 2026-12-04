@@ -1321,7 +1321,6 @@ impl Render for WebWorkspace {
                         let _ = js_sys::eval("window.location.reload()");
                     }
                     "switcher:open" => this.open_quick_switcher(window, cx),
-                    "command-palette:open" => this.open_command_palette(window, cx),
                     "workspace:new-tab" => this.new_tab(cx),
                     "workspace:close" => {
                         let index = this.model.active().map(|group| group.active_tab);
@@ -1886,7 +1885,6 @@ impl Render for WebWorkspace {
             .children(tab_context_menu)
             .children(editor_context_menu)
             .children(quick_switcher_overlay)
-            .children(self.command_palette_open.then(|| self.command_palette.clone()))
             .children(preview_overlays)
     }
 }

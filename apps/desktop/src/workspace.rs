@@ -82,13 +82,12 @@ use inline_title::TitleEditingState;
 mod notices;
 mod overlays;
 use crate::pane::PaneRegistry;
-use crate::plugin::{CommandTable, Plugins};
+use crate::plugin::Plugins;
 use overlays::{Modal, OverlayState};
 mod plugins;
 mod popouts;
 mod preview_view;
 mod previews;
-mod shell;
 use previews::PreviewState;
 mod quick_switcher;
 mod render;
@@ -195,8 +194,6 @@ pub struct Workspace {
     panes: PaneRegistry,
     /// The feature plugins and which are on.
     plugins: Plugins,
-    /// Commands contributed by plugins.
-    command_table: CommandTable,
     /// Live tabs and navigation state for the active group, separate from its stashed snapshot.
     active_group_state: ActiveGroupState,
     /// Tabs eligible for session-local close/restore, with the history limit enforced.
@@ -292,8 +289,7 @@ impl Workspace {
             tft_browser_plugin::PLUGIN,
         ]);
         let mut panes = PaneRegistry::default();
-        let mut command_table = CommandTable::default();
-        plugins.install_all(&mut panes, &mut command_table, cx);
+        plugins.install_all(&mut panes, cx);
         preview_view::install(&mut panes);
         document_panes::install(&mut panes);
         let mut ws = Workspace {
@@ -316,7 +312,6 @@ impl Workspace {
             sidebar: SidebarState::new(cx.focus_handle(), SIDEBAR_WIDTH as f64),
             panes,
             plugins,
-            command_table,
             active_group_state: ActiveGroupState::new(PaneKind::EDITOR),
             closed_tab_history: groups::ClosedTabHistory::default(),
             groups,

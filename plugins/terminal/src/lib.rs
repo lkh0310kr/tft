@@ -6,30 +6,26 @@ use std::rc::Rc;
 
 use gpui::{
     prelude::*, px, App, Context, Edges, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
-    IntoElement, Render, Subscription, Window,
+    IntoElement, KeyBinding, Render, Subscription, Window,
 };
 use tft_app::theme::Theme;
 use tft_plugin_api::{
-    CommandContribution, CommandRun, PaneContribution, PaneEvent, PaneFactory, PaneFactoryContext,
-    PaneHost, PaneInstance, PaneKind, PaneLeaf, PaneScope, PaneSpec, Plugin, PluginManifest,
-    ShellHost,
+    PaneContribution, PaneEvent, PaneFactory, PaneFactoryContext, PaneHost, PaneInstance, PaneKind,
+    PaneLeaf, PaneScope, PaneSpec, Plugin, PluginManifest,
 };
-use tft_terminal::{ColorPalette, TerminalConfig, TerminalLink, TerminalSession, TerminalTitle};
+use tft_terminal::{
+    Clear, ColorPalette, Find, FindPrevious, TerminalConfig, TerminalLink, TerminalSession,
+    TerminalTitle,
+};
 
-fn open_terminal(host: &mut dyn ShellHost) {
-    host.open_pane(PaneKind::TERMINAL);
-}
-
-fn toggle_terminal(host: &mut dyn ShellHost) {
-    host.toggle_pane(PaneKind::TERMINAL);
-}
-
-fn close_terminal(host: &mut dyn ShellHost) {
-    host.close_pane(PaneKind::TERMINAL);
-}
-
-fn rename_terminal(host: &mut dyn ShellHost) {
-    host.rename_pane(PaneKind::TERMINAL);
+/// Keys the terminal's own context owns, so the workspace's editor commands
+/// do not take them while the terminal has the keyboard.
+fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("secondary-f", Find, Some("Terminal")),
+        KeyBinding::new("secondary-k", Clear, Some("Terminal")),
+        KeyBinding::new("shift-enter", FindPrevious, Some("Terminal && TextInput")),
+    ]);
 }
 
 pub const PLUGIN: Plugin<PaneFactory> = Plugin {
@@ -42,25 +38,7 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
                 .missing("The terminal is not running"),
             factory: Some(create_pane),
         }],
-        commands: &[
-            CommandContribution {
-                id: "terminal:new",
-                run: CommandRun::Shell(open_terminal),
-            },
-            CommandContribution {
-                id: "terminal:toggle",
-                run: CommandRun::Shell(toggle_terminal),
-            },
-            CommandContribution {
-                id: "terminal:close",
-                run: CommandRun::Shell(close_terminal),
-            },
-            CommandContribution {
-                id: "terminal:rename",
-                run: CommandRun::Shell(rename_terminal),
-            },
-        ],
-        bind_keys: None,
+        bind_keys: Some(bind_keys),
     },
 };
 

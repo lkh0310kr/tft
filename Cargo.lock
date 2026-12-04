@@ -1917,8 +1917,6 @@ dependencies = [
  "app",
  "async-channel 2.5.0",
  "audio",
- "browser",
- "browser-cef",
  "browser-plugin",
  "cache",
  "canvas-plugin",
@@ -1960,7 +1958,6 @@ dependencies = [
  "smallvec",
  "suggest",
  "tempfile",
- "terminal",
  "terminal-plugin",
  "text",
  "ureq",
@@ -2116,21 +2113,6 @@ dependencies = [
  "tar",
  "thiserror 2.0.21",
  "ureq",
-]
-
-[[package]]
-name = "drive-web"
-version = "0.7.0"
-dependencies = [
- "app",
- "domain",
- "formats",
- "futures",
- "js-sys",
- "serde",
- "serde_json",
- "wasm-bindgen",
- "wasm-bindgen-futures",
 ]
 
 [[package]]

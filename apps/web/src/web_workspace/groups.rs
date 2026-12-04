@@ -484,41 +484,6 @@ impl WebWorkspace {
         self.emit_workspace_state(cx);
     }
 
-    pub(super) fn undo_close_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((index, tab)) = self.closed_tab_history.take_last() else {
-            return;
-        };
-        let group_id = self.model.active_group;
-        self.stash_group_view_state(group_id, cx);
-        let Some(group) = self.model.group_mut(group_id) else {
-            return;
-        };
-        let index = index.min(group.tabs.len());
-        group.tabs.insert(index, tab);
-        group.active_tab = index;
-        self.sync_group_document(group_id, cx);
-        let (mode, offset) = self
-            .model
-            .group(group_id)
-            .and_then(|group| group.active())
-            .map(|tab| {
-                let offset = tab
-                    .history
-                    .get(tab.history_ix.saturating_sub(1))
-                    .map_or(0, |entry| entry.offset);
-                (tab.mode, offset)
-            })
-            .unwrap_or((PaneKind::EDITOR, 0));
-        if mode.is_editing() {
-            self.active_editor()
-                .update(cx, |editor, cx| editor.reveal_offset(offset, cx));
-            self.focus_editor(window, cx);
-        }
-        cx.notify();
-        self.publish_test_state();
-        self.emit_workspace_state(cx);
-    }
-
     pub(super) fn new_tab(&mut self, cx: &mut Context<Self>) {
         self.stash_group_view_state(self.model.active_group, cx);
         if self.model.new_tab(PaneKind::EDITOR).is_none() {

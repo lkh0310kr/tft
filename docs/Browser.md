@@ -54,9 +54,9 @@ Desktop 전용 Browser를 **Terminal과 같은 독립 pane/tab**으로 포팅한
 Terminal과 동일한 pane 구조에, Chromium은 **별도 host 프로세스**로 둔다.
 
 ```
-crates/browser          엔진 중립: URL 정규화, pane 상태, IPC 메시지/공유 frame header, 테스트
-crates/cef-host         tft-cef-host: CEF 156 초기화/OSR/입력/쿠키, Unix socket + 공유 메모리
-crates/browser-cef      GPUI client: host spawn, frame 읽기, BrowserView(toolbar/입력)
+plugins/browser/browser          엔진 중립: URL 정규화, pane 상태, IPC 메시지/공유 frame header, 테스트
+plugins/browser/cef-host         tft-cef-host: CEF 156 초기화/OSR/입력/쿠키, Unix socket + 공유 메모리
+plugins/browser/browser-cef      GPUI client: host spawn, frame 읽기, BrowserView(toolbar/입력)
 apps/desktop/src/workspace/browser.rs
                         BrowserPaneState, tab viewState(url/title), load/restore/close
 apps/web                Browser 없음 (Desktop only)
@@ -260,9 +260,9 @@ Escape는 닫고 web 포커스로 돌아간다. 매치 개수는 CEF `on_find_re
 
 ### P0 — pane이 실제로 뜨고 쓸 수 있음
 
-1. `crates/browser`: URL 정규화(`example.com` → https, 검색어 → 검색 URL), Browser 상태, toolbar/view,
+1. `plugins/browser/browser`: URL 정규화(`example.com` → https, 검색어 → 검색 URL), Browser 상태, toolbar/view,
    단위 테스트.
-2. `crates/browser-cef`: cef 156.7.0 로드/초기화/서브프로세스, OSR surface, navigation,
+2. `plugins/browser/browser-cef`: cef 156.7.0 로드/초기화/서브프로세스, OSR surface, navigation,
    mouse/key/IME/scroll, popup/select, cookie flush, macOS CEFAppProtocol 패치.
 3. Desktop 통합: `ViewMode::Browser`, `BrowserPaneState`, `browser:*` command, leaf persistence/restore,
    split/popout/close, view header 아이콘(`globe`). Web에는 노출하지 않는다.
@@ -346,8 +346,8 @@ Acceptance
 
 ## 11. 참고 파일
 
-- Terminal pane 선례: `apps/desktop/src/workspace/terminal.rs`, `crates/terminal/`
+- Terminal pane 선례: `apps/desktop/src/workspace/terminal.rs`, `plugins/terminal/terminal/`
 - tab/leaf 저장/복원: `apps/desktop/src/workspace/layout_read.rs`, `layout_write.rs`, `groups.rs`
 - shared pane mode/command: `crates/app/src/workspace.rs`, `crates/commands/data/`
-- CEF host 코드: `crates/cef-host/src/adapter.rs`, `host.rs`, `keys.rs`, `frame.rs`, `main.rs`
+- CEF host 코드: `plugins/browser/cef-host/src/adapter.rs`, `host.rs`, `keys.rs`, `frame.rs`, `main.rs`
 - 검증 결과 표: `docs/BrowserVerification.md` (COMP/AUTH/INPUT/NAV/STORE/UI)

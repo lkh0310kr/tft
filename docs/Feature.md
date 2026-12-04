@@ -14,32 +14,32 @@ assets              아이콘과 폰트
 crates/app          공유 application state/use case 및 WASM 호환 서비스
 crates/audio        미디어 재생: 오디오 디코딩/재생, 비디오 헤더
 crates/bench        합성 Vault 생성기, metadata 색인 시간 측정
-crates/browser      Browser pane 상태와 주소창 입력 (엔진 비종속)
-crates/browser-cef  TFT CEF host 프로세스용 GPUI client
+plugins/browser/browser      Browser pane 상태와 주소창 입력 (엔진 비종속)
+plugins/browser/browser-cef  TFT CEF host 프로세스용 GPUI client
 crates/cache        CachedMetadata와 vault-wide link index/resolver
 crates/canvas       Canvas viewport/geometry/hit-test/edit model
-crates/cef-host     CEF host process
+plugins/browser/cef-host     CEF host process
 crates/commands     command ID, registry, 기본 hotkey
 crates/domain       정본 VaultData 그래프, domain 식별자와 불변 조건
-crates/drive-web    Google Drive browser adapter for web platform
+apps/web/drive-web    Google Drive browser adapter for web platform
 crates/export       PDF 내보내기 (krilla), 이미지 내보내기 (tiny-skia)
 crates/formats      디스크 형식: file kind, .tft config, JSON Canvas, Bases YAML
-crates/graph        Graph document(.graph), vault graph data, force layout, tuning
+plugins/graph/graph        Graph document(.graph), vault graph data, force layout, tuning
 crates/highlight    Prism tokenizer와 85개 언어 grammar
 crates/markdown     CommonMark + GFM + TFT Markdown 확장, byte span을 포함한 단일 tree
 crates/math         RaTeX 기반 TeX 조판 (KaTeX 호환)
 crates/mermaid      Mermaid layout (engine: limu)
 crates/paste        첨부 파일명, text/uri-list 디코딩
 crates/pdf          PDF 페이지, outline, text, #page= 하위 경로 (hayro)
-crates/radial-tree-explorer  radial focus tree engine과 GPUI renderer
+plugins/radial-tree/radial-tree-explorer  radial focus tree engine과 GPUI renderer
 crates/search       query 문법, matcher, fuzzy search, 제외 규칙
 crates/suggest      completion trigger, 후보, 확정된 link 문자열
-crates/terminal     Terminal pane: alacritty_terminal grid, portable-pty shell, GPUI view (native)
+plugins/terminal/terminal     Terminal pane: alacritty_terminal grid, portable-pty shell, GPUI view (native)
 crates/text         Editor text model
 crates/vault        Scan vault, 파일 종류, .tft 읽기/쓰기
 ```
 
-`app`, `domain`, `markdown`, `formats`, `cache`, `text`, `search`, `suggest`, `canvas`, `graph`, `commands`, `highlight`, `paste`, `pdf`, `math`, `mermaid`, `export`, `drive-web`는 `wasm32-unknown-unknown`으로 빌드됩니다. 해당 경로는 `cargo wasm-check`로 검사합니다.
+`app`, `domain`, `markdown`, `formats`, `cache`, `text`, `search`, `suggest`, `canvas`, `graph`, `commands`, `highlight`, `paste`, `pdf`, `math`, `mermaid`, `export`는 `wasm32-unknown-unknown`으로 빌드됩니다. 해당 경로는 `cargo wasm-check`로 검사합니다.
 `vault`, `audio`, `terminal`, `browser`, `browser-cef`, `cef-host`, `bench`, `apps/desktop`, `desktop-cli`, `desktop-control`은 native 환경을 대상으로 합니다. Web 앱은 동일한 순수 crate를 사용합니다.
 
 브라우저 뷰포트 안에서 동일한 `crates/app`의 design token과 치수, file tree, tab group, 실시간 렌더링 Editing, Editor 동작을 사용합니다. 브라우저 UI만 피할 수 없는 차이입니다. 공유 UI 데이터는 `crates/app`에 두고, DOM widget은 같은 명세를 따르는 두 번째 구현체이지 별개의 제품이 아닙니다.

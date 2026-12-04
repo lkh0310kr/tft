@@ -47,8 +47,6 @@ text.workspace = true
 pdf.workspace = true
 math.workspace = true
 mermaid.workspace = true
-terminal.workspace = true
-browser.workspace = true
 lyon.workspace = true
 export.workspace = true
 audio.workspace = true
@@ -81,7 +79,6 @@ web-time.workspace = true
 x11rb.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-browser-cef.workspace = true
 objc2.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]

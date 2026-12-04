@@ -12,12 +12,10 @@
 
 pub mod blocks;
 mod candidates;
-pub mod command;
 mod insert;
 mod trigger;
 
 pub use candidates::{suggestions, BlockId, Item, Suggestion, Vault, LIMIT};
-pub use command::{rank_commands, CommandEntry, Ranked};
 pub use insert::{file_link, insert, Accept, Insertion, Options};
 /// The Excluded files rules a [`Vault`] carries, from `search`.
 pub use tft_search::ExcludeFilters;

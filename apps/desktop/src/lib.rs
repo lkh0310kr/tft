@@ -275,6 +275,9 @@ pub fn bind_all_keys(cx: &mut App, registry: &CommandRegistry) {
     if let Some(bind_keys) = tft_canvas_plugin::PLUGIN.manifest.bind_keys {
         bind_keys(cx);
     }
+    if let Some(bind_keys) = tft_terminal_plugin::PLUGIN.manifest.bind_keys {
+        bind_keys(cx);
+    }
     pdf::view::bind_keys(cx);
     files::bind_keys(cx);
     file_menu::bind_keys(cx);

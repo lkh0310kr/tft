@@ -260,7 +260,6 @@ impl WebWorkspace {
         }
         let search_input = cx.new(|cx| TextInput::new("Search vault…", cx));
         let quick_switcher_input = cx.new(|cx| TextInput::new("Search files by name…", cx));
-        let command_palette = cx.new(CommandPalette::new);
         let file_preview_views = (0..WEB_PREVIEW_DEPTH_LIMIT)
             .map(|_| cx.new(ReadingView::new))
             .collect::<Vec<_>>();
@@ -276,170 +275,6 @@ impl WebWorkspace {
         let (graph_data, graph_layout) =
             build_web_graph(&vault, &search_documents, &excluded, &graph_config, None);
         let subscriptions = vec![
-            cx.subscribe_in(
-                &command_palette,
-                window,
-                |this, _, event: &PaletteEvent, window, cx| match event {
-                    PaletteEvent::Run(id) => {
-                        this.command_palette_open = false;
-                        this.recent_commands.retain(|recent| recent != id);
-                        this.recent_commands.insert(0, id.clone());
-                        this.recent_commands.truncate(20);
-                        match id.as_str() {
-                            "switcher:open" => this.open_quick_switcher(window, cx),
-                            "workspace:new-tab" => this.new_tab(cx),
-                            "workspace:close" => {
-                                let index = this.model.active().map(|group| group.active_tab);
-                                if let Some(index) = index {
-                                    let pinned = this
-                                        .model
-                                        .active()
-                                        .and_then(|group| group.tabs.get(index))
-                                        .is_some_and(|tab| tab.pinned);
-                                    if pinned {
-                                        this.toggle_tab_pin(index, cx);
-                                    } else {
-                                        this.close_tab(index, window, cx);
-                                    }
-                                }
-                            }
-                            "workspace:close-others" | "workspace:close-others-tab-group" => {
-                                let active_index =
-                                    this.model.active().map(|group| group.active_tab);
-                                this.close_tabs_except(
-                                    |index, tab| Some(index) == active_index || tab.pinned,
-                                    window,
-                                    cx,
-                                );
-                            }
-                            "workspace:copy-path" => {
-                                if let Some(path) = this.current_path().map(str::to_owned) {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(path));
-                                    cx.notify();
-                                }
-                            }
-                            "canvas:new-file" => {
-                                cx.emit(WebWorkspaceEvent::CreateCanvasRequested {
-                                    parent: String::new(),
-                                });
-                            }
-                            "app:switch-vault" => {
-                                cx.emit(WebWorkspaceEvent::SwitchVaultRequested);
-                            }
-                            "files:move-file" => {
-                                if let Some(path) = this.current_path().map(str::to_owned) {
-                                    cx.emit(WebWorkspaceEvent::MoveFilePromptRequested { path });
-                                }
-                            }
-                            "editor:context-menu" => {
-                                if this.can_edit_active_markdown() {
-                                    this.active_editor()
-                                        .update(cx, |editor, cx| editor.context_menu_at_caret(cx));
-                                }
-                            }
-                            "editor:focus" => this.focus_editor(window, cx),
-                            "open-with-default-app:open" | "open-with-default-app:show" => {
-                                if let Some(id) = this.active_drive_id() {
-                                    tft_drive_web::open_drive_file(&id);
-                                }
-                            }
-                            "workspace:undo-close-pane" => this.undo_close_tab(window, cx),
-                            "workspace:toggle-pin" => {
-                                let index = this.model.active().map(|group| group.active_tab);
-                                if let Some(index) = index {
-                                    this.toggle_tab_pin(index, cx);
-                                }
-                            }
-                            "workspace:split-vertical" => {
-                                this.split_active_group(SplitDirection::Vertical, window, cx)
-                            }
-                            "workspace:split-horizontal" => {
-                                this.split_active_group(SplitDirection::Horizontal, window, cx)
-                            }
-                            "workspace:close-tab-group" => this.close_active_group(window, cx),
-                            "editor:focus-left" => {
-                                this.focus_neighbor(SplitDirection::Vertical, false, window, cx)
-                            }
-                            "editor:focus-right" => {
-                                this.focus_neighbor(SplitDirection::Vertical, true, window, cx)
-                            }
-                            "editor:focus-top" => {
-                                this.focus_neighbor(SplitDirection::Horizontal, false, window, cx)
-                            }
-                            "editor:focus-bottom" => {
-                                this.focus_neighbor(SplitDirection::Horizontal, true, window, cx)
-                            }
-                            "global-search:open" => {
-                                let query = this.search_input.read(cx).text().to_owned();
-                                this.show_search(&query, window, cx);
-                            }
-                            "app:go-back" => this.navigate_history(false, window, cx),
-                            "app:go-forward" => this.navigate_history(true, window, cx),
-                            "workspace:edit-file-title" => this.edit_active_title(window, cx),
-                            "editor:rename-heading" => this.request_rename_heading(cx),
-                            "markdown:add-metadata-property"
-                            | "markdown:add-alias"
-                            | "markdown:clear-metadata-properties"
-                            | "editor:toggle-fold-properties" => {
-                                this.run_metadata_command(id, window, cx)
-                            }
-                            id if tft_app::text::table::TableCommand::from_id(id).is_some() => {
-                                this.run_table_command(id, window, cx)
-                            }
-                            "graph:open" => this.open_graph_document(window, cx),
-                            "editor:save-file" => cx.emit(WebWorkspaceEvent::SaveRequested),
-                            "editor:open-search" => this
-                                .active_editor()
-                                .update(cx, |editor, cx| editor.open_find("", false, window, cx)),
-                            "editor:open-search-replace" => {
-                                this.active_editor().update(cx, |editor, cx| {
-                                    editor.open_find("", true, window, cx)
-                                });
-                            }
-                            id if Self::is_markdown_editor_command(id) => {
-                                this.run_markdown_editor_command(id, window, cx)
-                            }
-                            "editor:follow-link" => {
-                                this.follow_editor_link(false, false, window, cx)
-                            }
-                            "editor:open-link-in-new-leaf" => {
-                                this.follow_editor_link(true, false, window, cx)
-                            }
-                            "editor:open-link-in-new-split" => {
-                                this.follow_editor_link(false, true, window, cx)
-                            }
-                            "files:open" => this.open_files(false, window, cx),
-                            "files:reveal-active-file" => this.open_files(true, window, cx),
-                            "files:new-file" => this.request_new_note(cx),
-                            "files:new-folder" => {
-                                cx.emit(WebWorkspaceEvent::FileOperationRequested(
-                                    FileOperationRequest::CreateFolder {
-                                        parent: String::new(),
-                                    },
-                                ));
-                            }
-                            "files:duplicate-file" => {
-                                if let Some(path) = this.current_path().map(str::to_owned) {
-                                    cx.emit(WebWorkspaceEvent::DuplicateFileRequested { path });
-                                }
-                            }
-                            "app:delete-file" => {
-                                if let Some(path) = this.current_path().map(str::to_owned) {
-                                    cx.emit(WebWorkspaceEvent::DeleteFileRequested { path });
-                                }
-                            }
-                            "app:toggle-left-sidebar" => this.toggle_sidebar(cx),
-                            _ => {}
-                        }
-                        cx.notify();
-                    }
-                    PaletteEvent::Close => {
-                        this.command_palette_open = false;
-                        this.focus_editor(window, cx);
-                        cx.notify();
-                    }
-                },
-            ),
             cx.subscribe(
                 &quick_switcher_input,
                 |this, _, event: &InputEvent, cx| match event {
@@ -651,9 +486,6 @@ impl WebWorkspace {
                 editing: None,
                 layouts: HashMap::new(),
             },
-            command_palette,
-            command_palette_open: false,
-            recent_commands: Vec::new(),
             file_preview_views,
             file_preview_pending: None,
             file_previews: vec![None; WEB_PREVIEW_DEPTH_LIMIT],
