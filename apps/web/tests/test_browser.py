@@ -206,17 +206,14 @@ def main():
             page.wait_for_function("window.__tftEditorState.text.endsWith('web-input한글 편집')")
             assert_eq(state()["source"].endswith("web-input한글 편집"), True, "synthetic Hangul composition reaches saved source string")
 
-            # The same production ReadingView/model used by Desktop can be
-            # selected from the Web source editor and switched back without
-            # losing the Markdown buffer.
-            page.screenshot(path="/tmp/tft-before-preview-toggle.png")
-            page.mouse.click(1253, 58)
-            page.wait_for_function("window.__tftWorkspaceState?.activeMode === 'reading'")
-            assert_eq(page.evaluate("window.__tftWorkspaceState.activePath"), "A.md", "preview keeps the active note")
-            page.screenshot(path="/tmp/tft-shared-reading-preview.png")
+            # The rendered Markdown editor keeps the same buffer through
+            # task toggles and note navigation.
+            page.screenshot(path="/tmp/tft-before-editing-navigation.png")
+            assert_eq(page.evaluate("window.__tftWorkspaceState.activePath"), "A.md", "editing keeps the active note")
+            page.screenshot(path="/tmp/tft-rendered-editing.png")
             page.mouse.click(456, 233)
             page.wait_for_function("window.__tftWorkspaceState?.vaultText.includes('- [x] task')")
-            print("PASS ReadingView task toggle updates the shared source buffer")
+            print("PASS rendered task toggle updates the shared Markdown buffer")
             page.mouse.move(489, 256)
             page.mouse.down()
             page.mouse.up()
@@ -225,17 +222,17 @@ def main():
             except Exception as error:
                 page.screenshot(path="/tmp/tft-wikilink-click-failure.png")
                 raise AssertionError(f"Preview wikilink did not open; state={page.evaluate('window.__tftWorkspaceState')!r}") from error
-            assert_eq(page.evaluate("window.__tftWorkspaceState.activeMode"), "reading", "ordinary preview wikilink preserves the current view mode")
+            assert_eq(page.evaluate("window.__tftWorkspaceState.activeMode"), "editing", "wikilink preserves Editing mode")
             assert_eq(
                 page.evaluate("window.__tftWorkspaceState.tabs"),
                 ["Notes/B.md"],
                 "ordinary preview wikilink navigates the current tab",
             )
-            print("PASS ReadingView wikilink follows in the current tab")
+            print("PASS rendered wikilink follows in the current tab")
             click_back()
             page.wait_for_function("window.__tftWorkspaceState?.activePath === 'A.md'")
             assert_eq(page.evaluate("window.__tftWorkspaceState.activePath"), "A.md", "Workspace Back restores the previous note")
-            page.wait_for_function("window.__tftWorkspaceState?.activeMode === 'reading'")
+            page.wait_for_function("window.__tftWorkspaceState?.activeMode === 'editing'")
             click_forward()
             page.wait_for_function("window.__tftWorkspaceState?.activePath === 'Notes/B.md'")
             assert_eq(page.evaluate("window.__tftWorkspaceState.activePath"), "Notes/B.md", "Workspace Forward restores the next note")
@@ -245,7 +242,7 @@ def main():
             page.wait_for_function("window.__tftWorkspaceState?.tabs.length === 2 && window.__tftWorkspaceState.activePath === 'Notes/B.md'")
             page.keyboard.press("Meta+1")
             page.wait_for_function("window.__tftWorkspaceState?.activePath === 'A.md'")
-            page.wait_for_function("window.__tftWorkspaceState?.activeMode === 'reading'")
+            page.wait_for_function("window.__tftWorkspaceState?.activeMode === 'editing'")
             page.keyboard.down("Meta")
             page.mouse.click(489, 256)
             page.keyboard.up("Meta")
@@ -257,15 +254,13 @@ def main():
             )
             page.keyboard.press("Meta+1")
             page.wait_for_function("window.__tftWorkspaceState?.activePath === 'A.md'")
-            page.wait_for_function("window.__tftWorkspaceState?.activeMode === 'reading'")
-            page.mouse.click(1253, 58)
-            page.wait_for_function("window.__tftWorkspaceState?.activeMode === 'live-preview'")
+            page.wait_for_function("window.__tftWorkspaceState?.activeMode === 'editing'")
             page.wait_for_function("window.__tftEditorState?.source.endsWith('web-input한글 편집') && window.__tftEditorState.source.includes('- [x] task')")
             restored_source = state()["source"]
             if not restored_source.endswith("web-input한글 편집") or "- [x] task" not in restored_source:
                 raise AssertionError(f"Markdown changed across preview and tab navigation: {restored_source!r}")
             print("PASS source returns with the edited Markdown intact")
-            print("PASS shared ReadingView preview toggles with Markdown source preserved")
+            print("PASS Editing mode preserves the Markdown buffer")
 
             load()
             click_search_field()

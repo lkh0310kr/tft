@@ -33,7 +33,6 @@ pub(super) fn workspace_subscriptions(
     copy_results: &Entity<CopyResults>,
     pdf_export: &Entity<PdfExport>,
     image_export: &Entity<ImageExport>,
-    release_notes: &Entity<ReadingView>,
     editor: &Entity<Editor>,
     reading: &Entity<ReadingView>,
     canvas: &Entity<CanvasView>,
@@ -139,19 +138,6 @@ pub(super) fn workspace_subscriptions(
             window,
             |this, _, event: &ImageExportEvent, window, cx| {
                 this.on_image_export_event(event, window, cx)
-            },
-        ),
-        // The release notes' links: only ones to the web, which open
-        // in the browser as a note's do.
-        cx.subscribe(
-            release_notes,
-            |this, _, event: &ReadingEvent, cx| match event {
-                ReadingEvent::OpenLink(target) => this.follow_link(target.clone(), false, cx),
-                ReadingEvent::OpenLinkInNewTab(target) => {
-                    this.follow_link(target.clone(), true, cx)
-                }
-                // Nothing there links to a note, so nothing previews.
-                ReadingEvent::ContextMenu { .. } | ReadingEvent::Hover(_) => {}
             },
         ),
         cx.subscribe_in(

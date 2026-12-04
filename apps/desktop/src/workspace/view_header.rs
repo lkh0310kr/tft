@@ -1,6 +1,5 @@
 //! Per-group document header controls and title presentation.
 
-use super::release_notes;
 use super::render::GroupView;
 use super::tab_strip::TabTitle;
 use super::{leaf_title, ViewMode, Workspace};
@@ -48,11 +47,6 @@ impl Workspace {
                 .collect::<Vec<_>>(),
             theme,
         );
-        let release_notes_leaf = view
-            .tabs
-            .get(view.active_tab)
-            .and_then(release_notes::version_of)
-            .is_some();
         // `.view-header-title` is `--text-normal`; a non-active group keeps its title muted.
         let title_color = if view.active {
             theme.tokens.text_normal
@@ -69,13 +63,11 @@ impl Workspace {
                 })
                 .child(self.render_title(view, title.clone(), title_color, theme, cx)),
             crate::ui::workspace_view_header_tools(("document-header-tools", id)).child(
-                if release_notes_leaf
-                    || matches!(
-                        view.mode,
-                        ViewMode::Pane(PaneKind::TERMINAL) | ViewMode::Pane(PaneKind::BROWSER)
-                    )
-                {
-                    // The release notes and a terminal are not notes: no graph and no mode switch.
+                if matches!(
+                    view.mode,
+                    ViewMode::Pane(PaneKind::TERMINAL) | ViewMode::Pane(PaneKind::BROWSER)
+                ) {
+                    // A terminal or browser is not a note: no graph and no mode switch.
                     div()
                 } else if view.mode == ViewMode::Pane(PaneKind::GRAPH) {
                     // The radial tree is a second engine for a graph document,

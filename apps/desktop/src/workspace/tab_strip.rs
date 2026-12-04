@@ -3,7 +3,7 @@
 use super::render::GroupView;
 use super::tab_drag::{measure_for_drag, DragPart, TabDrag, TabDragPreview, DROP_BAR_WIDTH};
 use super::{
-    file_menu, release_notes, window_handle, GoBack, GoForward, Pick, Tab, ViewMode, WindowFrame,
+    file_menu, window_handle, GoBack, GoForward, Pick, Tab, ViewMode, WindowFrame,
     Workspace, WINDOW_BUTTON_WIDTH, WINDOW_RADIUS,
 };
 use crate::theme::Theme;
@@ -27,10 +27,7 @@ impl TabTitle for Tab {
         {
             return title.to_string().into();
         }
-        match release_notes::version_of(self) {
-            Some(version) => release_notes::title(&version).into(),
-            None => leaf_title(self.path.as_deref(), self.mode),
-        }
+        leaf_title(self.path.as_deref(), self.mode)
     }
 }
 

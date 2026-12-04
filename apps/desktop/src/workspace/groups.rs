@@ -3,7 +3,7 @@
 use super::layout_write::desktop_split_node;
 use super::subscriptions::view_subscriptions;
 use super::{
-    leaf_id, release_notes, set_dimension, Layout, SplitDirection, VaultState, ViewMode, Workspace,
+    leaf_id, set_dimension, Layout, SplitDirection, VaultState, ViewMode, Workspace,
 };
 use crate::canvas::CanvasView;
 use crate::editor::Editor;
@@ -29,8 +29,7 @@ impl ClosedTabHistory {
             || tab.mode == ViewMode::Pane(PaneKind::GRAPH)
             || tab.mode == ViewMode::Pane(PaneKind::SEARCH)
             || tab.mode == ViewMode::Pane(PaneKind::TERMINAL)
-            || tab.mode == ViewMode::Pane(PaneKind::BROWSER)
-            || release_notes::version_of(&tab).is_some();
+            || tab.mode == ViewMode::Pane(PaneKind::BROWSER);
         self.shared.remember(ix, tab, restorable);
     }
 

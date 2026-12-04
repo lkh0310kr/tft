@@ -91,10 +91,6 @@ impl Workspace {
                 .is_some_and(|handle| unpainted(MainView::Pane(PaneKind::TERMINAL), &handle))
             || unpainted(MainView::Canvas, &self.active_canvas().focus_handle(cx))
             || unpainted(MainView::Pdf, &self.active_pdf().focus_handle(cx))
-            || unpainted(
-                MainView::ReleaseNotes,
-                &self.release_notes.view.focus_handle(cx),
-            )
         {
             return true;
         }
@@ -131,7 +127,6 @@ impl Workspace {
                 .unwrap_or_else(|| self.focus.handle.clone()),
             MainView::Canvas => self.active_canvas().focus_handle(cx),
             MainView::Pdf => self.active_pdf().focus_handle(cx),
-            MainView::ReleaseNotes => self.release_notes.view.focus_handle(cx),
             MainView::Empty => self.focus.handle.clone(),
         };
         // gpui's focus is per window, and the active group's views paint in one window:
@@ -372,7 +367,6 @@ impl Workspace {
             "browser" => MainView::Pane(PaneKind::BROWSER),
             "canvas" => MainView::Canvas,
             "pdf" => MainView::Pdf,
-            "release-notes" => MainView::ReleaseNotes,
             other => return Err(format!("unknown view: {other}")),
         };
         if wanted != painted {

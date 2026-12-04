@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Verify GFM tables render in Reading and Live Preview, with screenshots.
+"""Verify GFM tables render in ReadingView and Editing, with screenshots.
 
 Run after building apps/web/dist:
 
     python3 apps/web/tests/test_table.py
 
-Reading is drawn by ReadingView; Live Preview needs an EmbedSource on the
-Editor, otherwise tables stay raw source lines. The bitmap check looks for the
+Reading is drawn by ReadingView; Editing needs an EmbedSource on the Editor,
+otherwise tables stay raw source lines. The bitmap check looks for the
 table's long horizontal border runs, which raw `| ... |` lines do not produce.
 """
 import json
@@ -31,13 +31,13 @@ SOURCE = """# Tables
 WORKSPACE = json.dumps({
     "tftWeb": {
         "version": 2,
-        "tabs": [{"file": "Welcome.md", "mode": "reading", "pinned": False, "historyIx": 1,
-                  "history": [{"file": "Welcome.md", "mode": "reading", "offset": 0}]}],
+        "tabs": [{"file": "Welcome.md", "mode": "editing", "pinned": False, "historyIx": 1,
+                  "history": [{"file": "Welcome.md", "mode": "editing", "offset": 0}]}],
         "activeTab": 0,
         "activeGroup": 1,
         "groups": [{"id": 1, "activeTab": 0, "tabs": [
-            {"file": "Welcome.md", "mode": "reading", "pinned": False, "historyIx": 1,
-             "history": [{"file": "Welcome.md", "mode": "reading", "offset": 0}]}]}],
+            {"file": "Welcome.md", "mode": "editing", "pinned": False, "historyIx": 1,
+             "history": [{"file": "Welcome.md", "mode": "editing", "offset": 0}]}]}],
         "layout": {"direction": "vertical", "dimensions": None, "children": [{"group": 1}]},
     }
 })
@@ -136,15 +136,14 @@ def main():
             assert reading_borders >= 3, reading_borders
 
             page.mouse.click(700, 300)
-            page.keyboard.press("Meta+E")
-            page.wait_for_function("window.__tftWebDebug?.mode === 'live-preview'", timeout=5000)
+            page.wait_for_function("window.__tftWebDebug?.mode === 'editing'", timeout=5000)
             page.wait_for_function("window.__tftWebDebug?.tableWidgets >= 1", timeout=10000)
             page.wait_for_timeout(600)
-            live = "/tmp/tft-web-table-live.png"
-            page.screenshot(path=live)
-            live_borders = table_border_rows(live)
-            print(f"live table border rows: {live_borders}")
-            assert live_borders >= 3, live_borders
+            editing = "/tmp/tft-web-table-editing.png"
+            page.screenshot(path=editing)
+            editing_borders = table_border_rows(editing)
+            print(f"editing table border rows: {editing_borders}")
+            assert editing_borders >= 3, editing_borders
             state = page.evaluate("window.__tftWebDebug")
             assert state["tableWidgets"] == 1, state
             assert state["editorText"] == len(SOURCE), state

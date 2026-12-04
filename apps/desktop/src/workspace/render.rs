@@ -1,5 +1,4 @@
 use super::group_layout::DividerDrag;
-use super::release_notes;
 use super::sidebar_controls::SidebarDrag;
 use super::tab_drag::{measure_for_drag, DragPart, DropZone, NoDragPreview, TabDrag};
 use super::window_frame::WindowFrame;
@@ -146,9 +145,6 @@ impl Workspace {
     }
 
     pub(super) fn main_view(&self, cx: &App) -> MainView {
-        if self.active_release_notes().is_some() {
-            return MainView::ReleaseNotes;
-        }
         let has_note = self.active_reading().read(cx).path.is_some();
         let image = self
             .active_group_state
@@ -474,13 +470,6 @@ impl Workspace {
         let canvas =
             view.current.is_some() && view.canvas.read(cx).path() == view.current.as_deref();
         let pdf = view.current.is_some() && view.pdf.read(cx).path() == view.current.as_deref();
-        if let Some(version) = view
-            .tabs
-            .get(view.active_tab)
-            .and_then(release_notes::version_of)
-        {
-            return self.release_notes_view(&version, cx).into_any_element();
-        }
         match Self::main_view_for(view.mode, has_note, image, has_buffer, canvas, pdf) {
             MainView::Pane(kind)
                 if kind == PaneKind::SEARCH
@@ -555,7 +544,7 @@ impl Workspace {
             }
             MainView::Canvas => view.canvas.clone().into_any_element(),
             MainView::Pdf => view.pdf.clone().into_any_element(),
-            MainView::Reading | MainView::ReleaseNotes => view.reading.clone().into_any_element(),
+            MainView::Reading => view.reading.clone().into_any_element(),
             MainView::Editor => Self::render_editor(&view.editor, view.detached.clone(), theme),
             MainView::Empty => match view.current.as_deref() {
                 Some(path) => Self::render_unsupported_file(path, theme),

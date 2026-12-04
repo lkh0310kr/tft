@@ -137,8 +137,6 @@ use window_node::WindowBounds;
 use window_node::{popout_outer_size, popout_placement, WindowNode};
 
 // The app's own commands: debug info and release notes.
-mod release_notes;
-use release_notes::ReleaseNotesState;
 
 // Frontmatter migration.
 
@@ -176,8 +174,6 @@ enum MainView {
     Pane(PaneKind),
     Canvas,
     Pdf,
-    /// A `release-notes` leaf: this build's notes in a reading view of their own.
-    ReleaseNotes,
     Empty,
 }
 
@@ -190,7 +186,6 @@ impl MainView {
             MainView::Pane(kind) => kind.as_str(),
             MainView::Canvas => "canvas",
             MainView::Pdf => "pdf",
-            MainView::ReleaseNotes => "release-notes",
             MainView::Empty => "nothing",
         }
     }
@@ -235,7 +230,6 @@ pub struct Workspace {
     /// "Export as image", at its defaults each time it opens.
     image_export: Entity<ImageExport>,
     /// Dedicated Reading view and loaded-version state for release notes.
-    release_notes: ReleaseNotesState,
     /// Current overlay and the window that owns its focus/presentation lifecycle.
     overlay: OverlayState,
     /// Session command history and transient command-invocation context.
@@ -307,7 +301,6 @@ impl Workspace {
         let copy_results = cx.new(CopyResults::new);
         let pdf_export = cx.new(PdfExport::new);
         let image_export = cx.new(ImageExport::new);
-        let release_notes = cx.new(ReadingView::new);
         let reading = cx.new(ReadingView::new);
         let editor = cx.new(|cx| crate::new_editor(window, cx));
         let canvas = cx.new(CanvasView::new);
@@ -323,7 +316,6 @@ impl Workspace {
             &copy_results,
             &pdf_export,
             &image_export,
-            &release_notes,
             &editor,
             &reading,
             &canvas,
@@ -373,7 +365,6 @@ impl Workspace {
             copy_results,
             pdf_export,
             image_export,
-            release_notes: ReleaseNotesState::new(release_notes),
             overlay: OverlayState::default(),
             command_state: CommandState::default(),
             fold_store: FoldStoreState::default(),

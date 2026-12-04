@@ -1,6 +1,5 @@
 //! Pure decoding of persisted workspace layout JSON into application tab/layout values.
 
-use super::release_notes;
 use serde_json::{Map, Value};
 use tft_app::{HistoryEntry, PaneKind, SplitDirection, Tab, ViewMode};
 
@@ -189,10 +188,6 @@ pub(crate) fn tab_from_leaf(
             }
         }
         (Some("empty"), None) => Tab {
-            leaf: Some(leaf.clone()),
-            ..Tab::empty(default_mode)
-        },
-        (Some(release_notes::VIEW_TYPE), None) => Tab {
             leaf: Some(leaf.clone()),
             ..Tab::empty(default_mode)
         },

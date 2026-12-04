@@ -522,7 +522,6 @@ mod plugin_tests {
             "app:reload",
             "app:open-sandbox-vault",
             "app:migrate-frontmatter",
-            "app:show-release-notes",
             "app:open-another-vault",
             "graph:animate",
             "graph:open-local",

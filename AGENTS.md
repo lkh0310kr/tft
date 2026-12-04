@@ -44,7 +44,7 @@ cargo run --release -p desktop -- --help                            # cli 표에
 cargo run --release -p desktop -- <vault>/Note.md --new-window      # 파일 인자; --new-window는 두 번째 실행의 handover를 건너뜀
 cargo run --release -p desktop -- <vault> --frame native   # hidden frame 대신 데스크톱 title bar (TFT_FRAME=native와 동일)
 cargo run --release -p desktop -- <vault> --synthetic 50000 --stress   # 에디터 spike: 자체 편집을 돌리고 시간 출력
-cargo run --release -p desktop -- <vault> --note X --source --type '[[al' [--accept enter]  # 자동완성 popup 열기(및 키 입력)로 스크린샷
+cargo run --release -p desktop -- <vault> --note X --type '[[al' [--accept enter]  # 자동완성 popup 열기(및 키 입력)로 스크린샷
 cargo run --release -p bench -- generate <dir>   # 합성 20k-note vault
 cargo run --release -p bench -- index <vault>    # scan/read/index/resolve 시간 측정, 2초 gate 확인
 tools/macos-install.sh                           # macOS: release TFT.app → /Applications 덮어쓰기 → 재실행

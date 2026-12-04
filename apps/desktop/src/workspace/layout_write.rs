@@ -1,6 +1,5 @@
 //! Pure encoding of tab and layout state into persisted workspace JSON.
 
-use super::release_notes;
 use super::tab_strip::TabTitle;
 use super::ViewMode;
 use serde_json::{json, Map, Value};
@@ -173,9 +172,6 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
                 .and_then(Value::as_str);
             match (&tab.path, tab.mode) {
                 (Some(p), _) => file == Some(p.as_str()),
-                (None, _) if release_notes::version_of(tab).is_some() => {
-                    view == Some(release_notes::VIEW_TYPE)
-                }
                 (None, ViewMode::Pane(kind)) => view == Some(pane_leaf_type(kind)),
                 (None, _) => view == Some("empty"),
             }

@@ -30,13 +30,13 @@ WARM_BUDGET_MS = 1000
 WORKSPACE = json.dumps({
     "tftWeb": {
         "version": 2,
-        "tabs": [{"file": "Welcome.md", "mode": "reading", "pinned": False, "historyIx": 1,
-                  "history": [{"file": "Welcome.md", "mode": "reading", "offset": 0}]}],
+        "tabs": [{"file": "Welcome.md", "mode": "editing", "pinned": False, "historyIx": 1,
+                  "history": [{"file": "Welcome.md", "mode": "editing", "offset": 0}]}],
         "activeTab": 0,
         "activeGroup": 1,
         "groups": [{"id": 1, "activeTab": 0, "tabs": [
-            {"file": "Welcome.md", "mode": "reading", "pinned": False, "historyIx": 1,
-             "history": [{"file": "Welcome.md", "mode": "reading", "offset": 0}]}]}],
+            {"file": "Welcome.md", "mode": "editing", "pinned": False, "historyIx": 1,
+             "history": [{"file": "Welcome.md", "mode": "editing", "offset": 0}]}]}],
         "layout": {"direction": "vertical", "dimensions": None, "children": [{"group": 1}]},
     }
 })

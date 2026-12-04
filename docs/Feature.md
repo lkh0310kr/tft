@@ -42,12 +42,12 @@ crates/vault        Scan vault, 파일 종류, .tft 읽기/쓰기
 `app`, `domain`, `markdown`, `formats`, `cache`, `text`, `search`, `suggest`, `canvas`, `graph`, `commands`, `highlight`, `paste`, `pdf`, `math`, `mermaid`, `export`, `drive-web`는 `wasm32-unknown-unknown`으로 빌드됩니다. 해당 경로는 `cargo wasm-check`로 검사합니다.
 `vault`, `audio`, `control`, `cli`, `terminal`, `browser`, `browser-cef`, `cef-host`, `bench`, `radial-tree-explorer`, `apps/desktop`은 native 환경을 대상으로 합니다. Web 앱은 동일한 순수 crate를 사용합니다.
 
-브라우저 뷰포트 안에서 동일한 `crates/app`의 design token과 치수, file tree, tab group, 편집 표시(Live Preview/Source), Editor 동작을 사용합니다. 브라우저 UI만 피할 수 없는 차이입니다. 공유 UI 데이터는 `crates/app`에 두고, DOM widget은 같은 명세를 따르는 두 번째 구현체이지 별개의 제품이 아닙니다.
+브라우저 뷰포트 안에서 동일한 `crates/app`의 design token과 치수, file tree, tab group, 실시간 렌더링 Editing, Editor 동작을 사용합니다. 브라우저 UI만 피할 수 없는 차이입니다. 공유 UI 데이터는 `crates/app`에 두고, DOM widget은 같은 명세를 따르는 두 번째 구현체이지 별개의 제품이 아닙니다.
 
 **모듈 제약**
+
 - **공유 crate에서 네이티브 플랫폼 API를 사용하지 않습니다.** GPUI 앱 진입점은 `apps/desktop`과 `apps/web`에 둡니다. `crates/app`과 `crates/domain`은 window에 종속되지 않으며 플랫폼 runner 없이 테스트할 수 있어야 합니다.
 - **공통 동작과 UI는 `crates/app`에 모읍니다.** Desktop과 Web이 같은 의미로 쓰는 상태 전이, 화면 조각, command와 사용자 동작은 `crates/app`(필요하면 `crates/domain`)에 두고, 각 host는 창·파일시스템·브라우저·Drive 같은 플랫폼 경계와 callback/event 연결만 제공합니다. 같은 UI나 전이를 호스트별로 복사하지 않으며, 새 차이가 생기면 먼저 공유 경계로 옮길 수 있는지 확인합니다.
-
 
 ## 2. Vault와 설정
 
@@ -66,16 +66,17 @@ crates/vault        Scan vault, 파일 종류, .tft 읽기/쓰기
 - **Files**는 폴더별 펼치기/접기와 파일 탐색을 제공합니다.
 - Settings
 - Notice
-	- 잠시 표시됩니다.
+  - 잠시 표시됩니다.
 - Search Tab
-	- Search all files
-	- Command: Mod + Shift + F
+  - Search all files
+  - Command: Mod + Shift + F
 
 ## 4. 앱의 핵심 기능
 
 TFT의 메인 영역은 노트와 보조 뷰를 탭으로 보여 줍니다. 각 뷰의 목표는 Obsidian에서 하던 작업을 더 단순한 셸에서 끊김 없이 하는 것입니다.
 
 ### Files — File tree
+
 Vault의 파일을 빠르게 찾고, 열고, 정리합니다. Sidebar의 Files 패널이며, 본문은 File tree입니다.
 
 - 폴더 펼치기/접기, 키보드 탐색, 행에서 바로 이름 변경.
@@ -87,6 +88,7 @@ Vault의 파일을 빠르게 찾고, 열고, 정리합니다. Sidebar의 Files �
 - drag/drop으로 파일을 옮깁니다.
 
 ### Search — 메인 영역 검색
+
 Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Search는 Sidebar가 아니라 메인 영역 탭입니다.
 
 - `Mod+Shift+F`로 Search 탭을 엽니다.
@@ -95,6 +97,7 @@ Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Se
 - 결과를 열어도 Search 탭은 유지됩니다.
 
 ### Quick switcher
+
 손을 키보드에 둔 채 원하는 노트로 이동합니다.
 
 - `Mod+P`(macOS `Cmd+P`).
@@ -102,6 +105,7 @@ Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Se
 - 없는 파일은 만들지 않습니다. "Not created yet" 대상에서 Enter를 눌러도 새 파일이 생기지 않습니다.
 
 ### Command palette
+
 **목표**: 메뉴를 찾지 않고 필요한 명령을 실행합니다.
 
 - `Mod+Shift+P`(macOS `Cmd+Shift+P`).
@@ -110,6 +114,7 @@ Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Se
 - Slash commands popup과 같은 명령 목록을 씁니다.
 
 ### Terminal
+
 **목표**: 노트를 보면서 셸과 AI 에이전트를 함께 사용합니다.
 
 - `terminal:open`으로 탭을 열면 Vault root에서 login shell이 시작됩니다.
@@ -122,6 +127,7 @@ Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Se
 - Terminal에 포커스가 있는 동안에는 편집/Graph 전환이 탭을 대체하지 않습니다.
 
 ### Graph View
+
 **목표**: 노트 사이의 연결을 한눈에 보고 탐색합니다.
 
 - Graph는 항상 `.graph` 파일입니다. `.tft/graph.json`은 읽지도 쓰지도 않습니다.
@@ -133,45 +139,48 @@ Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Se
 - `graph:open`은 Vault의 첫 `.graph` 파일을 열고, 없으면 root에 `Graph.graph`를 만듭니다.
 
 ### Canvas — 자유 배치
+
 **목표**: 노트·이미지·PDF를 공간에 배치해 사고를 정리합니다.
 
 - 이동/확대/선택/크기 조절, note/image/PDF card, label이 있는 edge, group, 정렬, undo.
 - `.canvas`로 저장합니다.
 
 ### PDF — 문서 읽기
+
 **목표**: Vault 안의 PDF를 앱에서 바로 읽고 인용합니다.
 
 - 페이지 렌더링, toolbar, thumbnail, 검색, text 선택, spread.
 - `![[x.pdf]]` embed와 `#page=` 링크를 지원합니다.
 
 ### Media — 오디오/비디오
+
 **목표**: Vault에 첨부한 미디어를 앱 안에서 재생합니다.
 
 - 오디오 재생과 비디오 header를 제공합니다.
 
 ### Math / Mermaid / Export
+
 - **Math** — KaTeX 호환 display·inline 수식.
 - **Mermaid** — diagram을 배치하고 그립니다.
 - **Export** — PDF와 Canvas 이미지로 내보냅니다.
-
 
 ## 5. Markdown
 
 모듈: `tft-markdown`
 
 Markdown Specification:
+
 - CommonMark
 - GitHub Flavored Markdown
 - Custom Markdown
 
 - Embed·hover preview·이미지 표시: tree를 HTML로 렌더링
-	- 회귀 기준: `crates/markdown/tests/corpus`의 측정 결과
+  - 회귀 기준: `crates/markdown/tests/corpus`의 측정 결과
 
 ## 6. Editor - Editing Mode
 
 모듈: `tft-text`
 
-- **Editing** 모드만 있습니다. 새 탭은 Live Preview로 표시되고, `editor:toggle-source`로 Source 표시로 전환할 수 있습니다.
 - Find/replace, multiple cursor, 괄호와 Markdown 문법 자동 완성, 스마트 목록 이어쓰기, 폭 4의 tab 들여쓰기, 읽기 편한 줄 길이, heading/list 접기 기능을 제공합니다. 줄 번호는 끄고 들여쓰기 가이드는 켭니다. 오른쪽에서 왼쪽으로 쓰는 텍스트는 기본 비활성화합니다.
 - Table: 셀 편집, 행/열 명령, 정렬, 드래그 handle을 제공합니다.
 - Property는 노트 상단에 표시되는 편집 가능한 typed table입니다. 편집할 때 변경된 줄만 다시 씁니다. YAML type은 `types.json`에 저장합니다.
@@ -179,15 +188,16 @@ Markdown Specification:
 - 자동 완성: `[[`, `![[`, `#`, slash command를 입력하면 파일, alias, heading, tag, block reference를 제안합니다.
 - Paste/drop: 파일과 clipboard 이미지는 Vault root에 첨부 파일로 저장합니다.
 
-
 ## 7. 명령, 단축키, 자동화
 
 ### Command ID
+
 - TFT command ID가 API입니다.
 - `hotkeys.json`의 사용자 지정 binding은 기본 binding을 덮어쓰되, 파일은 원문 그대로 보존합니다.
 - 제거된 기능의 command ID는 목록에서 제외합니다.
 
 ### Modifier 정책
+
 `hotkeys.json`과 command 데이터는 `Mod`, `Ctrl`, `Alt`, `Shift`, `Meta` 표기를 씁니다.
 
 - `Mod` = macOS `Cmd`, Windows/Linux `Ctrl`. 런타임 binding은 `crates/app/src/keymap.rs`에서 GPUI `secondary`로만 겁니다.
@@ -198,6 +208,7 @@ Markdown Specification:
 - wasm은 브라우저 OS를 알 수 없으므로 `Mod`를 `Cmd` 표기로도 함께 바인딩합니다.
 
 ### Command 목록
+
 - 유지: `app:open-settings`, `workspace:new-tab`, 분할/포커스/탭 명령, 파일 작업, Editor 서식/표 명령, 검색/빠른 전환/Graph/Canvas/PDF 명령.
 - Terminal 전용: `terminal:open`, `terminal:new`, `terminal:toggle`, `terminal:close`, `terminal:rename` (Obsidian에 없는 기능). Command Palette와 slash popup에 나열됩니다.
   - `terminal:new` — 새 탭과 새 세션.
@@ -210,6 +221,7 @@ Markdown Specification:
 - 숨김: 탭 번호 이동(`workspace:goto-tab-*`), 표 편집(`editor:table-*`), 분할 포커스(`editor:focus-*`)는 기능과 단축키는 유지하되 command palette와 slash popup 목록에서는 숨깁니다(`PALETTE_HIDDEN`).
 
 ### CLI와 control socket
+
 - CLI는 Vault, Vault 내 파일, `tft://` URI를 받을 수 있습니다.
 - Vault 하나당 창 하나를 쓰며, 두 번째 실행은 기존 프로세스에 요청을 전달합니다.
 - `--control <socket>`은 상태, 열기, mode, key, mouse, 파일, command, 종료를 다루는 newline-delimited JSON control socket을 노출합니다. 모든 플랫폼에서 Unix domain socket을 씁니다.

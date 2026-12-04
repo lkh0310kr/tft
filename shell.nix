@@ -23,6 +23,7 @@ in
 pkgs.mkShell {
   nativeBuildInputs = with pkgs; [
     pkg-config
+    tokei
   ];
   buildInputs = runtimeLibs;
   shellHook = ''
