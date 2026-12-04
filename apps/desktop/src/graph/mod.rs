@@ -17,7 +17,9 @@ use crate::pane::{PaneHeader, PaneKind, PaneRegistry, PaneScope, PaneSpec};
 pub(crate) fn install(panes: &mut PaneRegistry, cx: &mut gpui::App) {
     panes.register_factory(
         PaneKind::GRAPH,
-        PaneSpec::new(PaneScope::Singleton).header(PaneHeader::GraphEngine),
+        PaneSpec::new(PaneScope::Singleton)
+            .leaf(crate::pane::PaneLeaf::Graph)
+            .header(PaneHeader::GraphEngine),
         |cx| {
             let view = cx.new(GraphPane::new);
             Some(Box::new(GraphPaneInstance::new(view, cx)))

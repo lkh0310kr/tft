@@ -5,6 +5,7 @@ use super::{
     tabs_node_json, window_node_json, LayoutSpec, PaneKind, SplitDirection, VaultState, WindowNode,
     Workspace,
 };
+use crate::pane::{PaneScope, PaneSpec};
 use crate::theme::SIDEBAR_WIDTH;
 use gpui::{Context, Window};
 use serde_json::{json, Value};
@@ -355,7 +356,16 @@ impl Workspace {
                         self.groups[ix].state.active_tab,
                     )
                 };
-                let leaves: Vec<Value> = tabs.iter().map(leaf_json).collect();
+                let leaves: Vec<Value> = tabs
+                    .iter()
+                    .map(|tab| {
+                        let spec = self
+                            .panes
+                            .spec(tab.mode)
+                            .unwrap_or(PaneSpec::new(PaneScope::PerTab));
+                        leaf_json(tab, spec)
+                    })
+                    .collect();
                 if active {
                     *active_id = leaves
                         .get(active_tab)

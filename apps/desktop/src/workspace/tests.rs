@@ -6,6 +6,7 @@ use super::render::shown_as_embed;
 use super::tab_strip::TabTitle;
 use super::*;
 use crate::files::kind_name;
+use crate::pane::{PaneLeaf, PaneScope, PaneSpec};
 use gpui::{point, px};
 use serde_json::Map;
 use tft_app::PaneKind;
@@ -13,6 +14,21 @@ use tft_commands::CommandRegistry;
 use tft_formats::FileKind;
 use tft_text::table::TableCommand;
 use tft_vault::FileChange;
+
+/// The spec the installers give a kind, for encoding a leaf in tests.
+fn layout_spec(kind: PaneKind) -> PaneSpec {
+    let leaf = match kind {
+        PaneKind::EDITOR | PaneKind::SEARCH | PaneKind::TERMINAL => PaneLeaf::Empty,
+        PaneKind::GRAPH => PaneLeaf::Graph,
+        PaneKind::BROWSER => PaneLeaf::Browser,
+        _ => PaneLeaf::Own,
+    };
+    PaneSpec::new(PaneScope::PerTab).leaf(leaf)
+}
+
+fn leaf_json(tab: &Tab) -> Value {
+    layout_write::leaf_json(tab, layout_spec(tab.mode))
+}
 
 /// A tab a link opens goes right after the active one, and with
 /// "Always focus new tabs" off it is a tab holding the file that has

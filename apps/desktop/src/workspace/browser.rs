@@ -364,7 +364,9 @@ mod macos {
         let pane = cx.new(BrowserPane::new);
         panes.register(
             PaneKind::BROWSER,
-            PaneSpec::new(PaneScope::Singleton).missing("The browser is starting"),
+            PaneSpec::new(PaneScope::Singleton)
+                .leaf(crate::pane::PaneLeaf::Browser)
+                .missing("The browser is starting"),
         );
         panes.insert(Box::new(BrowserPaneInstance::new(pane, cx)));
     }
@@ -375,6 +377,7 @@ pub(super) fn install(panes: &mut crate::pane::PaneRegistry, _cx: &mut gpui::App
     panes.register(
         super::PaneKind::BROWSER,
         crate::pane::PaneSpec::new(crate::pane::PaneScope::Singleton)
+            .leaf(crate::pane::PaneLeaf::Browser)
             .missing("The browser is starting"),
     );
 }

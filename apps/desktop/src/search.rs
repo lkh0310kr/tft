@@ -175,7 +175,7 @@ impl SearchPaneInstance {
 pub(crate) fn install(panes: &mut PaneRegistry, cx: &mut App) {
     panes.register_factory(
         PaneKind::SEARCH,
-        PaneSpec::new(PaneScope::Singleton),
+        PaneSpec::new(PaneScope::Singleton).leaf(crate::pane::PaneLeaf::Empty),
         |cx| {
             let view = cx.new(SearchPane::new);
             Some(Box::new(SearchPaneInstance::new(view, cx)))

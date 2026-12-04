@@ -13,7 +13,9 @@ use crate::theme::Theme;
 pub(super) fn install(panes: &mut PaneRegistry) {
     panes.register(
         PaneKind::TERMINAL,
-        PaneSpec::new(PaneScope::PerTab).missing("The terminal is not running"),
+        PaneSpec::new(PaneScope::PerTab)
+            .leaf(crate::pane::PaneLeaf::Empty)
+            .missing("The terminal is not running"),
     );
 }
 

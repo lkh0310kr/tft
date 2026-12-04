@@ -12,7 +12,11 @@ use tft_app::pdf::view::PdfView;
 /// Registers the document views. The host owns their pooled entities and
 /// inserts an adapter per tab; the registry only records the scope here.
 pub(super) fn install(panes: &mut PaneRegistry) {
-    for kind in [PaneKind::EDITOR, PaneKind::CANVAS, PaneKind::PDF] {
+    panes.register(
+        PaneKind::EDITOR,
+        PaneSpec::new(PaneScope::PerTab).leaf(crate::pane::PaneLeaf::Empty),
+    );
+    for kind in [PaneKind::CANVAS, PaneKind::PDF] {
         panes.register(kind, PaneSpec::new(PaneScope::PerTab));
     }
 }

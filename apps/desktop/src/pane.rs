@@ -106,11 +106,36 @@ pub enum PaneHeader {
     GraphEngine,
 }
 
+/// How `workspace.json` stores a tab that has no file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaneLeaf {
+    /// An `empty` leaf.
+    Empty,
+    /// A `graph` leaf with its fork icon.
+    Graph,
+    /// A `browser` leaf with URL/title state.
+    Browser,
+    /// A leaf named after the kind, with empty state.
+    Own,
+}
+
+impl PaneLeaf {
+    pub const fn type_name(self, kind: PaneKind) -> &'static str {
+        match self {
+            Self::Empty => "empty",
+            Self::Graph => "graph",
+            Self::Browser => "browser",
+            Self::Own => kind.as_str(),
+        }
+    }
+}
+
 /// The host-only facts a pane declares when it registers. Shared tab facts
 /// live on [`PaneKind::traits`]; this holds what only the Desktop shell needs.
 #[derive(Clone, Copy)]
 pub struct PaneSpec {
     pub scope: PaneScope,
+    pub leaf: PaneLeaf,
     pub header: PaneHeader,
     /// What to say where the registered view is not up yet.
     pub missing: Option<&'static str>,
@@ -120,9 +145,15 @@ impl PaneSpec {
     pub const fn new(scope: PaneScope) -> Self {
         Self {
             scope,
+            leaf: PaneLeaf::Own,
             header: PaneHeader::None,
             missing: None,
         }
+    }
+
+    pub const fn leaf(mut self, leaf: PaneLeaf) -> Self {
+        self.leaf = leaf;
+        self
     }
 
     pub const fn header(mut self, header: PaneHeader) -> Self {

@@ -3,6 +3,8 @@
 use super::tab_strip::TabTitle;
 use serde_json::{json, Map, Value};
 use tft_app::{Layout, PaneKind, SplitDirection, Tab};
+
+use crate::pane::{PaneLeaf, PaneSpec};
 use tft_formats::FileKind;
 
 pub(crate) fn desktop_split_node() -> Map<String, Value> {
@@ -136,23 +138,9 @@ pub(crate) fn floating_json(existing: Option<&Map<String, Value>>, windows: Vec<
     Value::Object(map)
 }
 
-fn pane_leaf_type(kind: PaneKind) -> &'static str {
-    if kind == PaneKind::EDITOR {
-        "empty"
-    } else if kind == PaneKind::GRAPH {
-        "graph"
-    } else if kind == PaneKind::BROWSER {
-        "browser"
-    } else if kind == PaneKind::SEARCH || kind == PaneKind::TERMINAL {
-        "empty"
-    } else {
-        kind.as_str()
-    }
-}
-
 /// The `workspace.json` leaf for a tab: the one it was restored from with
 /// its state brought up to date, or a new one.
-pub(crate) fn leaf_json(tab: &Tab) -> Value {
+pub(crate) fn leaf_json(tab: &Tab, spec: PaneSpec) -> Value {
     let mode = match tab.mode {
         PaneKind::EDITOR => "editing",
         kind => kind.as_str(),
@@ -171,12 +159,12 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
                 .get("state")
                 .and_then(|s| s.get("type"))
                 .and_then(Value::as_str);
-            match (&tab.path, tab.mode) {
+            match (&tab.path, spec.leaf) {
                 (Some(p), _) => file == Some(p.as_str()),
-                (None, kind) => view == Some(pane_leaf_type(kind)),
+                (None, leaf) => view == Some(leaf.type_name(tab.mode)),
             }
         })
-        .unwrap_or_else(|| match (&tab.path, tab.mode) {
+        .unwrap_or_else(|| match (&tab.path, spec.leaf) {
             (Some(p), _) => json!({
                 "id": leaf_id(),
                 "type": "leaf",
@@ -187,25 +175,12 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
                     "title": title,
                 },
             }),
-            (None, PaneKind::GRAPH) => json!({
+            (None, PaneLeaf::Graph) => json!({
                 "id": leaf_id(),
                 "type": "leaf",
                 "state": {"type": "graph", "state": {}, "icon": "lucide-git-fork", "title": title},
             }),
-            (None, PaneKind::SEARCH) => json!({
-                "id": leaf_id(),
-                "type": "leaf",
-                "state": {"type": "empty", "state": {}, "icon": "lucide-file", "title": "New tab"},
-            }),
-            // TFT's terminal has no Obsidian leaf type: it reads back as
-            // an empty tab, as the Search pane does, and `terminal:open`
-            // brings a shell back.
-            (None, PaneKind::TERMINAL) => json!({
-                "id": leaf_id(),
-                "type": "leaf",
-                "state": {"type": "empty", "state": {}, "icon": "lucide-file", "title": title},
-            }),
-            (None, PaneKind::BROWSER) => {
+            (None, PaneLeaf::Browser) => {
                 let url = tab
                     .view_state
                     .as_ref()
@@ -230,9 +205,13 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
                     },
                 })
             }
-            (None, kind) => {
-                let leaf_type = pane_leaf_type(kind);
-                let title = if kind == PaneKind::EDITOR { "New tab" } else { title.as_str() };
+            (None, leaf) => {
+                let leaf_type = leaf.type_name(tab.mode);
+                let title = if tab.mode == PaneKind::EDITOR {
+                    "New tab"
+                } else {
+                    title.as_str()
+                };
                 json!({
                     "id": leaf_id(),
                     "type": "leaf",
