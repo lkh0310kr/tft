@@ -86,7 +86,7 @@ use inline_title::TitleEditingState;
 mod notices;
 mod overlays;
 use crate::pane::PaneRegistry;
-use crate::plugin::Plugins;
+use crate::plugin::{CommandTable, Plugins};
 use overlays::{Modal, OverlayState};
 mod plugins;
 mod popouts;
@@ -209,6 +209,8 @@ pub struct Workspace {
     panes: PaneRegistry,
     /// The feature plugins and which are on.
     plugins: Plugins,
+    /// Commands contributed by plugins.
+    command_table: CommandTable,
     /// Live tabs and navigation state for the active group, separate from its stashed snapshot.
     active_group_state: ActiveGroupState,
     /// Tabs eligible for session-local close/restore, with the history limit enforced.
@@ -300,14 +302,15 @@ impl Workspace {
             }
             true
         });
-        let plugins = Plugins::new(vec![
-            crate::graph::PLUGIN,
-            crate::search::PLUGIN,
-            terminal::PLUGIN,
-            browser::PLUGIN,
+        let mut plugins = Plugins::new(vec![
+            crate::graph::plugin(),
+            crate::search::plugin(),
+            terminal::plugin(),
+            browser::plugin(),
         ]);
         let mut panes = PaneRegistry::default();
-        plugins.install_enabled(&mut panes, cx);
+        let mut command_table = CommandTable::default();
+        plugins.install_all(&mut panes, &mut command_table, cx);
         preview_view::install(&mut panes);
         document_panes::install(&mut panes);
         let mut ws = Workspace {
@@ -332,6 +335,7 @@ impl Workspace {
             sidebar: SidebarState::new(cx.focus_handle(), SIDEBAR_WIDTH as f64),
             panes,
             plugins,
+            command_table,
             active_group_state: ActiveGroupState::new(PaneKind::EDITOR),
             closed_tab_history: groups::ClosedTabHistory::default(),
             groups,
@@ -351,7 +355,6 @@ impl Workspace {
             control_api_state: control_api::ControlApiState::default(),
             _subscriptions: subscriptions,
         };
-        ws.sync_plugin_settings(cx);
         if let Some(root) = root {
             ws.load_vault(root, window, cx);
         }

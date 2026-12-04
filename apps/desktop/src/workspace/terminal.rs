@@ -6,27 +6,45 @@ use tft_app::{place_new_tab, Tab};
 use tft_terminal::{ColorPalette, TerminalConfig, TerminalLink, TerminalSession, TerminalTitle};
 
 use super::Workspace;
-use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneScope, PaneSpec};
+use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneScope, PaneSpec};
 use crate::theme::Theme;
 
-pub(super) const PLUGIN: crate::plugin::Plugin = crate::plugin::Plugin {
-    id: "terminal",
-    name: "Terminal",
-    description: "A shell in a tab.",
-    panes: &[PaneKind::TERMINAL],
-    command_prefix: "terminal:",
-    commands: &[],
-    install,
-};
+fn open_terminal(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    workspace.open_terminal(window, cx);
+}
 
-/// Registers the terminal pane; its views are created when a tab starts a shell.
-pub(super) fn install(panes: &mut PaneRegistry, _cx: &mut App) {
-    panes.register(
+fn toggle_terminal(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    workspace.toggle_terminal(window, cx);
+}
+
+fn close_terminal(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    workspace.close_terminal(window, cx);
+}
+
+fn rename_terminal(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    workspace.start_rename_terminal(window, cx);
+}
+
+fn onload(host: &mut crate::plugin::PluginHost<'_>) {
+    host.add_pane(
         PaneKind::TERMINAL,
         PaneSpec::new(PaneScope::PerTab)
             .leaf(crate::pane::PaneLeaf::Empty)
             .missing("The terminal is not running"),
+        None,
     );
+    host.add_command("terminal:open", open_terminal);
+    host.add_command("terminal:new", open_terminal);
+    host.add_command("terminal:toggle", toggle_terminal);
+    host.add_command("terminal:close", close_terminal);
+    host.add_command("terminal:rename", rename_terminal);
+}
+
+pub(super) fn plugin() -> crate::plugin::Plugin {
+    crate::plugin::Plugin {
+        id: "terminal",
+        onload,
+    }
 }
 
 fn set_tab_title(tab: &mut Tab, title: &str) {
@@ -68,24 +86,6 @@ fn set_tab_title_locked(tab: &mut Tab, locked: bool) {
 }
 
 impl Workspace {
-    /// Terminal ids handled before any terminal view exists: opening the
-    /// first terminal tab cannot wait for a pane instance.
-    pub(super) fn run_terminal_command(
-        &mut self,
-        id: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        match id {
-            "terminal:open" | "terminal:new" => self.open_terminal(window, cx),
-            "terminal:toggle" => self.toggle_terminal(window, cx),
-            "terminal:close" => self.close_terminal(window, cx),
-            "terminal:rename" => self.start_rename_terminal(window, cx),
-            _ => return false,
-        }
-        true
-    }
-
     /// `terminal:open`: a new terminal tab with its own shell. Existing
     /// terminal tabs keep their sessions; invoke this again for another one.
     pub fn open_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {

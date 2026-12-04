@@ -45,18 +45,75 @@ pub(super) fn set_browser_state(tab: &mut Tab, url: &str, title: &str) {
     tab.view_state = Some(Value::Object(state));
 }
 
-#[cfg(target_os = "macos")]
-pub(super) use macos::install;
+fn open_browser(
+    workspace: &mut super::Workspace,
+    window: &mut gpui::Window,
+    cx: &mut gpui::Context<super::Workspace>,
+) {
+    workspace.open_browser(window, cx);
+}
 
-pub(super) const PLUGIN: crate::plugin::Plugin = crate::plugin::Plugin {
-    id: "browser",
-    name: "Browser",
-    description: "A Chromium page in a tab.",
-    panes: &[super::PaneKind::BROWSER],
-    command_prefix: "browser:",
-    commands: &[],
-    install,
-};
+fn toggle_browser(
+    workspace: &mut super::Workspace,
+    window: &mut gpui::Window,
+    cx: &mut gpui::Context<super::Workspace>,
+) {
+    workspace.toggle_browser(window, cx);
+}
+
+fn close_browser(
+    workspace: &mut super::Workspace,
+    window: &mut gpui::Window,
+    cx: &mut gpui::Context<super::Workspace>,
+) {
+    workspace.close_browser(window, cx);
+}
+
+const VIEW_COMMANDS: &[&str] = &[
+    "browser:back",
+    "browser:forward",
+    "browser:reload",
+    "browser:focus-address",
+    "browser:find",
+    "browser:find-next",
+    "browser:find-previous",
+    "browser:zoom-in",
+    "browser:zoom-out",
+    "browser:zoom-reset",
+    "browser:devtools",
+    "browser:print",
+    "browser:save-pdf",
+    "browser:open-external",
+];
+
+fn onload(host: &mut crate::plugin::PluginHost<'_>) {
+    host.add_command("browser:open", open_browser);
+    host.add_command("browser:new", open_browser);
+    host.add_command("browser:toggle", toggle_browser);
+    host.add_command("browser:close", close_browser);
+    #[cfg(target_os = "macos")]
+    {
+        macos::add_pane(host);
+        for id in VIEW_COMMANDS {
+            host.add_pane_command(id, super::PaneKind::BROWSER);
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    host.add_pane(
+        super::PaneKind::BROWSER,
+        crate::pane::PaneSpec::new(crate::pane::PaneScope::Singleton)
+            .leaf(crate::pane::PaneLeaf::Browser)
+            .missing("The browser is starting"),
+        None,
+    );
+}
+
+pub(super) fn plugin() -> crate::plugin::Plugin {
+    crate::plugin::Plugin {
+        id: "browser",
+        onload,
+    }
+}
 
 #[cfg(target_os = "macos")]
 mod macos {
@@ -67,7 +124,7 @@ mod macos {
     use tft_browser_cef::{BrowserEvent, BrowserView};
 
     use crate::pane::{
-        PaneEvent, PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneRequest, PaneScope, PaneSpec,
+        PaneEvent, PaneHost, PaneInstance, PaneKind, PaneRequest, PaneScope, PaneSpec,
     };
 
     /// The one Chromium surface. It owns the view, its subscription and the
@@ -367,26 +424,18 @@ mod macos {
     }
 
     /// Creates the one browser surface and registers it.
-    pub(crate) fn install(panes: &mut PaneRegistry, cx: &mut App) {
-        let pane = cx.new(BrowserPane::new);
-        panes.register(
+    pub(super) fn add_pane(host: &mut crate::plugin::PluginHost<'_>) {
+        host.add_pane(
             PaneKind::BROWSER,
             PaneSpec::new(PaneScope::Singleton)
                 .leaf(crate::pane::PaneLeaf::Browser)
                 .missing("The browser is starting"),
+            Some(|cx| {
+                let pane = cx.new(BrowserPane::new);
+                Some(Box::new(BrowserPaneInstance::new(pane, cx)))
+            }),
         );
-        panes.insert(Box::new(BrowserPaneInstance::new(pane, cx)));
     }
-}
-
-#[cfg(not(target_os = "macos"))]
-pub(super) fn install(panes: &mut crate::pane::PaneRegistry, _cx: &mut gpui::App) {
-    panes.register(
-        super::PaneKind::BROWSER,
-        crate::pane::PaneSpec::new(crate::pane::PaneScope::Singleton)
-            .leaf(crate::pane::PaneLeaf::Browser)
-            .missing("The browser is starting"),
-    );
 }
 
 impl super::Workspace {

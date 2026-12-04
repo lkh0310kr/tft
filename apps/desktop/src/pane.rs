@@ -407,12 +407,38 @@ impl PaneRegistry {
         window: &mut gpui::Window,
         cx: &mut App,
     ) -> Option<Vec<PaneRequest>> {
+        self.command_matching(None, id, window, cx)
+    }
+
+    /// Offers `id` only to panes of `kind`.
+    pub fn command_for(
+        &mut self,
+        kind: PaneKind,
+        id: &str,
+        window: &mut gpui::Window,
+        cx: &mut App,
+    ) -> Option<Vec<PaneRequest>> {
+        self.command_matching(Some(kind), id, window, cx)
+    }
+
+    fn command_matching(
+        &mut self,
+        kind: Option<PaneKind>,
+        id: &str,
+        window: &mut gpui::Window,
+        cx: &mut App,
+    ) -> Option<Vec<PaneRequest>> {
         let mut requests = Vec::new();
         let mut host = PaneHost {
             vault: None,
             requests: Some(&mut requests),
         };
-        let mut keys: Vec<PaneKey> = self.entries.keys().copied().collect();
+        let mut keys: Vec<PaneKey> = self
+            .entries
+            .keys()
+            .copied()
+            .filter(|key| kind.is_none_or(|kind| key.kind() == kind))
+            .collect();
         keys.sort_by_key(|key| key.order());
         for key in keys {
             let Some(pane) = self.entries.get_mut(&key) else {

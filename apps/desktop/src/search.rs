@@ -14,7 +14,7 @@
 
 use crate::assets::icon;
 use crate::files::SortOrder;
-use crate::pane::{PaneEvent, PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneScope, PaneSpec};
+use crate::pane::{PaneEvent, PaneHost, PaneInstance, PaneKind, PaneScope, PaneSpec};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
 use crate::ui::{focus_ring, menu, menu_item, toggle, tooltip};
@@ -171,27 +171,31 @@ impl SearchPaneInstance {
     }
 }
 
-pub(crate) const PLUGIN: crate::plugin::Plugin = crate::plugin::Plugin {
-    id: "search",
-    name: "Search",
-    description: "Full-text search over the vault.",
-    panes: &[PaneKind::SEARCH],
-    command_prefix: "",
-    commands: &["global-search:open"],
-    install,
-};
+fn open_search(
+    workspace: &mut crate::workspace::Workspace,
+    window: &mut Window,
+    cx: &mut Context<crate::workspace::Workspace>,
+) {
+    workspace.show_search("", Some(window), cx);
+}
 
-/// Registers the Search pane and creates its singleton view.
-pub(crate) fn install(panes: &mut PaneRegistry, cx: &mut App) {
-    panes.register_factory(
+fn onload(host: &mut crate::plugin::PluginHost<'_>) {
+    host.add_pane(
         PaneKind::SEARCH,
         PaneSpec::new(PaneScope::Singleton).leaf(crate::pane::PaneLeaf::Empty),
-        |cx| {
+        Some(|cx| {
             let view = cx.new(SearchPane::new);
             Some(Box::new(SearchPaneInstance::new(view, cx)))
-        },
+        }),
     );
-    panes.ensure_singleton(PaneKind::SEARCH, cx);
+    host.add_command("global-search:open", open_search);
+}
+
+pub(crate) fn plugin() -> crate::plugin::Plugin {
+    crate::plugin::Plugin {
+        id: "search",
+        onload,
+    }
 }
 
 impl PaneInstance for SearchPaneInstance {

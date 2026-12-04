@@ -430,8 +430,22 @@ impl Workspace {
     /// Runs a command by its Obsidian id; unknown or not-yet-implemented
     /// ids are reported in the status text.
     pub fn run_command(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.plugins.command_enabled(id) {
-            return;
+        if let Some((plugin, route)) = self.command_table.get(id) {
+            if !self.plugins.is_enabled(plugin) {
+                return;
+            }
+            match route {
+                crate::plugin::CommandRoute::Shell(run) => {
+                    run(self, window, cx);
+                    return;
+                }
+                crate::plugin::CommandRoute::Pane(kind) => {
+                    if let Some(requests) = self.panes.command_for(kind, id, window, cx) {
+                        self.apply_pane_requests(requests, window, cx);
+                        return;
+                    }
+                }
+            }
         }
         if RUNNABLE.contains(&id) && !self.command_state.running_from_slash {
             self.command_state.recent.retain(|r| r != id);
@@ -440,9 +454,6 @@ impl Workspace {
         }
         if let Some(requests) = self.panes.command(id, window, cx) {
             self.apply_pane_requests(requests, window, cx);
-            return;
-        }
-        if self.run_terminal_command(id, window, cx) {
             return;
         }
         match id {
@@ -457,8 +468,6 @@ impl Workspace {
                 }
             }
             "switcher:open" => self.open_switcher("", window, cx),
-            "global-search:open" => self.open_search_action(&OpenSearch, window, cx),
-            "graph:open" => self.open_graph_action(&OpenGraph, window, cx),
             "canvas:new-file" => self.new_canvas("", cx),
             // The properties block is the same editable widget in reading
             // view, and `editor:toggle-fold-properties` runs there with the
@@ -906,8 +915,11 @@ impl Workspace {
     /// Whether a command can run now, which is what the palette lists and the socket
     /// reports; Obsidian hides commands whose check callback fails.
     pub fn can_run(&self, id: &str, window: &Window, cx: &App) -> bool {
-        if !RUNNABLE.contains(&id) || !self.plugins.command_enabled(id) {
+        if !RUNNABLE.contains(&id) {
             return false;
+        }
+        if let Some((plugin, _)) = self.command_table.get(id) {
+            return self.plugins.is_enabled(plugin);
         }
         // Obsidian's table commands are check callbacks: hidden outside Live Preview
         // and when the command has nothing to do.

@@ -145,7 +145,6 @@ pub fn toggle_light_dark(appearance: &AppearanceConfig) -> Option<AppearanceConf
 enum Control {
     None,
     Dropdown(SharedString),
-    Toggle { id: &'static str, enabled: bool },
 }
 
 /// Whether an open dropdown swallows this click, which closes it and spends
@@ -221,22 +220,8 @@ fn choice_at(name: &str, desc: &str, typed: Typed, ix: usize) -> Item {
     }
 }
 
-/// A plugin row in Settings: the manifest fields the list shows.
-#[derive(Clone, Debug)]
-pub struct PluginSetting {
-    pub id: &'static str,
-    pub name: SharedString,
-    pub description: SharedString,
-    pub enabled: bool,
-}
-
 pub enum SettingsEvent {
     Close,
-    /// A plugin's switch was clicked.
-    PluginToggled {
-        id: &'static str,
-        enabled: bool,
-    },
     /// A control changed a setting: the config file to write, with the one
     /// key changed. The workspace writes it and applies what it can. Boxed
     /// because a whole `AppConfig` dwarfs the other events.
@@ -246,7 +231,6 @@ pub enum SettingsEvent {
 pub struct SettingsView {
     focus_handle: FocusHandle,
     state: Option<Arc<VaultState>>,
-    plugins: Vec<PluginSetting>,
     /// Where the list was scrolled to.
     items_scroll: ScrollHandle,
     /// The dropdown whose options are showing, by the key it writes.
@@ -269,7 +253,6 @@ impl SettingsView {
         SettingsView {
             focus_handle: cx.focus_handle(),
             state: None,
-            plugins: Vec::new(),
             items_scroll: ScrollHandle::new(),
             menu: None,
             corners: WindowCorners::default(),
@@ -326,28 +309,13 @@ impl SettingsView {
 
     // ----- the single list -----------------------------------------------
 
-    pub fn set_plugins(&mut self, plugins: Vec<PluginSetting>, cx: &mut Context<Self>) {
-        self.plugins = plugins;
-        cx.notify();
-    }
-
-    /// Every setting, in one list: Appearance, then Core plugins.
+    /// Every setting, in one list: Appearance, then Editor.
     fn items(&self) -> Vec<Item> {
         let Some(state) = self.state.as_ref() else {
             return vec![item("No vault is open", "", Control::None)];
         };
         let mut items = vec![heading("Appearance")];
         items.extend(Self::appearance_items(state));
-        if !self.plugins.is_empty() {
-            items.push(heading("Core plugins"));
-            items.extend(self.plugins.iter().map(|plugin| Item {
-                control: Control::Toggle {
-                    id: plugin.id,
-                    enabled: plugin.enabled,
-                },
-                ..item(&plugin.name, &plugin.description, Control::None)
-            }));
-        }
         items
     }
 
@@ -371,38 +339,6 @@ impl SettingsView {
     ) -> gpui::AnyElement {
         match &item.control {
             Control::None => div().into_any_element(),
-            Control::Toggle { id, enabled } => {
-                let id = *id;
-                let enabled = *enabled;
-                let label = if enabled { "On" } else { "Off" };
-                div()
-                    .id(SharedString::from(format!("settings-plugin-{id}")))
-                    .cursor_pointer()
-                    .px_2()
-                    .py(px(3.))
-                    .rounded_sm()
-                    .bg(if enabled {
-                        theme.tokens.interactive_accent
-                    } else {
-                        theme.tokens.background_modifier_hover
-                    })
-                    .text_size(px(12.))
-                    .text_color(if enabled {
-                        theme.tokens.text_on_accent
-                    } else {
-                        theme.tokens.text_muted
-                    })
-                    .child(label)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        cx.stop_propagation();
-                        cx.emit(SettingsEvent::PluginToggled {
-                            id,
-                            enabled: !enabled,
-                        });
-                        this.click_dismissed_a_popover(cx);
-                    }))
-                    .into_any_element()
-            }
             Control::Dropdown(value) => {
                 let shown = div()
                     .flex()

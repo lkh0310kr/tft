@@ -1,59 +1,111 @@
 //! Compile-time feature plugins.
 //!
-//! A plugin owns the panes it installs and the command ids that reach it.
-//! Enabling or disabling one therefore adds or removes the whole feature:
-//! its views, its commands and any tabs showing it.
+//! The shell provides a [`PluginHost`]; a plugin registers the panes and
+//! commands it wants through it. Nothing here knows what a plugin contains
+//! until its `onload` runs, and the shell can ask the host what a plugin
+//! contributed when it needs to disable it.
 
 use std::collections::HashMap;
 
-use gpui::App;
+use gpui::{App, Context, Window};
 use tft_app::{PaneKind, Tab};
 use tft_formats::FileKind;
 
-use crate::pane::PaneRegistry;
+use crate::pane::{PaneFactory, PaneRegistry, PaneScope, PaneSpec};
+use crate::workspace::Workspace;
 
-/// One feature module. The panes and command ids are declared here so the
-/// shell can answer "is this command available?" without naming the feature.
+/// A shell-level command a plugin contributes.
+pub type ShellCommand = fn(&mut Workspace, &mut Window, &mut Context<Workspace>);
+
+/// Where a registered command runs.
+#[derive(Clone, Copy)]
+pub enum CommandRoute {
+    /// The shell host runs it.
+    Shell(ShellCommand),
+    /// The pane of this kind handles it.
+    Pane(PaneKind),
+}
+
+#[derive(Clone, Copy)]
+struct CommandEntry {
+    plugin: &'static str,
+    route: CommandRoute,
+}
+
+/// Commands contributed by plugins, and the plugin each belongs to.
+#[derive(Default)]
+pub struct CommandTable {
+    entries: HashMap<&'static str, CommandEntry>,
+}
+
+impl CommandTable {
+    pub fn get(&self, id: &str) -> Option<(&'static str, CommandRoute)> {
+        self.entries
+            .get(id)
+            .map(|entry| (entry.plugin, entry.route))
+    }
+
+    fn insert(&mut self, id: &'static str, plugin: &'static str, route: CommandRoute) {
+        self.entries.insert(id, CommandEntry { plugin, route });
+    }
+}
+
+/// What a plugin registers while its `onload` runs.
+pub struct PluginHost<'a> {
+    plugin: &'static str,
+    panes: &'a mut PaneRegistry,
+    commands: &'a mut CommandTable,
+    registered_panes: &'a mut Vec<PaneKind>,
+    cx: &'a mut App,
+}
+
+impl PluginHost<'_> {
+    pub fn add_pane(&mut self, kind: PaneKind, spec: PaneSpec, factory: Option<PaneFactory>) {
+        match factory {
+            Some(factory) => self.panes.register_factory(kind, spec, factory),
+            None => self.panes.register(kind, spec),
+        }
+        if spec.scope == PaneScope::Singleton {
+            self.panes.ensure_singleton(kind, self.cx);
+        }
+        self.registered_panes.push(kind);
+    }
+
+    /// The shell runs this command.
+    pub fn add_command(&mut self, id: &'static str, run: ShellCommand) {
+        self.commands
+            .insert(id, self.plugin, CommandRoute::Shell(run));
+    }
+
+    /// The pane of `kind` handles this command.
+    pub fn add_pane_command(&mut self, id: &'static str, kind: PaneKind) {
+        self.commands
+            .insert(id, self.plugin, CommandRoute::Pane(kind));
+    }
+}
+
+/// One feature module. Its contents are whatever `onload` registers.
 #[derive(Clone, Copy)]
 pub struct Plugin {
     pub id: &'static str,
-    pub name: &'static str,
-    pub description: &'static str,
-    pub panes: &'static [PaneKind],
-    /// Every command with this prefix belongs to the plugin.
-    pub command_prefix: &'static str,
-    /// Commands whose ids do not carry the prefix.
-    pub commands: &'static [&'static str],
-    pub install: fn(&mut PaneRegistry, &mut App),
+    pub onload: fn(&mut PluginHost<'_>),
 }
 
-impl Plugin {
-    pub fn owns_command(&self, id: &str) -> bool {
-        (!self.command_prefix.is_empty() && id.starts_with(self.command_prefix))
-            || self.commands.contains(&id)
-    }
-
-    /// Whether a tab is showing this plugin.
-    pub fn owns_tab(&self, tab: &Tab) -> bool {
-        self.panes.contains(&tab.mode)
-            || (self.panes.contains(&PaneKind::GRAPH)
-                && tab
-                    .path
-                    .as_deref()
-                    .is_some_and(|path| FileKind::from_path(path) == FileKind::Graph))
-    }
-}
-
-/// The plugin set and which of them are on.
+/// The plugin set, its enabled flags and the panes each one registered.
 pub struct Plugins {
     all: Vec<Plugin>,
     enabled: HashMap<&'static str, bool>,
+    panes: HashMap<&'static str, Vec<PaneKind>>,
 }
 
 impl Plugins {
     pub fn new(all: Vec<Plugin>) -> Self {
         let enabled = all.iter().map(|plugin| (plugin.id, true)).collect();
-        Self { all, enabled }
+        Self {
+            all,
+            enabled,
+            panes: HashMap::new(),
+        }
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Plugin> {
@@ -74,55 +126,69 @@ impl Plugins {
         }
     }
 
-    /// The plugin that owns `command`, if any.
-    pub fn owning_command(&self, command: &str) -> Option<&Plugin> {
-        self.all.iter().find(|plugin| plugin.owns_command(command))
+    /// The panes a plugin registered on its last load.
+    pub fn panes(&self, id: &str) -> &[PaneKind] {
+        self.panes.get(id).map(Vec::as_slice).unwrap_or(&[])
     }
 
-    /// Whether a command may run: commands outside every plugin are core.
-    pub fn command_enabled(&self, command: &str) -> bool {
-        self.owning_command(command)
-            .is_none_or(|plugin| self.is_enabled(plugin.id))
+    /// Whether a tab is showing one of the plugin's panes.
+    pub fn owns_tab(&self, id: &str, tab: &Tab) -> bool {
+        let kinds = self.panes(id);
+        kinds.contains(&tab.mode)
+            || (kinds.contains(&PaneKind::GRAPH)
+                && tab
+                    .path
+                    .as_deref()
+                    .is_some_and(|path| FileKind::from_path(path) == FileKind::Graph))
     }
 
-    pub fn install_enabled(&self, panes: &mut PaneRegistry, cx: &mut App) {
-        for plugin in &self.all {
-            if self.is_enabled(plugin.id) {
-                (plugin.install)(panes, cx);
+    pub fn install_all(
+        &mut self,
+        panes: &mut PaneRegistry,
+        commands: &mut CommandTable,
+        cx: &mut App,
+    ) {
+        for ix in 0..self.all.len() {
+            if self.is_enabled(self.all[ix].id) {
+                self.install_at(ix, panes, commands, cx);
             }
         }
     }
 
-    /// The persisted shape: one boolean per plugin.
-    pub fn snapshot(&self) -> serde_json::Map<String, serde_json::Value> {
-        self.all
-            .iter()
-            .map(|plugin| {
-                (
-                    plugin.id.to_string(),
-                    serde_json::Value::Bool(self.is_enabled(plugin.id)),
-                )
-            })
-            .collect()
+    pub fn install_one(
+        &mut self,
+        id: &str,
+        panes: &mut PaneRegistry,
+        commands: &mut CommandTable,
+        cx: &mut App,
+    ) -> bool {
+        let Some(ix) = self.all.iter().position(|plugin| plugin.id == id) else {
+            return false;
+        };
+        self.install_at(ix, panes, commands, cx);
+        true
     }
 
-    #[cfg(test)]
-    pub fn apply_snapshot(&mut self, value: &serde_json::Value) {
-        let Some(map) = value.as_object() else {
-            return;
-        };
-        let updates: Vec<(&'static str, bool)> = self
-            .all
-            .iter()
-            .filter_map(|plugin| {
-                map.get(plugin.id)
-                    .and_then(serde_json::Value::as_bool)
-                    .map(|enabled| (plugin.id, enabled))
-            })
-            .collect();
-        for (id, enabled) in updates {
-            self.set_enabled(id, enabled);
+    fn install_at(
+        &mut self,
+        ix: usize,
+        panes: &mut PaneRegistry,
+        commands: &mut CommandTable,
+        cx: &mut App,
+    ) {
+        let plugin = self.all[ix];
+        let mut registered = Vec::new();
+        {
+            let mut host = PluginHost {
+                plugin: plugin.id,
+                panes,
+                commands,
+                registered_panes: &mut registered,
+                cx,
+            };
+            (plugin.onload)(&mut host);
         }
+        self.panes.insert(plugin.id, registered);
     }
 }
 
@@ -130,54 +196,18 @@ impl Plugins {
 mod tests {
     use super::*;
 
-    fn install(_: &mut PaneRegistry, _: &mut App) {}
+    fn onload(_: &mut PluginHost<'_>) {}
 
     fn plugin() -> Plugin {
-        Plugin {
-            id: "demo",
-            name: "Demo",
-            description: "A test plugin.",
-            panes: &[PaneKind::SEARCH],
-            command_prefix: "demo:",
-            commands: &["demo-special"],
-            install,
-        }
+        Plugin { id: "demo", onload }
     }
 
     #[test]
-    fn a_plugin_owns_its_prefix_and_extra_commands() {
-        let plugin = plugin();
-        assert!(plugin.owns_command("demo:run"));
-        assert!(plugin.owns_command("demo-special"));
-        assert!(!plugin.owns_command("editor:save-file"));
-    }
-
-    #[test]
-    fn a_disabled_plugin_hides_its_commands_but_core_commands_stay() {
+    fn a_plugin_can_be_found_and_switched() {
         let mut plugins = Plugins::new(vec![plugin()]);
-        assert!(plugins.command_enabled("demo:run"));
-        assert!(plugins.command_enabled("editor:save-file"));
+        assert!(plugins.get("demo").is_some());
+        assert!(plugins.is_enabled("demo"));
         plugins.set_enabled("demo", false);
-        assert!(!plugins.command_enabled("demo:run"));
-        assert!(plugins.command_enabled("editor:save-file"));
-    }
-
-    #[test]
-    fn the_snapshot_round_trips_the_enabled_set() {
-        let mut plugins = Plugins::new(vec![plugin()]);
-        plugins.set_enabled("demo", false);
-        let value = serde_json::Value::Object(plugins.snapshot());
-        let mut restored = Plugins::new(vec![plugin()]);
-        restored.apply_snapshot(&value);
-        assert!(!restored.is_enabled("demo"));
-    }
-
-    #[test]
-    fn a_plugin_owns_tabs_showing_its_panes() {
-        let plugin = plugin();
-        let mut tab = Tab::empty(PaneKind::SEARCH);
-        assert!(plugin.owns_tab(&tab));
-        tab.mode = PaneKind::EDITOR;
-        assert!(!plugin.owns_tab(&tab));
+        assert!(!plugins.is_enabled("demo"));
     }
 }

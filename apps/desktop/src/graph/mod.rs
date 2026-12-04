@@ -9,31 +9,33 @@ pub use pane::{GraphPane, GraphPaneInstance};
 pub use source::GraphSource;
 pub use view::bind_keys;
 
-use gpui::AppContext;
+use gpui::{AppContext, Context, Window};
 
-use crate::pane::{PaneHeader, PaneKind, PaneRegistry, PaneScope, PaneSpec};
+use crate::pane::{PaneHeader, PaneKind, PaneLeaf, PaneScope, PaneSpec};
+use crate::plugin::{Plugin, PluginHost};
+use crate::workspace::Workspace;
 
-pub(crate) const PLUGIN: crate::plugin::Plugin = crate::plugin::Plugin {
-    id: "graph",
-    name: "Graph",
-    description: "Notes and links as a graph.",
-    panes: &[PaneKind::GRAPH],
-    command_prefix: "graph:",
-    commands: &[],
-    install,
-};
+fn open_graph(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    workspace.open_graph_view(window, cx);
+}
 
-/// Registers the Graph pane and creates its singleton view.
-pub(crate) fn install(panes: &mut PaneRegistry, cx: &mut gpui::App) {
-    panes.register_factory(
+fn onload(host: &mut PluginHost<'_>) {
+    host.add_pane(
         PaneKind::GRAPH,
         PaneSpec::new(PaneScope::Singleton)
-            .leaf(crate::pane::PaneLeaf::Graph)
+            .leaf(PaneLeaf::Graph)
             .header(PaneHeader::GraphEngine),
-        |cx| {
+        Some(|cx| {
             let view = cx.new(GraphPane::new);
             Some(Box::new(GraphPaneInstance::new(view, cx)))
-        },
+        }),
     );
-    panes.ensure_singleton(PaneKind::GRAPH, cx);
+    host.add_command("graph:open", open_graph);
+}
+
+pub(crate) fn plugin() -> Plugin {
+    Plugin {
+        id: "graph",
+        onload,
+    }
 }
