@@ -10,7 +10,6 @@ use crate::files::FilesView;
 use crate::graph::{GraphPane, GraphPaneInstance};
 use crate::inline_field;
 use crate::pdf::view::PdfView;
-use crate::prompt::Prompt;
 use crate::reading::{LinkTarget, ReadingView};
 use crate::search::SearchPaneInstance;
 use crate::settings::SettingsView;
@@ -26,6 +25,7 @@ use serde_json::json;
 use serde_json::Value;
 use std::path::PathBuf;
 use tft_app::command_palette::CommandPalette;
+use tft_app::prompt::Prompt;
 use tft_cache::basename;
 
 // Files from outside the vault: insert attachment, download attachments, open file.
@@ -34,10 +34,10 @@ mod file_menus;
 use file_menus::FileMenuState;
 mod file_operations;
 #[cfg(test)]
-use crate::prompt::PromptAction;
-#[cfg(test)]
 use file_operations::update_links_prompt;
 use file_operations::{PendingOp, PromptState};
+#[cfg(test)]
+use tft_app::prompt::PromptAction;
 mod focus;
 use focus::WorkspaceFocusState;
 mod group_layout;

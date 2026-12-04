@@ -10,12 +10,12 @@ use crate::file_menu;
 use crate::files::{FilesEvent, FilesView};
 use crate::pane::{PaneEvent, PaneKind};
 use crate::pdf::view::{PdfEvent, PdfView};
-use crate::prompt::{Prompt, PromptEvent};
 use crate::reading::{PropertyItemRemoved, ReadingEvent, ReadingView, TaskToggled};
 use crate::settings::{SettingsEvent, SettingsView};
 use crate::switcher::{QuickSwitcher, SwitcherEvent};
 use gpui::{Anchor, ClipboardItem, Context, Entity, Subscription, Window};
 use tft_app::command_palette::{CommandPalette, PaletteEvent};
+use tft_app::prompt::{Prompt, PromptEvent};
 use tft_app::FileOperationRequest;
 
 /// Connects every Workspace-owned view and panel entity to the Workspace event handlers.

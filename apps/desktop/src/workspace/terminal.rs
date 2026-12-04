@@ -196,11 +196,11 @@ impl Workspace {
             .unwrap_or_else(|| "Terminal".to_string());
         self.open_prompt(
             super::PendingOp::RenameTerminal,
-            crate::prompt::PromptSpec {
+            tft_app::prompt::PromptSpec {
                 title: "Rename terminal".into(),
                 input: Some(current),
                 confirm: "Rename".into(),
-                ..crate::prompt::PromptSpec::default()
+                ..tft_app::prompt::PromptSpec::default()
             },
             window,
             cx,

@@ -21,7 +21,6 @@ mod files;
 mod graph;
 mod hover_preview;
 mod popout;
-mod prompt;
 mod remote;
 mod search;
 mod settings;
@@ -279,7 +278,7 @@ pub fn bind_all_keys(cx: &mut App, registry: &CommandRegistry) {
     files::bind_keys(cx);
     file_menu::bind_keys(cx);
     settings::bind_keys(cx);
-    prompt::bind_keys(cx);
+    tft_app::prompt::bind_keys(cx);
     copy_results::bind_keys(cx);
     export_modals::bind_keys(cx);
     // Quit: Cmd+Q on macOS, Ctrl+Q elsewhere.
