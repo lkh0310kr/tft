@@ -94,7 +94,7 @@ pub fn tab_display_name(file_name: &str) -> &str {
 pub fn workspace_leaf_title(path: Option<&str>, mode: PaneKind) -> String {
     match (path, mode) {
         (Some(path), _) => tab_display_name(path.rsplit('/').next().unwrap_or(path)).to_owned(),
-        (None, PaneKind::EMPTY | PaneKind::EDITOR) => "New tab".to_owned(),
+        (None, PaneKind::EDITOR) => "New tab".to_owned(),
         (None, PaneKind::GRAPH) => "Graph view".to_owned(),
         (None, PaneKind::SEARCH) => "Search".to_owned(),
         (None, PaneKind::TERMINAL) => "Terminal".to_owned(),
@@ -401,29 +401,6 @@ impl Tab {
             path: Some(path),
             ..Self::empty(mode)
         }
-    }
-
-    pub fn default_title(&self) -> String {
-        if self.mode == PaneKind::SEARCH {
-            return "Search".to_string();
-        }
-        if self.mode == PaneKind::BROWSER {
-            return self
-                .view_state
-                .as_ref()
-                .and_then(|state| state.get("title"))
-                .and_then(Value::as_str)
-                .filter(|title| !title.trim().is_empty())
-                .unwrap_or("Browser")
-                .to_string();
-        }
-        self.path
-            .as_deref()
-            .map(|path| {
-                let name = path.rsplit('/').next().unwrap_or(path);
-                name.strip_suffix(".md").unwrap_or(name).to_string()
-            })
-            .unwrap_or_else(|| "New tab".to_string())
     }
 
     pub fn open(&mut self, path: String, mode: PaneKind, offset: usize) {

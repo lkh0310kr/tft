@@ -440,7 +440,6 @@ impl Workspace {
             &PaneHost {
                 vault: Some(&state),
                 graph_document: graph_document.as_deref(),
-                requests: None,
             },
             cx,
         );

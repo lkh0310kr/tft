@@ -147,7 +147,7 @@ impl Workspace {
             Ok(changes) => {
                 self.after_changes(changes, cx);
                 self.open_file(path.clone(), None, cx);
-                let mode = self.editing_view();
+                let mode = self.default_mode();
                 self.set_mode(mode, window, cx);
                 self.start_rename(&path, window, cx);
             }
@@ -365,7 +365,7 @@ impl Workspace {
                 self.after_changes(changes, cx);
                 self.open_file(path.clone(), None, cx);
                 if let Some(window) = window {
-                    let mode = self.editing_view();
+                    let mode = self.default_mode();
                     self.set_mode(mode, window, cx);
                 }
                 self.report(format!("Created {path}"), cx);

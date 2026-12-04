@@ -4,7 +4,6 @@ use super::{
     TreeActivate, TreeDown, TreeLeft, TreeRight, TreeUp, Workspace,
 };
 use crate::editor::Editor;
-use crate::pane::PaneRequest;
 use crate::zoom;
 use gpui::{Action, App, ClipboardItem, Context, Entity, Focusable, Global, KeyBinding, Window};
 use std::path::PathBuf;
@@ -417,11 +416,6 @@ impl Workspace {
             self.command_state.recent.retain(|r| r != id);
             self.command_state.recent.insert(0, id.to_string());
             self.command_state.recent.truncate(20);
-        }
-        if let Some(PaneRequest::RunCommand(id)) = self.panes.command(id, window, cx) {
-            let _ = self.run_terminal_command(&id, window, cx)
-                || self.run_browser_command(&id, window, cx);
-            return;
         }
         if self.run_terminal_command(id, window, cx) || self.run_browser_command(id, window, cx) {
             return;

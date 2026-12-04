@@ -211,17 +211,10 @@ impl Workspace {
                 let host = PaneHost {
                     vault: Some(state),
                     graph_document: None,
-                    requests: None,
                 };
                 self.panes
                     .open_tab_path(PaneKind::PREVIEW, id, path, &host, cx);
-                self.active_reading().update(cx, |r, cx| {
-                    r.set_note(
-                        Some(path.to_string()),
-                        reading::build_with("", "", state.as_ref(), state.build_options()),
-                        cx,
-                    )
-                });
+                self.active_reading().update(cx, |r, cx| r.clear_note(cx));
                 self.release_buffer(cx);
                 self.feedback.set_status(path.to_string());
             }

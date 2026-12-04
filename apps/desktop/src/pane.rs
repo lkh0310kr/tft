@@ -51,12 +51,6 @@ pub use tft_app::{PaneKind, PaneScope};
 pub struct PaneHost<'a> {
     pub vault: Option<&'a Arc<VaultState>>,
     pub graph_document: Option<&'a str>,
-    pub requests: Option<&'a mut Vec<PaneRequest>>,
-}
-
-/// A shell action a pane asks for while handling a command.
-pub enum PaneRequest {
-    RunCommand(String),
 }
 
 /// A pane's document lifecycle, when it owns a file-backed document.
@@ -103,15 +97,6 @@ pub trait PaneInstance: 'static {
 
     fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App);
     fn open_path(&mut self, _path: &str, _host: &PaneHost<'_>, _cx: &mut App) {}
-    fn command(
-        &mut self,
-        _id: &str,
-        _host: &mut PaneHost<'_>,
-        _window: &mut gpui::Window,
-        _cx: &mut App,
-    ) -> bool {
-        false
-    }
     fn take_events(&mut self, _cx: &mut App) -> Vec<PaneEvent> {
         Vec::new()
     }
@@ -339,31 +324,6 @@ impl PaneRegistry {
             out.extend(pane.take_events(cx).into_iter().map(|event| (kind, event)));
         }
         out
-    }
-
-    pub fn command(
-        &mut self,
-        id: &str,
-        window: &mut gpui::Window,
-        cx: &mut App,
-    ) -> Option<PaneRequest> {
-        let mut requests = Vec::new();
-        let mut host = PaneHost {
-            vault: None,
-            graph_document: None,
-            requests: Some(&mut requests),
-        };
-        let mut keys: Vec<PaneKey> = self.entries.keys().copied().collect();
-        keys.sort_by_key(|key| key.order());
-        for key in keys {
-            let Some(pane) = self.entries.get_mut(&key) else {
-                continue;
-            };
-            if pane.command(id, &mut host, window, cx) {
-                break;
-            }
-        }
-        requests.into_iter().next()
     }
 
     pub fn document(&mut self, kind: PaneKind) -> Option<&mut dyn PaneDocument> {

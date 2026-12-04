@@ -71,20 +71,16 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if !self.active_group_state.mode.is_editing() {
-            let mode = self.editing_view();
+            let mode = self.default_mode();
             self.set_mode(mode, window, cx);
         }
         self.active_editor()
             .update(cx, |e, cx| e.open_find(query, replace, window, cx));
     }
 
-    /// The only Markdown tab mode.
-    pub fn editing_view(&self) -> PaneKind {
-        PaneKind::EDITOR
-    }
-
+    /// The mode a fresh tab or an opened note takes.
     pub fn default_mode(&self) -> PaneKind {
-        self.editing_view()
+        PaneKind::EDITOR
     }
 
     /// Opens a vault path by exact match or suffix (`--note`); `Name#Heading` or
