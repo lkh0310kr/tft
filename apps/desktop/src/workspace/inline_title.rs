@@ -207,7 +207,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(from) = self.active_group_state.current.clone() else {
+        let Some(from) = self.active_group_state.current().map(str::to_owned) else {
             return;
         };
         match self.renamed_path(&from, value.trim()) {

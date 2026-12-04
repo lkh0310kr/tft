@@ -55,7 +55,7 @@ impl Workspace {
         if self.active_editor().read(cx).name.as_ref() != path {
             return;
         }
-        if !self.active_group_state.mode.is_editing() {
+        if !self.active_group_state.mode().is_editing() {
             self.sync_folds(true, cx);
         }
         let Some(record) = self.active_editor().read(cx).fold_record() else {

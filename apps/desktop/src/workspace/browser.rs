@@ -421,7 +421,7 @@ impl super::Workspace {
 
     /// `browser:toggle`: leave the browser for the previous tab, or open one.
     pub fn toggle_browser(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
-        if self.active_group_state.mode == super::PaneKind::BROWSER {
+        if self.active_group_state.mode() == super::PaneKind::BROWSER {
             if let Some(index) = self
                 .active_group_state
                 .tabs
@@ -437,7 +437,7 @@ impl super::Workspace {
 
     /// `browser:close`: close the active browser tab.
     pub fn close_browser(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
-        if self.active_group_state.mode != super::PaneKind::BROWSER {
+        if self.active_group_state.mode() != super::PaneKind::BROWSER {
             return;
         }
         let index = self.active_group_state.active_tab;

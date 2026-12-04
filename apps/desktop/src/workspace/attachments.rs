@@ -217,8 +217,8 @@ impl Workspace {
     /// The note the attachment commands act on: a Markdown file in the
     /// active tab, shown in an editing mode.
     fn attachment_note(&self) -> Option<String> {
-        let note = self.active_group_state.current.clone()?;
-        (self.active_group_state.mode.is_editing()
+        let note = self.active_group_state.current().map(str::to_owned)?;
+        (self.active_group_state.mode().is_editing()
             && FileKind::from_path(&note) == FileKind::Markdown)
             .then_some(note)
     }
@@ -279,7 +279,7 @@ impl Workspace {
             return;
         };
         // The note the dialog was opened over, still in front.
-        if self.active_group_state.current.as_deref() != Some(note) {
+        if self.active_group_state.current() != Some(note) {
             return;
         }
         let (path, changes) = match state.import_attachment(note, source) {
@@ -405,7 +405,7 @@ impl Workspace {
         if self.overlay.modal == Modal::Downloads {
             self.close_modal(window, cx);
         }
-        if note.is_some() && note == self.active_group_state.current {
+        if note.is_some() && note.as_deref() == self.active_group_state.current() {
             window.focus(&self.active_editor().focus_handle(cx), cx);
         }
         cx.notify();
@@ -422,7 +422,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(note) = self.active_group_state.current.clone() else {
+        let Some(note) = self.active_group_state.current().map(str::to_owned) else {
             return;
         };
         if urls.is_empty() {
@@ -476,7 +476,7 @@ impl Workspace {
         let Some(state) = self.vault_session.state.clone() else {
             return;
         };
-        if self.active_group_state.current.as_deref() == Some(note) {
+        if self.active_group_state.current() == Some(note) {
             let (_, edits) = att::rewrite(self.active_editor().read(cx).text(), links);
             self.active_editor()
                 .update(cx, |e, cx| e.replace_ranges(edits, window, cx));
@@ -543,7 +543,7 @@ impl Workspace {
                     Some(path) => {
                         // The switcher's open: the active tab, as a
                         // link click would. The note already there stays.
-                        if ws.active_group_state.current.as_deref() != Some(path.as_str()) {
+                        if ws.active_group_state.current() != Some(path.as_str()) {
                             ws.open_file(path, None, cx);
                         }
                     }

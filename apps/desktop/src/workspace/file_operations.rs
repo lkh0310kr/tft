@@ -165,7 +165,7 @@ impl Workspace {
         match state.create_note(&path, "") {
             Ok(changes) => {
                 self.after_changes(changes, cx);
-                if self.active_group_state.current.is_some() {
+                if self.active_group_state.current().is_some() {
                     self.new_tab(cx);
                 }
                 self.open_file(path.clone(), None, cx);
@@ -192,7 +192,7 @@ impl Workspace {
         match state.create_note(&path, &document.to_json()) {
             Ok(changes) => {
                 self.after_changes(changes, cx);
-                if self.active_group_state.current.is_some() {
+                if self.active_group_state.current().is_some() {
                     self.new_tab(cx);
                 }
                 self.open_file(path.clone(), None, cx);
@@ -276,12 +276,10 @@ impl Workspace {
             return;
         }
         if canvas == self.active_canvas() {
-            if let Some(tab) = self
-                .active_group_state
-                .tabs
-                .get_mut(self.active_group_state.active_tab)
-            {
-                if self.active_group_state.current == path {
+            let active = self.active_group_state.active_tab;
+            let matches = self.active_group_state.current() == path.as_deref();
+            if let Some(tab) = self.active_group_state.tabs.get_mut(active) {
+                if matches {
                     tab.view_state = Some(view_state);
                 }
             }
@@ -307,7 +305,7 @@ impl Workspace {
         let Some(state) = self.vault_session.state.clone() else {
             return;
         };
-        let mut path = state.new_note_path(name, self.active_group_state.current.as_deref());
+        let mut path = state.new_note_path(name, self.active_group_state.current());
         // A dangling link naming a canvas makes it, empty, as the embed's "Click to
         // create" offers (the click itself was not observed).
         if FileKind::from_path(name) == FileKind::Canvas {
@@ -646,11 +644,10 @@ impl Workspace {
         let Some(state) = self.vault_session.state.clone() else {
             return;
         };
-        let was_current = self.active_group_state.current.as_deref() == Some(path)
+        let was_current = self.active_group_state.current() == Some(path)
             || self
                 .active_group_state
-                .current
-                .as_deref()
+                .current()
                 .is_some_and(|c| c.starts_with(&format!("{path}/")));
         if was_current {
             // Nothing may write the buffer back into a gone file, and no pane may keep describing it.
@@ -893,7 +890,7 @@ impl Workspace {
                 }
             }
         }
-        for entry in &mut self.active_group_state.history {
+        for entry in self.active_group_state.history_mut() {
             if let Some(new) = renamed.get(entry.path.as_str()) {
                 entry.path = new.to_string();
             }
@@ -933,9 +930,9 @@ impl Workspace {
                 document.rename_document(from, to, cx);
             }
         }
-        if let Some(current) = self.active_group_state.current.clone() {
+        if let Some(current) = self.active_group_state.current().map(str::to_owned) {
             if let Some(new) = renamed.get(current.as_str()) {
-                self.active_group_state.current = Some(new.to_string());
+                self.active_group_state.set_current(Some(new.to_string()));
             }
         }
         // Obsidian says nothing about the rename; it shows one Notice only when links
@@ -959,7 +956,7 @@ impl Workspace {
             )),
         };
         self.after_changes(outcome.changes, cx);
-        if let Some(current) = self.active_group_state.current.clone() {
+        if let Some(current) = self.active_group_state.current().map(str::to_owned) {
             self.files.update(cx, |e, cx| e.follow(&current, cx));
         }
         let notice = match (links, skipped) {
@@ -977,7 +974,7 @@ impl Workspace {
     /// Save then Cancel. Off an ATX heading line it opens nothing, as Obsidian's run on
     /// a setext heading did.
     pub(super) fn start_rename_heading(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = self.active_group_state.current.clone() else {
+        let Some(path) = self.active_group_state.current().map(str::to_owned) else {
             return;
         };
         let (heading, line) = {
@@ -1024,7 +1021,7 @@ impl Workspace {
         self.close_modal(window, cx);
         let own_text = {
             let e = self.active_editor().read(cx);
-            (e.name.as_ref() == path && self.active_group_state.current.as_deref() == Some(path))
+            (e.name.as_ref() == path && self.active_group_state.current() == Some(path))
                 .then(|| e.text().to_string())
         };
         let Some(own_text) = own_text else {
@@ -1073,10 +1070,10 @@ impl Workspace {
     /// reveals the File properties pane's aliases input. Reading view is not offered
     /// (see `can_run`).
     pub(super) fn add_alias(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.active_group_state.mode.is_editing() || !self.note_has_keys(window, cx) {
+        if !self.active_group_state.mode().is_editing() || !self.note_has_keys(window, cx) {
             return;
         }
-        let in_table = self.active_group_state.mode == PaneKind::EDITOR
+        let in_table = self.active_group_state.mode() == PaneKind::EDITOR
             && self.active_editor().read(cx).draws_properties_table();
         let _ = in_table;
         let changed = self
@@ -1091,7 +1088,7 @@ impl Workspace {
 
     /// Renames the open note (same folder and extension) right away; `--rename` for smoke tests.
     pub fn rename_current(&mut self, new_name: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(from) = self.active_group_state.current.clone() else {
+        let Some(from) = self.active_group_state.current().map(str::to_owned) else {
             return;
         };
         let folder = from.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
@@ -1107,7 +1104,7 @@ impl Workspace {
 
     /// Opens a file prompt for the open note (`--prompt`): `rename`, `move`, `delete` or `folder`.
     pub fn open_file_prompt(&mut self, kind: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(current) = self.active_group_state.current.clone() else {
+        let Some(current) = self.active_group_state.current().map(str::to_owned) else {
             return;
         };
         match kind {

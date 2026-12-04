@@ -37,7 +37,8 @@ impl Workspace {
         state: &Arc<VaultState>,
         cx: &mut Context<Self>,
     ) {
-        let previous = self.active_group_state.current.replace(path.to_string());
+        let previous = self.active_group_state.current().map(str::to_owned);
+        self.active_group_state.set_current(Some(path.to_string()));
         if let Some(prev) = previous.clone() {
             if prev != path {
                 self.save_folds(&prev, cx);
@@ -105,7 +106,8 @@ impl Workspace {
                 Ok(text) => {
                     // The reading model is built lazily -- on first use, a fold
                     // sync or a state dump -- not on every open.
-                    let build_ms = if self.active_group_state.mode.is_editing() && !debug_status() {
+                    let build_ms = if self.active_group_state.mode().is_editing() && !debug_status()
+                    {
                         let (path, text, state) = (path.to_string(), text.clone(), state.clone());
                         self.active_reading().update(cx, |r, cx| {
                             let build_options = state.build_options();
@@ -237,8 +239,9 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.report(format!("Could not read {path}: {err}"), cx);
-        self.active_group_state.current = previous.filter(|p| p.as_str() != path);
-        match self.active_group_state.current.clone() {
+        self.active_group_state
+            .set_current(previous.filter(|p| p.as_str() != path));
+        match self.active_group_state.current().map(str::to_owned) {
             Some(back) => {
                 self.files.update(cx, |e, cx| e.follow(&back, cx));
             }
@@ -304,7 +307,7 @@ impl Workspace {
         self.release_canvas(cx);
         self.release_pdf(cx);
         self.active_reading().update(cx, |r, cx| r.clear_note(cx));
-        self.active_group_state.current = None;
+        self.active_group_state.set_current(None);
         // Nothing is open, so no row is the open file's; otherwise the next `set_tree`
         // would paint a path the vault no longer has.
         self.files.update(cx, |e, cx| e.clear_active(cx));
@@ -313,11 +316,9 @@ impl Workspace {
     /// Drops every row that describes the open note; panes are not refreshed on the way
     /// out, so a gone note's outline, backlinks and outgoing links would stay clickable.
     pub(super) fn forget_history(&mut self, path: &str) {
-        self.active_group_state.history_ix = prune_history(
-            &mut self.active_group_state.history,
-            self.active_group_state.history_ix,
-            path,
-        );
+        let ix = self.active_group_state.history_ix();
+        let ix = prune_history(self.active_group_state.history_mut(), ix, path);
+        self.active_group_state.set_history_ix(ix);
         for tab in self.stashed_tabs_mut() {
             tab.history_ix = prune_history(&mut tab.history, tab.history_ix, path);
         }
@@ -403,7 +404,7 @@ impl Workspace {
         let Some(state) = self.vault_session.state.clone() else {
             return;
         };
-        let source = self.active_group_state.current.clone().unwrap_or_default();
+        let source = self.active_group_state.current().unwrap_or_default();
         // Resolve with the cache guard scoped to this block: a dangling link
         // creates its note in the `None` arm below, and `create_note` takes
         // the cache write lock. A guard held through the match deadlocks the
@@ -412,7 +413,7 @@ impl Workspace {
         // borrows the cache.
         let navigation = {
             let cache = state.cache();
-            tft_app::resolve_link_navigation(cache.resolver(), &target, &source)
+            tft_app::resolve_link_navigation(cache.resolver(), &target, source)
         };
         match navigation {
             tft_app::LinkNavigation::Internal(resolved) => {

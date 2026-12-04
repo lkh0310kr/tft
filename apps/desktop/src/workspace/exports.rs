@@ -68,7 +68,7 @@ impl Workspace {
     /// `workspace:export-pdf`: the modal, over the active note, with the
     /// last export's values.
     fn show_export_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = self.active_group_state.current.clone() else {
+        let Some(path) = self.active_group_state.current().map(str::to_owned) else {
             return;
         };
         let settings = self
@@ -111,7 +111,7 @@ impl Workspace {
     ) {
         let (Some(state), Some(path)) = (
             self.vault_session.state.clone(),
-            self.active_group_state.current.clone(),
+            self.active_group_state.current().map(str::to_owned),
         ) else {
             return;
         };

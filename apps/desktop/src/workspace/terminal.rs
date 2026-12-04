@@ -98,7 +98,7 @@ impl Workspace {
     /// is a tab, so hiding it selects another tab in the group without
     /// ending the shell; invoking it again opens a terminal tab.
     pub fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_group_state.mode == PaneKind::TERMINAL {
+        if self.active_group_state.mode() == PaneKind::TERMINAL {
             if let Some(ix) = self
                 .active_group_state
                 .tabs
@@ -114,7 +114,7 @@ impl Workspace {
 
     /// `terminal:close`: ends the active terminal's shell and closes its tab.
     pub fn close_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_group_state.mode != PaneKind::TERMINAL {
+        if self.active_group_state.mode() != PaneKind::TERMINAL {
             return;
         }
         self.close_tab(self.active_group_state.active_tab, cx);
@@ -123,7 +123,7 @@ impl Workspace {
 
     /// `terminal:rename`: asks for a name for the active terminal's tab.
     pub fn start_rename_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_group_state.mode != PaneKind::TERMINAL {
+        if self.active_group_state.mode() != PaneKind::TERMINAL {
             return;
         }
         let Some(tab) = self

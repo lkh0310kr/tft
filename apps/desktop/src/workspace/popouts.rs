@@ -440,8 +440,8 @@ impl Workspace {
         let Some(state) = self.vault_session.state.clone() else {
             return;
         };
-        let source = self.active_group_state.current.clone().unwrap_or_default();
-        let resolved = state.cache().resolve(&body, &source).map(str::to_string);
+        let source = self.active_group_state.current().unwrap_or_default();
+        let resolved = state.cache().resolve(&body, source).map(str::to_string);
         if self.new_window(window, cx).is_none() {
             return;
         }

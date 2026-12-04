@@ -7,7 +7,7 @@ impl Workspace {
     /// Opens the quick switcher pre-filled with `query`.
     pub fn open_switcher(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
         let mut recent: Vec<String> = Vec::new();
-        for entry in self.active_group_state.history.iter().rev() {
+        for entry in self.active_group_state.history().iter().rev() {
             if !recent.contains(&entry.path) {
                 recent.push(entry.path.clone());
             }

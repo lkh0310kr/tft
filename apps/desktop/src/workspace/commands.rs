@@ -490,7 +490,7 @@ impl Workspace {
             // caret. In the reading view Obsidian 1.15.0 neither offered it
             // nor opened anything, so a hotkey there is silent too.
             "editor:context-menu" => {
-                if self.active_group_state.mode.is_editing() && self.note_has_keys(window, cx) {
+                if self.active_group_state.mode().is_editing() && self.note_has_keys(window, cx) {
                     self.active_editor()
                         .update(cx, |e, cx| e.context_menu_at_caret(cx));
                 }
@@ -507,7 +507,7 @@ impl Workspace {
             }
             "editor:toggle-fold-properties" => {
                 if self.note_has_keys(window, cx) {
-                    if self.active_group_state.mode.is_editing() {
+                    if self.active_group_state.mode().is_editing() {
                         self.active_editor()
                             .update(cx, |e, cx| e.toggle_properties_fold(cx));
                     } else {
@@ -710,19 +710,21 @@ impl Workspace {
                 self.files.update(cx, |e, cx| e.focus_tree(window, cx));
                 cx.notify();
             }
-            "files:reveal-active-file" => match self.active_group_state.current.clone() {
-                Some(current) => self.reveal_in_navigation(&current, window, cx),
-                None => {
-                    self.leave_search_field(window, cx);
-                    self.sidebar.set_visible(true);
-                    self.files.update(cx, |e, cx| e.focus_tree(window, cx));
-                    cx.notify();
+            "files:reveal-active-file" => {
+                match self.active_group_state.current().map(str::to_owned) {
+                    Some(current) => self.reveal_in_navigation(&current, window, cx),
+                    None => {
+                        self.leave_search_field(window, cx);
+                        self.sidebar.set_visible(true);
+                        self.files.update(cx, |e, cx| e.focus_tree(window, cx));
+                        cx.notify();
+                    }
                 }
-            },
+            }
             "files:new-file" => {
                 // Obsidian's "Create new note" goes to a new tab unless the
                 // active one is empty.
-                if self.active_group_state.current.is_some() {
+                if self.active_group_state.current().is_some() {
                     self.new_tab(cx);
                 }
                 // New notes go to the vault folder.
@@ -730,17 +732,17 @@ impl Workspace {
             }
             "files:new-folder" => self.start_new_folder("", window, cx),
             "files:move-file" => {
-                if let Some(current) = self.active_group_state.current.clone() {
+                if let Some(current) = self.active_group_state.current().map(str::to_owned) {
                     self.start_move(&current, window, cx);
                 }
             }
             "files:duplicate-file" => {
-                if let Some(current) = self.active_group_state.current.clone() {
+                if let Some(current) = self.active_group_state.current().map(str::to_owned) {
                     self.duplicate(&current, cx);
                 }
             }
             "workspace:edit-file-title" => {
-                if let Some(current) = self.active_group_state.current.clone() {
+                if let Some(current) = self.active_group_state.current().map(str::to_owned) {
                     self.start_rename(&current, window, cx);
                 }
             }
@@ -801,7 +803,7 @@ impl Workspace {
                 }
             }
             "app:delete-file" => {
-                if let Some(current) = self.active_group_state.current.clone() {
+                if let Some(current) = self.active_group_state.current().map(str::to_owned) {
                     self.start_delete(&current, window, cx);
                 }
             }
@@ -809,7 +811,7 @@ impl Workspace {
             // Open in default app, Show in system explorer. The menu is silent, but each
             // command reports what it copied.
             "workspace:copy-path" => {
-                if let Some(current) = self.active_group_state.current.clone() {
+                if let Some(current) = self.active_group_state.current().map(str::to_owned) {
                     self.copy_path(&current, cx);
                     self.report("Copied to your clipboard", cx);
                 }
@@ -817,7 +819,7 @@ impl Workspace {
             "workspace:copy-full-path" => {
                 if let (Some(state), Some(current)) = (
                     self.vault_session.state.clone(),
-                    self.active_group_state.current.clone(),
+                    self.active_group_state.current().map(str::to_owned),
                 ) {
                     let text = full_path_text(state.vault().absolute(&current));
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
@@ -839,12 +841,12 @@ impl Workspace {
                 }
             }
             "open-with-default-app:open" => {
-                if let Some(current) = self.active_group_state.current.clone() {
+                if let Some(current) = self.active_group_state.current().map(str::to_owned) {
                     self.open_in_default_app(&current, cx);
                 }
             }
             "open-with-default-app:show" => {
-                if let Some(current) = self.active_group_state.current.clone() {
+                if let Some(current) = self.active_group_state.current().map(str::to_owned) {
                     self.show_in_system_explorer(&current, cx);
                 }
             }
@@ -910,12 +912,12 @@ impl Workspace {
         // Obsidian's table commands are check callbacks: hidden outside Live Preview
         // and when the command has nothing to do.
         if let Some(cmd) = TableCommand::from_id(id) {
-            return self.active_group_state.mode.is_editing()
+            return self.active_group_state.mode().is_editing()
                 && self.active_editor().read(cx).table_command_applies(cmd);
         }
         // The active file's commands are check callbacks: offered only with a note or image open.
         if ACTIVE_FILE_ONLY.contains(&id) {
-            return self.active_group_state.current.is_some();
+            return self.active_group_state.current().is_some();
         }
         // "Show trash" only where there is a trash of the vault's own.
         if id == "workspace:show-trash" {
@@ -933,7 +935,7 @@ impl Workspace {
         // heading while editing; "Add alias" is left out of reading view, whose block is
         // read-only in TFT.
         if id == "editor:rename-heading" {
-            return self.active_group_state.mode.is_editing()
+            return self.active_group_state.mode().is_editing()
                 && self.note_has_keys(window, cx)
                 && self.active_editor().read(cx).heading_to_rename().is_some();
         }
@@ -944,14 +946,14 @@ impl Workspace {
             return can;
         }
         if EDITOR_ONLY.contains(&id) {
-            return self.active_group_state.mode.is_editing() && self.note_has_keys(window, cx);
+            return self.active_group_state.mode().is_editing() && self.note_has_keys(window, cx);
         }
         true
     }
 
     /// Whether any tab of any group, popouts included, is a Markdown leaf.
     fn has_markdown_leaf(&self) -> bool {
-        let live = std::iter::once(self.active_group_state.current.as_deref());
+        let live = std::iter::once(self.active_group_state.current());
         let mine = self
             .active_group_state
             .tabs
@@ -988,7 +990,7 @@ impl Workspace {
         if !self.note_has_keys(window, cx) {
             return false;
         }
-        if self.active_group_state.mode.is_editing() {
+        if self.active_group_state.mode().is_editing() {
             return true;
         }
         let name = self.command_name(id, cx);
@@ -1009,8 +1011,7 @@ impl Workspace {
     /// Whether the open file is a Markdown note.
     pub(super) fn active_note_is_markdown(&self) -> bool {
         self.active_group_state
-            .current
-            .as_deref()
+            .current()
             .is_some_and(|path| FileKind::from_path(path) == FileKind::Markdown)
     }
 

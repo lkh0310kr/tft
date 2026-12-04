@@ -77,14 +77,11 @@ impl GroupRegistryState {
     }
 }
 
-/// Live state for the active group. `groups[active_group].state` is its stashed
-/// model snapshot; this value remains authoritative while that group is active.
+/// Live state for the active group. The active [`Tab`] is the single truth
+/// for its path, mode and history; only view entities and the detached buffer
+/// live beside it.
 pub(super) struct ActiveGroupState {
-    pub(super) mode: PaneKind,
-    pub(super) current: Option<String>,
     pub(super) detached: Option<SharedString>,
-    pub(super) history: Vec<HistoryEntry>,
-    pub(super) history_ix: usize,
     pub(super) tabs: Vec<Tab>,
     pub(super) active_tab: usize,
 }
@@ -92,75 +89,93 @@ pub(super) struct ActiveGroupState {
 impl ActiveGroupState {
     pub(super) fn new(mode: PaneKind) -> Self {
         Self {
-            mode,
-            current: None,
             detached: None,
-            history: Vec::new(),
-            history_ix: 0,
             tabs: vec![Tab::empty(mode)],
             active_tab: 0,
         }
     }
 
-    pub(super) fn stash_active_tab(&mut self) {
-        let slot = self.tabs.get(self.active_tab);
-        let leaf = slot.and_then(|t| t.leaf.clone());
-        // The view state belongs to the canvas; a tab that moved on to another file leaves it behind.
-        let view_state = slot
-            .filter(|t| t.path == self.current)
-            .and_then(|t| t.view_state.clone());
-        let pinned = slot.is_some_and(|t| t.pinned);
-        let id = slot.map_or_else(tft_app::workspace::next_tab_id, |t| t.id);
-        let tab = Tab {
-            id,
-            node: None,
-            path: self.current.clone(),
-            mode: self.mode,
-            history: self.history.clone(),
-            history_ix: self.history_ix,
-            leaf,
-            view_state,
-            pinned,
-        };
-        match self.tabs.get_mut(self.active_tab) {
-            Some(slot) => *slot = tab,
-            None => {
-                self.tabs.push(tab);
-                self.active_tab = self.tabs.len() - 1;
-            }
+    fn active(&self) -> Option<&Tab> {
+        self.tabs.get(self.active_tab)
+    }
+
+    fn active_mut(&mut self) -> Option<&mut Tab> {
+        self.tabs.get_mut(self.active_tab)
+    }
+
+    pub(super) fn mode(&self) -> PaneKind {
+        self.active()
+            .map(|tab| tab.mode)
+            .unwrap_or(PaneKind::EDITOR)
+    }
+
+    pub(super) fn set_mode(&mut self, mode: PaneKind) {
+        if let Some(tab) = self.active_mut() {
+            tab.mode = mode;
         }
     }
 
-    /// Every tab as it stands, the active one from the live fields.
-    pub(super) fn tab_snapshots(&self) -> Vec<Tab> {
-        let mut tabs = self.tabs.clone();
-        if let Some(slot) = tabs.get_mut(self.active_tab) {
-            slot.path = self.current.clone();
-            slot.mode = self.mode;
-            slot.history = self.history.clone();
-            slot.history_ix = self.history_ix;
-        }
-        tabs
+    pub(super) fn current(&self) -> Option<&str> {
+        self.active().and_then(|tab| tab.path.as_deref())
     }
+
+    pub(super) fn set_current(&mut self, path: Option<String>) {
+        if let Some(tab) = self.active_mut() {
+            tab.path = path;
+        }
+    }
+
+    pub(super) fn history(&self) -> &[HistoryEntry] {
+        self.active()
+            .map(|tab| tab.history.as_slice())
+            .unwrap_or(&[])
+    }
+
+    pub(super) fn history_mut(&mut self) -> &mut Vec<HistoryEntry> {
+        self.active_mut()
+            .map(|tab| &mut tab.history)
+            .expect("an active group always has a tab")
+    }
+
+    pub(super) fn history_ix(&self) -> usize {
+        self.active().map_or(0, |tab| tab.history_ix)
+    }
+
+    pub(super) fn set_history_ix(&mut self, ix: usize) {
+        if let Some(tab) = self.active_mut() {
+            tab.history_ix = ix;
+        }
+    }
+
+    pub(super) fn push_history(&mut self, entry: HistoryEntry) {
+        let tab = self.active_mut().expect("an active group always has a tab");
+        tft_app::push_history_entry(&mut tab.history, &mut tab.history_ix, entry);
+    }
+
+    /// Every tab as it stands.
+    pub(super) fn tab_snapshots(&self) -> Vec<Tab> {
+        self.tabs.clone()
+    }
+
     pub(super) fn copy_of_active_tab(&self) -> Tab {
+        let Some(tab) = self.active() else {
+            return Tab::empty(self.mode());
+        };
         Tab {
             id: tft_app::workspace::next_tab_id(),
             node: None,
-            path: self.current.clone(),
-            mode: self.mode,
-            history: self.history.clone(),
-            history_ix: self.history_ix,
+            path: tab.path.clone(),
+            mode: tab.mode,
+            history: tab.history.clone(),
+            history_ix: tab.history_ix,
             leaf: None,
-            view_state: self
-                .tabs
-                .get(self.active_tab)
-                .and_then(|t| t.view_state.clone()),
+            view_state: tab.view_state.clone(),
             pinned: false,
         }
     }
 
     pub(super) fn active_tab_pinned(&self) -> bool {
-        self.tabs.get(self.active_tab).is_some_and(|tab| tab.pinned)
+        self.active().is_some_and(|tab| tab.pinned)
     }
 }
 
@@ -231,12 +246,12 @@ impl Workspace {
 
     /// The view mode of the active group.
     pub fn mode(&self) -> PaneKind {
-        self.active_group_state.mode
+        self.active_group_state.mode()
     }
 
     /// The active group's current vault-relative document path, if any.
     pub fn current(&self) -> Option<&str> {
-        self.active_group_state.current.as_deref()
+        self.active_group_state.current()
     }
 
     /// Puts `tabs[active_tab]` on screen: its note in its mode, or the empty state.
@@ -250,9 +265,6 @@ impl Workspace {
         else {
             return;
         };
-        self.active_group_state.history = tab.history;
-        self.active_group_state.history_ix = tab.history_ix;
-        self.active_group_state.mode = tab.mode;
         if tab.mode == PaneKind::TERMINAL {
             self.ensure_terminal_for_active(cx);
         }
@@ -261,11 +273,11 @@ impl Workspace {
         self.ensure_browser_for_active(cx);
         match (tab.path, self.vault_session.state.clone()) {
             (Some(path), Some(state)) => {
-                self.active_group_state.current = None;
+                self.active_group_state.set_current(None);
                 self.show_file(&path, &state, cx);
             }
             (None, Some(state)) => self.show_empty(&state, cx),
-            (path, None) => self.active_group_state.current = path,
+            (path, None) => self.active_group_state.set_current(path),
         }
         if let Some(tab) = self
             .active_group_state
@@ -287,7 +299,7 @@ impl Workspace {
         self.release_canvas(cx);
         self.release_pdf(cx);
         self.active_reading().update(cx, |r, cx| r.clear_note(cx));
-        self.active_group_state.current = None;
+        self.active_group_state.set_current(None);
         self.files.update(cx, |e, cx| e.clear_active(cx));
         self.feedback.clear_status_text();
     }
@@ -407,10 +419,9 @@ impl Workspace {
     }
 
     pub(super) fn stash_active_tab(&mut self, cx: &mut Context<Self>) {
-        if self.active_group_state.mode.is_editing() {
+        if self.active_group_state.mode().is_editing() {
             let name = self.active_editor().read(cx).name.to_string();
-            if self.active_group_state.current.as_deref() == Some(name.as_str()) && !name.is_empty()
-            {
+            if self.active_group_state.current() == Some(name.as_str()) && !name.is_empty() {
                 let state = self.active_editor().read(cx).view_state();
                 if let Some(tab) = self
                     .active_group_state
@@ -427,14 +438,13 @@ impl Workspace {
                 }
             }
         }
-        self.active_group_state.stash_active_tab();
     }
 
     fn restore_editor_state(&mut self, cx: &mut Context<Self>) {
-        if !self.active_group_state.mode.is_editing() {
+        if !self.active_group_state.mode().is_editing() {
             return;
         }
-        let current = self.active_group_state.current.as_deref();
+        let current = self.active_group_state.current();
         let editor = self.active_editor().read(cx);
         if editor.name.is_empty() || Some(editor.name.as_ref()) != current {
             return;
@@ -658,14 +668,14 @@ impl Workspace {
             .get(self.active_group_state.active_tab)
             .cloned()
             .unwrap_or_else(|| Tab::empty(self.default_mode()));
-        self.active_group_state.current = tab.path;
-        self.active_group_state.mode = tab.mode;
-        self.active_group_state.history = tab.history;
-        self.active_group_state.history_ix = tab.history_ix;
+        if self.active_group_state.tabs.is_empty() {
+            self.active_group_state.tabs.push(tab.clone());
+            self.active_group_state.active_tab = 0;
+        }
         self.group_registry.activate(id);
         self.document_save.cancel();
         match (
-            self.active_group_state.current.clone(),
+            self.active_group_state.current().map(str::to_owned),
             self.vault_session.state.clone(),
         ) {
             (Some(path), Some(state)) => {
@@ -771,7 +781,7 @@ impl Workspace {
         self.load_group(ix, cx);
         // The new group's views are empty: put the note in them.
         if let (Some(path), Some(state)) = (
-            self.active_group_state.current.clone(),
+            self.active_group_state.current().map(str::to_owned),
             self.vault_session.state.clone(),
         ) {
             self.show_file(&path, &state, cx);

@@ -5,9 +5,7 @@ use crate::editor::Editor;
 use crate::reading::{self, TaskMarker};
 use gpui::{Context, Entity, Task, Window};
 use std::time::Duration;
-use tft_app::{
-    history_step, push_history_entry, update_history_entry_state, HistoryDirection, HistoryEntry,
-};
+use tft_app::{history_step, update_history_entry_state, HistoryDirection, HistoryEntry};
 use tft_markdown::Subpath;
 use tft_vault::WriteStatus;
 
@@ -33,30 +31,30 @@ impl Workspace {
         // A terminal is a pane, not a note: Reading, Graph and the editor
         // toggles do not replace it under the shell. The tab's close is the
         // way out; `terminal:open` is the way back in.
-        if self.active_group_state.mode == PaneKind::TERMINAL && mode != PaneKind::TERMINAL {
+        if self.active_group_state.mode() == PaneKind::TERMINAL && mode != PaneKind::TERMINAL {
             return;
         }
         self.reset_preview(cx);
         // The history entry tracks the current state, so navigating away and back restores the mode.
         self.record_history_state(cx);
-        if !mode.is_editing() && self.active_group_state.mode.is_editing() {
+        if !mode.is_editing() && self.active_group_state.mode().is_editing() {
             // Reading shows what the editor has: save and rebuild now rather than waiting
             // for the autosave.
             if self.active_editor().read(cx).is_dirty() {
                 self.flush_save(cx);
                 if let (Some(state), Some(current)) = (
                     self.vault_session.state.clone(),
-                    self.active_group_state.current.clone(),
+                    self.active_group_state.current().map(str::to_owned),
                 ) {
                     self.show_file(&current, &state, cx);
                 }
             }
         }
         // The fold is shared: editor and reading view collapse the same sections.
-        if mode.is_editing() != self.active_group_state.mode.is_editing() {
+        if mode.is_editing() != self.active_group_state.mode().is_editing() {
             self.sync_folds(mode.is_editing(), cx);
         }
-        self.active_group_state.mode = mode;
+        self.active_group_state.set_mode(mode);
         self.focus_main(window, cx);
         cx.notify();
     }
@@ -70,7 +68,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.active_group_state.mode.is_editing() {
+        if !self.active_group_state.mode().is_editing() {
             let mode = self.default_mode();
             self.set_mode(mode, window, cx);
         }
@@ -133,13 +131,13 @@ impl Workspace {
     ) {
         self.reset_preview(cx);
         let Some(state) = self.vault_session.state.clone() else {
-            self.active_group_state.current = Some(path);
+            self.active_group_state.set_current(Some(path));
             return;
         };
         if tft_app::workspace::linked_note_opens_new_tab(
-            self.active_group_state.mode,
+            self.active_group_state.mode(),
             self.active_group_state.active_tab_pinned(),
-            self.active_group_state.current.as_deref(),
+            self.active_group_state.current(),
             &path,
             false,
         ) {
@@ -151,22 +149,19 @@ impl Workspace {
         // restored from an old layout with no file behaves the same way.
         if self
             .active_group_state
-            .mode
+            .mode()
             .traits()
             .reuses_tab_for_document
         {
-            self.active_group_state.mode = self.default_mode();
+            self.active_group_state.set_mode(self.default_mode());
         }
-        if self.active_group_state.current.as_deref() != Some(path.as_str()) {
+        if self.active_group_state.current() != Some(path.as_str()) {
             self.flush_save(cx);
             // The entry being left keeps the state it is being left in, so
             // coming back to it comes back to where the reader was.
             self.record_history_state(cx);
-            push_history_entry(
-                &mut self.active_group_state.history,
-                &mut self.active_group_state.history_ix,
-                HistoryEntry::new(path.clone(), self.active_group_state.mode),
-            );
+            let entry = HistoryEntry::new(path.clone(), self.active_group_state.mode());
+            self.active_group_state.push_history(entry);
             self.layout_persistence.record_open_file(&path);
         }
         self.show_file(&path, &state, cx);
@@ -176,7 +171,7 @@ impl Workspace {
         // without this the click that opened it leaves focus on the
         // workspace root, where typing and the arrow keys reach nothing.
         self.request_focus_main(cx);
-        if self.active_group_state.current.as_deref() != Some(path.as_str()) {
+        if self.active_group_state.current() != Some(path.as_str()) {
             // It did not open, so it is not somewhere to go back to either.
             self.forget_history(&path);
             return;
@@ -191,11 +186,11 @@ impl Workspace {
     pub(super) fn go_back(&mut self, _: &GoBack, _: &mut Window, cx: &mut Context<Self>) {
         self.record_history_state(cx);
         if let Some(history_ix) = history_step(
-            self.active_group_state.history_ix,
-            self.active_group_state.history.len(),
+            self.active_group_state.history_ix(),
+            self.active_group_state.history().len(),
             HistoryDirection::Back,
         ) {
-            self.active_group_state.history_ix = history_ix;
+            self.active_group_state.set_history_ix(history_ix);
             self.navigate_history(cx);
         }
     }
@@ -203,11 +198,11 @@ impl Workspace {
     pub(super) fn go_forward(&mut self, _: &GoForward, _: &mut Window, cx: &mut Context<Self>) {
         self.record_history_state(cx);
         if let Some(history_ix) = history_step(
-            self.active_group_state.history_ix,
-            self.active_group_state.history.len(),
+            self.active_group_state.history_ix(),
+            self.active_group_state.history().len(),
             HistoryDirection::Forward,
         ) {
-            self.active_group_state.history_ix = history_ix;
+            self.active_group_state.set_history_ix(history_ix);
             self.navigate_history(cx);
         }
     }
@@ -216,15 +211,15 @@ impl Workspace {
         let (Some(state), Some(entry)) = (
             self.vault_session.state.clone(),
             self.active_group_state
-                .history
-                .get(self.active_group_state.history_ix.wrapping_sub(1))
+                .history()
+                .get(self.active_group_state.history_ix().wrapping_sub(1))
                 .cloned(),
         ) else {
             return;
         };
         self.flush_save(cx);
         // Obsidian's history carries the view state, so back/forward restore the note's mode too.
-        self.active_group_state.mode = entry.mode;
+        self.active_group_state.set_mode(entry.mode);
         self.show_file(&entry.path, &state, cx);
         if entry.offset > 0 {
             self.reveal_offset(entry.offset, cx);
@@ -235,16 +230,17 @@ impl Workspace {
     /// Writes the view state into the entry the history stands on: the
     /// caret or selection while editing.
     pub(super) fn record_history_state(&mut self, cx: &mut Context<Self>) {
-        let Some(current) = self.active_group_state.current.clone() else {
+        let Some(current) = self.active_group_state.current().map(str::to_owned) else {
             return;
         };
         let (mode, offset) = (
-            self.active_group_state.mode,
+            self.active_group_state.mode(),
             self.active_editor().read(cx).selection().start,
         );
+        let ix = self.active_group_state.history_ix();
         update_history_entry_state(
-            &mut self.active_group_state.history,
-            self.active_group_state.history_ix,
+            self.active_group_state.history_mut(),
+            ix,
             &current,
             mode,
             offset,
@@ -259,7 +255,7 @@ impl Workspace {
         };
         // A click that outlived its note must write nothing; the marker's line and
         // column belong to that note's bytes.
-        if self.active_group_state.current.as_deref() != Some(path)
+        if self.active_group_state.current() != Some(path)
             || self.active_editor().read(cx).name.as_ref() != path
         {
             return;
@@ -286,7 +282,7 @@ impl Workspace {
         };
         // A click that outlived its note must write nothing; the key and index belong
         // to that note's block.
-        if self.active_group_state.current.as_deref() != Some(path)
+        if self.active_group_state.current() != Some(path)
             || self.active_editor().read(cx).name.as_ref() != path
         {
             return;
@@ -345,7 +341,7 @@ impl Workspace {
         };
         // Only the open note is written back; a buffer that is not a vault file
         // (the synthetic stress note) never touches disk.
-        if !dirty || self.active_group_state.current.as_deref() != Some(name.as_str()) {
+        if !dirty || self.active_group_state.current() != Some(name.as_str()) {
             return;
         }
         let editor = self.active_editor().clone();

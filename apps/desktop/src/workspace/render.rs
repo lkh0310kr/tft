@@ -60,7 +60,7 @@ impl Workspace {
         ) {
             return Vec::new();
         }
-        let caret = if self.active_group_state.mode.is_editing() {
+        let caret = if self.active_group_state.mode().is_editing() {
             let editor = self.active_editor().read(cx);
             let cursor = editor.cursor();
             let cursors = match editor.cursor_count() {
@@ -85,7 +85,7 @@ impl Workspace {
         } else {
             String::new()
         };
-        Self::status_items(self.active_group_state.current.as_deref(), &caret)
+        Self::status_items(self.active_group_state.current(), &caret)
     }
 
     /// The same items as one string, for the socket's state dump: the
@@ -131,12 +131,12 @@ impl Workspace {
     }
 
     pub(super) fn main_view(&self, cx: &App) -> PaneKind {
-        let current = self.active_group_state.current.as_deref();
+        let current = self.active_group_state.current();
         let has_buffer = !self.active_editor().read(cx).name.is_empty();
         let canvas = current.is_some() && self.active_canvas().read(cx).path() == current;
         let pdf = current.is_some() && self.active_pdf().read(cx).path() == current;
         Self::main_view_for(
-            self.active_group_state.mode,
+            self.active_group_state.mode(),
             current,
             has_buffer,
             canvas,
@@ -186,10 +186,10 @@ impl Workspace {
                 active: true,
                 tabs: self.active_group_state.tab_snapshots(),
                 active_tab: self.active_group_state.active_tab,
-                current: self.active_group_state.current.clone(),
-                mode: self.active_group_state.mode,
-                history_len: self.active_group_state.history.len(),
-                history_ix: self.active_group_state.history_ix,
+                current: self.active_group_state.current().map(str::to_owned),
+                mode: self.active_group_state.mode(),
+                history_len: self.active_group_state.history().len(),
+                history_ix: self.active_group_state.history_ix(),
                 detached: self.active_group_state.detached.clone(),
                 editor: self.active_editor().clone(),
                 canvas: self.active_canvas().clone(),
@@ -425,7 +425,7 @@ impl Workspace {
     fn group_current(&self, id: u64) -> Option<&str> {
         let ix = self.group_ix(id)?;
         if ix == self.active_group {
-            return self.active_group_state.current.as_deref();
+            return self.active_group_state.current();
         }
         let group = &self.groups[ix];
         group

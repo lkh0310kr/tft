@@ -311,7 +311,7 @@ impl Workspace {
         // desktop is dark, and `set_system_dark`, run before the vault was
         // read, had no vault to rebuild it from.
         self.reload_theme(cx);
-        if let Some(current) = self.active_group_state.current.clone() {
+        if let Some(current) = self.active_group_state.current().map(str::to_owned) {
             self.open_file(current, None, cx);
         } else {
             self.restore_layout(&state, window, cx);
@@ -376,7 +376,7 @@ impl Workspace {
             return;
         }
         self.refresh_vault_views(cx);
-        if let Some(current) = self.active_group_state.current.clone() {
+        if let Some(current) = self.active_group_state.current().map(str::to_owned) {
             // A dirty buffer is not the file: rebuilding would read the disk
             // over it (or report an external change that did not happen).
             // Its links catch up on the next save and watcher pass.
@@ -658,7 +658,7 @@ impl Workspace {
                 }
             }
         }
-        if let Some(current) = self.active_group_state.current.clone() {
+        if let Some(current) = self.active_group_state.current().map(str::to_owned) {
             let removed = changes
                 .files
                 .iter()
