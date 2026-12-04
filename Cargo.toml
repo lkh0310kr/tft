@@ -26,7 +26,6 @@ members = [
     "crates/math",
     "crates/highlight",
     "crates/mermaid",
-    "crates/audio",
     "crates/paste",
     "crates/bench",
     "plugins/terminal",
@@ -37,6 +36,7 @@ members = [
     "plugins/radial-tree",
     "plugins/pdf",
     "plugins/media",
+    "plugins/media/audio",
     "plugins/media/media-view",
     "plugins/pdf/pdf-view",
 ]
@@ -83,7 +83,7 @@ browser-cef = { path = "plugins/browser/browser-cef" }
 math = { path = "crates/math" }
 highlight = { path = "crates/highlight" }
 mermaid = { path = "crates/mermaid" }
-audio = { path = "crates/audio" }
+audio = { path = "plugins/media/audio" }
 paste = { path = "crates/paste" }
 
 anyhow = "1"

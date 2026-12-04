@@ -12,8 +12,10 @@ apps/desktop/control Desktop control socket wire protocol/client (gpui-free)
 apps/web            GPUI WebAssembly 앱
 assets              아이콘과 폰트
 crates/app          공유 application state/use case 및 WASM 호환 서비스
-crates/audio        미디어 재생: 오디오 디코딩/재생, 비디오 헤더
 crates/bench        합성 Vault 생성기, metadata 색인 시간 측정
+plugins/media                Media plugin: 이미지/오디오/비디오 preview pane
+plugins/media/media-view     오디오 플레이어와 비디오 카드 (GPUI, host theme 비종속)
+plugins/media/audio          오디오 디코딩/재생, 비디오 헤더 (symphonia, cpal)
 plugins/browser/browser      Browser pane 상태와 주소창 입력 (엔진 비종속)
 plugins/browser/browser-cef  TFT CEF host 프로세스용 GPUI client
 crates/cache        CachedMetadata와 vault-wide link index/resolver
