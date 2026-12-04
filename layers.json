@@ -1,0 +1,98 @@
+{
+  "layers": {
+    "core": [
+      "domain",
+      "formats",
+      "vault",
+      "cache",
+      "markdown",
+      "text",
+      "math",
+      "highlight",
+      "mermaid",
+      "commands",
+      "paste",
+      "control",
+      "cli"
+    ],
+    "engines": [
+      "search",
+      "canvas",
+      "graph",
+      "pdf",
+      "audio",
+      "browser",
+      "radial-tree-explorer",
+      "export",
+      "suggest"
+    ],
+    "shared-ui": [
+      "app",
+      "drive-web"
+    ],
+    "plugin-api": [
+      "plugin-api"
+    ],
+    "plugins": [
+      "terminal",
+      "browser-cef",
+      "cef-host"
+    ],
+    "host": [
+      "desktop"
+    ],
+    "apps": [
+      "web"
+    ],
+    "tools": [
+      "bench"
+    ]
+  },
+  "allowed": {
+    "core": [
+      "core"
+    ],
+    "engines": [
+      "core",
+      "engines"
+    ],
+    "shared-ui": [
+      "core",
+      "engines",
+      "shared-ui"
+    ],
+    "plugin-api": [
+      "core",
+      "engines",
+      "shared-ui",
+      "plugin-api"
+    ],
+    "plugins": [
+      "core",
+      "engines",
+      "shared-ui",
+      "plugin-api"
+    ],
+    "host": [
+      "core",
+      "engines",
+      "shared-ui",
+      "plugin-api",
+      "plugins",
+      "host"
+    ],
+    "apps": [
+      "core",
+      "engines",
+      "shared-ui",
+      "plugin-api",
+      "plugins",
+      "host",
+      "apps"
+    ],
+    "tools": [
+      "core",
+      "engines"
+    ]
+  }
+}
