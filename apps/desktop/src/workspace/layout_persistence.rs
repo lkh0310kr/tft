@@ -2,7 +2,7 @@
 
 use super::{
     default_dock_json, floating_json, leaf_json, read_floating, read_main, split_node_json,
-    tabs_node_json, window_node_json, LayoutSpec, SplitDirection, VaultState, ViewMode, WindowNode,
+    tabs_node_json, window_node_json, LayoutSpec, PaneKind, SplitDirection, VaultState, WindowNode,
     Workspace,
 };
 use crate::theme::SIDEBAR_WIDTH;
@@ -203,7 +203,7 @@ impl Workspace {
                     .tabs
                     .first()
                     .map(|(_, t)| t.mode)
-                    .unwrap_or(ViewMode::default_editing());
+                    .unwrap_or(PaneKind::EDITOR);
                 let id = self.new_group(mode, window, cx);
                 let ix = self.group_ix(id).expect("the group was just made");
                 for (tab_ix, (leaf, _)) in group.tabs.iter().enumerate() {

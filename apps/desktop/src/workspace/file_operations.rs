@@ -1,7 +1,7 @@
 //! Desktop file operations and their prompt/UI coordination against the local VaultState.
 
 use super::vault_state::RenameOutcome;
-use super::{basename, plural, VaultState, ViewMode, Workspace};
+use super::{basename, plural, PaneKind, VaultState, Workspace};
 use crate::canvas::CanvasView;
 use crate::files;
 use crate::prompt::Prompt;
@@ -271,7 +271,7 @@ impl Workspace {
             return;
         };
         let (path, result) = {
-            let Some(document) = self.panes.document(crate::pane::PaneKind::GRAPH) else {
+            let Some(document) = self.panes.document(PaneKind::GRAPH) else {
                 return;
             };
             let Some(path) = document.path(cx) else {
@@ -973,7 +973,7 @@ impl Workspace {
                 }
             });
         }
-        if let Some(document) = self.panes.document(crate::pane::PaneKind::GRAPH) {
+        if let Some(document) = self.panes.document(PaneKind::GRAPH) {
             for (from, to) in &renamed {
                 document.rename_document(from, to, cx);
             }
@@ -1121,7 +1121,7 @@ impl Workspace {
         if !self.active_group_state.mode.is_editing() || !self.note_has_keys(window, cx) {
             return;
         }
-        let in_table = self.active_group_state.mode == ViewMode::Editing
+        let in_table = self.active_group_state.mode == PaneKind::EDITOR
             && self.active_editor().read(cx).draws_properties_table();
         let _ = in_table;
         let changed = self

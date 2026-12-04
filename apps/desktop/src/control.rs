@@ -3,7 +3,7 @@
 //! answers only its small method set. Every request has a deadline.
 
 use crate::popout::PopoutWindow;
-use crate::workspace::{context_names, ViewMode, Workspace};
+use crate::workspace::{context_names, PaneKind, Workspace};
 use gpui::{
     point, prelude::*, px, size, AnyWindowHandle, App, AsyncApp, Keystroke, Modifiers, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta,
@@ -427,7 +427,7 @@ fn handle(
         }
         "set_mode" => {
             let name = request.str_param("mode")?;
-            let mode = ViewMode::parse(name).ok_or_else(|| format!("unknown mode: {name}"))?;
+            let mode = PaneKind::parse(name).ok_or_else(|| format!("unknown mode: {name}"))?;
             ctl.workspace(|ws, window, cx| {
                 ws.set_mode(mode, window, cx);
                 Ok(json!({"mode": mode.as_str()}))

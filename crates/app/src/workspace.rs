@@ -29,6 +29,8 @@ pub enum PaneScope {
 impl PaneKind {
     pub const EDITOR: PaneKind = PaneKind("editor");
     pub const PREVIEW: PaneKind = PaneKind("preview");
+    pub const CANVAS: PaneKind = PaneKind("canvas");
+    pub const PDF: PaneKind = PaneKind("pdf");
     pub const GRAPH: PaneKind = PaneKind("graph");
     pub const SEARCH: PaneKind = PaneKind("search");
     pub const TERMINAL: PaneKind = PaneKind("terminal");
@@ -38,10 +40,28 @@ impl PaneKind {
         self.0
     }
 
+    pub const fn default_editing() -> Self {
+        Self::EDITOR
+    }
+
+    pub fn markdown_document_mode(mode: Option<Self>) -> Self {
+        match mode {
+            Some(Self::EDITOR) => Self::EDITOR,
+            _ => Self::EDITOR,
+        }
+    }
+
+    pub fn is_editing(self) -> bool {
+        self == Self::EDITOR
+    }
+
     pub fn parse(name: &str) -> Option<PaneKind> {
         match name {
+            "editing" | "live" | "source" | "reading" => Some(Self::EDITOR),
             "editor" => Some(Self::EDITOR),
             "preview" => Some(Self::PREVIEW),
+            "canvas" => Some(Self::CANVAS),
+            "pdf" => Some(Self::PDF),
             "graph" => Some(Self::GRAPH),
             "search" => Some(Self::SEARCH),
             "terminal" => Some(Self::TERMINAL),
@@ -51,51 +71,11 @@ impl PaneKind {
     }
 }
 
-/// What kind of view a workspace tab contains.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ViewMode {
-    Editing,
-    Pane(PaneKind),
-}
-
 /// Pane limit used by workspace split controls and command availability.
 pub const MAX_WORKSPACE_GROUPS: usize = 8;
 
 pub fn workspace_can_split(group_count: usize) -> bool {
     group_count < MAX_WORKSPACE_GROUPS
-}
-
-impl ViewMode {
-    /// Default editing view for a newly opened Markdown document.
-    pub const fn default_editing() -> Self {
-        Self::Editing
-    }
-
-    /// Returns the Markdown editing mode, falling back for non-document panes.
-    pub fn markdown_document_mode(mode: Option<Self>) -> Self {
-        match mode {
-            Some(Self::Editing) => Self::Editing,
-            _ => Self::default_editing(),
-        }
-    }
-
-    pub fn is_editing(self) -> bool {
-        matches!(self, ViewMode::Editing)
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            ViewMode::Editing => "editing",
-            ViewMode::Pane(kind) => kind.as_str(),
-        }
-    }
-
-    pub fn parse(name: &str) -> Option<ViewMode> {
-        match name {
-            "editing" => Some(ViewMode::Editing),
-            name => PaneKind::parse(name).map(ViewMode::Pane),
-        }
-    }
 }
 
 /// The filename shown in a workspace tab. Markdown names use the Explorer's
@@ -120,15 +100,15 @@ pub fn tab_display_name(file_name: &str) -> &str {
 }
 
 /// The title shared by a workspace tab and its view header.
-pub fn workspace_leaf_title(path: Option<&str>, mode: ViewMode) -> String {
+pub fn workspace_leaf_title(path: Option<&str>, mode: PaneKind) -> String {
     match (path, mode) {
         (Some(path), _) => tab_display_name(path.rsplit('/').next().unwrap_or(path)).to_owned(),
-        (None, ViewMode::Pane(PaneKind::GRAPH)) => "Graph view".to_owned(),
-        (None, ViewMode::Pane(PaneKind::SEARCH)) => "Search".to_owned(),
-        (None, ViewMode::Pane(PaneKind::TERMINAL)) => "Terminal".to_owned(),
-        (None, ViewMode::Pane(PaneKind::BROWSER)) => "Browser".to_owned(),
-        (None, ViewMode::Pane(kind)) => kind.as_str().to_owned(),
-        (None, _) => "New tab".to_owned(),
+        (None, PaneKind::EDITOR) => "New tab".to_owned(),
+        (None, PaneKind::GRAPH) => "Graph view".to_owned(),
+        (None, PaneKind::SEARCH) => "Search".to_owned(),
+        (None, PaneKind::TERMINAL) => "Terminal".to_owned(),
+        (None, PaneKind::BROWSER) => "Browser".to_owned(),
+        (None, kind) => kind.as_str().to_owned(),
     }
 }
 
@@ -160,17 +140,14 @@ pub fn workspace_breadcrumbs(path: Option<&str>) -> Vec<(String, String)> {
 /// An explicit new-tab request always takes precedence; reopening the current
 /// pinned note stays in place, matching the Desktop workspace rule.
 pub fn linked_note_opens_new_tab(
-    mode: ViewMode,
+    mode: PaneKind,
     active_tab_pinned: bool,
     active_path: Option<&str>,
     target_path: &str,
     explicitly_new_tab: bool,
 ) -> bool {
     explicitly_new_tab
-        || matches!(
-            mode,
-            ViewMode::Pane(PaneKind::TERMINAL) | ViewMode::Pane(PaneKind::BROWSER)
-        )
+        || matches!(mode, PaneKind::TERMINAL | PaneKind::BROWSER)
         || (active_tab_pinned && active_path != Some(target_path))
 }
 
@@ -178,12 +155,12 @@ pub fn linked_note_opens_new_tab(
 /// views store the caret/selection start. Graph tabs use the document mode
 /// they had before opening Graph.
 pub fn document_history_state(
-    mode: ViewMode,
-    mode_before_graph: Option<ViewMode>,
+    mode: PaneKind,
+    mode_before_graph: Option<PaneKind>,
     selection_start: usize,
-) -> (ViewMode, usize) {
-    let document_mode = if mode == ViewMode::Pane(PaneKind::GRAPH) {
-        mode_before_graph.unwrap_or(ViewMode::default_editing())
+) -> (PaneKind, usize) {
+    let document_mode = if mode == PaneKind::GRAPH {
+        mode_before_graph.unwrap_or(PaneKind::EDITOR)
     } else {
         mode
     };
@@ -269,12 +246,12 @@ impl WorkspaceSidebarState {
 pub struct HistoryEntry {
     pub node: Option<NodeId>,
     pub path: String,
-    pub mode: ViewMode,
+    pub mode: PaneKind,
     pub offset: usize,
 }
 
 impl HistoryEntry {
-    pub fn new(path: String, mode: ViewMode) -> Self {
+    pub fn new(path: String, mode: PaneKind) -> Self {
         Self {
             node: None,
             path,
@@ -283,7 +260,7 @@ impl HistoryEntry {
         }
     }
 
-    pub fn with_node(node: NodeId, path: String, mode: ViewMode, offset: usize) -> Self {
+    pub fn with_node(node: NodeId, path: String, mode: PaneKind, offset: usize) -> Self {
         Self {
             node: Some(node),
             path,
@@ -334,7 +311,7 @@ pub fn update_history_entry_state(
     history: &mut [HistoryEntry],
     history_ix: usize,
     expected_path: &str,
-    mode: ViewMode,
+    mode: PaneKind,
     offset: usize,
 ) -> bool {
     let Some(entry) = current_history_entry_mut(history, history_ix) else {
@@ -360,7 +337,7 @@ pub struct Tab {
     pub id: u64,
     pub node: Option<NodeId>,
     pub path: Option<String>,
-    pub mode: ViewMode,
+    pub mode: PaneKind,
     pub history: Vec<HistoryEntry>,
     pub history_ix: usize,
     pub leaf: Option<Value>,
@@ -428,7 +405,7 @@ impl PartialEq for Tab {
 }
 
 impl Tab {
-    pub fn empty(mode: ViewMode) -> Self {
+    pub fn empty(mode: PaneKind) -> Self {
         Self {
             id: next_tab_id(),
             node: None,
@@ -442,7 +419,7 @@ impl Tab {
         }
     }
 
-    pub fn unloaded(path: String, mode: ViewMode) -> Self {
+    pub fn unloaded(path: String, mode: PaneKind) -> Self {
         Self {
             history: vec![HistoryEntry::new(path.clone(), mode)],
             history_ix: 1,
@@ -452,10 +429,10 @@ impl Tab {
     }
 
     pub fn default_title(&self) -> String {
-        if self.mode == ViewMode::Pane(PaneKind::SEARCH) {
+        if self.mode == PaneKind::SEARCH {
             return "Search".to_string();
         }
-        if self.mode == ViewMode::Pane(PaneKind::BROWSER) {
+        if self.mode == PaneKind::BROWSER {
             return self
                 .view_state
                 .as_ref()
@@ -474,15 +451,15 @@ impl Tab {
             .unwrap_or_else(|| "New tab".to_string())
     }
 
-    pub fn open(&mut self, path: String, mode: ViewMode, offset: usize) {
+    pub fn open(&mut self, path: String, mode: PaneKind, offset: usize) {
         self.open_target(None, path, mode, offset);
     }
 
-    pub fn open_node(&mut self, node: NodeId, path: String, mode: ViewMode, offset: usize) {
+    pub fn open_node(&mut self, node: NodeId, path: String, mode: PaneKind, offset: usize) {
         self.open_target(Some(node), path, mode, offset);
     }
 
-    fn open_target(&mut self, node: Option<NodeId>, path: String, mode: ViewMode, offset: usize) {
+    fn open_target(&mut self, node: Option<NodeId>, path: String, mode: PaneKind, offset: usize) {
         if self.node == node && self.path.as_deref() == Some(path.as_str()) {
             self.mode = mode;
             if let Some(entry) = current_history_entry_mut(&mut self.history, self.history_ix) {
@@ -539,7 +516,7 @@ pub fn place_new_tab(tabs: &mut Vec<Tab>, active: usize, tab: Tab) -> usize {
 
 /// Appends a fresh empty tab and returns its active index. Strip `+` actions
 /// use append order; navigation-created tabs continue to use `place_new_tab`.
-pub fn append_empty_tab(tabs: &mut Vec<Tab>, mode: ViewMode) -> usize {
+pub fn append_empty_tab(tabs: &mut Vec<Tab>, mode: PaneKind) -> usize {
     tabs.push(Tab::empty(mode));
     tabs.len() - 1
 }
@@ -1027,18 +1004,18 @@ pub struct TabGroup {
     pub id: u64,
     pub tabs: Vec<Tab>,
     pub active_tab: usize,
-    pub mode_before_graph: ViewMode,
+    pub mode_before_graph: PaneKind,
     pub detached: Option<String>,
     pub node: Map<String, Value>,
 }
 
 impl TabGroup {
-    pub fn new(id: u64, mode: ViewMode) -> Self {
+    pub fn new(id: u64, mode: PaneKind) -> Self {
         Self {
             id,
             tabs: vec![Tab::empty(mode)],
             active_tab: 0,
-            mode_before_graph: ViewMode::Editing,
+            mode_before_graph: PaneKind::EDITOR,
             detached: None,
             node: Map::new(),
         }
@@ -1064,16 +1041,16 @@ impl TabGroup {
         Some(tab.pinned)
     }
 
-    pub fn open(&mut self, path: String, mode: ViewMode) -> usize {
+    pub fn open(&mut self, path: String, mode: PaneKind) -> usize {
         self.open_target(None, path, mode)
     }
 
-    pub fn open_node(&mut self, node: NodeId, path: String, mode: ViewMode) -> usize {
+    pub fn open_node(&mut self, node: NodeId, path: String, mode: PaneKind) -> usize {
         self.open_target(Some(node), path, mode)
     }
 
     /// Opens a fresh tab for `node`, even when another tab already shows it.
-    pub fn open_node_in_new_tab(&mut self, node: NodeId, path: String, mode: ViewMode) -> usize {
+    pub fn open_node_in_new_tab(&mut self, node: NodeId, path: String, mode: PaneKind) -> usize {
         let mut tab = Tab::unloaded(path, mode);
         tab.node = Some(node);
         if let Some(entry) = tab.history.last_mut() {
@@ -1085,7 +1062,7 @@ impl TabGroup {
     }
 
     /// Navigates the active tab to a node and appends its navigation history.
-    pub fn navigate_node(&mut self, node: NodeId, path: String, mode: ViewMode) -> bool {
+    pub fn navigate_node(&mut self, node: NodeId, path: String, mode: PaneKind) -> bool {
         let Some(tab) = self.active_mut() else {
             return false;
         };
@@ -1101,7 +1078,7 @@ impl TabGroup {
         self.active_mut()?.forward().cloned()
     }
 
-    fn open_target(&mut self, node: Option<NodeId>, path: String, mode: ViewMode) -> usize {
+    fn open_target(&mut self, node: Option<NodeId>, path: String, mode: PaneKind) -> usize {
         let existing = match node {
             Some(node) => self.tabs.iter().position(|tab| tab.node == Some(node)),
             None => self
@@ -1135,7 +1112,7 @@ impl TabGroup {
             return false;
         }
         if self.tabs.is_empty() {
-            self.tabs.push(Tab::empty(ViewMode::Editing));
+            self.tabs.push(Tab::empty(PaneKind::EDITOR));
         }
         true
     }
@@ -1156,7 +1133,7 @@ pub struct TabTransferOutcome {
 }
 
 impl WorkspaceModel {
-    pub fn new(mode: ViewMode) -> Self {
+    pub fn new(mode: PaneKind) -> Self {
         let id = 1;
         Self {
             groups: vec![TabGroup::new(id, mode)],
@@ -1191,7 +1168,7 @@ impl WorkspaceModel {
         true
     }
 
-    pub fn open(&mut self, group: u64, path: String, mode: ViewMode) -> Option<usize> {
+    pub fn open(&mut self, group: u64, path: String, mode: PaneKind) -> Option<usize> {
         self.group_mut(group).map(|g| g.open(path, mode))
     }
 
@@ -1200,7 +1177,7 @@ impl WorkspaceModel {
         group: u64,
         node: NodeId,
         path: String,
-        mode: ViewMode,
+        mode: PaneKind,
     ) -> Option<usize> {
         self.group_mut(group).map(|g| g.open_node(node, path, mode))
     }
@@ -1210,14 +1187,14 @@ impl WorkspaceModel {
         group: u64,
         node: NodeId,
         path: String,
-        mode: ViewMode,
+        mode: PaneKind,
     ) -> Option<usize> {
         self.group_mut(group)
             .map(|g| g.open_node_in_new_tab(node, path, mode))
     }
 
     /// Appends an empty tab to the active group and makes it active.
-    pub fn new_tab(&mut self, mode: ViewMode) -> Option<usize> {
+    pub fn new_tab(&mut self, mode: PaneKind) -> Option<usize> {
         let group = self.active_mut()?;
         let index = append_empty_tab(&mut group.tabs, mode);
         group.active_tab = index;
@@ -1229,7 +1206,7 @@ impl WorkspaceModel {
         group: u64,
         node: NodeId,
         path: String,
-        mode: ViewMode,
+        mode: PaneKind,
     ) -> bool {
         self.group_mut(group)
             .is_some_and(|g| g.navigate_node(node, path, mode))
@@ -1418,19 +1395,20 @@ mod tests {
             PaneKind::TERMINAL,
             PaneKind::BROWSER,
         ] {
-            let mode = ViewMode::Pane(kind);
+            let mode = kind;
             assert_eq!(mode.as_str(), kind.as_str());
-            assert_eq!(ViewMode::parse(mode.as_str()), Some(mode));
+            assert_eq!(PaneKind::parse(mode.as_str()), Some(mode));
         }
-        assert_eq!(ViewMode::parse("editing"), Some(ViewMode::Editing));
-        assert_eq!(ViewMode::parse("source"), None);
+        assert_eq!(PaneKind::parse("editing"), Some(PaneKind::EDITOR));
+        assert_eq!(PaneKind::parse("source"), Some(PaneKind::EDITOR));
+        assert_eq!(PaneKind::parse("reading"), Some(PaneKind::EDITOR));
     }
 
     #[test]
     fn tabs_open_after_active_and_close_without_losing_one() {
-        let mut group = TabGroup::new(1, ViewMode::Editing);
-        group.open("A.md".into(), ViewMode::Editing);
-        group.open("B.md".into(), ViewMode::Editing);
+        let mut group = TabGroup::new(1, PaneKind::EDITOR);
+        group.open("A.md".into(), PaneKind::EDITOR);
+        group.open("B.md".into(), PaneKind::EDITOR);
         assert_eq!(group.tabs.len(), 3);
         assert_eq!(group.active().unwrap().path.as_deref(), Some("B.md"));
         assert!(group.close(2));
@@ -1443,14 +1421,14 @@ mod tests {
 
     #[test]
     fn linked_new_tab_keeps_existing_node_tab_and_opens_duplicate_after_active() {
-        let mut group = TabGroup::new(1, ViewMode::Editing);
+        let mut group = TabGroup::new(1, PaneKind::EDITOR);
         group
             .active_mut()
             .unwrap()
-            .open_node(NodeId(1), "A.md".into(), ViewMode::Editing, 0);
-        group.open_node(NodeId(2), "B.md".into(), ViewMode::Editing);
+            .open_node(NodeId(1), "A.md".into(), PaneKind::EDITOR, 0);
+        group.open_node(NodeId(2), "B.md".into(), PaneKind::EDITOR);
 
-        let ix = group.open_node_in_new_tab(NodeId(2), "B.md".into(), ViewMode::Editing);
+        let ix = group.open_node_in_new_tab(NodeId(2), "B.md".into(), PaneKind::EDITOR);
 
         assert_eq!(ix, 2);
         assert_eq!(group.tabs.len(), 3);
@@ -1462,12 +1440,12 @@ mod tests {
 
     #[test]
     fn following_a_link_and_history_navigation_stay_in_the_active_tab() {
-        let mut group = TabGroup::new(1, ViewMode::Editing);
+        let mut group = TabGroup::new(1, PaneKind::EDITOR);
         group
             .active_mut()
             .unwrap()
-            .open_node(NodeId(1), "A.md".into(), ViewMode::Editing, 0);
-        assert!(group.navigate_node(NodeId(2), "B.md".into(), ViewMode::Editing));
+            .open_node(NodeId(1), "A.md".into(), PaneKind::EDITOR, 0);
+        assert!(group.navigate_node(NodeId(2), "B.md".into(), PaneKind::EDITOR));
 
         assert_eq!(group.tabs.len(), 1);
         assert_eq!(group.active().unwrap().path.as_deref(), Some("B.md"));
@@ -1477,9 +1455,9 @@ mod tests {
 
     #[test]
     fn history_back_and_forward_follow_the_model() {
-        let mut tab = Tab::empty(ViewMode::Editing);
-        tab.open("A.md".into(), ViewMode::Editing, 4);
-        tab.open("B.md".into(), ViewMode::Editing, 9);
+        let mut tab = Tab::empty(PaneKind::EDITOR);
+        tab.open("A.md".into(), PaneKind::EDITOR, 4);
+        tab.open("B.md".into(), PaneKind::EDITOR, 9);
         assert_eq!(tab.back().unwrap().path, "A.md");
         assert_eq!(tab.path.as_deref(), Some("A.md"));
         assert_eq!(tab.forward().unwrap().path, "B.md");
@@ -1488,9 +1466,9 @@ mod tests {
 
     #[test]
     fn a_renamed_node_keeps_its_tab() {
-        let mut group = TabGroup::new(1, ViewMode::Editing);
-        group.open_node(NodeId(7), "A.md".into(), ViewMode::Editing);
-        group.open_node(NodeId(7), "B.md".into(), ViewMode::Editing);
+        let mut group = TabGroup::new(1, PaneKind::EDITOR);
+        group.open_node(NodeId(7), "A.md".into(), PaneKind::EDITOR);
+        group.open_node(NodeId(7), "B.md".into(), PaneKind::EDITOR);
         assert_eq!(group.tabs.len(), 2);
         assert_eq!(group.active().unwrap().path.as_deref(), Some("B.md"));
         assert_eq!(group.active().unwrap().node, Some(NodeId(7)));
@@ -1498,7 +1476,7 @@ mod tests {
 
     #[test]
     fn splitting_moves_the_new_group_into_the_layout() {
-        let mut workspace = WorkspaceModel::new(ViewMode::Editing);
+        let mut workspace = WorkspaceModel::new(PaneKind::EDITOR);
         let new = workspace
             .split(1, SplitDirection::Vertical, true)
             .expect("split");

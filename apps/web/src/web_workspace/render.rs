@@ -110,7 +110,7 @@ impl Render for WebWorkspace {
                 )
             })
             .collect::<Vec<_>>();
-        let active_mode = active_tab.map_or(ViewMode::default_editing(), |tab| tab.mode);
+        let active_mode = active_tab.map_or(PaneKind::EDITOR, |tab| tab.mode);
         let active_document_is_markdown =
             self.is_markdown_node(active_tab.and_then(|tab| tab.node));
         let radial_tree_active = self.radial_tree_active.contains(&active_group_id);
@@ -123,7 +123,7 @@ impl Render for WebWorkspace {
         );
         let active_title = tft_app::workspace::workspace_leaf_title(
             active_tab.and_then(|tab| tab.path.as_deref()),
-            active_tab.map_or(ViewMode::default_editing(), |tab| tab.mode),
+            active_tab.map_or(PaneKind::EDITOR, |tab| tab.mode),
         );
         let breadcrumbs = tft_app::workspace::workspace_breadcrumbs(
             active_tab.and_then(|tab| tab.path.as_deref()),
@@ -1830,14 +1830,14 @@ impl Render for WebWorkspace {
                                     tft_app::ui::workspace_view_header_tools(
                                             "web-document-header-tools",
                                         )
-                                        .when(active_mode != ViewMode::Pane(PaneKind::TERMINAL), |tools| {
+                                        .when(active_mode != PaneKind::TERMINAL, |tools| {
                                             tools
                                                 .child(
                                                     tft_app::ui::workspace_graph_engine_button(
                                                         "web-radial-tree",
                                                         "web-radial-tree",
                                                         true,
-                                                        active_mode == ViewMode::Pane(PaneKind::GRAPH)
+                                                        active_mode == PaneKind::GRAPH
                                                             && radial_tree_active,
                                                         &theme,
                                                     )

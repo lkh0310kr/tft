@@ -3,7 +3,7 @@
 use super::render::GroupView;
 use super::tab_drag::{measure_for_drag, DragPart, TabDrag, TabDragPreview, DROP_BAR_WIDTH};
 use super::{
-    file_menu, window_handle, GoBack, GoForward, Pick, Tab, ViewMode, WindowFrame, Workspace,
+    file_menu, window_handle, GoBack, GoForward, PaneKind, Pick, Tab, WindowFrame, Workspace,
     WINDOW_BUTTON_WIDTH, WINDOW_RADIUS,
 };
 use crate::theme::Theme;
@@ -32,7 +32,7 @@ impl TabTitle for Tab {
 }
 
 /// The name a tab, view header and window title share for a leaf.
-pub(crate) fn leaf_title(path: Option<&str>, mode: ViewMode) -> SharedString {
+pub(crate) fn leaf_title(path: Option<&str>, mode: PaneKind) -> SharedString {
     tft_app::workspace::workspace_leaf_title(path, mode).into()
 }
 

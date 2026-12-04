@@ -78,6 +78,7 @@ mod document_folds;
 use document_folds::FoldStoreState;
 mod document_session;
 use document_session::DocumentSaveState;
+mod document_panes;
 mod document_views;
 #[cfg(test)]
 use document_views::prune_history;
@@ -162,17 +163,13 @@ actions!(
     [TreeUp, TreeDown, TreeLeft, TreeRight, TreeActivate]
 );
 
-pub use tft_app::{PaneKind, ViewMode};
+pub use tft_app::PaneKind;
 
 /// What the main area paints: the mode asks for a view, the open file decides whether
 /// it can show one, and `Empty` stands in when it cannot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum MainView {
-    Preview,
-    Editor,
     Pane(PaneKind),
-    Canvas,
-    Pdf,
     Empty,
 }
 
@@ -180,11 +177,7 @@ impl MainView {
     /// The name the socket's `focus` and `state` use for this view.
     fn as_str(self) -> &'static str {
         match self {
-            MainView::Preview => "preview",
-            MainView::Editor => "editor",
             MainView::Pane(kind) => kind.as_str(),
-            MainView::Canvas => "canvas",
-            MainView::Pdf => "pdf",
             MainView::Empty => "nothing",
         }
     }
@@ -327,7 +320,7 @@ impl Workspace {
             reading.clone(),
             canvas.clone(),
             pdf.clone(),
-            ViewMode::default_editing(),
+            PaneKind::EDITOR,
         )];
         // Closing the window must not lose edits waiting for the autosave.
         let this = cx.entity().downgrade();
@@ -343,6 +336,9 @@ impl Workspace {
         panes.register(PaneKind::SEARCH, PaneScope::Singleton);
         panes.register(PaneKind::TERMINAL, PaneScope::PerTab);
         panes.register(PaneKind::PREVIEW, PaneScope::PerTab);
+        panes.register(PaneKind::EDITOR, PaneScope::PerTab);
+        panes.register(PaneKind::CANVAS, PaneScope::PerTab);
+        panes.register(PaneKind::PDF, PaneScope::PerTab);
         panes.insert(Box::new(GraphPaneInstance::new(graph.clone(), cx)));
         panes.insert(Box::new(SearchPaneInstance::new(search.clone(), cx)));
         browser.register(&mut panes, cx);
@@ -370,7 +366,7 @@ impl Workspace {
             sidebar: SidebarState::new(cx.focus_handle(), SIDEBAR_WIDTH as f64),
             panes,
             radial_tree: RadialTreeState::default(),
-            active_group_state: ActiveGroupState::new(ViewMode::default_editing()),
+            active_group_state: ActiveGroupState::new(PaneKind::EDITOR),
             closed_tab_history: groups::ClosedTabHistory::default(),
             groups,
             active_group: 0,

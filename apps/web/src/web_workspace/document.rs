@@ -93,20 +93,20 @@ impl WebWorkspace {
         let active_tab = self.model.active().and_then(|group| group.active());
         let mode = if is_markdown {
             if new_tab {
-                ViewMode::markdown_document_mode(None)
+                PaneKind::EDITOR
             } else {
                 // A note opened over a graph document starts in the editor:
                 // the graph is its own file, not a mode a note can wear.
-                ViewMode::markdown_document_mode(
+                PaneKind::markdown_document_mode(
                     active_tab
                         .map(|tab| tab.mode)
-                        .filter(|mode| *mode != ViewMode::Pane(PaneKind::GRAPH)),
+                        .filter(|mode| *mode != PaneKind::GRAPH),
                 )
             }
         } else if is_graph {
-            ViewMode::Pane(PaneKind::GRAPH)
+            PaneKind::GRAPH
         } else {
-            ViewMode::Editing
+            PaneKind::EDITOR
         };
         if new_tab || active_node != Some(node) {
             self.stash_group_view_state(self.model.active_group, cx);
@@ -157,7 +157,7 @@ impl WebWorkspace {
 impl WebWorkspace {
     /// Captures the position owned by the visible document view: the start
     /// of the shared Editor selection, matching Desktop's history convention.
-    pub(super) fn document_view_offset(&self, group_id: u64, _mode: ViewMode, cx: &App) -> usize {
+    pub(super) fn document_view_offset(&self, group_id: u64, _mode: PaneKind, cx: &App) -> usize {
         let Some(views) = self.group_views.get(&group_id) else {
             return 0;
         };

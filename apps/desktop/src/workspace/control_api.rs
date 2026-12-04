@@ -3,9 +3,8 @@
 use super::empty_tab::{empty_tab_actions, EmptyAction};
 use super::file_menu;
 use super::tab_strip::TabTitle;
-use super::{context_names, Commands, MainView, Modal, PendingOp, Tab, ViewMode, Workspace};
+use super::{context_names, Commands, MainView, Modal, PaneKind, PendingOp, Tab, Workspace};
 use crate::files::kind_name;
-use crate::pane::PaneKind;
 use gpui::{App, Context, Window};
 use serde_json::{json, Map, Value};
 use std::path::{Component, Path, PathBuf};
@@ -116,10 +115,10 @@ impl Workspace {
     }
 
     /// The mode a socket request names, if it names one at all.
-    pub fn open_mode(&self, mode: Option<&str>) -> Result<Option<ViewMode>, String> {
+    pub fn open_mode(&self, mode: Option<&str>) -> Result<Option<PaneKind>, String> {
         match mode {
             None => Ok(None),
-            Some(name) => ViewMode::parse(name)
+            Some(name) => PaneKind::parse(name)
                 .map(Some)
                 .ok_or_else(|| format!("unknown mode: {name}")),
         }
@@ -247,10 +246,7 @@ impl Workspace {
         if let Some(object) = graph.as_object_mut() {
             object.insert(
                 "open".into(),
-                json!(matches!(
-                    self.active_group_state.mode,
-                    ViewMode::Pane(PaneKind::GRAPH)
-                )),
+                json!(matches!(self.active_group_state.mode, PaneKind::GRAPH)),
             );
         }
         // Page preview's popovers, first to last: each one's window, the

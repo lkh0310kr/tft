@@ -6,7 +6,7 @@ use crate::pane::PaneKind;
 use crate::theme::Theme;
 use gpui::{prelude::*, px, Context, FocusHandle, Pixels, Window};
 use std::ops::{Deref, DerefMut};
-use tft_app::{place_new_tab, Tab, ViewMode, WorkspaceSidebarState};
+use tft_app::{place_new_tab, Tab, WorkspaceSidebarState};
 
 /// State for the Files dock's visibility, sizing, and keyboard focus.
 pub(super) struct SidebarState {
@@ -66,7 +66,7 @@ impl Workspace {
             .active_group_state
             .tabs
             .iter()
-            .position(|tab| tab.mode == ViewMode::Pane(PaneKind::SEARCH))
+            .position(|tab| tab.mode == PaneKind::SEARCH)
         {
             self.activate_tab(ix, cx);
         } else {
@@ -75,7 +75,7 @@ impl Workspace {
             self.active_group_state.active_tab = place_new_tab(
                 &mut self.active_group_state.tabs,
                 self.active_group_state.active_tab,
-                Tab::empty(ViewMode::Pane(PaneKind::SEARCH)),
+                Tab::empty(PaneKind::SEARCH),
             );
             self.load_tab(cx);
         }

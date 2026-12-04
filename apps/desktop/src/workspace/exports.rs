@@ -13,7 +13,7 @@
 //! system's viewer. Cancelled at the dialog, nothing is written and the
 //! modal stays open.
 
-use super::{MainView, Modal, VaultState, Workspace};
+use super::{MainView, Modal, PaneKind, VaultState, Workspace};
 use crate::export_modals::{ImageExportEvent, PdfExportEvent};
 use crate::reading;
 use crate::reading::model::{EmbedKind, InlineStyle, LinkTarget, RBlock, RichText, Segment};
@@ -34,7 +34,7 @@ impl Workspace {
             "workspace:export-pdf" => Some(self.active_note_is_markdown()),
             // A canvas only.
             "canvas:export-as-image" => Some(
-                self.main_view(cx) == MainView::Canvas
+                self.main_view(cx) == MainView::Pane(PaneKind::CANVAS)
                     && self.active_canvas().read(cx).path().is_some(),
             ),
             _ => None,
@@ -126,7 +126,7 @@ impl Workspace {
         }
         // What the note says now: the buffer when it is being edited, which
         // the autosave may not have written yet.
-        let text = if self.main_view(cx) == MainView::Editor {
+        let text = if self.main_view(cx) == MainView::Pane(PaneKind::EDITOR) {
             self.active_editor().read(cx).text().to_string()
         } else {
             match EmbedSource::read(state.as_ref(), &path) {

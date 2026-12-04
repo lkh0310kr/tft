@@ -793,7 +793,7 @@ impl WebWorkspace {
             .model
             .active()
             .and_then(|group| group.active())
-            .filter(|tab| tab.mode == ViewMode::Pane(PaneKind::GRAPH))
+            .filter(|tab| tab.mode == PaneKind::GRAPH)
             .and_then(|tab| tab.node)
         else {
             return;

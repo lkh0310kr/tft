@@ -286,7 +286,7 @@ impl WebWorkspace {
         let tab = self.model.active()?.active()?;
         let node = tab.node?;
         let path = tab.path.clone()?;
-        (tab.mode != ViewMode::Pane(PaneKind::GRAPH) && !self.has_text(node)).then_some((node, path))
+        (tab.mode != PaneKind::GRAPH && !self.has_text(node)).then_some((node, path))
     }
 
     /// The Drive object id behind the active tab, for the actions that hand

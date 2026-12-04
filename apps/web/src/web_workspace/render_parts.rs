@@ -14,7 +14,7 @@ impl WebWorkspace {
         let active_group = self.model.active_group == group_id;
         let active_index = group.active_tab;
         let active_tab = group.active();
-        let mode = active_tab.map_or(ViewMode::default_editing(), |tab| tab.mode);
+        let mode = active_tab.map_or(PaneKind::EDITOR, |tab| tab.mode);
         let active_document_is_markdown =
             self.is_markdown_node(active_tab.and_then(|tab| tab.node));
         let title = tft_app::workspace::workspace_leaf_title(
@@ -292,7 +292,7 @@ impl WebWorkspace {
                         cx,
                     )),
                 tft_app::ui::workspace_view_header_tools(("pane-tools", group_id))
-                    .when(mode == ViewMode::Pane(PaneKind::GRAPH), |tools| {
+                    .when(mode == PaneKind::GRAPH, |tools| {
                         tools.child(
                             tft_app::ui::workspace_graph_engine_button(
                                 SharedString::from(format!("pane-radial-tree-{group_id}")),
@@ -414,7 +414,7 @@ impl WebWorkspace {
                             self.render_drive_preview_notice(*group_id, node, theme, cx)
                         }
                     } else if tab.node.is_some_and(|node| {
-                        tab.mode == ViewMode::Editing
+                        tab.mode == PaneKind::EDITOR
                             && !self.has_text(node)
                     }) {
                         // The lazy Drive read has not landed yet. Never mount
@@ -428,15 +428,15 @@ impl WebWorkspace {
                         .into_any_element()
                     } else {
                         match tab.mode {
-                            ViewMode::Pane(PaneKind::GRAPH) if self.radial_tree_active.contains(group_id) => self
+                            PaneKind::GRAPH if self.radial_tree_active.contains(group_id) => self
                                 .radial_trees
                                 .get(group_id)
                                 .map(|tree| tree.view.clone().into_any_element())
                                 .unwrap_or_else(|| {
                                     self.render_graph_view(*group_id, theme.clone(), cx)
                                 }),
-                            ViewMode::Pane(PaneKind::GRAPH) => self.render_graph_view(*group_id, theme.clone(), cx),
-                            ViewMode::Pane(PaneKind::SEARCH) => tft_app::ui::workspace_search_view(
+                            PaneKind::GRAPH => self.render_graph_view(*group_id, theme.clone(), cx),
+                            PaneKind::SEARCH => tft_app::ui::workspace_search_view(
                                 format!("web-search-pane-{group_id}"),
                                 self.search_input.clone(),
                                 self.render_search_controls(theme, cx),
@@ -451,7 +451,7 @@ impl WebWorkspace {
                             .capture_action(cx.listener(Self::capture_search_left))
                             .capture_action(cx.listener(Self::capture_search_right))
                             .into_any_element(),
-                            ViewMode::Pane(PaneKind::TERMINAL) => tft_app::ui::workspace_notice(
+                            PaneKind::TERMINAL => tft_app::ui::workspace_notice(
                                 "Terminal is available in Desktop",
                                 "Open a note in this pane to continue working on Web.",
                                 tft_app::ui::workspace_empty_action(
@@ -466,7 +466,7 @@ impl WebWorkspace {
                                         if let Some(tab) =
                                             this.model.group_mut(id).and_then(|g| g.active_mut())
                                         {
-                                            tab.mode = ViewMode::default_editing();
+                                            tab.mode = PaneKind::EDITOR;
                                         }
                                         this.open_quick_switcher(window, cx);
                                     },
@@ -477,7 +477,7 @@ impl WebWorkspace {
                             _ if tab.path.is_none()
                                 && !matches!(
                                     tab.mode,
-                                    ViewMode::Pane(PaneKind::GRAPH) | ViewMode::Pane(PaneKind::SEARCH) | ViewMode::Pane(PaneKind::TERMINAL)
+                                    PaneKind::GRAPH | PaneKind::SEARCH | PaneKind::TERMINAL
                                 ) =>
                             {
                                 let actions = vec![

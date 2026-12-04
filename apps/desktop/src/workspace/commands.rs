@@ -1,7 +1,7 @@
 use super::attachments::download_modal;
 use super::{
     FocusFiles, GoBack, GoForward, MainView, Modal, OpenCommandPalette, OpenGraph, OpenSearch,
-    TreeActivate, TreeDown, TreeLeft, TreeRight, TreeUp, ViewMode, Workspace,
+    PaneKind, TreeActivate, TreeDown, TreeLeft, TreeRight, TreeUp, Workspace,
 };
 use crate::editor::Editor;
 use crate::pane::PaneRequest;
@@ -9,7 +9,6 @@ use crate::zoom;
 use gpui::{Action, App, ClipboardItem, Context, Entity, Focusable, Global, KeyBinding, Window};
 use std::path::PathBuf;
 use std::sync::Arc;
-use tft_app::PaneKind;
 use tft_app::SplitDirection;
 use tft_commands::{hotkey_label, keystroke, CommandRegistry};
 use tft_formats::config::Hotkey;
@@ -483,7 +482,7 @@ impl Workspace {
             // tab or a note in the reading view Obsidian 1.15.0 did nothing
             // visible, so only an editor on screen takes it.
             "editor:focus" => {
-                if self.main_view(cx) == MainView::Editor {
+                if self.main_view(cx) == MainView::Pane(PaneKind::EDITOR) {
                     self.focus_main(window, cx);
                 }
             }
@@ -935,7 +934,7 @@ impl Workspace {
     fn has_markdown_leaf(&self) -> bool {
         let live = std::iter::once((
             self.active_group_state.current.as_deref(),
-            self.active_group_state.mode == ViewMode::Pane(PaneKind::GRAPH),
+            self.active_group_state.mode == PaneKind::GRAPH,
         ));
         let mine = self
             .active_group_state
@@ -943,14 +942,14 @@ impl Workspace {
             .iter()
             .enumerate()
             .filter(|(ix, _)| *ix != self.active_group_state.active_tab)
-            .map(|(_, t)| (t.path.as_deref(), t.mode == ViewMode::Pane(PaneKind::GRAPH)));
+            .map(|(_, t)| (t.path.as_deref(), t.mode == PaneKind::GRAPH));
         let others = self
             .groups
             .iter()
             .enumerate()
             .filter(|(ix, _)| *ix != self.active_group)
             .flat_map(|(_, g)| g.state.tabs.iter())
-            .map(|t| (t.path.as_deref(), t.mode == ViewMode::Pane(PaneKind::GRAPH)));
+            .map(|t| (t.path.as_deref(), t.mode == PaneKind::GRAPH));
         any_markdown_leaf(live.chain(mine).chain(others))
     }
 

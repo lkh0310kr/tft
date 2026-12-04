@@ -1,7 +1,6 @@
 //! Pure encoding of tab and layout state into persisted workspace JSON.
 
 use super::tab_strip::TabTitle;
-use super::ViewMode;
 use serde_json::{json, Map, Value};
 use tft_app::{Layout, PaneKind, SplitDirection, Tab};
 use tft_formats::FileKind;
@@ -138,7 +137,9 @@ pub(crate) fn floating_json(existing: Option<&Map<String, Value>>, windows: Vec<
 }
 
 fn pane_leaf_type(kind: PaneKind) -> &'static str {
-    if kind == PaneKind::GRAPH {
+    if kind == PaneKind::EDITOR {
+        "empty"
+    } else if kind == PaneKind::GRAPH {
         "graph"
     } else if kind == PaneKind::BROWSER {
         "browser"
@@ -153,8 +154,8 @@ fn pane_leaf_type(kind: PaneKind) -> &'static str {
 /// its state brought up to date, or a new one.
 pub(crate) fn leaf_json(tab: &Tab) -> Value {
     let mode = match tab.mode {
-        ViewMode::Editing => "editing",
-        ViewMode::Pane(kind) => kind.as_str(),
+        PaneKind::EDITOR => "editing",
+        kind => kind.as_str(),
     };
     let title = tab.title();
     let mut leaf = tab
@@ -172,8 +173,7 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
                 .and_then(Value::as_str);
             match (&tab.path, tab.mode) {
                 (Some(p), _) => file == Some(p.as_str()),
-                (None, ViewMode::Pane(kind)) => view == Some(pane_leaf_type(kind)),
-                (None, _) => view == Some("empty"),
+                (None, kind) => view == Some(pane_leaf_type(kind)),
             }
         })
         .unwrap_or_else(|| match (&tab.path, tab.mode) {
@@ -187,12 +187,12 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
                     "title": title,
                 },
             }),
-            (None, ViewMode::Pane(PaneKind::GRAPH)) => json!({
+            (None, PaneKind::GRAPH) => json!({
                 "id": leaf_id(),
                 "type": "leaf",
                 "state": {"type": "graph", "state": {}, "icon": "lucide-git-fork", "title": title},
             }),
-            (None, ViewMode::Pane(PaneKind::SEARCH)) => json!({
+            (None, PaneKind::SEARCH) => json!({
                 "id": leaf_id(),
                 "type": "leaf",
                 "state": {"type": "empty", "state": {}, "icon": "lucide-file", "title": "New tab"},
@@ -200,12 +200,12 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
             // TFT's terminal has no Obsidian leaf type: it reads back as
             // an empty tab, as the Search pane does, and `terminal:open`
             // brings a shell back.
-            (None, ViewMode::Pane(PaneKind::TERMINAL)) => json!({
+            (None, PaneKind::TERMINAL) => json!({
                 "id": leaf_id(),
                 "type": "leaf",
                 "state": {"type": "empty", "state": {}, "icon": "lucide-file", "title": title},
             }),
-            (None, ViewMode::Pane(PaneKind::BROWSER)) => {
+            (None, PaneKind::BROWSER) => {
                 let url = tab
                     .view_state
                     .as_ref()
@@ -230,16 +230,15 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
                     },
                 })
             }
-            (None, ViewMode::Pane(kind)) => json!({
-                "id": leaf_id(),
-                "type": "leaf",
-                "state": {"type": kind.as_str(), "state": {}, "icon": "lucide-file", "title": title},
-            }),
-            (None, _) => json!({
-                "id": leaf_id(),
-                "type": "leaf",
-                "state": {"type": "empty", "state": {}, "icon": "lucide-file", "title": title},
-            }),
+            (None, kind) => {
+                let leaf_type = pane_leaf_type(kind);
+                let title = if kind == PaneKind::EDITOR { "New tab" } else { title.as_str() };
+                json!({
+                    "id": leaf_id(),
+                    "type": "leaf",
+                    "state": {"type": leaf_type, "state": {}, "icon": "lucide-file", "title": title},
+                })
+            }
         });
     if let Some(path) = &tab.path {
         if leaf_view_type(path) == "markdown" {

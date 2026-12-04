@@ -24,7 +24,7 @@ impl WebWorkspace {
             .map(|tab| (tab.node, tab.path.clone(), tab.mode));
         if let Some((node, selected_path, mode)) = selected {
             if let (Some(node), Some(path)) = (node, selected_path.as_deref()) {
-                if mode != ViewMode::Pane(PaneKind::GRAPH) && !self.has_text(node) {
+                if mode != PaneKind::GRAPH && !self.has_text(node) {
                     self.request_note_text(node, path, cx);
                 }
             }
@@ -183,7 +183,7 @@ impl WebWorkspace {
         let path = path.unwrap_or_default();
         // A split can expose a tab that was never active, so its lazy body
         // has not been requested yet. Only Markdown has a text body.
-        if mode != ViewMode::Pane(PaneKind::GRAPH) && !path.is_empty() {
+        if mode != PaneKind::GRAPH && !path.is_empty() {
             if let Some(node) = node {
                 let is_markdown = matches!(
                     self.vault.node(node).map(|entry| &entry.kind),
@@ -340,7 +340,7 @@ impl WebWorkspace {
         let restorable = closed.path.is_some()
             || matches!(
                 closed.mode,
-                ViewMode::Pane(PaneKind::GRAPH) | ViewMode::Pane(PaneKind::SEARCH) | ViewMode::Pane(PaneKind::TERMINAL)
+                PaneKind::GRAPH | PaneKind::SEARCH | PaneKind::TERMINAL
             );
         // The tab's close button is a split pane's only close button: closing
         // its last tab closes the pane, as Desktop's does. The main area's sole
@@ -462,7 +462,7 @@ impl WebWorkspace {
             let restorable = tab.path.is_some()
                 || matches!(
                     tab.mode,
-                    ViewMode::Pane(PaneKind::GRAPH) | ViewMode::Pane(PaneKind::SEARCH) | ViewMode::Pane(PaneKind::TERMINAL)
+                    PaneKind::GRAPH | PaneKind::SEARCH | PaneKind::TERMINAL
                 );
             self.closed_tab_history.remember(index, tab, restorable);
         }
@@ -508,7 +508,7 @@ impl WebWorkspace {
                     .map_or(0, |entry| entry.offset);
                 (tab.mode, offset)
             })
-            .unwrap_or((ViewMode::default_editing(), 0));
+            .unwrap_or((PaneKind::EDITOR, 0));
         if mode.is_editing() {
             self.active_editor()
                 .update(cx, |editor, cx| editor.reveal_offset(offset, cx));
@@ -521,7 +521,7 @@ impl WebWorkspace {
 
     pub(super) fn new_tab(&mut self, cx: &mut Context<Self>) {
         self.stash_group_view_state(self.model.active_group, cx);
-        if self.model.new_tab(ViewMode::default_editing()).is_none() {
+        if self.model.new_tab(PaneKind::EDITOR).is_none() {
             return;
         }
         self.active_editor()

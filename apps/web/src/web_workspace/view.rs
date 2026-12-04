@@ -16,7 +16,7 @@ impl WebWorkspace {
         else {
             return;
         };
-        if mode != ViewMode::Pane(PaneKind::GRAPH) {
+        if mode != PaneKind::GRAPH {
             return;
         }
         if self.radial_tree_active.remove(&group_id) {

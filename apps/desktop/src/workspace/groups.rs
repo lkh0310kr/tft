@@ -2,7 +2,7 @@
 
 use super::layout_write::desktop_split_node;
 use super::subscriptions::view_subscriptions;
-use super::{leaf_id, set_dimension, Layout, SplitDirection, VaultState, ViewMode, Workspace};
+use super::{leaf_id, set_dimension, Layout, PaneKind, SplitDirection, VaultState, Workspace};
 use crate::canvas::CanvasView;
 use crate::editor::Editor;
 use crate::pdf::view::PdfView;
@@ -10,7 +10,6 @@ use crate::reading::{self, ReadingView};
 use gpui::{AppContext, Context, Entity, SharedString, Window};
 use serde_json::{json, Value};
 use std::sync::Arc;
-use tft_app::PaneKind;
 use tft_app::{place_new_tab, ClosedTabHistory as SharedClosedTabHistory, HistoryEntry, Tab};
 use tft_markdown::Subpath;
 
@@ -24,10 +23,10 @@ impl ClosedTabHistory {
     fn remember(&mut self, ix: usize, tab: Tab) {
         // Empty tabs are not worth bringing back.
         let restorable = tab.path.is_some()
-            || tab.mode == ViewMode::Pane(PaneKind::GRAPH)
-            || tab.mode == ViewMode::Pane(PaneKind::SEARCH)
-            || tab.mode == ViewMode::Pane(PaneKind::TERMINAL)
-            || tab.mode == ViewMode::Pane(PaneKind::BROWSER);
+            || tab.mode == PaneKind::GRAPH
+            || tab.mode == PaneKind::SEARCH
+            || tab.mode == PaneKind::TERMINAL
+            || tab.mode == PaneKind::BROWSER;
         self.shared.remember(ix, tab, restorable);
     }
 
@@ -85,8 +84,8 @@ impl GroupRegistryState {
 /// Live state for the active group. `groups[active_group].state` is its stashed
 /// model snapshot; this value remains authoritative while that group is active.
 pub(super) struct ActiveGroupState {
-    pub(super) mode_before_graph: ViewMode,
-    pub(super) mode: ViewMode,
+    pub(super) mode_before_graph: PaneKind,
+    pub(super) mode: PaneKind,
     pub(super) current: Option<String>,
     pub(super) detached: Option<SharedString>,
     pub(super) history: Vec<HistoryEntry>,
@@ -96,7 +95,7 @@ pub(super) struct ActiveGroupState {
 }
 
 impl ActiveGroupState {
-    pub(super) fn new(mode: ViewMode) -> Self {
+    pub(super) fn new(mode: PaneKind) -> Self {
         Self {
             mode_before_graph: mode,
             mode,
@@ -188,7 +187,7 @@ impl TabGroup {
         reading: Entity<ReadingView>,
         canvas: Entity<CanvasView>,
         pdf: Entity<PdfView>,
-        mode: ViewMode,
+        mode: PaneKind,
     ) -> TabGroup {
         let mut state = tft_app::TabGroup::new(id, mode);
         state.node.insert("id".into(), json!(leaf_id()));
@@ -237,7 +236,7 @@ impl Workspace {
     }
 
     /// The view mode of the active group.
-    pub fn mode(&self) -> ViewMode {
+    pub fn mode(&self) -> PaneKind {
         self.active_group_state.mode
     }
 
@@ -259,13 +258,11 @@ impl Workspace {
         };
         self.active_group_state.history = tab.history;
         self.active_group_state.history_ix = tab.history_ix;
-        if tab.mode == ViewMode::Pane(PaneKind::GRAPH)
-            && self.active_group_state.mode != ViewMode::Pane(PaneKind::GRAPH)
-        {
+        if tab.mode == PaneKind::GRAPH && self.active_group_state.mode != PaneKind::GRAPH {
             self.active_group_state.mode_before_graph = self.active_group_state.mode;
         }
         self.active_group_state.mode = tab.mode;
-        if tab.mode == ViewMode::Pane(PaneKind::TERMINAL) {
+        if tab.mode == PaneKind::TERMINAL {
             self.ensure_terminal_for_active(cx);
         }
         // Browser tabs share one Chromium surface; the call also handles a
@@ -278,6 +275,14 @@ impl Workspace {
             }
             (None, Some(state)) => self.show_empty(&state, cx),
             (path, None) => self.active_group_state.current = path,
+        }
+        if let Some(tab) = self
+            .active_group_state
+            .tabs
+            .get(self.active_group_state.active_tab)
+        {
+            let id = tab.id;
+            self.ensure_document_panes(id, cx);
         }
         self.restore_editor_state(cx);
         self.request_focus_main(cx);
@@ -390,6 +395,22 @@ impl Workspace {
         }
     }
 
+    fn ensure_document_panes(&mut self, id: u64, _cx: &mut Context<Self>) {
+        let editor = self.active_editor().clone();
+        self.panes.insert_tab(
+            id,
+            Box::new(super::document_panes::EditorPaneInstance { editor }),
+        );
+        let canvas = self.active_canvas().clone();
+        self.panes.insert_tab(
+            id,
+            Box::new(super::document_panes::CanvasPaneInstance { canvas }),
+        );
+        let pdf = self.active_pdf().clone();
+        self.panes
+            .insert_tab(id, Box::new(super::document_panes::PdfPaneInstance { pdf }));
+    }
+
     pub(super) fn stash_active_tab(&mut self, cx: &mut Context<Self>) {
         if self.active_group_state.mode.is_editing() {
             let name = self.active_editor().read(cx).name.to_string();
@@ -450,10 +471,10 @@ impl Workspace {
             return;
         };
         self.panes.remove_tab(PaneKind::PREVIEW, tab.id);
-        if tab.mode == ViewMode::Pane(PaneKind::TERMINAL) {
+        if tab.mode == PaneKind::TERMINAL {
             self.close_terminal_tabs(std::iter::once(&tab));
         }
-        if tab.mode == ViewMode::Pane(PaneKind::BROWSER) {
+        if tab.mode == PaneKind::BROWSER {
             if let Some(id) = super::browser::browser_id(&tab) {
                 self.close_browser_for_tab(id, cx);
             }
@@ -564,7 +585,7 @@ impl Workspace {
         self.close_terminal_tabs(closed.iter().map(|(_, tab)| tab));
         for (_, tab) in &closed {
             self.panes.remove_tab(PaneKind::PREVIEW, tab.id);
-            if tab.mode == ViewMode::Pane(PaneKind::BROWSER) {
+            if tab.mode == PaneKind::BROWSER {
                 if let Some(id) = super::browser::browser_id(tab) {
                     self.close_browser_for_tab(id, cx);
                 }
@@ -690,7 +711,7 @@ impl Workspace {
     /// A group of its own, with an editor and reading view like the others', not yet in the layout.
     pub(super) fn new_group(
         &mut self,
-        mode: ViewMode,
+        mode: PaneKind,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> u64 {
@@ -758,7 +779,7 @@ impl Workspace {
                 (tab, mode)
             }
         };
-        if tab.mode == ViewMode::Pane(PaneKind::TERMINAL) {
+        if tab.mode == PaneKind::TERMINAL {
             tab.view_state = Some(self.terminal.new_view_state());
         }
         let id = self.new_group(tab.mode, window, cx);

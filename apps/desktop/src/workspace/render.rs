@@ -3,12 +3,11 @@ use super::sidebar_controls::SidebarDrag;
 use super::tab_drag::{measure_for_drag, DragPart, DropZone, NoDragPreview, TabDrag};
 use super::window_frame::WindowFrame;
 use super::{
-    client_frame, debug_status, window_controls, window_handle, MainView, Modal, ViewMode,
+    client_frame, debug_status, window_controls, window_handle, MainView, Modal, PaneKind,
     Workspace,
 };
 use crate::canvas::CanvasView;
 use crate::editor::Editor;
-use crate::pane::PaneKind;
 use crate::pdf::view::PdfView;
 use crate::reading::ReadingView;
 use crate::theme::Theme;
@@ -45,7 +44,7 @@ pub(super) struct GroupView {
     pub(super) tabs: Vec<Tab>,
     pub(super) active_tab: usize,
     pub(super) current: Option<String>,
-    pub(super) mode: ViewMode,
+    pub(super) mode: PaneKind,
     pub(super) history_len: usize,
     pub(super) history_ix: usize,
     detached: Option<SharedString>,
@@ -60,7 +59,7 @@ impl Workspace {
     pub fn leaf_status_items(&self, cx: &App) -> Vec<String> {
         if matches!(
             self.active_group_state.mode,
-            ViewMode::Pane(PaneKind::SEARCH) | ViewMode::Pane(PaneKind::TERMINAL)
+            PaneKind::SEARCH | PaneKind::TERMINAL
         ) {
             return Vec::new();
         }
@@ -102,7 +101,7 @@ impl Workspace {
     /// The group whose area a singleton pane paints in: the active one
     /// while it shows the pane, else the first that does.
     fn pane_group(&self, kind: PaneKind) -> Option<u64> {
-        let mode = ViewMode::Pane(kind);
+        let mode = kind;
         if self.active_group_state.mode == mode {
             return Some(self.active_group_id());
         }
@@ -170,7 +169,7 @@ impl Workspace {
     /// `pdf`. A canvas or PDF has no Reading or Editing mode, so it paints in every mode
     /// but the graph's.
     pub(super) fn main_view_for(
-        mode: ViewMode,
+        mode: PaneKind,
         has_note: bool,
         image: bool,
         has_buffer: bool,
@@ -178,13 +177,14 @@ impl Workspace {
         pdf: bool,
     ) -> MainView {
         match mode {
-            ViewMode::Pane(PaneKind::TERMINAL) => MainView::Pane(PaneKind::TERMINAL),
-            ViewMode::Pane(kind) => MainView::Pane(kind),
-            _ if canvas => MainView::Canvas,
-            _ if pdf => MainView::Pdf,
+            PaneKind::GRAPH | PaneKind::SEARCH | PaneKind::TERMINAL | PaneKind::BROWSER => {
+                MainView::Pane(mode)
+            }
+            _ if canvas => MainView::Pane(PaneKind::CANVAS),
+            _ if pdf => MainView::Pane(PaneKind::PDF),
             // An image has no source to edit, so it reads the same in every mode.
-            ViewMode::Editing if image && has_note => MainView::Preview,
-            ViewMode::Editing if has_buffer => MainView::Editor,
+            PaneKind::EDITOR if image && has_note => MainView::Pane(PaneKind::PREVIEW),
+            PaneKind::EDITOR if has_buffer => MainView::Pane(PaneKind::EDITOR),
             _ => MainView::Empty,
         }
     }
@@ -216,7 +216,7 @@ impl Workspace {
             tabs: g.state.tabs.clone(),
             active_tab: g.state.active_tab,
             current: tab.and_then(|t| t.path.clone()),
-            mode: tab.map(|t| t.mode).unwrap_or(ViewMode::default_editing()),
+            mode: tab.map(|t| t.mode).unwrap_or(PaneKind::EDITOR),
             history_len: tab.map(|t| t.history.len()).unwrap_or(0),
             history_ix: tab.map(|t| t.history_ix).unwrap_or(0),
             detached: g.state.detached.clone().map(Into::into),
@@ -365,10 +365,7 @@ impl Workspace {
             // and Browser's tab title + toolbar already identify the view; a
             // document header there just takes vertical space.
             .when(
-                !matches!(
-                    view.mode,
-                    ViewMode::Pane(PaneKind::SEARCH) | ViewMode::Pane(PaneKind::BROWSER)
-                ),
+                !matches!(view.mode, PaneKind::SEARCH | PaneKind::BROWSER),
                 |d| d.child(self.render_header(&view, theme, cx)),
             )
             .child(
@@ -525,6 +522,24 @@ impl Workspace {
                         .child("The terminal is not running")
                         .into_any_element()
                 }),
+            MainView::Pane(PaneKind::CANVAS) => view
+                .tabs
+                .get(view.active_tab)
+                .and_then(|tab| self.panes.render_tab(PaneKind::CANVAS, tab.id))
+                .unwrap_or_else(|| view.canvas.clone().into_any_element()),
+            MainView::Pane(PaneKind::PDF) => view
+                .tabs
+                .get(view.active_tab)
+                .and_then(|tab| self.panes.render_tab(PaneKind::PDF, tab.id))
+                .unwrap_or_else(|| view.pdf.clone().into_any_element()),
+            MainView::Pane(PaneKind::PREVIEW) => view
+                .tabs
+                .get(view.active_tab)
+                .and_then(|tab| self.panes.render_tab(PaneKind::PREVIEW, tab.id))
+                .unwrap_or_else(|| view.reading.clone().into_any_element()),
+            MainView::Pane(PaneKind::EDITOR) => {
+                Self::render_editor(&view.editor, view.detached.clone(), theme)
+            }
             MainView::Pane(kind) => {
                 let message = if kind == PaneKind::GRAPH {
                     "The graph is open in another pane"
@@ -542,14 +557,6 @@ impl Workspace {
                     .child(message)
                     .into_any_element()
             }
-            MainView::Canvas => view.canvas.clone().into_any_element(),
-            MainView::Pdf => view.pdf.clone().into_any_element(),
-            MainView::Preview => view
-                .tabs
-                .get(view.active_tab)
-                .and_then(|tab| self.panes.render_tab(PaneKind::PREVIEW, tab.id))
-                .unwrap_or_else(|| view.reading.clone().into_any_element()),
-            MainView::Editor => Self::render_editor(&view.editor, view.detached.clone(), theme),
             MainView::Empty => match view.current.as_deref() {
                 Some(path) => Self::render_unsupported_file(path, theme),
                 None => self.render_empty_tab(theme, cx),

@@ -9,7 +9,7 @@ use tft_terminal::{
     ColorPalette, TerminalConfig, TerminalLink, TerminalSession, TerminalTitle, TerminalView,
 };
 
-use super::{ViewMode, Workspace};
+use super::Workspace;
 use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneRequest, PaneScope};
 use crate::theme::Theme;
 
@@ -135,7 +135,7 @@ impl Workspace {
         let id = self.terminal.allocate();
         self.flush_save(cx);
         self.stash_active_tab(cx);
-        let mut tab = Tab::empty(ViewMode::Pane(PaneKind::TERMINAL));
+        let mut tab = Tab::empty(PaneKind::TERMINAL);
         set_terminal_id(&mut tab, id);
         self.active_group_state.active_tab = place_new_tab(
             &mut self.active_group_state.tabs,
@@ -152,12 +152,12 @@ impl Workspace {
     /// is a tab, so hiding it selects another tab in the group without
     /// ending the shell; invoking it again opens a terminal tab.
     pub fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_group_state.mode == ViewMode::Pane(PaneKind::TERMINAL) {
+        if self.active_group_state.mode == PaneKind::TERMINAL {
             if let Some(ix) = self
                 .active_group_state
                 .tabs
                 .iter()
-                .position(|tab| tab.mode != ViewMode::Pane(PaneKind::TERMINAL))
+                .position(|tab| tab.mode != PaneKind::TERMINAL)
             {
                 self.activate_tab(ix, cx);
             }
@@ -168,7 +168,7 @@ impl Workspace {
 
     /// `terminal:close`: ends the active terminal's shell and closes its tab.
     pub fn close_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_group_state.mode != ViewMode::Pane(PaneKind::TERMINAL) {
+        if self.active_group_state.mode != PaneKind::TERMINAL {
             return;
         }
         self.close_tab(self.active_group_state.active_tab, cx);
@@ -177,7 +177,7 @@ impl Workspace {
 
     /// `terminal:rename`: asks for a name for the active terminal's tab.
     pub fn start_rename_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_group_state.mode != ViewMode::Pane(PaneKind::TERMINAL) {
+        if self.active_group_state.mode != PaneKind::TERMINAL {
             return;
         }
         let Some(tab) = self

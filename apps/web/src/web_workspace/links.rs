@@ -20,7 +20,7 @@ impl WebWorkspace {
         let open_in_new_tab = tft_app::workspace::linked_note_opens_new_tab(
             active_tab
                 .as_ref()
-                .map_or(ViewMode::default_editing(), |tab| tab.0),
+                .map_or(PaneKind::EDITOR, |tab| tab.0),
             active_tab.as_ref().is_some_and(|tab| tab.1),
             active_tab.as_ref().and_then(|tab| tab.2.as_deref()),
             &path,
@@ -29,11 +29,11 @@ impl WebWorkspace {
         if open_in_new_tab {
             self.open(node, path, true, window, cx);
         } else {
-            let mode = ViewMode::markdown_document_mode(
+            let mode = PaneKind::markdown_document_mode(
                 active_tab
                     .as_ref()
                     .map(|tab| tab.0)
-                    .filter(|mode| *mode != ViewMode::Pane(PaneKind::GRAPH)),
+                    .filter(|mode| *mode != PaneKind::GRAPH),
             );
             self.stash_group_view_state(group_id, cx);
             self.model.navigate_node(group_id, node, path.clone(), mode);

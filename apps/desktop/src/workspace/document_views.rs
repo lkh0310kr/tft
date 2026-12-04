@@ -1,7 +1,7 @@
 //! Loading files into Desktop views and restoring document/heading/footnote positions.
 
 use super::preview_view::PreviewPaneInstance;
-use super::{debug_status, VaultState, ViewMode, Workspace};
+use super::{debug_status, PaneKind, VaultState, Workspace};
 use crate::canvas::CanvasView;
 use crate::pane::PaneHost;
 use crate::reading::{self, LinkTarget};
@@ -9,7 +9,6 @@ use gpui::{ClipboardItem, Context};
 use std::sync::Arc;
 use std::time::Instant;
 use tft_app::HistoryEntry;
-use tft_app::PaneKind;
 use tft_formats::FileKind;
 use tft_markdown::Subpath;
 
@@ -185,7 +184,7 @@ impl Workspace {
                         )
                     });
                     self.release_buffer(cx);
-                    self.active_group_state.mode = ViewMode::Pane(PaneKind::GRAPH);
+                    self.active_group_state.mode = PaneKind::GRAPH;
                     if let Some(document) = self.panes.document(PaneKind::GRAPH) {
                         document.open_document(path.to_string(), &text, cx);
                     }

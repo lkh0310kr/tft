@@ -1,11 +1,10 @@
 //! Desktop document mode, history, reader edits, and local-buffer save coordination.
 
-use super::{GoBack, GoForward, VaultState, ViewMode, Workspace};
+use super::{GoBack, GoForward, PaneKind, VaultState, Workspace};
 use crate::editor::Editor;
 use crate::reading::{self, TaskMarker};
 use gpui::{Context, Entity, Task, Window};
 use std::time::Duration;
-use tft_app::PaneKind;
 use tft_app::{
     history_step, push_history_entry, update_history_entry_state, HistoryDirection, HistoryEntry,
 };
@@ -30,19 +29,15 @@ impl DocumentSaveState {
 }
 
 impl Workspace {
-    pub fn set_mode(&mut self, mode: ViewMode, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn set_mode(&mut self, mode: PaneKind, window: &mut Window, cx: &mut Context<Self>) {
         // A terminal is a pane, not a note: Reading, Graph and the editor
         // toggles do not replace it under the shell. The tab's close is the
         // way out; `terminal:open` is the way back in.
-        if self.active_group_state.mode == ViewMode::Pane(PaneKind::TERMINAL)
-            && mode != ViewMode::Pane(PaneKind::TERMINAL)
-        {
+        if self.active_group_state.mode == PaneKind::TERMINAL && mode != PaneKind::TERMINAL {
             return;
         }
         self.reset_preview(cx);
-        if mode == ViewMode::Pane(PaneKind::GRAPH)
-            && self.active_group_state.mode != ViewMode::Pane(PaneKind::GRAPH)
-        {
+        if mode == PaneKind::GRAPH && self.active_group_state.mode != PaneKind::GRAPH {
             self.active_group_state.mode_before_graph = self.active_group_state.mode;
         }
         // The history entry tracks the current state, so navigating away and back restores the mode.
@@ -87,11 +82,11 @@ impl Workspace {
     }
 
     /// The only Markdown tab mode.
-    pub fn editing_view(&self) -> ViewMode {
-        ViewMode::markdown_document_mode(None)
+    pub fn editing_view(&self) -> PaneKind {
+        PaneKind::EDITOR
     }
 
-    pub fn default_mode(&self) -> ViewMode {
+    pub fn default_mode(&self) -> PaneKind {
         self.editing_view()
     }
 
@@ -159,13 +154,13 @@ impl Workspace {
         }
         // The graph is a toggle, not a place a note can open in: a note
         // asked for from anywhere shows the note.
-        if self.active_group_state.mode == ViewMode::Pane(PaneKind::GRAPH) {
+        if self.active_group_state.mode == PaneKind::GRAPH {
             self.active_group_state.mode = self.active_group_state.mode_before_graph;
         }
         // Search is a view a tab shows, not a mode a note can open in. The
         // quick switcher runs while the search tab is active; the note must
         // replace the search view instead of opening underneath it.
-        if self.active_group_state.mode == ViewMode::Pane(PaneKind::SEARCH) {
+        if self.active_group_state.mode == PaneKind::SEARCH {
             self.active_group_state.mode = self.default_mode();
         }
         if self.active_group_state.current.as_deref() != Some(path.as_str()) {
@@ -233,7 +228,7 @@ impl Workspace {
         ) else {
             return;
         };
-        if self.active_group_state.mode == ViewMode::Pane(PaneKind::GRAPH) {
+        if self.active_group_state.mode == PaneKind::GRAPH {
             self.active_group_state.mode = self.active_group_state.mode_before_graph;
         }
         self.flush_save(cx);

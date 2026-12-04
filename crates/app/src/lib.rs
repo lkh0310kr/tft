@@ -75,7 +75,7 @@ pub use workspace::{
     tab_close_action_keeps, transfer_tab_between_strips, update_history_entry_state,
     ClosedTabHistory, FileOperationRequest, HistoryDirection, HistoryEntry, Layout, PaneKind,
     PaneScope, SidebarTab, SplitDirection, Tab, TabCloseAction, TabDragSource, TabGroup,
-    TabTransferOutcome, ViewMode, WorkspaceModel, WorkspaceSidebarState,
+    TabTransferOutcome, WorkspaceModel, WorkspaceSidebarState,
 };
 
 pub use tft_cache as cache;

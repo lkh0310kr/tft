@@ -1,7 +1,7 @@
 //! Pure decoding of persisted workspace layout JSON into application tab/layout values.
 
 use serde_json::{Map, Value};
-use tft_app::{HistoryEntry, PaneKind, SplitDirection, Tab, ViewMode};
+use tft_app::{HistoryEntry, PaneKind, SplitDirection, Tab};
 
 /// A `tabs` node of `workspace.json` read into tabs, before any group
 /// exists for it: each leaf's id with its tab, the `currentTab`, and the
@@ -40,7 +40,7 @@ pub(crate) struct WindowSpec {
 /// any other type is left out; Obsidian writes no other kind.
 pub(crate) fn read_floating(
     floating: &Value,
-    default_mode: ViewMode,
+    default_mode: PaneKind,
     known: &dyn Fn(&str) -> bool,
 ) -> Vec<WindowSpec> {
     floating
@@ -75,7 +75,7 @@ pub(crate) fn read_floating(
 /// dropped.
 fn read_children(
     node: &Value,
-    default_mode: ViewMode,
+    default_mode: PaneKind,
     known: &dyn Fn(&str) -> bool,
 ) -> Vec<LayoutSpec> {
     node.get("children")
@@ -94,7 +94,7 @@ fn read_children(
 /// leaf's file is still in the vault.
 pub(crate) fn read_main(
     node: &Value,
-    default_mode: ViewMode,
+    default_mode: PaneKind,
     known: &dyn Fn(&str) -> bool,
 ) -> Option<LayoutSpec> {
     let object = node.as_object()?;
@@ -151,7 +151,7 @@ pub(crate) fn read_main(
 /// id, or `None` for a view TFT has no tab for or a file that is gone.
 pub(crate) fn tab_from_leaf(
     leaf: &Value,
-    default_mode: ViewMode,
+    default_mode: PaneKind,
     known: &dyn Fn(&str) -> bool,
 ) -> Option<(String, Tab)> {
     let id = leaf.get("id").and_then(Value::as_str)?;
@@ -172,7 +172,7 @@ pub(crate) fn tab_from_leaf(
                 return None;
             }
             let mode = if view == Some("markdown") {
-                ViewMode::Editing
+                PaneKind::EDITOR
             } else {
                 default_mode
             };
@@ -197,7 +197,7 @@ pub(crate) fn tab_from_leaf(
             Tab {
                 leaf: Some(leaf.clone()),
                 view_state: inner.cloned(),
-                ..Tab::empty(ViewMode::Pane(kind))
+                ..Tab::empty(kind)
             }
         }
         _ => return None,

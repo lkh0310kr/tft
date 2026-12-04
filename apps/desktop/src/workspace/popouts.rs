@@ -5,8 +5,8 @@ use super::tab_strip::TabTitle;
 use super::window_frame::{popout_margin, window_controls, WindowFrame};
 use super::window_node::{WindowBounds, WindowNode};
 use super::{
-    desktop_split, leaf_title, popout_outer_size, popout_placement, Layout, Modal, SplitDirection,
-    Tab, ViewMode, Workspace,
+    desktop_split, leaf_title, popout_outer_size, popout_placement, Layout, Modal, PaneKind,
+    SplitDirection, Tab, Workspace,
 };
 use crate::popout::PopoutWindow;
 use crate::reading::LinkTarget;
@@ -16,7 +16,6 @@ use gpui::{
     Window,
 };
 use serde_json::Value;
-use tft_app::PaneKind;
 
 impl Workspace {
     pub(super) fn described_title(&self, window: &Window) -> SharedString {
@@ -326,7 +325,7 @@ impl Workspace {
                 let view = self.group_view(ix);
                 view.tabs.get(view.active_tab).map(|t| t.title())
             })
-            .unwrap_or_else(|| leaf_title(None, ViewMode::default_editing()))
+            .unwrap_or_else(|| leaf_title(None, PaneKind::EDITOR))
     }
 
     /// `workspace:move-to-new-window`: the active tab moves to a popout, which takes the
@@ -380,7 +379,7 @@ impl Workspace {
         self.flush_save(cx);
         self.stash_active_group(cx);
         let mut tab = self.active_group_state.copy_of_active_tab();
-        if tab.mode == ViewMode::Pane(PaneKind::TERMINAL) {
+        if tab.mode == PaneKind::TERMINAL {
             tab.view_state = Some(self.terminal.new_view_state());
         }
         self.open_group_in_new_window(vec![tab], 0, window, cx);

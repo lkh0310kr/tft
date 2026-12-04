@@ -21,7 +21,7 @@ use tft_vault::FileChange;
 /// Links, Target, Beta).
 #[test]
 fn a_tab_opened_from_a_link_goes_after_the_active_one() {
-    let note = |p: &str| Tab::unloaded(p.to_string(), ViewMode::Editing);
+    let note = |p: &str| Tab::unloaded(p.to_string(), PaneKind::EDITOR);
     let mut tabs = vec![note("Alpha.md"), note("Links.md"), note("Beta.md")];
     let at = place_new_tab(&mut tabs, 1, note("Target.md"));
     assert_eq!(at, 2);
@@ -30,11 +30,11 @@ fn a_tab_opened_from_a_link_goes_after_the_active_one() {
     // At the end of the strip it is the last tab.
     assert_eq!(place_new_tab(&mut tabs, 3, note("End.md")), 4);
     // The background tab: the file, one entry to go back from.
-    let t = Tab::unloaded("Target.md".into(), ViewMode::Editing);
+    let t = Tab::unloaded("Target.md".into(), PaneKind::EDITOR);
     assert_eq!(t.path.as_deref(), Some("Target.md"));
     assert_eq!(t.history_ix, 1);
     assert_eq!(t.history[0].path, "Target.md");
-    assert_eq!(t.mode, ViewMode::Editing);
+    assert_eq!(t.mode, PaneKind::EDITOR);
     assert!(!t.pinned);
 }
 
@@ -186,7 +186,7 @@ fn focus_on_last_note_is_offered_only_with_a_markdown_leaf() {
 fn history(entries: &[&str]) -> Vec<HistoryEntry> {
     entries
         .iter()
-        .map(|e| HistoryEntry::new(e.to_string(), ViewMode::Editing))
+        .map(|e| HistoryEntry::new(e.to_string(), PaneKind::EDITOR))
         .collect()
 }
 
@@ -306,8 +306,8 @@ fn a_restored_leaf_is_written_back_as_it_was_read() {
         id: tft_app::workspace::next_tab_id(),
         node: None,
         path: Some("Sub/Note.md".into()),
-        mode: ViewMode::Editing,
-        history: vec![HistoryEntry::new("Sub/Note.md".into(), ViewMode::Editing)],
+        mode: PaneKind::EDITOR,
+        history: vec![HistoryEntry::new("Sub/Note.md".into(), PaneKind::EDITOR)],
         history_ix: 1,
         leaf: Some(read.clone()),
         view_state: None,
@@ -323,7 +323,7 @@ fn an_editing_leaf_writes_one_mode() {
         id: tft_app::workspace::next_tab_id(),
         node: None,
         path: Some("Note.md".into()),
-        mode: ViewMode::Editing,
+        mode: PaneKind::EDITOR,
         history: Vec::new(),
         history_ix: 0,
         leaf: Some(read.clone()),
@@ -345,7 +345,7 @@ fn a_canvas_tab_is_written_as_a_canvas_leaf() {
         id: tft_app::workspace::next_tab_id(),
         node: None,
         path: Some("Plans/Board.canvas".into()),
-        mode: ViewMode::Editing,
+        mode: PaneKind::EDITOR,
         history: Vec::new(),
         history_ix: 0,
         leaf: None,
@@ -362,7 +362,7 @@ fn a_canvas_tab_is_written_as_a_canvas_leaf() {
     );
     assert!(written["state"]["state"].get("mode").is_none());
     let known = |_: &str| true;
-    let (_, restored) = tab_from_leaf(&written, ViewMode::Editing, &known).unwrap();
+    let (_, restored) = tab_from_leaf(&written, PaneKind::EDITOR, &known).unwrap();
     assert_eq!(restored.view_state, tab.view_state);
     assert_eq!(leaf_json(&restored), written);
 }
@@ -377,7 +377,7 @@ fn audio_and_video_tabs_are_written_as_reference_writes_them() {
         id: tft_app::workspace::next_tab_id(),
         node: None,
         path: Some(path.into()),
-        mode: ViewMode::Editing,
+        mode: PaneKind::EDITOR,
         history: Vec::new(),
         history_ix: 0,
         leaf: None,
@@ -409,7 +409,7 @@ fn a_pdf_tab_is_written_as_a_file_only_pdf_leaf() {
         id: tft_app::workspace::next_tab_id(),
         node: None,
         path: Some("Papers/Field.pdf".into()),
-        mode: ViewMode::Editing,
+        mode: PaneKind::EDITOR,
         history: Vec::new(),
         history_ix: 0,
         leaf: None,
@@ -428,7 +428,7 @@ fn a_pdf_tab_is_written_as_a_file_only_pdf_leaf() {
     assert_eq!(tab.title(), "Field", "the strip shows no extension either");
     assert_eq!(tab_display_name("Field.PDF"), "Field");
     let known = |_: &str| true;
-    let (_, restored) = tab_from_leaf(&written, ViewMode::Editing, &known).unwrap();
+    let (_, restored) = tab_from_leaf(&written, PaneKind::EDITOR, &known).unwrap();
     assert_eq!(restored.view_state, None);
     assert_eq!(leaf_json(&restored), written);
     // A leaf somebody else wrote with keys of its own keeps them.
@@ -442,7 +442,7 @@ fn a_pdf_tab_is_written_as_a_file_only_pdf_leaf() {
             "title": "Field"
         }
     });
-    let (_, restored) = tab_from_leaf(&read, ViewMode::Editing, &known).unwrap();
+    let (_, restored) = tab_from_leaf(&read, PaneKind::EDITOR, &known).unwrap();
     assert_eq!(leaf_json(&restored), read, "never moved: written as read");
 }
 
@@ -467,7 +467,7 @@ fn a_pinned_leaf_is_written_in_references_shape() {
 }"#;
     let read: Value = serde_json::from_str(probed).unwrap();
     let known = |_: &str| true;
-    let (_, mut tab) = tab_from_leaf(&read, ViewMode::Editing, &known).unwrap();
+    let (_, mut tab) = tab_from_leaf(&read, PaneKind::EDITOR, &known).unwrap();
     assert!(tab.pinned);
     tab.pinned = false;
     let unpinned = leaf_json(&tab);
@@ -486,7 +486,7 @@ fn a_tab_that_moved_to_another_note_gets_a_fresh_leaf() {
         id: tft_app::workspace::next_tab_id(),
         node: None,
         path: Some("New.md".into()),
-        mode: ViewMode::Editing,
+        mode: PaneKind::EDITOR,
         history: Vec::new(),
         history_ix: 0,
         leaf: Some(read),
@@ -506,10 +506,10 @@ fn a_tab_that_moved_to_another_note_gets_a_fresh_leaf() {
 
 #[test]
 fn an_empty_tab_and_a_graph_tab_write_their_own_leaf_types() {
-    let empty = leaf_json(&Tab::empty(ViewMode::Editing));
+    let empty = leaf_json(&Tab::empty(PaneKind::EDITOR));
     assert_eq!(empty["state"]["type"], json!("empty"));
     assert_eq!(empty["state"]["title"], json!("New tab"));
-    let graph = leaf_json(&Tab::empty(ViewMode::Pane(PaneKind::GRAPH)));
+    let graph = leaf_json(&Tab::empty(PaneKind::GRAPH));
     assert_eq!(graph["state"]["type"], json!("graph"));
     assert_eq!(graph["state"]["icon"], json!("lucide-git-fork"));
 }
@@ -520,23 +520,11 @@ fn an_empty_tab_and_a_graph_tab_write_their_own_leaf_types() {
 /// the empty tab).
 #[test]
 fn an_empty_leaf_is_called_new_tab_wherever_its_name_is_shown() {
-    for mode in [
-        ViewMode::Editing,
-        ViewMode::Editing,
-        ViewMode::Editing,
-        ViewMode::Editing,
-    ] {
-        assert_eq!(leaf_title(None, mode), "New tab");
-        assert_eq!(Tab::empty(mode).title(), "New tab");
-    }
-    assert_eq!(
-        leaf_title(None, ViewMode::Pane(PaneKind::GRAPH)),
-        "Graph view"
-    );
-    assert_eq!(
-        leaf_title(Some("Folder/Note.md"), ViewMode::Editing),
-        "Note"
-    );
+    let mode = PaneKind::EDITOR;
+    assert_eq!(leaf_title(None, mode), "New tab");
+    assert_eq!(Tab::empty(mode).title(), "New tab");
+    assert_eq!(leaf_title(None, PaneKind::GRAPH), "Graph view");
+    assert_eq!(leaf_title(Some("Folder/Note.md"), PaneKind::EDITOR), "Note");
 }
 
 /// The empty tab's three pills, in Obsidian's order and with the text it
@@ -597,8 +585,8 @@ fn an_empty_tabs_status_text_reads_zero_rather_than_nothing() {
 /// bar -- however the window got there.
 #[test]
 fn closing_every_tab_leaves_the_tab_a_fresh_vault_opens_with() {
-    let fresh = Tab::empty(ViewMode::Editing);
-    let closed = Tab::empty(ViewMode::Editing);
+    let fresh = Tab::empty(PaneKind::EDITOR);
+    let closed = Tab::empty(PaneKind::EDITOR);
     assert_eq!(closed.path, fresh.path);
     assert_eq!(closed.title(), fresh.title());
     assert_eq!(
@@ -679,7 +667,7 @@ fn nested_main() -> Value {
 
 #[test]
 fn main_is_read_as_a_tree_of_groups_with_their_own_keys() {
-    let spec = read_main(&nested_main(), ViewMode::Editing, &|_| true).unwrap();
+    let spec = read_main(&nested_main(), PaneKind::EDITOR, &|_| true).unwrap();
     let LayoutSpec::Split {
         direction,
         children,
@@ -697,7 +685,7 @@ fn main_is_read_as_a_tree_of_groups_with_their_own_keys() {
     };
     assert_eq!(left.tabs.len(), 1);
     assert_eq!(left.tabs[0].0, "3c245a8fc7dc4598");
-    assert_eq!(left.tabs[0].1.mode, ViewMode::Editing);
+    assert_eq!(left.tabs[0].1.mode, PaneKind::EDITOR);
     assert_eq!(left.node.get("dimension"), Some(&json!(29.411764705882355)));
     let LayoutSpec::Split {
         direction,
@@ -712,17 +700,17 @@ fn main_is_read_as_a_tree_of_groups_with_their_own_keys() {
         panic!("a group");
     };
     assert_eq!(bottom.active_tab, 1);
-    assert_eq!(bottom.tabs[1].1.mode, ViewMode::Editing);
+    assert_eq!(bottom.tabs[1].1.mode, PaneKind::EDITOR);
 }
 
 #[test]
 fn a_group_whose_files_are_all_gone_is_dropped_with_its_empty_split() {
-    let spec = read_main(&nested_main(), ViewMode::Editing, &|f| f == "A.md").unwrap();
+    let spec = read_main(&nested_main(), PaneKind::EDITOR, &|f| f == "A.md").unwrap();
     let LayoutSpec::Split { children, .. } = spec else {
         panic!("the root is a split");
     };
     assert_eq!(children.len(), 1, "the horizontal split had nothing left");
-    assert!(read_main(&nested_main(), ViewMode::Editing, &|_| false).is_none());
+    assert!(read_main(&nested_main(), PaneKind::EDITOR, &|_| false).is_none());
 }
 
 /// A window TFT opens is written with Obsidian's keys in Obsidian's
@@ -1414,20 +1402,20 @@ fn create_duplicate_and_trash_keep_the_index_current() {
 #[test]
 fn focus_refuses_a_view_the_main_area_is_not_painting() {
     assert_eq!(
-        Workspace::focus_target("editor", MainView::Editor),
-        Ok(Some(MainView::Editor))
+        Workspace::focus_target("editor", MainView::Pane(PaneKind::EDITOR)),
+        Ok(Some(MainView::Pane(PaneKind::EDITOR)))
     );
     assert_eq!(
         Workspace::focus_target("workspace", MainView::Empty),
         Ok(None),
         "the root div paints in every frame"
     );
-    let err = Workspace::focus_target("reading", MainView::Editor).unwrap_err();
+    let err = Workspace::focus_target("reading", MainView::Pane(PaneKind::EDITOR)).unwrap_err();
     assert!(err.contains("painting editor, not reading"), "{err}");
     let err = Workspace::focus_target("graph", MainView::Empty).unwrap_err();
     assert!(err.contains("painting nothing, not graph"), "{err}");
     assert_eq!(
-        Workspace::focus_target("pane", MainView::Editor),
+        Workspace::focus_target("pane", MainView::Pane(PaneKind::EDITOR)),
         Err("unknown view: pane".to_string())
     );
 }
@@ -1437,14 +1425,17 @@ fn focus_refuses_a_view_the_main_area_is_not_painting() {
 /// reaches any input.
 #[test]
 fn the_socket_calls_the_pdf_view_pdf() {
-    assert_eq!(MainView::Pdf.as_str(), "pdf");
+    assert_eq!(MainView::Pane(PaneKind::PDF).as_str(), "pdf");
     assert_eq!(
-        Workspace::focus_target("pdf", MainView::Pdf),
-        Ok(Some(MainView::Pdf))
+        Workspace::focus_target("pdf", MainView::Pane(PaneKind::PDF)),
+        Ok(Some(MainView::Pane(PaneKind::PDF)))
     );
-    let err = Workspace::focus_target("pdf", MainView::Editor).unwrap_err();
+    let err = Workspace::focus_target("pdf", MainView::Pane(PaneKind::EDITOR)).unwrap_err();
     assert!(err.contains("painting editor, not pdf"), "{err}");
-    assert_eq!(Workspace::typed_text_target("pdf", MainView::Pdf), "none");
+    assert_eq!(
+        Workspace::typed_text_target("pdf", MainView::Pane(PaneKind::PDF)),
+        "none"
+    );
 }
 
 /// An editor whose buffer names no file never gets the main area: on
@@ -1452,7 +1443,7 @@ fn the_socket_calls_the_pdf_view_pdf() {
 /// nothing, and anything typed into it would be saved nowhere.
 #[test]
 fn the_main_area_paints_no_editor_without_a_file_behind_it() {
-    let mode = ViewMode::Editing;
+    let mode = PaneKind::EDITOR;
     assert_eq!(
         Workspace::main_view_for(mode, false, false, false, false, false),
         MainView::Empty,
@@ -1460,67 +1451,46 @@ fn the_main_area_paints_no_editor_without_a_file_behind_it() {
     );
     assert_eq!(
         Workspace::main_view_for(mode, true, false, true, false, false),
-        MainView::Editor,
+        MainView::Pane(PaneKind::EDITOR),
         "{mode:?} with a note open"
     );
     // The `--synthetic` spike hands the editor a note that is in no
     // vault: the buffer names a file, and that is what mounts it.
     assert_eq!(
         Workspace::main_view_for(mode, false, false, true, false, false),
-        MainView::Editor,
+        MainView::Pane(PaneKind::EDITOR),
         "{mode:?} with a buffer that belongs to no vault"
     );
     assert_eq!(
         Workspace::main_view_for(mode, true, true, true, false, false),
-        MainView::Preview,
+        MainView::Pane(PaneKind::PREVIEW),
         "{mode:?} over an image"
     );
     assert_eq!(
-        Workspace::main_view_for(
-            ViewMode::Pane(PaneKind::GRAPH),
-            false,
-            false,
-            false,
-            false,
-            false
-        ),
+        Workspace::main_view_for(PaneKind::GRAPH, false, false, false, false, false),
         MainView::Pane(PaneKind::GRAPH),
         "the graph needs no file"
     );
-    let mode = ViewMode::Editing;
+    let mode = PaneKind::EDITOR;
     assert_eq!(
         Workspace::main_view_for(mode, false, false, false, true, false),
-        MainView::Canvas,
+        MainView::Pane(PaneKind::CANVAS),
         "{mode:?} over a canvas"
     );
     assert_eq!(
         Workspace::main_view_for(mode, false, false, false, false, true),
-        MainView::Pdf,
+        MainView::Pane(PaneKind::PDF),
         "{mode:?} over a PDF"
     );
     assert_eq!(
-        Workspace::main_view_for(
-            ViewMode::Pane(PaneKind::GRAPH),
-            false,
-            false,
-            false,
-            false,
-            true
-        ),
+        Workspace::main_view_for(PaneKind::GRAPH, false, false, false, false, true),
         MainView::Pane(PaneKind::GRAPH),
         "the graph wins over a PDF"
     );
     // The graph is the one view that outranks a file: a canvas open
     // behind it stays behind it.
     assert_eq!(
-        Workspace::main_view_for(
-            ViewMode::Pane(PaneKind::GRAPH),
-            false,
-            false,
-            false,
-            true,
-            false
-        ),
+        Workspace::main_view_for(PaneKind::GRAPH, false, false, false, true, false),
         MainView::Pane(PaneKind::GRAPH),
         "the graph wins over a canvas"
     );
@@ -1534,12 +1504,12 @@ fn the_main_area_paints_no_editor_without_a_file_behind_it() {
 fn typing_reaches_no_editor_the_main_area_is_not_painting() {
     for focus in ["editor", "property-field", "cell-field", "title-field"] {
         assert_eq!(
-            Workspace::typed_text_target(focus, MainView::Editor),
+            Workspace::typed_text_target(focus, MainView::Pane(PaneKind::EDITOR)),
             "editor"
         );
         assert_eq!(Workspace::typed_text_target(focus, MainView::Empty), "none");
         assert_eq!(
-            Workspace::typed_text_target(focus, MainView::Preview),
+            Workspace::typed_text_target(focus, MainView::Pane(PaneKind::PREVIEW)),
             "none"
         );
     }
@@ -1549,7 +1519,7 @@ fn typing_reaches_no_editor_the_main_area_is_not_painting() {
         "a modal's field is on screen whatever the main area paints"
     );
     assert_eq!(
-        Workspace::typed_text_target("workspace", MainView::Editor),
+        Workspace::typed_text_target("workspace", MainView::Pane(PaneKind::EDITOR)),
         "none"
     );
 }
@@ -1559,7 +1529,11 @@ fn typing_reaches_no_editor_the_main_area_is_not_painting() {
 /// reading view too; the pane with no field takes none.
 #[test]
 fn typing_reaches_a_file_properties_field_in_every_view() {
-    for painted in [MainView::Editor, MainView::Preview, MainView::Empty] {
+    for painted in [
+        MainView::Pane(PaneKind::EDITOR),
+        MainView::Pane(PaneKind::PREVIEW),
+        MainView::Empty,
+    ] {
         assert_eq!(
             Workspace::typed_text_target("file-properties-field", painted),
             "editor"

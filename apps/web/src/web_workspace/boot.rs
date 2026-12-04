@@ -69,7 +69,7 @@ impl WebWorkspace {
             .map(|(node, _)| node)
             .collect::<HashSet<_>>();
         let mut tree = FileTree::from_vault(&vault);
-        let mut model = WorkspaceModel::new(ViewMode::default_editing());
+        let mut model = WorkspaceModel::new(PaneKind::EDITOR);
         let mut recent_files = Vec::new();
         let mut restored_active = None;
         let mut restored_tabs = false;
@@ -109,9 +109,9 @@ impl WebWorkspace {
                     };
                     let mut tabs = restore_web_tabs(&vault, saved_tabs);
                     if tabs.is_empty() {
-                        tabs.push(Tab::empty(ViewMode::default_editing()));
+                        tabs.push(Tab::empty(PaneKind::EDITOR));
                     }
-                    let mut group = TabGroup::new(id, ViewMode::default_editing());
+                    let mut group = TabGroup::new(id, PaneKind::EDITOR);
                     group.active_tab = saved
                         .get("activeTab")
                         .and_then(serde_json::Value::as_u64)
@@ -595,7 +595,7 @@ impl WebWorkspace {
             let path = vault.path(node).unwrap_or_default().to_owned();
             if let Some(tab) = model.active_mut().and_then(|group| group.active_mut()) {
                 if tab.node != Some(node) {
-                    tab.open_node(node, path.clone(), ViewMode::default_editing(), 0);
+                    tab.open_node(node, path.clone(), PaneKind::EDITOR, 0);
                 }
             }
             if !recent_files.iter().any(|recent| recent == &path) {

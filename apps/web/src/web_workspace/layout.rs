@@ -7,8 +7,8 @@ pub(super) fn restore_web_tabs(vault: &VaultData, items: &[serde_json::Value]) -
             let mode = item
                 .get("mode")
                 .and_then(serde_json::Value::as_str)
-                .and_then(ViewMode::parse)
-                .unwrap_or(ViewMode::default_editing());
+                .and_then(PaneKind::parse)
+                .unwrap_or(PaneKind::EDITOR);
             let mut history = item
                 .get("history")
                 .and_then(serde_json::Value::as_array)
@@ -28,7 +28,7 @@ pub(super) fn restore_web_tabs(vault: &VaultData, items: &[serde_json::Value]) -
                     let entry_mode = entry
                         .get("mode")
                         .and_then(serde_json::Value::as_str)
-                        .and_then(ViewMode::parse)
+                        .and_then(PaneKind::parse)
                         .unwrap_or(mode);
                     let offset = entry
                         .get("offset")

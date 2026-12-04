@@ -31,7 +31,7 @@ use tft_app::text_input::{InputEvent, TextInput};
 use tft_app::theme::Theme;
 use tft_app::{
     BackendObjectId, FileMeta, FileOperationRequest, Layout, NodeId, NodeKind, SidebarTab,
-    SplitDirection, Tab, TabGroup, VaultData, ViewMode, WorkspaceModel,
+    SplitDirection, Tab, TabGroup, VaultData, PaneKind, WorkspaceModel,
 };
 use tft_cache::LinkResolver;
 #[cfg(feature = "browser-test")]

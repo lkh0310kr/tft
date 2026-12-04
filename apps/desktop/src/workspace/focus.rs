@@ -87,16 +87,22 @@ impl Workspace {
             }
         }
         if unpainted(
-            MainView::Editor,
+            MainView::Pane(PaneKind::EDITOR),
             self.active_editor().read(cx).focus_handle_ref(),
-        ) || unpainted(MainView::Preview, &preview_focus)
+        ) || unpainted(MainView::Pane(PaneKind::PREVIEW), &preview_focus)
             || unpainted(MainView::Pane(PaneKind::GRAPH), &graph_focus)
             || unpainted(MainView::Pane(PaneKind::SEARCH), &search_focus)
             || self
                 .terminal_focus(cx)
                 .is_some_and(|handle| unpainted(MainView::Pane(PaneKind::TERMINAL), &handle))
-            || unpainted(MainView::Canvas, &self.active_canvas().focus_handle(cx))
-            || unpainted(MainView::Pdf, &self.active_pdf().focus_handle(cx))
+            || unpainted(
+                MainView::Pane(PaneKind::CANVAS),
+                &self.active_canvas().focus_handle(cx),
+            )
+            || unpainted(
+                MainView::Pane(PaneKind::PDF),
+                &self.active_pdf().focus_handle(cx),
+            )
         {
             return true;
         }
@@ -115,13 +121,13 @@ impl Workspace {
     pub(super) fn focus_main(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus.refocus_main = false;
         let handle = match self.main_view(cx) {
-            MainView::Preview => self
+            MainView::Pane(PaneKind::PREVIEW) => self
                 .active_group_state
                 .tabs
                 .get(self.active_group_state.active_tab)
                 .and_then(|tab| self.panes.focus_tab(PaneKind::PREVIEW, tab.id, cx))
                 .unwrap_or_else(|| self.active_reading().focus_handle(cx)),
-            MainView::Editor => self.active_editor().focus_handle(cx),
+            MainView::Pane(PaneKind::EDITOR) => self.active_editor().focus_handle(cx),
             MainView::Pane(kind) if kind == PaneKind::GRAPH => self
                 .radial_tree
                 .active
@@ -132,12 +138,22 @@ impl Workspace {
             MainView::Pane(kind) if kind == PaneKind::TERMINAL => self
                 .terminal_focus(cx)
                 .unwrap_or_else(|| self.focus.handle.clone()),
+            MainView::Pane(PaneKind::CANVAS) => self
+                .active_group_state
+                .tabs
+                .get(self.active_group_state.active_tab)
+                .and_then(|tab| self.panes.focus_tab(PaneKind::CANVAS, tab.id, cx))
+                .unwrap_or_else(|| self.active_canvas().focus_handle(cx)),
+            MainView::Pane(PaneKind::PDF) => self
+                .active_group_state
+                .tabs
+                .get(self.active_group_state.active_tab)
+                .and_then(|tab| self.panes.focus_tab(PaneKind::PDF, tab.id, cx))
+                .unwrap_or_else(|| self.active_pdf().focus_handle(cx)),
             MainView::Pane(kind) => self
                 .panes
                 .focus(kind, cx)
                 .unwrap_or_else(|| self.focus.handle.clone()),
-            MainView::Canvas => self.active_canvas().focus_handle(cx),
-            MainView::Pdf => self.active_pdf().focus_handle(cx),
             MainView::Empty => self.focus.handle.clone(),
         };
         // gpui's focus is per window, and the active group's views paint in one window:
@@ -185,11 +201,11 @@ impl Workspace {
             // A property row, a table cell or the inline title is the
             // editor's own field.
             "editor" | "property-field" | "cell-field" | "title-field" => match painted {
-                MainView::Editor => "editor",
+                MainView::Pane(PaneKind::EDITOR) => "editor",
                 _ => "none",
             },
             "canvas-editor" => match painted {
-                MainView::Canvas => "canvas-editor",
+                MainView::Pane(PaneKind::CANVAS) => "canvas-editor",
                 _ => "none",
             },
             // The pane is on screen whatever the main area paints, and its
@@ -370,14 +386,14 @@ impl Workspace {
     pub(super) fn focus_target(name: &str, painted: MainView) -> Result<Option<MainView>, String> {
         let wanted = match name {
             "workspace" => return Ok(None),
-            "editor" => MainView::Editor,
-            "reading" | "preview" => MainView::Preview,
+            "editor" => MainView::Pane(PaneKind::EDITOR),
+            "reading" | "preview" => MainView::Pane(PaneKind::PREVIEW),
             "graph" => MainView::Pane(PaneKind::GRAPH),
             "search" => MainView::Pane(PaneKind::SEARCH),
             "terminal" => MainView::Pane(PaneKind::TERMINAL),
             "browser" => MainView::Pane(PaneKind::BROWSER),
-            "canvas" => MainView::Canvas,
-            "pdf" => MainView::Pdf,
+            "canvas" => MainView::Pane(PaneKind::CANVAS),
+            "pdf" => MainView::Pane(PaneKind::PDF),
             other => return Err(format!("unknown view: {other}")),
         };
         if wanted != painted {

@@ -41,7 +41,7 @@ use std::sync::Arc;
 use tft_cli::{instance, Args, Forward, Target};
 use tft_commands::CommandRegistry;
 use theme::Theme;
-use workspace::{Commands, ViewMode, Workspace};
+use workspace::{Commands, PaneKind, Workspace};
 
 actions!(tft, [Quit]);
 
@@ -474,7 +474,7 @@ pub fn run() {
                     ws.editor().update(cx, |editor, cx| {
                         editor.set_text(format!("synthetic-{lines}.md"), text, cx)
                     });
-                    ws.set_mode(ViewMode::Editing, window, cx);
+                    ws.set_mode(PaneKind::EDITOR, window, cx);
                     // The flag loop below never runs for a synthetic note, so
                     // this is as arranged as the window is going to get.
                     ws.mark_started();
@@ -612,7 +612,7 @@ pub fn run() {
                         .update(cx, |ws, window, cx| {
                             let open = ws.is_loaded() && ws.current().is_some();
                             if open && !ws.mode().is_editing() {
-                                ws.set_mode(ViewMode::Editing, window, cx);
+                                ws.set_mode(PaneKind::EDITOR, window, cx);
                             }
                             open
                         })
