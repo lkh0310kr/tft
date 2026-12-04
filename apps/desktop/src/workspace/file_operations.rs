@@ -270,7 +270,9 @@ impl Workspace {
         let Some(state) = self.vault_session.state.clone() else {
             return;
         };
-        let graph = self.graph.clone();
+        let Some(graph) = self.graph_pane() else {
+            return;
+        };
         let Some((path, result)) = Self::save_bound_document(&state, &graph, cx) else {
             return;
         };
@@ -956,9 +958,10 @@ impl Workspace {
                 }
             });
         }
-        for (from, to) in &renamed {
-            self.graph
-                .update(cx, |g, cx| g.rename_document(from, to, cx));
+        if let Some(graph) = self.graph_pane() {
+            for (from, to) in &renamed {
+                graph.update(cx, |g, cx| g.rename_document(from, to, cx));
+            }
         }
         if let Some(current) = self.active_group_state.current.clone() {
             if let Some(new) = renamed.get(current.as_str()) {

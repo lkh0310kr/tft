@@ -183,8 +183,9 @@ impl Workspace {
                     });
                     self.release_buffer(cx);
                     self.active_group_state.mode = ViewMode::GRAPH;
-                    self.graph
-                        .update(cx, |g, cx| g.open_document(path.to_string(), &text, cx));
+                    if let Some(graph) = self.graph_pane() {
+                        graph.update(cx, |g, cx| g.open_document(path.to_string(), &text, cx));
+                    }
                     self.feedback.set_status(path.to_string());
                 }
                 Err(err) => self.unreadable(path, previous, &err, state, cx),

@@ -244,6 +244,7 @@ mod macos {
         }
 
         pub(crate) fn register(&self, panes: &mut PaneRegistry, cx: &App) {
+            panes.register(PaneKind::BROWSER, PaneScope::Singleton);
             panes.insert(&self.pane, cx);
         }
 

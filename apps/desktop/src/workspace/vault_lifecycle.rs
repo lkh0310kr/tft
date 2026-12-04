@@ -429,16 +429,19 @@ impl Workspace {
         });
         self.switcher
             .update(cx, |s, cx| s.set_state(state.clone(), cx));
-        self.search
-            .update(cx, |s, cx| s.set_state(state.clone(), cx));
-        let graph_document = self
-            .graph
-            .read(cx)
-            .document_path(cx)
+        if let Some(search) = self.search_pane() {
+            search.update(cx, |s, cx| s.set_state(state.clone(), cx));
+        }
+        let graph = self.graph_pane();
+        let graph_document = graph
+            .as_ref()
+            .and_then(|g| g.read(cx).document_path(cx))
             .and_then(|path| state.vault().read_text(&path).ok());
-        self.graph.update(cx, |g, cx| {
-            g.set_state(state.clone(), graph_document.as_deref(), cx)
-        });
+        if let Some(graph) = graph {
+            graph.update(cx, |g, cx| {
+                g.set_state(state.clone(), graph_document.as_deref(), cx)
+            });
+        }
         self.settings_state.set_vault_state(state.clone(), cx);
         cx.notify();
     }
@@ -596,8 +599,8 @@ impl Workspace {
         };
         if changes.structural() {
             self.refresh_vault_views(cx);
-        } else {
-            self.search.update(cx, |s, cx| s.rerun(cx));
+        } else if let Some(search) = self.search_pane() {
+            search.update(cx, |s, cx| s.rerun(cx));
         }
         let n = changes.files.len();
         self.feedback.set_status(if n == 1 {
@@ -635,11 +638,13 @@ impl Workspace {
         }
         // An open `.graph` follows a change made outside the panel. TFT's own
         // save carries the bytes the view last wrote, so it is ignored.
-        if let Some(path) = self.graph.read(cx).document_path(cx) {
-            if changes.files.iter().any(|c| c.path() == path) {
-                if let Ok(text) = state.vault().read_text(&path) {
-                    if !self.graph.read(cx).matches_file(&text, cx) {
-                        self.graph.update(cx, |g, cx| g.reload_document(&text, cx));
+        if let Some(graph) = self.graph_pane() {
+            if let Some(path) = graph.read(cx).document_path(cx) {
+                if changes.files.iter().any(|c| c.path() == path) {
+                    if let Ok(text) = state.vault().read_text(&path) {
+                        if !graph.read(cx).matches_file(&text, cx) {
+                            graph.update(cx, |g, cx| g.reload_document(&text, cx));
+                        }
                     }
                 }
             }

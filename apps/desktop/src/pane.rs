@@ -85,21 +85,44 @@ struct PaneEntry {
 #[derive(Default)]
 pub struct PaneRegistry {
     entries: HashMap<PaneKey, PaneEntry>,
+    registrations: HashMap<PaneKind, PaneScope>,
 }
 
 impl PaneRegistry {
+    /// Declares a pane kind before an instance exists.
+    pub fn register(&mut self, kind: PaneKind, scope: PaneScope) {
+        self.registrations.insert(kind, scope);
+    }
+
     /// Registers a singleton pane. Per-tab panes use [`Self::insert_tab`].
     pub fn insert<T: PaneController>(&mut self, entity: &Entity<T>, cx: &App) {
-        if entity.read(cx).scope() != PaneScope::Singleton {
+        let kind = entity.read(cx).kind();
+        let scope = entity.read(cx).scope();
+        if scope != PaneScope::Singleton
+            || self
+                .registrations
+                .get(&kind)
+                .is_some_and(|registered| *registered != scope)
+        {
             return;
         }
-        let key = PaneKey::Singleton(entity.read(cx).kind());
+        let key = PaneKey::Singleton(kind);
         self.entries.insert(key, Self::entry(entity, cx));
     }
 
     /// Registers one tab's pane view under the tab's stable instance id.
     pub fn insert_tab<T: PaneController>(&mut self, id: u64, entity: &Entity<T>, cx: &App) {
-        let key = PaneKey::Tab(entity.read(cx).kind(), id);
+        let kind = entity.read(cx).kind();
+        let scope = entity.read(cx).scope();
+        if scope != PaneScope::PerTab
+            || self
+                .registrations
+                .get(&kind)
+                .is_some_and(|registered| *registered != scope)
+        {
+            return;
+        }
+        let key = PaneKey::Tab(kind, id);
         self.entries.insert(key, Self::entry(entity, cx));
     }
 
@@ -120,6 +143,16 @@ impl PaneRegistry {
     pub fn clear_tabs(&mut self, kind: PaneKind) {
         self.entries
             .retain(|key, _| key.kind() != kind || matches!(key, PaneKey::Singleton(_)));
+    }
+
+    /// The concrete view behind a singleton, for its lifecycle calls.
+    pub fn entity<T: 'static>(&self, kind: PaneKind) -> Option<Entity<T>> {
+        self.entries
+            .get(&PaneKey::Singleton(kind))?
+            .view
+            .clone()
+            .downcast::<T>()
+            .ok()
     }
 
     pub fn render(&self, kind: PaneKind) -> Option<AnyElement> {

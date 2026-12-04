@@ -986,7 +986,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let query = self.search.read(cx).query(cx);
+        let Some(search) = self.search_pane() else {
+            return;
+        };
+        let query = search.read(cx).query(cx);
         self.show_search(&query, Some(window), cx);
     }
 

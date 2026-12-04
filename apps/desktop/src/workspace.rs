@@ -86,7 +86,7 @@ mod inline_title;
 use inline_title::TitleEditingState;
 mod notices;
 mod overlays;
-use crate::pane::PaneRegistry;
+use crate::pane::{PaneRegistry, PaneScope};
 use overlays::{Modal, OverlayState};
 mod popouts;
 mod previews;
@@ -219,7 +219,6 @@ pub struct Workspace {
     /// Settings view and its separate window lifecycle.
     settings_state: SettingsWindowState,
     files: Entity<FilesView>,
-    search: Entity<SearchPane>,
     switcher: Entity<QuickSwitcher>,
     /// The command palette (`Mod+Shift+P`).
     command_palette: Entity<CommandPalette>,
@@ -252,8 +251,7 @@ pub struct Workspace {
     sidebar: SidebarState,
     /// The workspace-wide graph view. Only one graph leaf is painted at a time;
     /// other groups show a placeholder, so this is intentionally not group-owned.
-    graph: Entity<GraphPane>,
-    /// The singleton tool panes the shell paints without naming their type.
+    /// The tool panes the shell paints without naming their concrete view.
     panes: PaneRegistry,
     /// Optional folder hierarchy view, separate from the Graph pane.
     radial_tree: RadialTreeState,
@@ -303,6 +301,14 @@ impl Focusable for Workspace {
 }
 
 impl Workspace {
+    pub(super) fn search_pane(&self) -> Option<Entity<SearchPane>> {
+        self.panes.entity(PaneKind::SEARCH)
+    }
+
+    pub(super) fn graph_pane(&self) -> Option<Entity<GraphPane>> {
+        self.panes.entity(PaneKind::GRAPH)
+    }
+
     pub fn new(root: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Workspace {
         let files = cx.new(FilesView::new);
         let search = cx.new(SearchPane::new);
@@ -358,6 +364,9 @@ impl Workspace {
         });
         let browser = BrowserPaneState::new(cx);
         let mut panes = PaneRegistry::default();
+        panes.register(PaneKind::GRAPH, PaneScope::Singleton);
+        panes.register(PaneKind::SEARCH, PaneScope::Singleton);
+        panes.register(PaneKind::TERMINAL, PaneScope::PerTab);
         panes.insert(&graph, cx);
         panes.insert(&search, cx);
         browser.register(&mut panes, cx);
@@ -368,7 +377,6 @@ impl Workspace {
             vault_switcher_state: VaultSwitcherState::default(),
             settings_state: SettingsWindowState::new(settings.clone()),
             files,
-            search,
             switcher,
             command_palette,
             terminal: TerminalPaneState::default(),
@@ -385,7 +393,6 @@ impl Workspace {
             command_state: CommandState::default(),
             fold_store: FoldStoreState::default(),
             sidebar: SidebarState::new(cx.focus_handle(), SIDEBAR_WIDTH as f64),
-            graph,
             panes,
             radial_tree: RadialTreeState::default(),
             active_group_state: ActiveGroupState::new(ViewMode::default_editing()),
