@@ -152,7 +152,7 @@ impl WebWorkspace {
             return;
         };
         self.store_group_editor_text(group_id, cx);
-        let offset = self.document_view_offset(group_id, mode, cx);
+        let offset = self.document_view_offset(group_id, cx);
         if let Some(tab) = self
             .model
             .group_mut(group_id)

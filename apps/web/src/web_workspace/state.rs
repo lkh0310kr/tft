@@ -188,8 +188,9 @@ impl WebWorkspace {
             .groups
             .iter()
             .filter_map(|group| {
-                let tab = group.active()?;
-                Some((group.id, self.document_view_offset(group.id, tab.mode, cx)))
+                group
+                    .active()
+                    .map(|_| (group.id, self.document_view_offset(group.id, cx)))
             })
             .collect::<HashMap<_, _>>();
         let tabs_value = |group: &TabGroup| {

@@ -150,7 +150,7 @@ impl WebWorkspace {
 impl WebWorkspace {
     /// Captures the position owned by the visible document view: the start
     /// of the shared Editor selection, matching Desktop's history convention.
-    pub(super) fn document_view_offset(&self, group_id: u64, _mode: PaneKind, cx: &App) -> usize {
+    pub(super) fn document_view_offset(&self, group_id: u64, cx: &App) -> usize {
         let Some(views) = self.group_views.get(&group_id) else {
             return 0;
         };
