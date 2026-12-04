@@ -100,28 +100,11 @@ impl Workspace {
         (!items.is_empty()).then(|| items.join("  ·  "))
     }
 
-    /// The group whose area the one graph view paints in: the active one while it shows
-    /// the graph, else the first that does.
-    fn graph_group(&self) -> Option<u64> {
-        if self.active_group_state.mode == ViewMode::GRAPH {
-            return Some(self.active_group_id());
-        }
-        let mut order = Vec::new();
-        self.layout_tree.groups(&mut order);
-        order.into_iter().find(|id| {
-            self.group_ix(*id).is_some_and(|ix| {
-                let g = &self.groups[ix];
-                g.state
-                    .tabs
-                    .get(g.state.active_tab)
-                    .is_some_and(|t| t.mode == ViewMode::GRAPH)
-            })
-        })
-    }
-
-    /// The SearchPane entity is shared, so only one active group paints it.
-    fn search_group(&self) -> Option<u64> {
-        if self.active_group_state.mode == ViewMode::SEARCH {
+    /// The group whose area a singleton pane paints in: the active one
+    /// while it shows the pane, else the first that does.
+    fn pane_group(&self, kind: PaneKind) -> Option<u64> {
+        let mode = ViewMode::Pane(kind);
+        if self.active_group_state.mode == mode {
             return Some(self.active_group_id());
         }
         let mut order = Vec::new();
@@ -133,7 +116,7 @@ impl Workspace {
                     .state
                     .tabs
                     .get(group.state.active_tab)
-                    .is_some_and(|tab| tab.mode == ViewMode::SEARCH)
+                    .is_some_and(|tab| tab.mode == mode)
             })
         })
     }
@@ -199,7 +182,7 @@ impl Workspace {
         pdf: bool,
     ) -> MainView {
         match mode {
-            ViewMode::TERMINAL => MainView::Terminal,
+            ViewMode::TERMINAL => MainView::TERMINAL,
             ViewMode::Pane(kind) => MainView::Pane(kind),
             _ if canvas => MainView::Canvas,
             _ if pdf => MainView::Pdf,
@@ -497,14 +480,15 @@ impl Workspace {
         }
         match Self::main_view_for(view.mode, has_note, image, has_buffer, canvas, pdf) {
             MainView::Pane(kind)
-                if kind == PaneKind::SEARCH && self.search_group() == Some(view.id) =>
+                if kind == PaneKind::SEARCH
+                    && self.pane_group(PaneKind::SEARCH) == Some(view.id) =>
             {
                 self.panes
                     .render(PaneKind::SEARCH)
                     .unwrap_or_else(|| div().into_any_element())
             }
             MainView::Pane(kind)
-                if kind == PaneKind::GRAPH && self.graph_group() == Some(view.id) =>
+                if kind == PaneKind::GRAPH && self.pane_group(PaneKind::GRAPH) == Some(view.id) =>
             {
                 if self.radial_tree.active {
                     self.radial_tree
@@ -534,6 +518,21 @@ impl Workspace {
                         .into_any_element()
                 })
             }
+            MainView::Pane(kind) if kind == PaneKind::TERMINAL => view
+                .tabs
+                .get(view.active_tab)
+                .and_then(super::terminal::terminal_id)
+                .and_then(|id| self.panes.render_tab(PaneKind::TERMINAL, id))
+                .unwrap_or_else(|| {
+                    div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_color(theme.tokens.text_muted)
+                        .child("The terminal is not running")
+                        .into_any_element()
+                }),
             MainView::Pane(kind) => {
                 let message = if kind == PaneKind::GRAPH {
                     "The graph is open in another pane"
@@ -551,22 +550,6 @@ impl Workspace {
                     .child(message)
                     .into_any_element()
             }
-            MainView::Terminal => view
-                .tabs
-                .get(view.active_tab)
-                .and_then(super::terminal::terminal_id)
-                .and_then(|id| self.terminal.view(id))
-                .map(|view| view.into_any_element())
-                .unwrap_or_else(|| {
-                    div()
-                        .size_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_color(theme.tokens.text_muted)
-                        .child("The terminal is not running")
-                        .into_any_element()
-                }),
             MainView::Canvas => view.canvas.clone().into_any_element(),
             MainView::Pdf => view.pdf.clone().into_any_element(),
             MainView::Reading | MainView::ReleaseNotes => view.reading.clone().into_any_element(),

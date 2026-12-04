@@ -174,7 +174,6 @@ enum MainView {
     Reading,
     Editor,
     Pane(PaneKind),
-    Terminal,
     Canvas,
     Pdf,
     /// A `release-notes` leaf: this build's notes in a reading view of their own.
@@ -186,6 +185,7 @@ impl MainView {
     const GRAPH: MainView = MainView::Pane(PaneKind::GRAPH);
     const SEARCH: MainView = MainView::Pane(PaneKind::SEARCH);
     const BROWSER: MainView = MainView::Pane(PaneKind::BROWSER);
+    const TERMINAL: MainView = MainView::Pane(PaneKind::TERMINAL);
 
     /// The name the socket's `focus` and `state` use for this view.
     fn as_str(self) -> &'static str {
@@ -193,7 +193,6 @@ impl MainView {
             MainView::Reading => "reading",
             MainView::Editor => "editor",
             MainView::Pane(kind) => kind.as_str(),
-            MainView::Terminal => "terminal",
             MainView::Canvas => "canvas",
             MainView::Pdf => "pdf",
             MainView::ReleaseNotes => "release-notes",

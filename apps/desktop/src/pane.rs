@@ -5,9 +5,10 @@
 
 use gpui::{
     AnyElement, AnyView, App, Bounds, Entity, FocusHandle, Focusable, IntoElement, Modifiers,
-    Pixels, Point, Render,
+    Pixels, Point, Render, Window,
 };
 use serde_json::Value;
+use std::collections::HashMap;
 
 /// A pointer over a pane's target, for the page preview.
 pub struct PaneHover {
@@ -52,62 +53,122 @@ pub enum PaneScope {
 pub trait PaneController: Render + Focusable + 'static {
     fn kind(&self) -> PaneKind;
     fn scope(&self) -> PaneScope;
-    /// The control socket's view of the pane.
-    fn describe(&self, _cx: &App) -> Value {
+    /// The control socket's view of the pane, with its list cap.
+    fn describe(&self, _cx: &App, _limit: usize) -> Value {
         Value::Null
     }
 }
 
-struct PaneEntry {
-    kind: PaneKind,
-    view: AnyView,
-    focus: FocusHandle,
-    describe: Box<dyn Fn(&App) -> Value>,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum PaneKey {
+    Singleton(PaneKind),
+    Tab(PaneKind, u64),
 }
 
-/// The singleton panes the workspace can paint without naming their type.
+impl PaneKey {
+    fn kind(self) -> PaneKind {
+        match self {
+            PaneKey::Singleton(kind) | PaneKey::Tab(kind, _) => kind,
+        }
+    }
+}
+
+type Describe = Box<dyn Fn(&App, usize) -> Value>;
+
+struct PaneEntry {
+    view: AnyView,
+    focus: FocusHandle,
+    describe: Describe,
+}
+
+/// The panes the workspace can paint without naming their concrete view.
 #[derive(Default)]
 pub struct PaneRegistry {
-    entries: Vec<PaneEntry>,
+    entries: HashMap<PaneKey, PaneEntry>,
 }
 
 impl PaneRegistry {
+    /// Registers a singleton pane. Per-tab panes use [`Self::insert_tab`].
     pub fn insert<T: PaneController>(&mut self, entity: &Entity<T>, cx: &App) {
-        let kind = entity.read(cx).kind();
-        let scope = entity.read(cx).scope();
-        if scope == PaneScope::Singleton && self.entries.iter().any(|e| e.kind == kind) {
+        if entity.read(cx).scope() != PaneScope::Singleton {
             return;
         }
+        let key = PaneKey::Singleton(entity.read(cx).kind());
+        self.entries.insert(key, Self::entry(entity, cx));
+    }
+
+    /// Registers one tab's pane view under the tab's stable instance id.
+    pub fn insert_tab<T: PaneController>(&mut self, id: u64, entity: &Entity<T>, cx: &App) {
+        let key = PaneKey::Tab(entity.read(cx).kind(), id);
+        self.entries.insert(key, Self::entry(entity, cx));
+    }
+
+    fn entry<T: PaneController>(entity: &Entity<T>, cx: &App) -> PaneEntry {
         let described = entity.clone();
-        self.entries.push(PaneEntry {
-            kind,
+        PaneEntry {
             view: entity.clone().into(),
             focus: entity.read(cx).focus_handle(cx),
-            describe: Box::new(move |cx| described.read(cx).describe(cx)),
-        });
+            describe: Box::new(move |cx, limit| described.read(cx).describe(cx, limit)),
+        }
+    }
+
+    pub fn remove_tab(&mut self, kind: PaneKind, id: u64) {
+        self.entries.remove(&PaneKey::Tab(kind, id));
+    }
+
+    /// Drops every tab instance of `kind`, as a vault switch does.
+    pub fn clear_tabs(&mut self, kind: PaneKind) {
+        self.entries
+            .retain(|key, _| key.kind() != kind || matches!(key, PaneKey::Singleton(_)));
     }
 
     pub fn render(&self, kind: PaneKind) -> Option<AnyElement> {
-        self.entry(kind)
+        self.render_key(PaneKey::Singleton(kind))
+    }
+
+    pub fn render_tab(&self, kind: PaneKind, id: u64) -> Option<AnyElement> {
+        self.render_key(PaneKey::Tab(kind, id))
+    }
+
+    fn render_key(&self, key: PaneKey) -> Option<AnyElement> {
+        self.entries
+            .get(&key)
             .map(|entry| entry.view.clone().into_any_element())
     }
 
     pub fn focus(&self, kind: PaneKind) -> Option<FocusHandle> {
-        self.entry(kind).map(|entry| entry.focus.clone())
+        self.focus_key(PaneKey::Singleton(kind))
+    }
+
+    pub fn focus_tab(&self, kind: PaneKind, id: u64) -> Option<FocusHandle> {
+        self.focus_key(PaneKey::Tab(kind, id))
+    }
+
+    fn focus_key(&self, key: PaneKey) -> Option<FocusHandle> {
+        self.entries.get(&key).map(|entry| entry.focus.clone())
     }
 
     /// A pane whose focus handle changes with its content updates it here.
     pub fn set_focus(&mut self, kind: PaneKind, focus: FocusHandle) {
-        if let Some(entry) = self.entries.iter_mut().find(|entry| entry.kind == kind) {
+        self.set_key_focus(PaneKey::Singleton(kind), focus);
+    }
+
+    fn set_key_focus(&mut self, key: PaneKey, focus: FocusHandle) {
+        if let Some(entry) = self.entries.get_mut(&key) {
             entry.focus = focus;
         }
     }
 
-    pub fn describe(&self, kind: PaneKind, cx: &App) -> Option<Value> {
-        self.entry(kind).map(|entry| (entry.describe)(cx))
+    pub fn describe(&self, kind: PaneKind, cx: &App, limit: usize) -> Option<Value> {
+        self.entries
+            .get(&PaneKey::Singleton(kind))
+            .map(|entry| (entry.describe)(cx, limit))
     }
 
-    fn entry(&self, kind: PaneKind) -> Option<&PaneEntry> {
-        self.entries.iter().find(|entry| entry.kind == kind)
+    /// Whether any tab instance of `kind` holds the keyboard.
+    pub fn any_tab_focus(&self, kind: PaneKind, window: &Window) -> bool {
+        self.entries.iter().any(|(key, entry)| {
+            key.kind() == kind && matches!(key, PaneKey::Tab(..)) && entry.focus.is_focused(window)
+        })
     }
 }

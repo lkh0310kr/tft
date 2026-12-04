@@ -2,8 +2,9 @@
 
 use super::tab_drag::NoDragPreview;
 use super::Workspace;
+use crate::pane::PaneKind;
 use crate::theme::Theme;
-use gpui::{prelude::*, px, Context, FocusHandle, Focusable, Pixels, Window};
+use gpui::{prelude::*, px, Context, FocusHandle, Pixels, Window};
 use std::ops::{Deref, DerefMut};
 use tft_app::{place_new_tab, Tab, ViewMode, WorkspaceSidebarState};
 
@@ -80,7 +81,9 @@ impl Workspace {
         }
         self.search.update(cx, |s, cx| s.set_query(query, cx));
         if let Some(window) = window {
-            window.focus(&self.search.focus_handle(cx), cx);
+            if let Some(handle) = self.panes.focus(PaneKind::SEARCH) {
+                window.focus(&handle, cx);
+            }
         } else {
             self.focus.refocus_main = true;
         }

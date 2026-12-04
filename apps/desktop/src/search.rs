@@ -158,6 +158,10 @@ impl PaneController for SearchPane {
     fn scope(&self) -> PaneScope {
         PaneScope::Singleton
     }
+
+    fn describe(&self, cx: &App, limit: usize) -> Value {
+        SearchPane::describe(self, limit, cx)
+    }
 }
 
 impl Focusable for SearchPane {

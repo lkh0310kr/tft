@@ -2,9 +2,9 @@
 //! thread, canvas painting with zoom/pan/drag/hover. Settings live in the
 //! `.graph` document that opened the view; the file's folder is its root.
 
+use super::source::GraphSource;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::Theme;
-use crate::workspace::VaultState;
 use gpui::{
     actions, canvas, div, fill, point, prelude::*, px, size, App, Bounds, Context, DispatchPhase,
     Entity, EventEmitter, FocusHandle, Focusable, HitboxBehavior, Hsla, MouseButton,
@@ -256,7 +256,7 @@ struct Drag {
 
 pub struct GraphView {
     focus_handle: FocusHandle,
-    state: Option<Arc<VaultState>>,
+    state: Option<Arc<dyn GraphSource>>,
     config: GraphConfig,
     /// The `.graph` document on screen and the file text last read or written,
     /// so the workspace can tell its own save from a change by someone else.
@@ -367,7 +367,7 @@ impl GraphView {
 
     pub fn set_state(
         &mut self,
-        state: Arc<VaultState>,
+        state: Arc<dyn GraphSource>,
         document: Option<&str>,
         cx: &mut Context<Self>,
     ) {
@@ -480,7 +480,7 @@ impl GraphView {
         cx.spawn(async move |this, cx| {
             let built = cx
                 .background_executor()
-                .spawn(async move { build(&state, &config, scope.as_deref()) })
+                .spawn(async move { build(state.as_ref(), &config, scope.as_deref()) })
                 .await;
             this.update(cx, |view, cx| {
                 if view.generation != generation {
@@ -1525,7 +1525,7 @@ fn forces_for(config: &GraphConfig) -> Forces {
 }
 
 /// Builds the node and edge lists through the shared graph data model.
-fn build(state: &VaultState, config: &GraphConfig, scope: Option<&str>) -> Built {
+fn build(state: &dyn GraphSource, config: &GraphConfig, scope: Option<&str>) -> Built {
     let cache = state.cache();
     let vault = state.data();
     let excluded = state.excluded();
@@ -2138,6 +2138,7 @@ fn arrowhead(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::workspace::VaultState;
 
     #[test]
     fn excluded_files_leave_the_graph() {

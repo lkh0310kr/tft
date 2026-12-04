@@ -137,6 +137,7 @@ impl Workspace {
         // Terminal tabs in a group that was already gone must not leave a
         // shell running for a vault that is no longer open.
         self.terminal.close_all();
+        self.panes.clear_tabs(crate::pane::PaneKind::TERMINAL);
         self.windows.clear();
         self.closed_tab_history.clear();
         self.active_group_state.detached = None;

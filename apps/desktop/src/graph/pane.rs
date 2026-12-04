@@ -10,9 +10,10 @@ use gpui::{
 };
 use serde_json::Value;
 
+use super::source::GraphSource;
 use super::view::{GraphEvent, GraphView};
 use crate::pane::{PaneController, PaneEvent, PaneHover, PaneKind, PaneScope};
-use crate::workspace::VaultState;
+
 use tft_app::DocumentState;
 
 pub struct GraphPane {
@@ -29,6 +30,10 @@ impl PaneController for GraphPane {
 
     fn scope(&self) -> PaneScope {
         PaneScope::Singleton
+    }
+
+    fn describe(&self, cx: &App, _limit: usize) -> Value {
+        GraphPane::describe(self, cx)
     }
 }
 
@@ -56,7 +61,7 @@ impl GraphPane {
 
     pub fn set_state(
         &mut self,
-        state: Arc<VaultState>,
+        state: Arc<dyn GraphSource>,
         document: Option<&str>,
         cx: &mut Context<Self>,
     ) {

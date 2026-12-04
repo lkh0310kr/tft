@@ -231,11 +231,19 @@ impl Workspace {
         left.insert("width".into(), json!(self.sidebar.width));
         left.insert("tab".into(), json!("files"));
         left.insert("files".into(), self.files.read(cx).describe(rows));
-        left.insert("search".into(), self.search.read(cx).describe(rows, cx));
+        left.insert(
+            "search".into(),
+            self.panes
+                .describe(PaneKind::SEARCH, cx, rows)
+                .unwrap_or(Value::Null),
+        );
 
         // Whether the graph is on screen is the shell's to say; the view
         // itself only knows what it would draw.
-        let mut graph = self.graph.read(cx).describe(cx);
+        let mut graph = self
+            .panes
+            .describe(PaneKind::GRAPH, cx, 0)
+            .unwrap_or(Value::Null);
         if let Some(object) = graph.as_object_mut() {
             object.insert(
                 "open".into(),
@@ -288,7 +296,7 @@ impl Workspace {
             "graph": graph,
             "canvas": self.active_canvas().read(cx).describe(cx),
             "pdf": self.active_pdf().read(cx).state_json(cx),
-            "browser": self.panes.describe(PaneKind::BROWSER, cx),
+            "browser": self.panes.describe(PaneKind::BROWSER, cx, 0),
             "status": self.feedback.status_text(),
             "status_text": self.leaf_status_text(cx),
             "status_items": self.leaf_status_items(cx),

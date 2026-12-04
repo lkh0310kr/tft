@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use gpui::{px, App, Context, Edges, Entity, EntityId, FocusHandle, Hsla, Subscription, Window};
+use gpui::{px, App, Context, Edges, EntityId, FocusHandle, Hsla, Subscription, Window};
 use serde_json::{json, Value};
 use tft_app::{place_new_tab, Tab};
 use tft_terminal::{
@@ -10,6 +10,7 @@ use tft_terminal::{
 };
 
 use super::{ViewMode, Workspace};
+use crate::pane::PaneKind;
 use crate::theme::Theme;
 
 /// Every terminal tab's shell, keyed by the id stored in the tab's
@@ -44,21 +45,9 @@ impl TerminalPaneState {
         self.sessions.get(&id)
     }
 
-    pub(super) fn view(&self, id: u64) -> Option<Entity<TerminalView>> {
-        self.session(id).map(|session| session.view().clone())
-    }
-
     pub(super) fn focus(&self, id: u64, cx: &App) -> Option<FocusHandle> {
         self.session(id)
             .map(|session| session.view().read(cx).focus_handle().clone())
-    }
-
-    /// Whether the keyboard sits on any terminal view, even one whose tab is
-    /// no longer the painted one.
-    pub(super) fn any_focus(&self, window: &Window, cx: &App) -> bool {
-        self.sessions
-            .values()
-            .any(|session| session.view().read(cx).focus_handle().is_focused(window))
     }
 
     /// A fresh session id for a terminal tab copied into a split or popout.
@@ -287,6 +276,7 @@ impl Workspace {
         }
         // Dropping an exited session kills its child and closes the PTY.
         self.terminal.close(id);
+        self.panes.remove_tab(PaneKind::TERMINAL, id);
         let theme = cx.global::<Theme>().clone();
         let config = terminal_config(&theme);
         let cwd = self
@@ -296,6 +286,7 @@ impl Workspace {
         match TerminalSession::spawn(&cwd, None, config, cx) {
             Ok(session) => {
                 let view = session.view().clone();
+                self.panes.insert_tab(id, &view, cx);
                 self.terminal.sessions.insert(id, session);
                 let subscription = cx.subscribe(&view, |this, view, event: &TerminalTitle, cx| {
                     this.apply_terminal_title(view.entity_id(), &event.0, cx);
@@ -326,7 +317,10 @@ impl Workspace {
             .active_group_state
             .tabs
             .get(self.active_group_state.active_tab)?;
-        self.terminal.focus(terminal_id(tab)?, cx)
+        let id = terminal_id(tab)?;
+        self.panes
+            .focus_tab(PaneKind::TERMINAL, id)
+            .or_else(|| self.terminal.focus(id, cx))
     }
 
     /// The theme's colours and monospace face as the terminal's config. Each
@@ -347,6 +341,7 @@ impl Workspace {
         let ids: Vec<u64> = tabs.filter_map(terminal_id).collect();
         for id in ids {
             self.terminal.close(id);
+            self.panes.remove_tab(PaneKind::TERMINAL, id);
         }
     }
 
@@ -563,8 +558,8 @@ impl Workspace {
 }
 
 impl crate::pane::PaneController for TerminalView {
-    fn kind(&self) -> crate::pane::PaneKind {
-        crate::pane::PaneKind::TERMINAL
+    fn kind(&self) -> PaneKind {
+        PaneKind::TERMINAL
     }
 
     fn scope(&self) -> crate::pane::PaneScope {

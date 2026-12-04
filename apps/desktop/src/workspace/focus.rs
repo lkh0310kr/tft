@@ -67,10 +67,10 @@ impl Workspace {
         let search_focus = self
             .panes
             .focus(PaneKind::SEARCH)
-            .unwrap_or_else(|| self.search.focus_handle(cx));
+            .unwrap_or_else(|| self.focus.handle.clone());
         let unpainted =
             |view: MainView, handle: &FocusHandle| painted != view && handle.is_focused(window);
-        if painted != MainView::Terminal && self.terminal.any_focus(window, cx) {
+        if painted != MainView::TERMINAL && self.panes.any_tab_focus(PaneKind::TERMINAL, window) {
             return true;
         }
         if let Some(handle) = self.panes.focus(PaneKind::BROWSER) {
@@ -86,7 +86,7 @@ impl Workspace {
             || unpainted(MainView::SEARCH, &search_focus)
             || self
                 .terminal_focus(cx)
-                .is_some_and(|handle| unpainted(MainView::Terminal, &handle))
+                .is_some_and(|handle| unpainted(MainView::TERMINAL, &handle))
             || unpainted(MainView::Canvas, &self.active_canvas().focus_handle(cx))
             || unpainted(MainView::Pdf, &self.active_pdf().focus_handle(cx))
             || unpainted(
@@ -120,12 +120,12 @@ impl Workspace {
                 .flatten()
                 .or_else(|| self.panes.focus(PaneKind::GRAPH))
                 .unwrap_or_else(|| self.focus.handle.clone()),
+            MainView::Pane(kind) if kind == PaneKind::TERMINAL => self
+                .terminal_focus(cx)
+                .unwrap_or_else(|| self.focus.handle.clone()),
             MainView::Pane(kind) => self
                 .panes
                 .focus(kind)
-                .unwrap_or_else(|| self.focus.handle.clone()),
-            MainView::Terminal => self
-                .terminal_focus(cx)
                 .unwrap_or_else(|| self.focus.handle.clone()),
             MainView::Canvas => self.active_canvas().focus_handle(cx),
             MainView::Pdf => self.active_pdf().focus_handle(cx),
@@ -147,7 +147,11 @@ impl Workspace {
     /// Hands the keyboard back to the main area before the left dock stops painting the
     /// search field; focus on an unmounted input would take every key.
     pub(super) fn leave_search_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.search.focus_handle(cx).is_focused(window) {
+        if self
+            .panes
+            .focus(PaneKind::SEARCH)
+            .is_some_and(|handle| handle.is_focused(window))
+        {
             self.focus_main(window, cx);
         }
     }
@@ -256,7 +260,11 @@ impl Workspace {
         if self.active_reading().focus_handle(cx).is_focused(window) {
             return "reading";
         }
-        if self.graph.focus_handle(cx).is_focused(window) {
+        if self
+            .panes
+            .focus(PaneKind::GRAPH)
+            .is_some_and(|handle| handle.is_focused(window))
+        {
             return "graph";
         }
         if self
@@ -290,7 +298,11 @@ impl Workspace {
         if self.chooser.focus_handle(cx).is_focused(window) {
             return "chooser-input";
         }
-        if self.search.focus_handle(cx).is_focused(window) {
+        if self
+            .panes
+            .focus(PaneKind::SEARCH)
+            .is_some_and(|handle| handle.is_focused(window))
+        {
             return "search-input";
         }
         if self
@@ -354,7 +366,7 @@ impl Workspace {
             "reading" => MainView::Reading,
             "graph" => MainView::GRAPH,
             "search" => MainView::SEARCH,
-            "terminal" => MainView::Terminal,
+            "terminal" => MainView::TERMINAL,
             "browser" => MainView::BROWSER,
             "canvas" => MainView::Canvas,
             "pdf" => MainView::Pdf,

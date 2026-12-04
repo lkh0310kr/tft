@@ -804,6 +804,20 @@ impl reading::EmbedSource for VaultState {
     }
 }
 
+impl crate::graph::GraphSource for VaultState {
+    fn data(&self) -> RwLockReadGuard<'_, tft_app::VaultData> {
+        VaultState::data(self)
+    }
+
+    fn cache(&self) -> RwLockReadGuard<'_, MetadataCache> {
+        VaultState::cache(self)
+    }
+
+    fn excluded(&self) -> RwLockReadGuard<'_, ExcludeFilters> {
+        VaultState::excluded(self)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

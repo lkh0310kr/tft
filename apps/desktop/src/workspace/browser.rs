@@ -135,7 +135,7 @@ mod macos {
             PaneScope::Singleton
         }
 
-        fn describe(&self, cx: &App) -> serde_json::Value {
+        fn describe(&self, cx: &App, _limit: usize) -> serde_json::Value {
             self.view
                 .as_ref()
                 .map_or(serde_json::Value::Null, |view| view_state_json(view, cx))
