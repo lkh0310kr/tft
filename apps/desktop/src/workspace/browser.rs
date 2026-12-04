@@ -117,6 +117,7 @@ mod macos {
                         .flex()
                         .items_center()
                         .justify_center()
+                        .track_focus(&self.focus)
                         .text_color(theme.tokens.text_muted)
                         .child("The browser is starting")
                         .into_any_element()
@@ -133,6 +134,96 @@ mod macos {
         fn scope(&self) -> PaneScope {
             PaneScope::Singleton
         }
+
+        fn describe(&self, cx: &App) -> serde_json::Value {
+            self.view
+                .as_ref()
+                .map_or(serde_json::Value::Null, |view| view_state_json(view, cx))
+        }
+    }
+
+    fn view_state_json(view: &Entity<BrowserView>, cx: &App) -> serde_json::Value {
+        let state = view.read(cx).state().clone();
+        let (find_open, find_count, find_active) = view.read(cx).find_status();
+        serde_json::json!({
+            "url": state.url,
+            "title": state.title,
+            "loading": state.loading,
+            "can_go_back": state.can_go_back,
+            "can_go_forward": state.can_go_forward,
+            "error": state.error,
+            "find": {
+                "open": find_open,
+                "count": find_count,
+                "active": find_active,
+            },
+            "zoom": view.read(cx).zoom_level(),
+            "progress": view.read(cx).progress(),
+            "history": view.read(cx).history(),
+            "suggestions": view.read(cx).suggestions(),
+            "address_focused": view.read(cx).address_focused(),
+            "frame": view.read(cx).frame_size().map(|(width, height)| {
+                serde_json::json!({"width": width, "height": height})
+            }),
+            "suggestion_ix": view.read(cx).selected_suggestion(),
+            "dialog": view.read(cx).dialog_info().map(|(kind, message)| {
+                serde_json::json!({"kind": kind, "message": message})
+            }),
+            "downloads": view.read(cx).downloads().iter().map(|download| {
+                serde_json::json!({
+                    "id": download.id,
+                    "name": download.name,
+                    "path": download.path,
+                    "received": download.received,
+                    "total": download.total,
+                    "complete": download.complete,
+                    "canceled": download.canceled,
+                })
+            }).collect::<Vec<_>>(),
+            "address": view.read(cx).address_text(cx),
+            "active_tab": view.read(cx).live_active_tab(),
+            "overlays": {
+                "popup": {
+                    "visible": view.read(cx).overlays().0,
+                    "width": view.read(cx).overlays().1,
+                    "height": view.read(cx).overlays().2,
+                },
+                "widget": {
+                    "visible": view.read(cx).overlays().3,
+                    "bounds": view.read(cx).overlays().4,
+                },
+            },
+            "tabs": view.read(cx).live_tabs().iter().map(|tab| {
+                serde_json::json!({
+                    "id": tab.id,
+                    "url": tab.url,
+                    "title": tab.title,
+                    "paints": tab.paints,
+                    "hidden": tab.hidden,
+                })
+            }).collect::<Vec<_>>(),
+            "cursor": view.read(cx).cursor().map(|cursor| match cursor {
+                tft_browser::ipc::CursorKind::Hand => "hand",
+                tft_browser::ipc::CursorKind::Text => "text",
+                tft_browser::ipc::CursorKind::Crosshair => "crosshair",
+            }),
+            "bounds": view.read(cx).bounds().map(|(x, y, width, height)| {
+                serde_json::json!({
+                    "x": x,
+                    "y": y,
+                    "width": width,
+                    "height": height,
+                })
+            }),
+            "menu": view.read(cx).menu().map(|menu| {
+                serde_json::json!({
+                    "x": menu.x,
+                    "y": menu.y,
+                    "link_url": menu.link_url,
+                    "image_url": menu.image_url,
+                })
+            }),
+        })
     }
 
     pub(crate) struct BrowserPaneState {
@@ -160,12 +251,6 @@ mod macos {
             self.view.clone()
         }
 
-        pub(crate) fn focus_handle(&self, cx: &App) -> Option<FocusHandle> {
-            self.view
-                .as_ref()
-                .map(|view| view.read(cx).focus_handle(cx))
-        }
-
         pub(crate) fn allocate_id(&mut self) -> u64 {
             if self.next_id == 0 {
                 self.next_id = 1;
@@ -184,7 +269,7 @@ mod macos {
             workspace_tab: u64,
             url: String,
             cx: &mut Context<super::super::Workspace>,
-        ) {
+        ) -> FocusHandle {
             let view = cx.new(|cx| BrowserView::new(1, workspace_tab, url, cx));
             let subscription =
                 cx.subscribe(
@@ -199,10 +284,12 @@ mod macos {
                         BrowserEvent::OpenExternal { url } => cx.open_url(url),
                     },
                 );
+            let focus = view.read(cx).focus_handle(cx);
             self.pane
                 .update(cx, |pane, cx| pane.set_view(Some(view.clone()), cx));
             self.view = Some(view);
             self.subscription = Some(subscription);
+            focus
         }
 
         pub(crate) fn select(
@@ -305,91 +392,6 @@ mod macos {
         pub(crate) fn browser_state(&self, cx: &App) -> Option<BrowserState> {
             self.view.as_ref().map(|view| view.read(cx).state().clone())
         }
-
-        pub(crate) fn state_json(&self, cx: &App) -> Option<serde_json::Value> {
-            let view = self.view.as_ref()?;
-            let state = view.read(cx).state().clone();
-            let (find_open, find_count, find_active) = view.read(cx).find_status();
-            Some(serde_json::json!({
-                "url": state.url,
-                "title": state.title,
-                "loading": state.loading,
-                "can_go_back": state.can_go_back,
-                "can_go_forward": state.can_go_forward,
-                "error": state.error,
-                "find": {
-                    "open": find_open,
-                    "count": find_count,
-                    "active": find_active,
-                },
-                "zoom": view.read(cx).zoom_level(),
-                "progress": view.read(cx).progress(),
-                "history": view.read(cx).history(),
-                "suggestions": view.read(cx).suggestions(),
-                "address_focused": view.read(cx).address_focused(),
-                "frame": view.read(cx).frame_size().map(|(width, height)| {
-                    serde_json::json!({"width": width, "height": height})
-                }),
-                "suggestion_ix": view.read(cx).selected_suggestion(),
-                "dialog": view.read(cx).dialog_info().map(|(kind, message)| {
-                    serde_json::json!({"kind": kind, "message": message})
-                }),
-                "downloads": view.read(cx).downloads().iter().map(|download| {
-                    serde_json::json!({
-                        "id": download.id,
-                        "name": download.name,
-                        "path": download.path,
-                        "received": download.received,
-                        "total": download.total,
-                        "complete": download.complete,
-                        "canceled": download.canceled,
-                    })
-                }).collect::<Vec<_>>(),
-                "address": view.read(cx).address_text(cx),
-                "active_tab": view.read(cx).live_active_tab(),
-                "overlays": {
-                    "popup": {
-                        "visible": view.read(cx).overlays().0,
-                        "width": view.read(cx).overlays().1,
-                        "height": view.read(cx).overlays().2,
-                    },
-                    "widget": {
-                        "visible": view.read(cx).overlays().3,
-                        "bounds": view.read(cx).overlays().4,
-                    },
-                },
-                "tabs": view.read(cx).live_tabs().iter().map(|tab| {
-                    serde_json::json!({
-                        "id": tab.id,
-                        "url": tab.url,
-                        "title": tab.title,
-                        "paints": tab.paints,
-                        "hidden": tab.hidden,
-                    })
-                }).collect::<Vec<_>>(),
-                "cursor": view.read(cx).cursor().map(|cursor| match cursor {
-                    tft_browser::ipc::CursorKind::Hand => "hand",
-                    tft_browser::ipc::CursorKind::Text => "text",
-                    tft_browser::ipc::CursorKind::Crosshair => "crosshair",
-                }),
-                "bounds": view.read(cx).bounds().map(|(x, y, width, height)| {
-                    serde_json::json!({
-                        "x": x,
-                        "y": y,
-                        "width": width,
-                        "height": height,
-                    })
-                }),
-                "menu": view.read(cx).menu().map(|menu| {
-                    serde_json::json!({
-                        "x": menu.x,
-                        "y": menu.y,
-                        "link_url": menu.link_url,
-                        "image_url": menu.image_url,
-                    })
-                }),
-            }))
-        }
     }
 }
 
@@ -418,10 +420,6 @@ impl BrowserPaneState {
 
     pub(crate) fn note_id(&mut self, id: u64) {
         self.next_id = self.next_id.max(id + 1);
-    }
-
-    pub(crate) fn state_json(&self, _cx: &gpui::App) -> Option<serde_json::Value> {
-        None
     }
 }
 
@@ -541,7 +539,8 @@ impl super::Workspace {
             }
         };
         if self.browser.view().is_none() {
-            self.browser.create(id, url, cx);
+            let focus = self.browser.create(id, url, cx);
+            self.panes.set_focus(crate::pane::PaneKind::BROWSER, focus);
         } else {
             self.browser.select(id, &url, cx);
         }

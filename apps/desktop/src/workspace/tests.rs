@@ -1486,7 +1486,7 @@ fn the_main_area_paints_no_editor_without_a_file_behind_it() {
     }
     assert_eq!(
         Workspace::main_view_for(ViewMode::GRAPH, false, false, false, false, false),
-        MainView::Graph,
+        MainView::GRAPH,
         "the graph needs no file"
     );
     for mode in [
@@ -1507,14 +1507,14 @@ fn the_main_area_paints_no_editor_without_a_file_behind_it() {
     }
     assert_eq!(
         Workspace::main_view_for(ViewMode::GRAPH, false, false, false, false, true),
-        MainView::Graph,
+        MainView::GRAPH,
         "the graph wins over a PDF"
     );
     // The graph is the one view that outranks a file: a canvas open
     // behind it stays behind it.
     assert_eq!(
         Workspace::main_view_for(ViewMode::GRAPH, false, false, false, true, false),
-        MainView::Graph,
+        MainView::GRAPH,
         "the graph wins over a canvas"
     );
 }

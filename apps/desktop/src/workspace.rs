@@ -165,7 +165,7 @@ actions!(
     [TreeUp, TreeDown, TreeLeft, TreeRight, TreeActivate]
 );
 
-pub use tft_app::ViewMode;
+pub use tft_app::{PaneKind, ViewMode};
 
 /// What the main area paints: the mode asks for a view, the open file decides whether
 /// it can show one, and `Empty` stands in when it cannot.
@@ -173,10 +173,8 @@ pub use tft_app::ViewMode;
 enum MainView {
     Reading,
     Editor,
-    Graph,
-    Search,
+    Pane(PaneKind),
     Terminal,
-    Browser,
     Canvas,
     Pdf,
     /// A `release-notes` leaf: this build's notes in a reading view of their own.
@@ -185,15 +183,17 @@ enum MainView {
 }
 
 impl MainView {
+    const GRAPH: MainView = MainView::Pane(PaneKind::GRAPH);
+    const SEARCH: MainView = MainView::Pane(PaneKind::SEARCH);
+    const BROWSER: MainView = MainView::Pane(PaneKind::BROWSER);
+
     /// The name the socket's `focus` and `state` use for this view.
     fn as_str(self) -> &'static str {
         match self {
             MainView::Reading => "reading",
             MainView::Editor => "editor",
-            MainView::Graph => "graph",
-            MainView::Search => "search",
+            MainView::Pane(kind) => kind.as_str(),
             MainView::Terminal => "terminal",
-            MainView::Browser => "browser",
             MainView::Canvas => "canvas",
             MainView::Pdf => "pdf",
             MainView::ReleaseNotes => "release-notes",

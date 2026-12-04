@@ -199,10 +199,8 @@ impl Workspace {
         pdf: bool,
     ) -> MainView {
         match mode {
-            ViewMode::SEARCH => MainView::Search,
             ViewMode::TERMINAL => MainView::Terminal,
-            ViewMode::BROWSER => MainView::Browser,
-            ViewMode::GRAPH => MainView::Graph,
+            ViewMode::Pane(kind) => MainView::Pane(kind),
             _ if canvas => MainView::Canvas,
             _ if pdf => MainView::Pdf,
             // An image has no source to edit, so it reads the same in every mode.
@@ -498,47 +496,16 @@ impl Workspace {
             return self.release_notes_view(&version, cx).into_any_element();
         }
         match Self::main_view_for(view.mode, has_note, image, has_buffer, canvas, pdf) {
-            MainView::Search if self.search_group() == Some(view.id) => self
-                .panes
-                .render(PaneKind::SEARCH)
-                .unwrap_or_else(|| div().into_any_element()),
-            MainView::Search => div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(theme.tokens.text_muted)
-                .child("Search is open in another pane")
-                .into_any_element(),
-            MainView::Terminal => view
-                .tabs
-                .get(view.active_tab)
-                .and_then(super::terminal::terminal_id)
-                .and_then(|id| self.terminal.view(id))
-                .map(|view| view.into_any_element())
-                .unwrap_or_else(|| {
-                    div()
-                        .size_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_color(theme.tokens.text_muted)
-                        .child("The terminal is not running")
-                        .into_any_element()
-                }),
-            MainView::Browser => self.panes.render(PaneKind::BROWSER).unwrap_or_else(|| {
-                div()
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_color(theme.tokens.text_muted)
-                    .child("The browser is starting")
-                    .into_any_element()
-            }),
-            MainView::Canvas => view.canvas.clone().into_any_element(),
-            MainView::Pdf => view.pdf.clone().into_any_element(),
-            MainView::Graph if self.graph_group() == Some(view.id) => {
+            MainView::Pane(kind)
+                if kind == PaneKind::SEARCH && self.search_group() == Some(view.id) =>
+            {
+                self.panes
+                    .render(PaneKind::SEARCH)
+                    .unwrap_or_else(|| div().into_any_element())
+            }
+            MainView::Pane(kind)
+                if kind == PaneKind::GRAPH && self.graph_group() == Some(view.id) =>
+            {
                 if self.radial_tree.active {
                     self.radial_tree
                         .view
@@ -555,14 +522,53 @@ impl Workspace {
                         .unwrap_or_else(|| div().into_any_element())
                 }
             }
-            MainView::Graph => div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(theme.tokens.text_muted)
-                .child("The graph is open in another pane")
-                .into_any_element(),
+            MainView::Pane(kind) if kind == PaneKind::BROWSER => {
+                self.panes.render(PaneKind::BROWSER).unwrap_or_else(|| {
+                    div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_color(theme.tokens.text_muted)
+                        .child("The browser is starting")
+                        .into_any_element()
+                })
+            }
+            MainView::Pane(kind) => {
+                let message = if kind == PaneKind::GRAPH {
+                    "The graph is open in another pane"
+                } else if kind == PaneKind::SEARCH {
+                    "Search is open in another pane"
+                } else {
+                    ""
+                };
+                div()
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_color(theme.tokens.text_muted)
+                    .child(message)
+                    .into_any_element()
+            }
+            MainView::Terminal => view
+                .tabs
+                .get(view.active_tab)
+                .and_then(super::terminal::terminal_id)
+                .and_then(|id| self.terminal.view(id))
+                .map(|view| view.into_any_element())
+                .unwrap_or_else(|| {
+                    div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_color(theme.tokens.text_muted)
+                        .child("The terminal is not running")
+                        .into_any_element()
+                }),
+            MainView::Canvas => view.canvas.clone().into_any_element(),
+            MainView::Pdf => view.pdf.clone().into_any_element(),
             MainView::Reading | MainView::ReleaseNotes => view.reading.clone().into_any_element(),
             MainView::Editor => Self::render_editor(&view.editor, view.detached.clone(), theme),
             MainView::Empty => match view.current.as_deref() {

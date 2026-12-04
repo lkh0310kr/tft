@@ -5,6 +5,7 @@ use super::file_menu;
 use super::tab_strip::TabTitle;
 use super::{context_names, Commands, MainView, Modal, PendingOp, Tab, ViewMode, Workspace};
 use crate::files::kind_name;
+use crate::pane::PaneKind;
 use gpui::{App, Context, Window};
 use serde_json::{json, Map, Value};
 use std::path::{Component, Path, PathBuf};
@@ -287,7 +288,7 @@ impl Workspace {
             "graph": graph,
             "canvas": self.active_canvas().read(cx).describe(cx),
             "pdf": self.active_pdf().read(cx).state_json(cx),
-            "browser": self.browser.state_json(cx),
+            "browser": self.panes.describe(PaneKind::BROWSER, cx),
             "status": self.feedback.status_text(),
             "status_text": self.leaf_status_text(cx),
             "status_items": self.leaf_status_items(cx),

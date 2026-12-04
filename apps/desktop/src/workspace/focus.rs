@@ -73,8 +73,8 @@ impl Workspace {
         if painted != MainView::Terminal && self.terminal.any_focus(window, cx) {
             return true;
         }
-        if let Some(handle) = self.browser.focus_handle(cx) {
-            if unpainted(MainView::Browser, &handle) {
+        if let Some(handle) = self.panes.focus(PaneKind::BROWSER) {
+            if unpainted(MainView::BROWSER, &handle) {
                 return true;
             }
         }
@@ -82,8 +82,8 @@ impl Workspace {
             MainView::Editor,
             self.active_editor().read(cx).focus_handle_ref(),
         ) || unpainted(MainView::Reading, &self.active_reading().focus_handle(cx))
-            || unpainted(MainView::Graph, &graph_focus)
-            || unpainted(MainView::Search, &search_focus)
+            || unpainted(MainView::GRAPH, &graph_focus)
+            || unpainted(MainView::SEARCH, &search_focus)
             || self
                 .terminal_focus(cx)
                 .is_some_and(|handle| unpainted(MainView::Terminal, &handle))
@@ -113,23 +113,19 @@ impl Workspace {
         let handle = match self.main_view(cx) {
             MainView::Reading => self.active_reading().focus_handle(cx),
             MainView::Editor => self.active_editor().focus_handle(cx),
-            MainView::Graph => self
+            MainView::Pane(kind) if kind == PaneKind::GRAPH => self
                 .radial_tree
                 .active
                 .then(|| self.radial_tree.focus.clone())
                 .flatten()
                 .or_else(|| self.panes.focus(PaneKind::GRAPH))
                 .unwrap_or_else(|| self.focus.handle.clone()),
-            MainView::Search => self
+            MainView::Pane(kind) => self
                 .panes
-                .focus(PaneKind::SEARCH)
-                .unwrap_or_else(|| self.search.focus_handle(cx)),
+                .focus(kind)
+                .unwrap_or_else(|| self.focus.handle.clone()),
             MainView::Terminal => self
                 .terminal_focus(cx)
-                .unwrap_or_else(|| self.focus.handle.clone()),
-            MainView::Browser => self
-                .browser
-                .focus_handle(cx)
                 .unwrap_or_else(|| self.focus.handle.clone()),
             MainView::Canvas => self.active_canvas().focus_handle(cx),
             MainView::Pdf => self.active_pdf().focus_handle(cx),
@@ -356,10 +352,10 @@ impl Workspace {
             "workspace" => return Ok(None),
             "editor" => MainView::Editor,
             "reading" => MainView::Reading,
-            "graph" => MainView::Graph,
-            "search" => MainView::Search,
+            "graph" => MainView::GRAPH,
+            "search" => MainView::SEARCH,
             "terminal" => MainView::Terminal,
-            "browser" => MainView::Browser,
+            "browser" => MainView::BROWSER,
             "canvas" => MainView::Canvas,
             "pdf" => MainView::Pdf,
             "release-notes" => MainView::ReleaseNotes,

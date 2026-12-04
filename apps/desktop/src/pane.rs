@@ -7,6 +7,7 @@ use gpui::{
     AnyElement, AnyView, App, Bounds, Entity, FocusHandle, Focusable, IntoElement, Modifiers,
     Pixels, Point, Render,
 };
+use serde_json::Value;
 
 /// A pointer over a pane's target, for the page preview.
 pub struct PaneHover {
@@ -51,12 +52,17 @@ pub enum PaneScope {
 pub trait PaneController: Render + Focusable + 'static {
     fn kind(&self) -> PaneKind;
     fn scope(&self) -> PaneScope;
+    /// The control socket's view of the pane.
+    fn describe(&self, _cx: &App) -> Value {
+        Value::Null
+    }
 }
 
 struct PaneEntry {
     kind: PaneKind,
     view: AnyView,
     focus: FocusHandle,
+    describe: Box<dyn Fn(&App) -> Value>,
 }
 
 /// The singleton panes the workspace can paint without naming their type.
@@ -72,10 +78,12 @@ impl PaneRegistry {
         if scope == PaneScope::Singleton && self.entries.iter().any(|e| e.kind == kind) {
             return;
         }
+        let described = entity.clone();
         self.entries.push(PaneEntry {
             kind,
             view: entity.clone().into(),
             focus: entity.read(cx).focus_handle(cx),
+            describe: Box::new(move |cx| described.read(cx).describe(cx)),
         });
     }
 
@@ -86,6 +94,17 @@ impl PaneRegistry {
 
     pub fn focus(&self, kind: PaneKind) -> Option<FocusHandle> {
         self.entry(kind).map(|entry| entry.focus.clone())
+    }
+
+    /// A pane whose focus handle changes with its content updates it here.
+    pub fn set_focus(&mut self, kind: PaneKind, focus: FocusHandle) {
+        if let Some(entry) = self.entries.iter_mut().find(|entry| entry.kind == kind) {
+            entry.focus = focus;
+        }
+    }
+
+    pub fn describe(&self, kind: PaneKind, cx: &App) -> Option<Value> {
+        self.entry(kind).map(|entry| (entry.describe)(cx))
     }
 
     fn entry(&self, kind: PaneKind) -> Option<&PaneEntry> {
