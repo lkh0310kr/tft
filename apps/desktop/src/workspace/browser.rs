@@ -196,7 +196,8 @@ mod macos {
         fn describe(&self, cx: &App, _limit: usize) -> serde_json::Value {
             self.pane
                 .read(cx)
-                .current_view()
+                .view
+                .clone()
                 .as_ref()
                 .map_or(serde_json::Value::Null, |view| view_state_json(view, cx))
         }
@@ -238,7 +239,7 @@ mod macos {
                 "browser:toggle" => PaneRequest::Toggle(PaneKind::BROWSER),
                 "browser:close" => PaneRequest::Close(PaneKind::BROWSER),
                 _ => {
-                    let Some(view) = self.pane.read(cx).current_view() else {
+                    let Some(view) = self.pane.read(cx).view.clone() else {
                         return false;
                     };
                     match id {

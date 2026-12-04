@@ -89,13 +89,9 @@ impl WebWorkspace {
             .and_then(|group| group.active())
             .and_then(|tab| tab.node);
         let mode = if is_markdown {
-            if new_tab {
-                PaneKind::EDITOR
-            } else {
-                // A note opened over a graph document starts in the editor:
-                // the graph is its own file, not a mode a note can wear.
-                PaneKind::EDITOR
-            }
+            // A note opened over a graph document starts in the editor:
+            // the graph is its own file, not a mode a note can wear.
+            PaneKind::EDITOR
         } else if is_graph {
             PaneKind::GRAPH
         } else {

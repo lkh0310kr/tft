@@ -419,11 +419,8 @@ impl Workspace {
         use crate::pane::PaneRequest;
         for request in requests {
             match request {
-                PaneRequest::Open(PaneKind::TERMINAL) => self.open_terminal(window, cx),
                 PaneRequest::Open(PaneKind::BROWSER) => self.open_browser(window, cx),
-                PaneRequest::Toggle(PaneKind::TERMINAL) => self.toggle_terminal(window, cx),
                 PaneRequest::Toggle(PaneKind::BROWSER) => self.toggle_browser(window, cx),
-                PaneRequest::Close(PaneKind::TERMINAL) => self.close_terminal(window, cx),
                 PaneRequest::Close(PaneKind::BROWSER) => self.close_browser(window, cx),
                 PaneRequest::Open(_) | PaneRequest::Toggle(_) | PaneRequest::Close(_) => {}
             }
