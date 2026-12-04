@@ -475,3 +475,37 @@ impl PaneInstance for TerminalInstance {
         self.session.update_config(config, cx);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{set_tab_title, set_tab_title_locked, tab_title_locked};
+    use tft_app::{PaneKind, Tab};
+
+    #[test]
+    fn a_terminal_tab_title_remembers_when_the_user_set_it() {
+        let mut tab = Tab::empty(PaneKind::TERMINAL);
+        set_tab_title(&mut tab, "build");
+        assert_eq!(
+            tab.view_state.as_ref().and_then(|s| s.get("title")),
+            Some(&serde_json::json!("build"))
+        );
+        assert!(!tab_title_locked(&tab));
+
+        set_tab_title_locked(&mut tab, true);
+        assert!(tab_title_locked(&tab));
+        set_tab_title_locked(&mut tab, false);
+        assert!(!tab_title_locked(&tab));
+    }
+
+    #[test]
+    fn an_empty_title_hands_the_tab_back_to_the_shell() {
+        let mut tab = Tab::empty(PaneKind::TERMINAL);
+        set_tab_title(&mut tab, "build");
+        set_tab_title(&mut tab, "");
+        assert!(tab
+            .view_state
+            .as_ref()
+            .and_then(|s| s.get("title"))
+            .is_none());
+    }
+}

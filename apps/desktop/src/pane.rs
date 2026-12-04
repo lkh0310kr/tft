@@ -550,3 +550,28 @@ impl PaneRegistry {
             .map(|pane| pane.as_ref())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{PaneHeader, PaneKind, PaneScope, PaneSpec};
+
+    #[test]
+    fn pane_spec_defaults_to_own_leaf_without_header_controls() {
+        let spec = PaneSpec::new(PaneScope::Singleton);
+        assert_eq!(spec.scope, PaneScope::Singleton);
+        assert_eq!(spec.header, PaneHeader::None);
+        assert!(spec.missing.is_none());
+
+        let graph = PaneSpec::new(PaneScope::Singleton)
+            .header(PaneHeader::GraphEngine)
+            .missing("waiting");
+        assert_eq!(graph.header, PaneHeader::GraphEngine);
+        assert_eq!(graph.missing, Some("waiting"));
+    }
+
+    #[test]
+    fn pane_traits_stay_on_the_shared_kind() {
+        assert!(PaneKind::SEARCH.traits().tool);
+        assert!(!PaneKind::EDITOR.traits().tool);
+    }
+}

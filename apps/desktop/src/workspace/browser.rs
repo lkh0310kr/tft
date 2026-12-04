@@ -519,3 +519,37 @@ impl super::Workspace {
         self.panes.prune_tabs(super::PaneKind::BROWSER, &keep, cx);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{browser_url, set_browser_state, set_browser_url, start_url};
+    use tft_app::{PaneKind, Tab};
+
+    fn tab() -> Tab {
+        Tab::empty(PaneKind::BROWSER)
+    }
+
+    #[test]
+    fn a_browser_tab_keeps_its_url_and_title_in_view_state() {
+        let mut tab = tab();
+        assert_eq!(browser_url(&tab), start_url());
+        set_browser_url(&mut tab, "https://example.com/page");
+        assert_eq!(browser_url(&tab), "https://example.com/page");
+        set_browser_state(&mut tab, "https://example.com/next", "Next");
+        assert_eq!(browser_url(&tab), "https://example.com/next");
+        assert_eq!(
+            tab.view_state.as_ref().and_then(|s| s.get("title")),
+            Some(&serde_json::json!("Next"))
+        );
+    }
+
+    #[test]
+    fn storing_browser_state_keeps_the_tabs_other_keys() {
+        let mut tab = tab();
+        set_browser_url(&mut tab, "https://example.com/");
+        set_browser_state(&mut tab, "https://example.com/", "Title");
+        let state = tab.view_state.as_ref().unwrap();
+        assert_eq!(state["url"], serde_json::json!("https://example.com/"));
+        assert_eq!(state["title"], serde_json::json!("Title"));
+    }
+}
