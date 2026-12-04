@@ -46,8 +46,6 @@ pub enum PaneEvent {
     /// "Copy search results": path and displayed name, in result order.
     CopyResults(Vec<(String, String)>),
     Dismiss,
-    /// The pane's serializable state changed.
-    StateChanged,
     /// Something the user should see, in the shell's status surface.
     Report(String),
     /// A tab-owned view's persisted URL/title changed.

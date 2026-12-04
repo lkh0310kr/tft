@@ -427,7 +427,6 @@ impl Workspace {
             }
             PaneEvent::OpenUrl { url, foreground } => self.open_browser_url(url, *foreground, cx),
             PaneEvent::OpenExternal(url) => cx.open_url(url),
-            _ => {}
         }
     }
 }

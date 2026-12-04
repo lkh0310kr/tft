@@ -255,7 +255,6 @@ impl SearchPane {
                     this.expanded.clear();
                     this.focused = None;
                     this.run(cx);
-                    cx.emit(PaneEvent::StateChanged);
                 }
                 InputEvent::Down => this.focus_step(1, cx),
                 InputEvent::Up => this.focus_step(-1, cx),
@@ -550,7 +549,6 @@ impl SearchPane {
     fn set_matching_case(&mut self, on: bool, cx: &mut Context<Self>) {
         self.matching_case = on;
         self.run(cx);
-        cx.emit(PaneEvent::StateChanged);
         cx.notify();
     }
 
@@ -558,7 +556,6 @@ impl SearchPane {
         self.collapse_all = on;
         self.toggled.clear();
         self.rebuild_rows();
-        cx.emit(PaneEvent::StateChanged);
         cx.notify();
     }
 
@@ -566,13 +563,11 @@ impl SearchPane {
         self.extra_context = on;
         // Every match's height changes: measure them again.
         self.list.splice(0..self.rows.len(), self.rows.len());
-        cx.emit(PaneEvent::StateChanged);
         cx.notify();
     }
 
     fn set_explain(&mut self, on: bool, cx: &mut Context<Self>) {
         self.explain = on;
-        cx.emit(PaneEvent::StateChanged);
         cx.notify();
     }
 
@@ -597,7 +592,6 @@ impl SearchPane {
                 .iter()
                 .position(|r| matches!(r, Row::File { ix } if self.results[*ix].path == path));
         }
-        cx.emit(PaneEvent::StateChanged);
         cx.notify();
     }
 

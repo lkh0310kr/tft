@@ -1635,3 +1635,66 @@ fn a_notice_draws_in_its_own_window_until_that_closes() {
     n.push("in the vault window".into(), Some(7));
     assert_eq!(n.windows(&open), vec![Some(7), Some(7)]);
 }
+
+/// The active tab is the one truth now: switching tabs must not copy one
+/// tab's path, mode or history over another's.
+#[test]
+fn switching_tabs_keeps_each_tabs_own_path_mode_and_history() {
+    use super::groups::ActiveGroupState;
+
+    let mut state = ActiveGroupState::new(PaneKind::EDITOR);
+    state.set_current(Some("A.md".into()));
+    state.push_history(HistoryEntry::new("A.md".into(), PaneKind::EDITOR));
+    let a_id = state.tabs[0].id;
+
+    state
+        .tabs
+        .push(Tab::unloaded("B.graph".into(), PaneKind::GRAPH));
+    state.active_tab = 1;
+    assert_eq!(state.current(), Some("B.graph"));
+    assert_eq!(state.mode(), PaneKind::GRAPH);
+    state.push_history(HistoryEntry::new("B.graph".into(), PaneKind::GRAPH));
+
+    state.active_tab = 0;
+    assert_eq!(state.current(), Some("A.md"));
+    assert_eq!(state.mode(), PaneKind::EDITOR);
+    assert_eq!(state.history().len(), 1);
+    assert_eq!(state.history()[0].path, "A.md");
+
+    state.active_tab = 1;
+    assert_eq!(state.current(), Some("B.graph"));
+    assert_eq!(state.mode(), PaneKind::GRAPH);
+    assert_eq!(state.history().len(), 2);
+    assert_eq!(state.history()[1].path, "B.graph");
+
+    let snapshots = state.tab_snapshots();
+    assert_eq!(snapshots[0].id, a_id);
+    assert_eq!(snapshots[0].path.as_deref(), Some("A.md"));
+    assert_eq!(snapshots[1].path.as_deref(), Some("B.graph"));
+
+    let copy = state.copy_of_active_tab();
+    assert_ne!(copy.id, snapshots[1].id);
+    assert_eq!(copy.path.as_deref(), Some("B.graph"));
+    assert_eq!(copy.mode, PaneKind::GRAPH);
+    assert_eq!(copy.history.len(), 2);
+}
+
+/// A tab's view state is written back onto the same tab, not onto whichever
+/// tab happens to be active later.
+#[test]
+fn stashing_editor_state_stays_on_the_tab_it_belongs_to() {
+    use super::groups::ActiveGroupState;
+
+    let mut state = ActiveGroupState::new(PaneKind::EDITOR);
+    state.set_current(Some("A.md".into()));
+    state.tabs[0].view_state = Some(serde_json::json!({"editor": {"head": 3}}));
+    state
+        .tabs
+        .push(Tab::unloaded("B.md".into(), PaneKind::EDITOR));
+    state.active_tab = 1;
+    assert_eq!(
+        state.tabs[0].view_state,
+        Some(serde_json::json!({"editor": {"head": 3}}))
+    );
+    assert!(state.tabs[1].view_state.is_none());
+}
