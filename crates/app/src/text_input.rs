@@ -6,8 +6,8 @@ use crate::theme::Theme;
 use gpui::{
     actions, canvas, div, fill, point, prelude::*, px, size, App, Bounds, ClipboardItem, Context,
     DispatchPhase, ElementInputHandler, EntityInputHandler, EventEmitter, FocusHandle, Focusable,
-    KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ShapedLine,
-    SharedString, TextAlign, UTF16Selection, Window,
+    Hsla, KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
+    ShapedLine, SharedString, TextAlign, UTF16Selection, Window,
 };
 use std::ops::Range;
 
@@ -732,14 +732,111 @@ impl EntityInputHandler for TextInput {
     }
 }
 
-struct Prepaint {
-    line: ShapedLine,
-    cursor_x: Pixels,
+/// A single line shaped for painting, with the caret's x and the scroll
+/// needed to keep it visible. Shared by this field and the borderless
+/// inline field so the two measure and scroll text the same way.
+pub struct LinePrepaint {
+    pub(crate) line: ShapedLine,
+    pub(crate) cursor_x: Pixels,
     /// The selection's two edges in the shaped line, when there is one.
-    selection_x: Option<Range<Pixels>>,
-    scroll_x: Pixels,
-    line_height: Pixels,
+    pub(crate) selection_x: Option<Range<Pixels>>,
+    pub(crate) scroll_x: Pixels,
+    pub(crate) line_height: Pixels,
+    /// The field has the keyboard, so it carries a caret.
+    pub(crate) caret: bool,
+}
+
+/// Shapes one line and works out how far to scroll it to keep `cursor` in view.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "shaping takes the line, its caret, colours and paint bounds; a wrapper type would only move them"
+)]
+pub(crate) fn shape_line(
+    text: SharedString,
+    cursor: usize,
+    selection: Option<Range<usize>>,
+    color: Hsla,
     focused: bool,
+    bounds: Bounds<Pixels>,
+    previous_scroll_x: Pixels,
+    window: &mut Window,
+) -> LinePrepaint {
+    let style = window.text_style();
+    let font_size = style.font_size.to_pixels(window.rem_size());
+    let line_height = window.line_height();
+    let mut run = style.to_run(text.len());
+    run.color = color;
+    let line = window
+        .text_system()
+        .shape_line(text.clone(), font_size, &[run], None);
+    let cursor_x = if text.is_empty() {
+        px(0.)
+    } else {
+        line.x_for_index(cursor)
+    };
+    let selection_x = selection
+        .filter(|selection| !selection.is_empty())
+        .map(|selection| line.x_for_index(selection.start)..line.x_for_index(selection.end));
+    let width = bounds.size.width;
+    let mut scroll_x = previous_scroll_x;
+    if cursor_x - scroll_x > width - px(2.) {
+        scroll_x = cursor_x - width + px(2.);
+    }
+    if cursor_x - scroll_x < px(0.) {
+        scroll_x = cursor_x;
+    }
+    if line.width < width {
+        scroll_x = px(0.);
+    }
+    LinePrepaint {
+        line,
+        cursor_x,
+        selection_x,
+        scroll_x,
+        line_height,
+        caret: focused,
+    }
+}
+
+/// Paints a shaped line with its selection and caret.
+pub(crate) fn paint_line(
+    prepaint: &LinePrepaint,
+    bounds: Bounds<Pixels>,
+    selection_color: Hsla,
+    caret_color: Hsla,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let y = bounds.origin.y + (bounds.size.height - prepaint.line_height) / 2.;
+    let origin = point(bounds.origin.x - prepaint.scroll_x, y);
+    window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
+        if let Some(selection) = &prepaint.selection_x {
+            window.paint_quad(fill(
+                Bounds::from_corners(
+                    point(origin.x + selection.start, y),
+                    point(origin.x + selection.end, y + prepaint.line_height),
+                ),
+                selection_color,
+            ));
+        }
+        let _ = prepaint.line.paint(
+            origin,
+            prepaint.line_height,
+            TextAlign::Left,
+            None,
+            window,
+            cx,
+        );
+        if prepaint.caret {
+            window.paint_quad(fill(
+                Bounds::new(
+                    point(origin.x + prepaint.cursor_x, y + px(2.)),
+                    size(px(1.5), prepaint.line_height - px(4.)),
+                ),
+                caret_color,
+            ));
+        }
+    });
 }
 
 impl Render for TextInput {
@@ -803,9 +900,6 @@ impl Render for TextInput {
             .child(
                 canvas(
                     move |bounds, window, cx| {
-                        let style = window.text_style();
-                        let font_size = style.font_size.to_pixels(window.rem_size());
-                        let line_height = window.line_height();
                         let (text, cursor, selection, placeholder, focused, prev_scroll) = {
                             let input = entity.read(cx);
                             (
@@ -823,83 +917,33 @@ impl Render for TextInput {
                         } else {
                             (text.clone(), theme.tokens.text_normal)
                         };
-                        let mut run = style.to_run(shown.len());
-                        run.color = color;
-                        let line = window.text_system().shape_line(
+                        shape_line(
                             SharedString::from(shown),
-                            font_size,
-                            &[run],
-                            None,
-                        );
-                        let cursor_x = if text.is_empty() {
-                            px(0.)
-                        } else {
-                            line.x_for_index(cursor)
-                        };
-                        let selection_x = (!text.is_empty() && !selection.is_empty()).then(|| {
-                            line.x_for_index(selection.start)..line.x_for_index(selection.end)
-                        });
-                        let width = bounds.size.width;
-                        let mut scroll_x = prev_scroll;
-                        if cursor_x - scroll_x > width - px(2.) {
-                            scroll_x = cursor_x - width + px(2.);
-                        }
-                        if cursor_x - scroll_x < px(0.) {
-                            scroll_x = cursor_x;
-                        }
-                        if line.width < width {
-                            scroll_x = px(0.);
-                        }
-                        Prepaint {
-                            line,
-                            cursor_x,
-                            selection_x,
-                            scroll_x,
-                            line_height,
+                            cursor,
+                            Some(selection),
+                            color,
                             focused,
-                        }
+                            bounds,
+                            prev_scroll,
+                            window,
+                        )
                     },
-                    move |bounds, prepaint: Prepaint, window, cx| {
+                    move |bounds, prepaint: LinePrepaint, window, cx| {
                         let focus_handle = paint_entity.read(cx).focus_handle.clone();
                         window.handle_input(
                             &focus_handle,
                             ElementInputHandler::new(bounds, paint_entity.clone()),
                             cx,
                         );
-                        let y = bounds.origin.y + (bounds.size.height - prepaint.line_height) / 2.;
-                        let origin = point(bounds.origin.x - prepaint.scroll_x, y);
-                        window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
-                            if let Some(selection) = &prepaint.selection_x {
-                                let theme = cx.global::<Theme>();
-                                let color = theme.tokens.text_selection;
-                                window.paint_quad(fill(
-                                    Bounds::from_corners(
-                                        point(origin.x + selection.start, y),
-                                        point(origin.x + selection.end, y + prepaint.line_height),
-                                    ),
-                                    color,
-                                ));
-                            }
-                            let _ = prepaint.line.paint(
-                                origin,
-                                prepaint.line_height,
-                                TextAlign::Left,
-                                None,
-                                window,
-                                cx,
-                            );
-                            if prepaint.focused {
-                                let x = bounds.origin.x + prepaint.cursor_x - prepaint.scroll_x;
-                                let color = cx.global::<Theme>().tokens.text_normal;
-                                window.paint_quad(fill(
-                                    Bounds::new(
-                                        point(x, y + px(2.)),
-                                        size(px(1.5), prepaint.line_height - px(4.)),
-                                    ),
-                                    color,
-                                ));
-                            }
-                        });
+                        let theme = cx.global::<Theme>();
+                        paint_line(
+                            &prepaint,
+                            bounds,
+                            theme.tokens.text_selection,
+                            theme.tokens.text_normal,
+                            window,
+                            cx,
+                        );
                         let click_entity = paint_entity.clone();
                         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
                             if phase == DispatchPhase::Bubble

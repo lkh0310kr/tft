@@ -21,8 +21,8 @@
 use crate::text_input;
 use crate::title_field::{self, TitleField};
 use gpui::{
-    fill, point, prelude::*, px, size, App, Bounds, ClipboardItem, Context, Hsla, Pixels,
-    ShapedLine, SharedString, TextAlign, UTF16Selection, Window,
+    point, prelude::*, px, App, Bounds, ClipboardItem, Context, Hsla, Pixels, ShapedLine,
+    SharedString, UTF16Selection, Window,
 };
 use std::ops::Range;
 
@@ -96,17 +96,9 @@ impl Layout {
     }
 }
 
-/// What a field works out before it paints.
-pub struct Prepaint {
-    line: ShapedLine,
-    cursor_x: Pixels,
-    /// The selection's two edges in the shaped line, when there is one.
-    selection_x: Option<Range<Pixels>>,
-    scroll_x: Pixels,
-    line_height: Pixels,
-    /// The field has the keyboard, so it carries a caret.
-    caret: bool,
-}
+/// What a field works out before it paints: the same shaped line the
+/// bordered [`crate::text_input::TextInput`] uses.
+pub use crate::text_input::LinePrepaint as Prepaint;
 
 /// Shapes the line a field will paint, and works out how far it has to
 /// scroll to keep the caret in view. `editing` is the open field, if the
@@ -123,45 +115,18 @@ pub fn shape(
     previous_scroll_x: Pixels,
     window: &mut Window,
 ) -> Prepaint {
-    let style = window.text_style();
-    let font_size = style.font_size.to_pixels(window.rem_size());
-    let line_height = window.line_height();
     let cursor = editing.map(|e| e.field.cursor()).unwrap_or(0);
-    let selection = editing
-        .map(|e| e.field.selection())
-        .filter(|s| !s.is_empty());
-    let mut run = style.to_run(text.len());
-    run.color = color;
-    let line = window
-        .text_system()
-        .shape_line(text.clone(), font_size, &[run], None);
-    let cursor_x = if text.is_empty() {
-        px(0.)
-    } else {
-        line.x_for_index(cursor)
-    };
-    let selection_x = selection.map(|s| line.x_for_index(s.start)..line.x_for_index(s.end));
-    // A name too long for the space it is drawn in scrolls to keep the
-    // caret in view, the way the crate's other field does.
-    let width = bounds.size.width;
-    let mut scroll_x = previous_scroll_x;
-    if cursor_x - scroll_x > width - px(2.) {
-        scroll_x = cursor_x - width + px(2.);
-    }
-    if cursor_x - scroll_x < px(0.) {
-        scroll_x = cursor_x;
-    }
-    if line.width < width {
-        scroll_x = px(0.);
-    }
-    Prepaint {
-        line,
-        cursor_x,
-        selection_x,
-        scroll_x,
-        line_height,
-        caret: editing.is_some() && focused,
-    }
+    let selection = editing.map(|e| e.field.selection());
+    text_input::shape_line(
+        text,
+        cursor,
+        selection,
+        color,
+        editing.is_some() && focused,
+        bounds,
+        previous_scroll_x,
+        window,
+    )
 }
 
 /// Paints the shaped line, its selection and its caret, and returns where
@@ -174,36 +139,7 @@ pub fn paint(
     window: &mut Window,
     cx: &mut App,
 ) -> Layout {
-    let y = bounds.origin.y + (bounds.size.height - prepaint.line_height) / 2.;
-    let origin = point(bounds.origin.x - prepaint.scroll_x, y);
-    window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
-        if let Some(selection) = &prepaint.selection_x {
-            window.paint_quad(fill(
-                Bounds::from_corners(
-                    point(origin.x + selection.start, y),
-                    point(origin.x + selection.end, y + prepaint.line_height),
-                ),
-                selection_color,
-            ));
-        }
-        let _ = prepaint.line.paint(
-            origin,
-            prepaint.line_height,
-            TextAlign::Left,
-            None,
-            window,
-            cx,
-        );
-        if prepaint.caret {
-            window.paint_quad(fill(
-                Bounds::new(
-                    point(origin.x + prepaint.cursor_x, y + px(2.)),
-                    size(px(1.5), prepaint.line_height - px(4.)),
-                ),
-                caret_color,
-            ));
-        }
-    });
+    text_input::paint_line(&prepaint, bounds, selection_color, caret_color, window, cx);
     Layout {
         bounds,
         line: prepaint.line,
