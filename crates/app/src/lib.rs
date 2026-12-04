@@ -26,8 +26,6 @@ pub mod link;
 #[cfg(feature = "gpui-ui")]
 pub mod math;
 #[cfg(feature = "gpui-ui")]
-pub mod media;
-#[cfg(feature = "gpui-ui")]
 pub mod mermaid;
 pub mod page_preview;
 #[cfg(feature = "gpui-ui")]

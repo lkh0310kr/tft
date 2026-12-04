@@ -7,10 +7,11 @@ use gpui::{
     div, img, prelude::*, px, AnyElement, App, Context, FocusHandle, Focusable, IntoElement,
     ObjectFit, Render, Window,
 };
-use tft_app::media::{self, MediaEmbed};
 use tft_app::theme::Theme;
 use tft_app::vault_state::VaultState;
 use tft_formats::FileKind;
+use tft_media_view as media;
+use tft_media_view::{MediaEmbed, MediaTheme};
 use tft_plugin_api::{PaneHost, PaneInstance, PaneKind};
 
 pub(crate) struct MediaView {
@@ -71,7 +72,21 @@ impl Render for MediaView {
     }
 }
 
+fn media_theme(theme: &Theme) -> MediaTheme {
+    let t = &theme.tokens;
+    MediaTheme {
+        background_secondary: t.background_secondary,
+        background_modifier_border: t.background_modifier_border,
+        background_modifier_hover: t.background_modifier_hover,
+        interactive_normal: t.interactive_normal,
+        interactive_hover: t.interactive_hover,
+        text_normal: t.text_normal,
+        text_muted: t.text_muted,
+    }
+}
+
 fn media_body(path: &str, absolute: &Path, kind: FileKind, theme: &Theme) -> AnyElement {
+    let palette = media_theme(theme);
     match kind {
         FileKind::Image => div()
             .size_full()
@@ -96,7 +111,7 @@ fn media_body(path: &str, absolute: &Path, kind: FileKind, theme: &Theme) -> Any
                     path: path.to_string(),
                     absolute: absolute.to_path_buf(),
                 },
-                theme,
+                &palette,
             ))
             .into_any_element(),
         FileKind::Video => div()
@@ -108,7 +123,7 @@ fn media_body(path: &str, absolute: &Path, kind: FileKind, theme: &Theme) -> Any
                     path: path.to_string(),
                     absolute: absolute.to_path_buf(),
                 },
-                theme,
+                &palette,
             ))
             .into_any_element(),
         _ => div().into_any_element(),
@@ -154,6 +169,20 @@ impl PaneInstance for MediaPaneInstance {
     }
 
     fn theme_changed(&mut self, cx: &mut App) {
+        self.view.update(cx, |_, cx| cx.notify());
+    }
+
+    fn invalidate_document(&mut self, path: &str, cx: &mut App) {
+        let absolute = {
+            let view = self.view.read(cx);
+            if view.path.as_deref() != Some(path) {
+                return;
+            }
+            view.absolute.clone()
+        };
+        if let Some(absolute) = absolute {
+            media::players(cx).invalidate(&absolute);
+        }
         self.view.update(cx, |_, cx| cx.notify());
     }
 }

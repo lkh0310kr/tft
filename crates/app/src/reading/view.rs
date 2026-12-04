@@ -2997,9 +2997,6 @@ impl<'a> Renderer<'a> {
                     .children(self.blocks(blocks, false))
                     .into_any_element()
             }
-            // `![[x.mp3]]`: the player; `![[x.mp4]]`: TFT's card (`media`).
-            EmbedKind::Audio(media) => crate::media::audio(media, t),
-            EmbedKind::Video(media) => crate::media::video(media, t),
             // A missing canvas is offered for creation: `“Missing.canvas” is not created yet. Click to create.`.
             EmbedKind::Missing
                 if FileKind::from_path(tft_markdown::parse_linktext(&embed.link).path)

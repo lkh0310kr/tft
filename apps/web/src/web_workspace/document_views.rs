@@ -214,7 +214,7 @@ impl WebWorkspace {
                                         div()
                                             .text_size(px(theme.base_font_size * 0.85))
                                             .text_color(theme.tokens.text_muted)
-                                            .child(tft_app::media::clock(position)),
+                                            .child(clock(position)),
                                     )
                                     .child(seek_bar)
                                     .children(error.map(|error| {
@@ -231,7 +231,7 @@ impl WebWorkspace {
                                     .text_right()
                                     .text_size(px(theme.base_font_size * 0.85))
                                     .text_color(theme.tokens.text_muted)
-                                    .child(tft_app::media::clock(duration)),
+                                    .child(clock(duration)),
                             )
                             .child(mute),
                     )
@@ -954,5 +954,20 @@ impl WebWorkspace {
             theme,
         )
         .into_any_element()
+    }
+}
+
+/// `1:05` / `1:02:03`, for the Drive audio preview.
+fn clock(seconds: f64) -> String {
+    let s = if seconds.is_finite() && seconds > 0.0 {
+        seconds.floor() as u64
+    } else {
+        0
+    };
+    let (h, m, s) = (s / 3600, (s / 60) % 60, s % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
     }
 }

@@ -170,10 +170,6 @@ pub enum EmbedKind {
         title: String,
         blocks: Vec<RBlock>,
     },
-    /// An audio file: the player (`media`), nothing read here.
-    Audio(crate::media::MediaEmbed),
-    /// A video file: the card TFT draws in place of a player (`media`).
-    Video(crate::media::MediaEmbed),
     /// `![alt](https://...)`: an `http:`/`https:` image fetched with no prompt,
     /// its alt shown on failure. The URL as written; a wikilink naming a URL is a
     /// missing file, not this.
@@ -1233,20 +1229,6 @@ impl<'v> Builder<'v> {
                         EmbedKind::TooDeep
                     } else {
                         self.note_embed(&path, parsed.subpath.as_ref(), &wikilink_display(&parsed))
-                    }
-                }
-                FileKind::Audio | FileKind::Video => {
-                    let id = self.next_id;
-                    self.next_id += 1;
-                    let media = crate::media::MediaEmbed {
-                        id,
-                        path: path.clone(),
-                        absolute: self.vault.absolute(&path),
-                    };
-                    if FileKind::from_path(&path) == FileKind::Audio {
-                        EmbedKind::Audio(media)
-                    } else {
-                        EmbedKind::Video(media)
                     }
                 }
                 other => EmbedKind::Unsupported(other),

@@ -234,7 +234,6 @@ dependencies = [
  "lyon",
  "markdown",
  "math",
- "media-view",
  "mermaid",
  "paste 0.7.0",
  "rayon",
@@ -4362,6 +4361,7 @@ dependencies = [
  "app",
  "formats",
  "gpui",
+ "media-view",
  "plugin-api",
 ]
 

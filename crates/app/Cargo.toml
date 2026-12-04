@@ -28,7 +28,6 @@ paste.workspace = true
 math = { workspace = true, optional = true }
 mermaid = { workspace = true, optional = true }
 vault = { workspace = true, optional = true }
-media-view = { workspace = true, optional = true }
 image = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 lyon = { workspace = true, optional = true }
@@ -39,7 +38,7 @@ default = []
 math = ["dep:math"]
 mermaid = ["dep:mermaid"]
 browser-test = []
-gpui-ui = ["dep:gpui", "dep:anyhow", "dep:mermaid", "dep:math", "dep:vault", "dep:media-view", "dep:image", "dep:serde", "dep:lyon", "dep:web-time", "dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:web-sys"]
+gpui-ui = ["dep:gpui", "dep:anyhow", "dep:mermaid", "dep:math", "dep:vault", "dep:image", "dep:serde", "dep:lyon", "dep:web-time", "dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:web-sys"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = { version = "0.3", optional = true }

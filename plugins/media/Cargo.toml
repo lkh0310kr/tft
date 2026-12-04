@@ -15,6 +15,7 @@ name = "tft_media_plugin"
 app = { workspace = true, features = ["gpui-ui"] }
 plugin-api.workspace = true
 formats.workspace = true
+media-view.workspace = true
 gpui.workspace = true
 
 [lints]

@@ -5,8 +5,8 @@
 
 pub use tft_app::{assets, keymap, text_input, theme, ui};
 pub use tft_app::{
-    editor, fixed, fold, gutter, inline_field, math, media, mermaid, preview, properties, reading,
-    rtl, suggest, title_field,
+    editor, fixed, fold, gutter, inline_field, math, mermaid, preview, properties, reading, rtl,
+    suggest, title_field,
 };
 mod chooser;
 mod clipboard_extra;

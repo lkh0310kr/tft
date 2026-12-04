@@ -607,13 +607,6 @@ impl Workspace {
         for change in &changes.files {
             self.panes.invalidate_document(change.path(), cx);
         }
-        // A changed audio or video file is read again and its player stopped.
-        for change in &changes.files {
-            let path = change.path();
-            if matches!(FileKind::from_path(path), FileKind::Audio | FileKind::Video) {
-                crate::media::players(cx).invalidate(&state.vault().absolute(path));
-            }
-        }
         // An open `.graph` follows a change made outside the panel. TFT's own
         // save carries the bytes the view last wrote, so it is ignored.
         if let Some(graph) = self.panes.document(PaneKind::GRAPH) {
