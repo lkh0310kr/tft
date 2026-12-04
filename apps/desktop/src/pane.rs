@@ -98,6 +98,15 @@ pub trait PaneInstance: 'static {
     fn document(&mut self) -> Option<&mut dyn PaneDocument> {
         None
     }
+
+    /// Per-tab state the host keeps across a pooled view swap.
+    #[allow(dead_code, reason = "document panes use this from Phase 2")]
+    fn save_state(&self, _cx: &App) -> Value {
+        Value::Null
+    }
+
+    #[allow(dead_code, reason = "document panes use this from Phase 2")]
+    fn restore_state(&mut self, _state: &Value, _cx: &mut App) {}
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
