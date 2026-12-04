@@ -257,7 +257,8 @@ pub enum Target {
     /// `s07`). The two menus are the same but for "Delete file", which only
     /// the file row draws; a match row's rows act on the file, never on the
     /// line.
-    Search { path: String, file_row: bool },
+    /// A search-result row or file: the generic result target.
+    Results { path: String, file_row: bool },
     /// A right click on a tab header
     /// (2026-11-09):
     /// the close rows, Pin, the leaf's window and split rows, then the
@@ -320,7 +321,7 @@ impl Target {
     pub fn path(&self) -> &str {
         match self {
             Target::File(p) | Target::Folder(p) | Target::Linked(p) | Target::View(p) => p,
-            Target::Tab { path, .. } | Target::Search { path, .. } => path,
+            Target::Tab { path, .. } | Target::Results { path, .. } => path,
             Target::Blank => "",
             Target::Editor(click) => match &click.spot {
                 Spot::Link(path) => path,
@@ -477,7 +478,7 @@ pub fn items(target: &Target) -> Vec<Item> {
         // unsectioned. Copy path is a submenu there (as TFT URL / from
         // vault folder / from system root) and one row here, as on every
         // other menu of this module.
-        Target::Search { file_row, .. } => {
+        Target::Results { file_row, .. } => {
             let mut rows = vec![
                 item("Open in new tab", "file-plus", S::Open, P::OpenInNewTab),
                 item(
@@ -816,8 +817,8 @@ pub fn describe(menu: &Menu) -> Value {
         Target::Folder(_) => "folder",
         Target::Blank => "blank",
         Target::Linked(_) => "linked",
-        Target::Search { file_row: true, .. } => "search-file",
-        Target::Search {
+        Target::Results { file_row: true, .. } => "search-file",
+        Target::Results {
             file_row: false, ..
         } => "search-match",
         Target::Editor(click) => match click.spot {
@@ -1267,7 +1268,7 @@ mod tests {
             "---",
             "Copy path",
         ];
-        let target = |file_row| Target::Search {
+        let target = |file_row| Target::Results {
             path: "search/One.md".into(),
             file_row,
         };

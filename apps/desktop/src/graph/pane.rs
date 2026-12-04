@@ -144,12 +144,18 @@ impl GraphPane {
                 offset: None,
                 mode: crate::pane::OpenPathMode::CurrentTab,
             }),
-            GraphEvent::Hover(Some(hover)) => cx.emit(PaneEvent::Hover(Some(PaneHover {
-                path: hover.path.clone(),
-                anchor: hover.anchor,
-                modifiers: hover.modifiers,
-            }))),
-            GraphEvent::Hover(None) => cx.emit(PaneEvent::Hover(None)),
+            GraphEvent::Hover(Some(hover)) => cx.emit(PaneEvent::Hover {
+                source: crate::pane::PaneHoverSource::Graph,
+                hover: Some(PaneHover {
+                    path: hover.path.clone(),
+                    anchor: hover.anchor,
+                    modifiers: hover.modifiers,
+                }),
+            }),
+            GraphEvent::Hover(None) => cx.emit(PaneEvent::Hover {
+                source: crate::pane::PaneHoverSource::Graph,
+                hover: None,
+            }),
             GraphEvent::Edited => this.schedule_save(cx),
         });
         Self {

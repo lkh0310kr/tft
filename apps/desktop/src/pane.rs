@@ -9,6 +9,12 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+/// Which pane's hover source a preview belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaneHoverSource {
+    Graph,
+}
+
 /// A pointer over a pane's target, for the page preview.
 #[derive(Clone)]
 pub struct PaneHover {
@@ -34,7 +40,10 @@ pub enum PaneEvent {
         offset: Option<usize>,
         mode: OpenPathMode,
     },
-    Hover(Option<PaneHover>),
+    Hover {
+        source: PaneHoverSource,
+        hover: Option<PaneHover>,
+    },
     ContextMenu {
         path: String,
         file_row: bool,
