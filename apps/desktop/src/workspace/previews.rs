@@ -419,7 +419,12 @@ impl Workspace {
         let section = (!subpath.is_empty())
             .then(|| tft_markdown::parse_linktext(&subpath).subpath)
             .flatten()
-            .and_then(|sub| Self::subpath_offset(&state, &path, &sub));
+            .and_then(|sub| {
+                state
+                    .cache()
+                    .file(&path)
+                    .and_then(|meta| tft_app::subpath_offset(meta, &sub))
+            });
         match section {
             Some(offset) => editor.update(cx, |e, cx| {
                 e.set_selection_range(offset, offset, window, cx);

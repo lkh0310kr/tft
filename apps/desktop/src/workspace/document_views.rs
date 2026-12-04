@@ -364,7 +364,10 @@ impl Workspace {
             }
             return;
         }
-        let offset = Self::subpath_offset(state, path, subpath);
+        let offset = state
+            .cache()
+            .file(path)
+            .and_then(|meta| tft_app::subpath_offset(meta, subpath));
         if let Some(offset) = offset {
             self.reveal_offset(offset, cx);
         }
@@ -391,17 +394,6 @@ impl Workspace {
             None => link,
         };
         cx.write_to_clipboard(ClipboardItem::new_string(text));
-    }
-
-    /// Where a `#Heading` or `#^block` subpath starts in a note, by the cache.
-    pub(super) fn subpath_offset(
-        state: &VaultState,
-        path: &str,
-        subpath: &Subpath<'_>,
-    ) -> Option<usize> {
-        let cache = state.cache();
-        let meta = cache.file(path)?;
-        tft_app::subpath_offset(meta, subpath)
     }
 
     // ----- page preview ------------------------------------------------------------
