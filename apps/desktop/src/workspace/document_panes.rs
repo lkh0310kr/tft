@@ -35,15 +35,6 @@ impl PaneInstance for EditorPaneInstance {
     }
 
     fn refresh(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}
-
-    fn save_state(&self, cx: &App) -> Value {
-        self.editor.read(cx).view_state()
-    }
-
-    fn restore_state(&mut self, state: &Value, cx: &mut App) {
-        self.editor
-            .update(cx, |editor, cx| editor.restore_view_state(state, cx));
-    }
 }
 
 pub(super) struct CanvasPaneInstance {
@@ -72,10 +63,6 @@ impl PaneInstance for CanvasPaneInstance {
     }
 
     fn refresh(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}
-
-    fn save_state(&self, _cx: &App) -> Value {
-        self.canvas.read(_cx).view_state_json()
-    }
 }
 
 pub(super) struct PdfPaneInstance {
@@ -104,8 +91,4 @@ impl PaneInstance for PdfPaneInstance {
     }
 
     fn refresh(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}
-
-    fn save_state(&self, _cx: &App) -> Value {
-        self.pdf.read(_cx).view_state_json()
-    }
 }

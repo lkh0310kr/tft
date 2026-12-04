@@ -120,15 +120,6 @@ pub trait PaneInstance: 'static {
     fn document(&mut self) -> Option<&mut dyn PaneDocument> {
         None
     }
-
-    /// Per-tab state the host keeps across a pooled view swap.
-    #[allow(dead_code, reason = "document panes use this from Phase 2")]
-    fn save_state(&self, _cx: &App) -> Value {
-        Value::Null
-    }
-
-    #[allow(dead_code, reason = "document panes use this from Phase 2")]
-    fn restore_state(&mut self, _state: &Value, _cx: &mut App) {}
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -141,6 +132,13 @@ impl PaneKey {
     fn kind(self) -> PaneKind {
         match self {
             PaneKey::Singleton(kind) | PaneKey::Tab(kind, _) => kind,
+        }
+    }
+
+    fn order(self) -> (&'static str, Option<u64>) {
+        match self {
+            PaneKey::Singleton(kind) => (kind.as_str(), None),
+            PaneKey::Tab(kind, id) => (kind.as_str(), Some(id)),
         }
     }
 }
@@ -333,7 +331,12 @@ impl PaneRegistry {
             graph_document: None,
             requests: Some(&mut requests),
         };
-        for pane in self.entries.values_mut() {
+        let mut keys: Vec<PaneKey> = self.entries.keys().copied().collect();
+        keys.sort_by_key(|key| key.order());
+        for key in keys {
+            let Some(pane) = self.entries.get_mut(&key) else {
+                continue;
+            };
             if pane.command(id, &mut host, window, cx) {
                 break;
             }

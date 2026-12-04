@@ -6,7 +6,7 @@ use super::{leaf_id, set_dimension, Layout, PaneKind, SplitDirection, VaultState
 use crate::canvas::CanvasView;
 use crate::editor::Editor;
 use crate::pdf::view::PdfView;
-use crate::reading::{self, ReadingView};
+use crate::reading::ReadingView;
 use gpui::{AppContext, Context, Entity, SharedString, Window};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -291,17 +291,11 @@ impl Workspace {
 
     /// The empty tab: no note and nothing describing one. A buffer with unsaved edits
     /// nowhere else stays, marked as saved nowhere.
-    pub(super) fn show_empty(&mut self, state: &Arc<VaultState>, cx: &mut Context<Self>) {
+    pub(super) fn show_empty(&mut self, _state: &Arc<VaultState>, cx: &mut Context<Self>) {
         self.release_buffer(cx);
         self.release_canvas(cx);
         self.release_pdf(cx);
-        self.active_reading().update(cx, |r, cx| {
-            r.set_note(
-                None,
-                reading::build_with("", "", state.as_ref(), state.build_options()),
-                cx,
-            )
-        });
+        self.active_reading().update(cx, |r, cx| r.clear_note(cx));
         self.active_group_state.current = None;
         self.files.update(cx, |e, cx| e.clear_active(cx));
         self.feedback.clear_status_text();

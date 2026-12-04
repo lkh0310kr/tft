@@ -146,6 +146,25 @@ impl WebWorkspace {
         }
     }
 
+    fn refresh_search_explanation(&mut self, cx: &mut App) {
+        if !self.search_explain {
+            self.search_explanation = None;
+            return;
+        }
+        let query = self.search_input.read(cx).text().trim().to_owned();
+        if query.is_empty() {
+            self.search_explanation = None;
+            return;
+        }
+        let parsed = tft_search::parse(&query);
+        let parsed = if self.search_matching_case {
+            tft_search::Query::CaseSensitive(Box::new(parsed))
+        } else {
+            parsed
+        };
+        self.search_explanation = Some(parsed.explain());
+    }
+
     pub(super) fn run_search(&mut self, cx: &mut Context<Self>) {
         let active_node = self
             .model
@@ -160,15 +179,18 @@ impl WebWorkspace {
         } else {
             query_tree
         };
+        let explanation = self.search_explain.then(|| query_tree.explain());
         let search = match tft_search::Search::from_query(query_tree) {
             Ok(search) => search,
             Err(error) => {
                 self.search_error = Some(error.to_string());
+                self.search_explanation = None;
                 cx.notify();
                 self.publish_test_state();
                 return;
             }
         };
+        self.search_explanation = explanation;
         if search.is_empty() {
             cx.notify();
             self.publish_test_state();
@@ -356,7 +378,10 @@ impl WebWorkspace {
                                             }
                                         }
                                         1 => this.search_extra_context = !this.search_extra_context,
-                                        _ => this.search_explain = !this.search_explain,
+                                        _ => {
+                                            this.search_explain = !this.search_explain;
+                                            this.refresh_search_explanation(cx);
+                                        }
                                     }
                                     this.search_settings_open = false;
                                     cx.notify();
@@ -380,16 +405,10 @@ impl WebWorkspace {
         let scroll_handle = self.search_scroll_handle(group_id);
         let query = self.search_input.read(cx).text().trim().to_owned();
         let query_is_empty = query.is_empty();
-        let explanation = if self.search_explain && !query_is_empty {
-            let parsed = tft_search::parse(&query);
-            let parsed = if self.search_matching_case {
-                tft_search::Query::CaseSensitive(Box::new(parsed))
-            } else {
-                parsed
-            };
-            Some(parsed.explain())
-        } else {
+        let explanation = if query_is_empty {
             None
+        } else {
+            self.search_explanation.clone()
         };
         let error = self.search_error.clone();
         let selected = self.selected_search_hit;

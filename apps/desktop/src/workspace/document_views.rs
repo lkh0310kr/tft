@@ -71,13 +71,7 @@ impl Workspace {
             FileKind::Canvas => match std::fs::read_to_string(state.vault().absolute(path)) {
                 Ok(text) => {
                     // Nothing of a note may show through: the reading view is emptied, the editor let go.
-                    self.active_reading().update(cx, |r, cx| {
-                        r.set_note(
-                            None,
-                            reading::build_with("", "", state.as_ref(), state.build_options()),
-                            cx,
-                        )
-                    });
+                    self.active_reading().update(cx, |r, cx| r.clear_note(cx));
                     self.release_buffer(cx);
                     // The view keeps its scene when the file is what it last read or wrote,
                     // keeps unsaved edits, and reloads otherwise.
@@ -175,13 +169,7 @@ impl Workspace {
             // and the graph takes the pane. Nothing of a note may show through.
             FileKind::Graph => match std::fs::read_to_string(state.vault().absolute(path)) {
                 Ok(text) => {
-                    self.active_reading().update(cx, |r, cx| {
-                        r.set_note(
-                            None,
-                            reading::build_with("", "", state.as_ref(), state.build_options()),
-                            cx,
-                        )
-                    });
+                    self.active_reading().update(cx, |r, cx| r.clear_note(cx));
                     self.release_buffer(cx);
                     self.active_group_state.mode = PaneKind::GRAPH;
                     if let Some(document) = self.panes.document(PaneKind::GRAPH) {
@@ -196,13 +184,7 @@ impl Workspace {
             // earlier this session.
             FileKind::Pdf => {
                 // Nothing of a note may show through: reading emptied, editor let go.
-                self.active_reading().update(cx, |r, cx| {
-                    r.set_note(
-                        None,
-                        reading::build_with("", "", state.as_ref(), state.build_options()),
-                        cx,
-                    )
-                });
+                self.active_reading().update(cx, |r, cx| r.clear_note(cx));
                 self.release_buffer(cx);
                 if self.active_pdf().read(cx).path() != Some(path) {
                     let absolute = state.vault().absolute(path);
@@ -247,13 +229,7 @@ impl Workspace {
             other => {
                 // Nothing of the previous note may survive into a file no view can draw,
                 // and the file's bytes must not reach the editor.
-                self.active_reading().update(cx, |r, cx| {
-                    r.set_note(
-                        None,
-                        reading::build_with("", "", state.as_ref(), state.build_options()),
-                        cx,
-                    )
-                });
+                self.active_reading().update(cx, |r, cx| r.clear_note(cx));
                 self.release_buffer(cx);
                 self.feedback
                     .set_status(format!("{path}: {other:?} files are not supported yet"));
@@ -328,7 +304,7 @@ impl Workspace {
     pub(super) fn detach_current(
         &mut self,
         keep_buffer: bool,
-        state: &Arc<VaultState>,
+        _state: &Arc<VaultState>,
         cx: &mut Context<Self>,
     ) {
         self.document_save.cancel();
@@ -340,13 +316,7 @@ impl Workspace {
         }
         self.release_canvas(cx);
         self.release_pdf(cx);
-        self.active_reading().update(cx, |r, cx| {
-            r.set_note(
-                None,
-                reading::build_with("", "", state.as_ref(), state.build_options()),
-                cx,
-            )
-        });
+        self.active_reading().update(cx, |r, cx| r.clear_note(cx));
         self.active_group_state.current = None;
         // Nothing is open, so no row is the open file's; otherwise the next `set_tree`
         // would paint a path the vault no longer has.

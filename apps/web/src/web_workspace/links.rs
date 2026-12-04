@@ -29,12 +29,7 @@ impl WebWorkspace {
         if open_in_new_tab {
             self.open(node, path, true, window, cx);
         } else {
-            let mode = PaneKind::markdown_document_mode(
-                active_tab
-                    .as_ref()
-                    .map(|tab| tab.0)
-                    .filter(|mode| *mode != PaneKind::GRAPH),
-            );
+            let mode = PaneKind::EDITOR;
             self.stash_group_view_state(group_id, cx);
             self.model.navigate_node(group_id, node, path.clone(), mode);
             self.radial_tree_active.remove(&group_id);

@@ -40,17 +40,6 @@ impl PaneKind {
         self.0
     }
 
-    pub const fn default_editing() -> Self {
-        Self::EDITOR
-    }
-
-    pub fn markdown_document_mode(mode: Option<Self>) -> Self {
-        match mode {
-            Some(Self::EDITOR) => Self::EDITOR,
-            _ => Self::EDITOR,
-        }
-    }
-
     pub fn is_editing(self) -> bool {
         self == Self::EDITOR
     }

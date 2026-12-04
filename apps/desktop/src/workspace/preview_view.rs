@@ -5,7 +5,6 @@ use crate::pane::PaneHost;
 use crate::pane::{PaneInstance, PaneKind, PaneScope};
 use crate::reading::{self, ReadingView};
 use gpui::{App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement, Render, Window};
-use serde_json::{json, Value};
 use std::sync::Arc;
 
 pub(super) struct PreviewView {
@@ -19,10 +18,6 @@ impl PreviewView {
             reading: cx.new(ReadingView::new),
             path: None,
         }
-    }
-
-    fn path(&self) -> Option<&str> {
-        self.path.as_deref()
     }
 
     fn set_path(&mut self, path: String, cx: &mut Context<Self>) {
@@ -99,17 +94,6 @@ impl PaneInstance for PreviewPaneInstance {
             .update(cx, |view, cx| view.set_path(path.to_string(), cx));
         if let Some(vault) = host.vault {
             self.view.update(cx, |view, cx| view.load(vault, cx));
-        }
-    }
-
-    fn save_state(&self, cx: &App) -> Value {
-        json!({ "path": self.view.read(cx).path() })
-    }
-
-    fn restore_state(&mut self, state: &Value, cx: &mut App) {
-        if let Some(path) = state.get("path").and_then(Value::as_str) {
-            self.view
-                .update(cx, |view, cx| view.set_path(path.to_string(), cx));
         }
     }
 }

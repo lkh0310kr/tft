@@ -73,7 +73,7 @@ impl Workspace {
             .tabs
             .get(self.active_group_state.active_tab)
             .and_then(|tab| self.panes.focus_tab(PaneKind::PREVIEW, tab.id, cx))
-            .unwrap_or_else(|| self.active_reading().focus_handle(cx));
+            .unwrap_or_else(|| self.focus.handle.clone());
         let unpainted =
             |view: MainView, handle: &FocusHandle| painted != view && handle.is_focused(window);
         if painted != MainView::Pane(PaneKind::TERMINAL)
@@ -126,7 +126,7 @@ impl Workspace {
                 .tabs
                 .get(self.active_group_state.active_tab)
                 .and_then(|tab| self.panes.focus_tab(PaneKind::PREVIEW, tab.id, cx))
-                .unwrap_or_else(|| self.active_reading().focus_handle(cx)),
+                .unwrap_or_else(|| self.focus.handle.clone()),
             MainView::Pane(PaneKind::EDITOR) => self.active_editor().focus_handle(cx),
             MainView::Pane(kind) if kind == PaneKind::GRAPH => self
                 .radial_tree
@@ -143,13 +143,13 @@ impl Workspace {
                 .tabs
                 .get(self.active_group_state.active_tab)
                 .and_then(|tab| self.panes.focus_tab(PaneKind::CANVAS, tab.id, cx))
-                .unwrap_or_else(|| self.active_canvas().focus_handle(cx)),
+                .unwrap_or_else(|| self.focus.handle.clone()),
             MainView::Pane(PaneKind::PDF) => self
                 .active_group_state
                 .tabs
                 .get(self.active_group_state.active_tab)
                 .and_then(|tab| self.panes.focus_tab(PaneKind::PDF, tab.id, cx))
-                .unwrap_or_else(|| self.active_pdf().focus_handle(cx)),
+                .unwrap_or_else(|| self.focus.handle.clone()),
             MainView::Pane(kind) => self
                 .panes
                 .focus(kind, cx)

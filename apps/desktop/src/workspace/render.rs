@@ -526,17 +526,17 @@ impl Workspace {
                 .tabs
                 .get(view.active_tab)
                 .and_then(|tab| self.panes.render_tab(PaneKind::CANVAS, tab.id))
-                .unwrap_or_else(|| view.canvas.clone().into_any_element()),
+                .unwrap_or_else(|| div().into_any_element()),
             MainView::Pane(PaneKind::PDF) => view
                 .tabs
                 .get(view.active_tab)
                 .and_then(|tab| self.panes.render_tab(PaneKind::PDF, tab.id))
-                .unwrap_or_else(|| view.pdf.clone().into_any_element()),
+                .unwrap_or_else(|| div().into_any_element()),
             MainView::Pane(PaneKind::PREVIEW) => view
                 .tabs
                 .get(view.active_tab)
                 .and_then(|tab| self.panes.render_tab(PaneKind::PREVIEW, tab.id))
-                .unwrap_or_else(|| view.reading.clone().into_any_element()),
+                .unwrap_or_else(|| div().into_any_element()),
             MainView::Pane(PaneKind::EDITOR) => {
                 Self::render_editor(&view.editor, view.detached.clone(), theme)
             }

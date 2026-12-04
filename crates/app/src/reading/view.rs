@@ -917,6 +917,11 @@ impl ReadingView {
         self.property_types = types;
     }
 
+    /// Empties the reader without building an empty model.
+    pub fn clear_note(&mut self, cx: &mut Context<Self>) {
+        self.set_note(None, Model::default(), cx);
+    }
+
     pub fn set_note(&mut self, path: Option<String>, model: Model, cx: &mut Context<Self>) {
         let same = same_note(self.built_path.as_deref(), path.as_deref());
         let top = self.list.logical_scroll_top();

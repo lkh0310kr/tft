@@ -683,6 +683,7 @@ impl WebWorkspace {
             search_toggled_paths: HashSet::new(),
             pending_search_open: None,
             search_error: None,
+            search_explanation: None,
             search_generation: 0,
             search_documents,
             requested_text: HashSet::new(),

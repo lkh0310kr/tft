@@ -76,11 +76,9 @@ impl WebWorkspace {
                 let active_index = self.model.active().map(|group| group.active_tab);
                 if active_index != Some(index) {
                     self.activate_tab(index, window, cx);
-                } else {
-                    // Re-opening the already active note still changes the
-                    // persisted recent-files ordering even though no tab moves.
-                    self.emit_workspace_state(cx);
                 }
+                // Re-opening a note still changes the persisted recent-files
+                // ordering even when no tab moves.
                 self.emit_workspace_state(cx);
                 return;
             }
@@ -90,18 +88,13 @@ impl WebWorkspace {
             .active()
             .and_then(|group| group.active())
             .and_then(|tab| tab.node);
-        let active_tab = self.model.active().and_then(|group| group.active());
         let mode = if is_markdown {
             if new_tab {
                 PaneKind::EDITOR
             } else {
                 // A note opened over a graph document starts in the editor:
                 // the graph is its own file, not a mode a note can wear.
-                PaneKind::markdown_document_mode(
-                    active_tab
-                        .map(|tab| tab.mode)
-                        .filter(|mode| *mode != PaneKind::GRAPH),
-                )
+                PaneKind::EDITOR
             }
         } else if is_graph {
             PaneKind::GRAPH

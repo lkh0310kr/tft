@@ -146,6 +146,7 @@ pub struct WebWorkspace {
     search_toggled_paths: HashSet<String>,
     pending_search_open: Option<(usize, Option<usize>)>,
     search_error: Option<String>,
+    search_explanation: Option<String>,
     search_generation: u64,
     search_documents: Vec<SearchDocument>,
     /// Notes whose text has been requested but not streamed in yet.
