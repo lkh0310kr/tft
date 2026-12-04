@@ -9,12 +9,6 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// Which pane's hover source a preview belongs to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PaneHoverSource {
-    Graph,
-}
-
 /// A pointer over a pane's target, for the page preview.
 #[derive(Clone)]
 pub struct PaneHover {
@@ -41,7 +35,7 @@ pub enum PaneEvent {
         mode: OpenPathMode,
     },
     Hover {
-        source: PaneHoverSource,
+        source: tft_app::page_preview::Source,
         hover: Option<PaneHover>,
     },
     ContextMenu {

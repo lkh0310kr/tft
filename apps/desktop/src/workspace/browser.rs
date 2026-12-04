@@ -123,10 +123,6 @@ mod macos {
                 view.update(cx, |view, cx| view.retain_tabs(keep, cx));
             }
         }
-
-        fn current_view(&self) -> Option<Entity<BrowserView>> {
-            self.view.clone()
-        }
     }
 
     impl EventEmitter<PaneEvent> for BrowserPane {}

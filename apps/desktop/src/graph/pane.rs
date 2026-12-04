@@ -145,7 +145,7 @@ impl GraphPane {
                 mode: crate::pane::OpenPathMode::CurrentTab,
             }),
             GraphEvent::Hover(Some(hover)) => cx.emit(PaneEvent::Hover {
-                source: crate::pane::PaneHoverSource::Graph,
+                source: tft_app::page_preview::Source::Graph,
                 hover: Some(PaneHover {
                     path: hover.path.clone(),
                     anchor: hover.anchor,
@@ -153,7 +153,7 @@ impl GraphPane {
                 }),
             }),
             GraphEvent::Hover(None) => cx.emit(PaneEvent::Hover {
-                source: crate::pane::PaneHoverSource::Graph,
+                source: tft_app::page_preview::Source::Graph,
                 hover: None,
             }),
             GraphEvent::Edited => this.schedule_save(cx),

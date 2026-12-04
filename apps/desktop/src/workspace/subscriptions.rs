@@ -8,7 +8,7 @@ use crate::editor::{Editor, EditorEvent};
 use crate::export_modals::{ImageExport, ImageExportEvent, PdfExport, PdfExportEvent};
 use crate::file_menu;
 use crate::files::{FilesEvent, FilesView};
-use crate::pane::{OpenPathMode, PaneEvent, PaneHoverSource, PaneKind};
+use crate::pane::{OpenPathMode, PaneEvent, PaneKind};
 use crate::pdf::view::{PdfEvent, PdfView};
 use crate::reading::{PropertyItemRemoved, ReadingEvent, ReadingView, TaskToggled};
 use crate::settings::{SettingsEvent, SettingsView};
@@ -333,12 +333,6 @@ pub(super) fn view_subscriptions(
     ]
 }
 
-fn hover_source(source: PaneHoverSource) -> crate::hover_preview::Source {
-    match source {
-        PaneHoverSource::Graph => crate::hover_preview::Source::Graph,
-    }
-}
-
 impl Workspace {
     pub(super) fn drain_pane_events(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for (kind, event) in self.panes.take_events(cx) {
@@ -375,7 +369,7 @@ impl Workspace {
                 OpenPathMode::CurrentTab => self.open_file(path.clone(), None, cx),
             },
             PaneEvent::Hover { source, hover } => {
-                let source = hover_source(*source);
+                let source = *source;
                 match hover {
                     Some(hover) => {
                         let where_ = self.window_of_group(self.groups[self.active_group].state.id);

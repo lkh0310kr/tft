@@ -47,7 +47,7 @@ impl PaneKind {
 
     pub fn parse(name: &str) -> Option<PaneKind> {
         match name {
-            "editing" | "live" | "source" | "reading" => Some(Self::EDITOR),
+            "editing" => Some(Self::EDITOR),
             "empty" => Some(Self::EMPTY),
             "editor" => Some(Self::EDITOR),
             "preview" => Some(Self::PREVIEW),
@@ -1403,8 +1403,8 @@ mod tests {
             assert_eq!(PaneKind::parse(mode.as_str()), Some(mode));
         }
         assert_eq!(PaneKind::parse("editing"), Some(PaneKind::EDITOR));
-        assert_eq!(PaneKind::parse("source"), Some(PaneKind::EDITOR));
-        assert_eq!(PaneKind::parse("reading"), Some(PaneKind::EDITOR));
+        assert_eq!(PaneKind::parse("source"), None);
+        assert_eq!(PaneKind::parse("reading"), None);
     }
 
     #[test]
