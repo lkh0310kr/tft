@@ -12,7 +12,7 @@ use serde_json::Value;
 pub(super) fn install(panes: &mut PaneRegistry) {
     panes.register(
         PaneKind::EDITOR,
-        PaneSpec::new(PaneScope::PerTab).leaf(crate::pane::PaneLeaf::Empty),
+        PaneSpec::new(PaneScope::PerTab).leaf_type("empty"),
     );
 }
 

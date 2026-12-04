@@ -9,7 +9,7 @@ use pane::{GraphPane, GraphPaneInstance};
 use gpui::AppContext;
 use tft_plugin_api::{PaneContribution, PluginManifest};
 
-use tft_plugin_api::{PaneKind, PaneLeaf, PaneScope, PaneSpec};
+use tft_plugin_api::{PaneKind, PaneScope, PaneSpec};
 
 fn create_pane(
     cx: &mut gpui::App,
@@ -24,7 +24,7 @@ pub const PLUGIN: tft_plugin_api::Plugin<tft_plugin_api::PaneFactory> = tft_plug
     manifest: PluginManifest {
         panes: &[PaneContribution {
             kind: PaneKind::GRAPH,
-            spec: PaneSpec::new(PaneScope::Singleton).leaf(PaneLeaf::Graph),
+            spec: PaneSpec::new(PaneScope::Singleton).leaf_icon("lucide-git-fork"),
             factory: Some(create_pane),
         }],
         bind_keys: Some(view::bind_keys),

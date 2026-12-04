@@ -11,7 +11,7 @@ use gpui::{
 use tft_app::theme::Theme;
 use tft_plugin_api::{
     PaneContribution, PaneEvent, PaneFactory, PaneFactoryContext, PaneHost, PaneInstance, PaneKind,
-    PaneLeaf, PaneScope, PaneSpec, Plugin, PluginManifest,
+    PaneScope, PaneSpec, Plugin, PluginManifest,
 };
 use tft_terminal::{
     Clear, ColorPalette, Find, FindPrevious, TerminalConfig, TerminalLink, TerminalSession,
@@ -34,7 +34,7 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
         panes: &[PaneContribution {
             kind: PaneKind::TERMINAL,
             spec: PaneSpec::new(PaneScope::PerTab)
-                .leaf(PaneLeaf::Empty)
+                .leaf_type("empty")
                 .missing("The terminal is not running"),
             factory: Some(create_pane),
         }],

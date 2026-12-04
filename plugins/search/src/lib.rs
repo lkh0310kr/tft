@@ -181,7 +181,7 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
     manifest: PluginManifest {
         panes: &[PaneContribution {
             kind: PaneKind::SEARCH,
-            spec: PaneSpec::new(PaneScope::Singleton).leaf(tft_plugin_api::PaneLeaf::Empty),
+            spec: PaneSpec::new(PaneScope::Singleton).leaf_type("empty"),
             factory: Some(create_pane),
         }],
         bind_keys: None,

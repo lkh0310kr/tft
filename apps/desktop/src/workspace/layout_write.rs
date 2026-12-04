@@ -4,7 +4,7 @@ use super::tab_strip::TabTitle;
 use serde_json::{json, Map, Value};
 use tft_app::{Layout, PaneKind, SplitDirection, Tab};
 
-use crate::pane::{PaneLeaf, PaneSpec};
+use crate::pane::PaneSpec;
 use tft_formats::FileKind;
 
 pub(crate) fn desktop_split_node() -> Map<String, Value> {
@@ -146,6 +146,8 @@ pub(crate) fn leaf_json(tab: &Tab, spec: PaneSpec) -> Value {
         kind => kind.as_str(),
     };
     let title = tab.title();
+    let leaf_type = spec.leaf_type.unwrap_or_else(|| tab.mode.as_str());
+    let leaf_icon_name = spec.leaf_icon.unwrap_or("lucide-file");
     let mut leaf = tab
         .leaf
         .clone()
@@ -159,13 +161,13 @@ pub(crate) fn leaf_json(tab: &Tab, spec: PaneSpec) -> Value {
                 .get("state")
                 .and_then(|s| s.get("type"))
                 .and_then(Value::as_str);
-            match (&tab.path, spec.leaf) {
-                (Some(p), _) => file == Some(p.as_str()),
-                (None, leaf) => view == Some(leaf.type_name(tab.mode)),
+            match &tab.path {
+                Some(p) => file == Some(p.as_str()),
+                None => view == Some(leaf_type),
             }
         })
-        .unwrap_or_else(|| match (&tab.path, spec.leaf) {
-            (Some(p), _) => json!({
+        .unwrap_or_else(|| match &tab.path {
+            Some(p) => json!({
                 "id": leaf_id(),
                 "type": "leaf",
                 "state": {
@@ -175,47 +177,22 @@ pub(crate) fn leaf_json(tab: &Tab, spec: PaneSpec) -> Value {
                     "title": title,
                 },
             }),
-            (None, PaneLeaf::Graph) => json!({
-                "id": leaf_id(),
-                "type": "leaf",
-                "state": {"type": "graph", "state": {}, "icon": "lucide-git-fork", "title": title},
-            }),
-            (None, PaneLeaf::Browser) => {
-                let url = tab
-                    .view_state
-                    .as_ref()
-                    .and_then(|state| state.get("url"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("about:blank");
-                let title = tab
-                    .view_state
-                    .as_ref()
-                    .and_then(|state| state.get("title"))
-                    .and_then(Value::as_str)
-                    .filter(|title| !title.trim().is_empty())
-                    .unwrap_or(title.as_str());
-                json!({
-                    "id": leaf_id(),
-                    "type": "leaf",
-                    "state": {
-                        "type": "browser",
-                        "state": {"url": url, "title": title},
-                        "icon": "lucide-globe",
-                        "title": title,
-                    },
-                })
-            }
-            (None, leaf) => {
-                let leaf_type = leaf.type_name(tab.mode);
+            None => {
                 let title = if tab.mode == PaneKind::EDITOR {
                     "New tab"
                 } else {
                     title.as_str()
                 };
+                let state = tab.view_state.clone().unwrap_or_else(|| json!({}));
                 json!({
                     "id": leaf_id(),
                     "type": "leaf",
-                    "state": {"type": leaf_type, "state": {}, "icon": "lucide-file", "title": title},
+                    "state": {
+                        "type": leaf_type,
+                        "state": state,
+                        "icon": leaf_icon_name,
+                        "title": title,
+                    },
                 })
             }
         });

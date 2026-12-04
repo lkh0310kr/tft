@@ -19,8 +19,8 @@ use std::sync::Arc;
 use gpui::{AnyView, App, AppContext, FocusHandle, Focusable, Window};
 use tft_app::vault_state::VaultState;
 use tft_plugin_api::{
-    PaneContribution, PaneEvent, PaneFactory, PaneHost, PaneInstance, PaneKind, PaneLeaf,
-    PaneScope, PaneSpec, Plugin, PluginManifest,
+    PaneContribution, PaneEvent, PaneFactory, PaneHost, PaneInstance, PaneKind, PaneScope,
+    PaneSpec, Plugin, PluginManifest,
 };
 
 fn create_canvas_pane(
@@ -40,9 +40,7 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
     manifest: PluginManifest {
         panes: &[PaneContribution {
             kind: PaneKind::CANVAS,
-            spec: PaneSpec::new(PaneScope::PerTab)
-                .leaf(PaneLeaf::Own)
-                .missing("The canvas is loading"),
+            spec: PaneSpec::new(PaneScope::PerTab).missing("The canvas is loading"),
             factory: Some(create_canvas_pane),
         }],
         bind_keys: Some(view::bind_keys),

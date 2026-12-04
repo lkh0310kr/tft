@@ -7,8 +7,8 @@ use pane::{RadialTreePane, RadialTreePaneInstance};
 
 use gpui::AppContext;
 use tft_plugin_api::{
-    PaneContribution, PaneFactory, PaneFactoryContext, PaneKind, PaneLeaf, PaneScope, PaneSpec,
-    Plugin, PluginManifest,
+    PaneContribution, PaneFactory, PaneFactoryContext, PaneKind, PaneScope, PaneSpec, Plugin,
+    PluginManifest,
 };
 
 fn create_pane(
@@ -24,9 +24,7 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
     manifest: PluginManifest {
         panes: &[PaneContribution {
             kind: PaneKind::RADIAL_TREE,
-            spec: PaneSpec::new(PaneScope::Singleton)
-                .leaf(PaneLeaf::Own)
-                .missing("The radial tree is loading"),
+            spec: PaneSpec::new(PaneScope::Singleton).missing("The radial tree is loading"),
             factory: Some(create_pane),
         }],
         bind_keys: None,

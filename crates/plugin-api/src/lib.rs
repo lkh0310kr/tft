@@ -5,35 +5,15 @@
 
 pub use tft_app::{PaneKind, PaneScope};
 
-/// How `workspace.json` stores a tab that has no file.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum PaneLeaf {
-    /// An `empty` leaf.
-    Empty,
-    /// A `graph` leaf with its fork icon.
-    Graph,
-    /// A `browser` leaf with URL/title state.
-    Browser,
-    /// A leaf named after the kind, with empty state.
-    Own,
-}
-
-impl PaneLeaf {
-    pub const fn type_name(self, kind: PaneKind) -> &'static str {
-        match self {
-            Self::Empty => "empty",
-            Self::Graph => "graph",
-            Self::Browser => "browser",
-            Self::Own => kind.as_str(),
-        }
-    }
-}
-
 /// The host-only facts a pane declares when it registers.
 #[derive(Clone, Copy)]
 pub struct PaneSpec {
     pub scope: PaneScope,
-    pub leaf: PaneLeaf,
+    /// The `workspace.json` leaf type for a tab with no file; the pane kind's
+    /// name when absent.
+    pub leaf_type: Option<&'static str>,
+    /// The leaf's Lucide icon; a generic file icon when absent.
+    pub leaf_icon: Option<&'static str>,
     /// What to say where the registered view is not up yet.
     pub missing: Option<&'static str>,
 }
@@ -42,13 +22,19 @@ impl PaneSpec {
     pub const fn new(scope: PaneScope) -> Self {
         Self {
             scope,
-            leaf: PaneLeaf::Own,
+            leaf_type: None,
+            leaf_icon: None,
             missing: None,
         }
     }
 
-    pub const fn leaf(mut self, leaf: PaneLeaf) -> Self {
-        self.leaf = leaf;
+    pub const fn leaf_type(mut self, name: &'static str) -> Self {
+        self.leaf_type = Some(name);
+        self
+    }
+
+    pub const fn leaf_icon(mut self, icon: &'static str) -> Self {
+        self.leaf_icon = Some(icon);
         self
     }
 
@@ -78,7 +64,7 @@ pub struct PaneContribution<F: 'static> {
 #[derive(Clone, Copy)]
 pub struct PluginManifest<F: 'static> {
     pub panes: &'static [PaneContribution<F>],
-    /// Context-scoped keys the plugin binds, e.g. Graph's zoom keys.
+    /// Context-scoped keys the plugin binds, e.g. a pane's zoom keys.
     pub bind_keys: Option<fn(&mut App)>,
 }
 
@@ -123,7 +109,7 @@ pub enum PaneEvent {
         file_row: bool,
         position: Point<Pixels>,
     },
-    /// "Copy search results": path and displayed name, in result order.
+    /// Copy result rows: path and displayed name, in order.
     CopyResults(Vec<(String, String)>),
     Dismiss,
     /// Something the user should see, in the shell's status surface.
@@ -134,7 +120,7 @@ pub enum PaneEvent {
         url: String,
         title: String,
     },
-    /// A page asked for another browser tab.
+    /// A pane asked to open a URL in another tab.
     OpenUrl {
         url: String,
         foreground: bool,
@@ -195,8 +181,8 @@ pub trait PaneDocument {
 }
 
 /// What the host knows when it creates a pane. Document factories ignore
-/// most of it; a terminal needs `tab_id` for title routing and `vault_root`
-/// for its shell's working directory.
+/// most of it; a per-tab pane may need `tab_id`, and a process-backed pane
+/// may need `vault_root` as its working directory.
 #[derive(Clone, Debug, Default)]
 pub struct PaneFactoryContext {
     pub tab_id: Option<u64>,
@@ -275,7 +261,7 @@ pub trait PaneInstance: 'static {
     fn close_tab(&mut self, _tab_id: u64, _cx: &mut App) {}
     /// Drops every per-tab view not named in `keep`.
     fn prune_tabs(&mut self, _keep: &std::collections::HashSet<u64>, _cx: &mut App) {}
-    /// Whether a per-tab pane is still running (a terminal's shell, say).
+    /// Whether a per-tab pane is still running (a shell or other process).
     fn alive(&self, _cx: &App) -> bool {
         true
     }

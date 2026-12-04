@@ -8,7 +8,7 @@ use std::collections::HashMap;
 pub use tft_app::{PaneKind, PaneScope};
 pub use tft_plugin_api::{
     OpenPathMode, PaneDocument, PaneEvent, PaneFactory, PaneFactoryContext, PaneHost, PaneInstance,
-    PaneLeaf, PaneRequest, PaneSpec,
+    PaneRequest, PaneSpec,
 };
 
 #[derive(Clone, Copy)]

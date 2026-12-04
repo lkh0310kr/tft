@@ -10,7 +10,7 @@ use tft_app::Tab;
 use tft_browser_cef::{BrowserEvent, BrowserView};
 use tft_plugin_api::{
     PaneContribution, PaneEvent, PaneFactory, PaneFactoryContext, PaneHost, PaneInstance, PaneKind,
-    PaneLeaf, PaneRequest, PaneScope, PaneSpec, Plugin, PluginManifest,
+    PaneRequest, PaneScope, PaneSpec, Plugin, PluginManifest,
 };
 
 /// The URL a browser tab should show.
@@ -329,7 +329,7 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
         panes: &[PaneContribution {
             kind: PaneKind::BROWSER,
             spec: PaneSpec::new(PaneScope::Singleton)
-                .leaf(PaneLeaf::Browser)
+                .leaf_icon("lucide-globe")
                 .missing("The browser is starting"),
             factory: Some(create_pane),
         }],
@@ -344,7 +344,7 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
         panes: &[PaneContribution {
             kind: PaneKind::BROWSER,
             spec: PaneSpec::new(PaneScope::Singleton)
-                .leaf(PaneLeaf::Browser)
+                .leaf_icon("lucide-globe")
                 .missing("The browser is starting"),
             factory: None,
         }],

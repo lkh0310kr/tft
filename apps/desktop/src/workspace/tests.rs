@@ -6,7 +6,7 @@ use super::render::shown_as_embed;
 use super::tab_strip::TabTitle;
 use super::*;
 use crate::files::kind_name;
-use crate::pane::{PaneLeaf, PaneScope, PaneSpec};
+use crate::pane::{PaneScope, PaneSpec};
 use gpui::{point, px};
 use serde_json::Map;
 use tft_app::PaneKind;
@@ -17,13 +17,13 @@ use tft_vault::FileChange;
 
 /// The spec the installers give a kind, for encoding a leaf in tests.
 fn layout_spec(kind: PaneKind) -> PaneSpec {
-    let leaf = match kind {
-        PaneKind::EDITOR | PaneKind::SEARCH | PaneKind::TERMINAL => PaneLeaf::Empty,
-        PaneKind::GRAPH => PaneLeaf::Graph,
-        PaneKind::BROWSER => PaneLeaf::Browser,
-        _ => PaneLeaf::Own,
-    };
-    PaneSpec::new(PaneScope::PerTab).leaf(leaf)
+    let spec = PaneSpec::new(PaneScope::PerTab);
+    match kind {
+        PaneKind::EDITOR | PaneKind::SEARCH | PaneKind::TERMINAL => spec.leaf_type("empty"),
+        PaneKind::GRAPH => spec.leaf_icon("lucide-git-fork"),
+        PaneKind::BROWSER => spec.leaf_icon("lucide-globe"),
+        _ => spec,
+    }
 }
 
 fn leaf_json(tab: &Tab) -> Value {
