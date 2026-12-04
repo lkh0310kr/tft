@@ -467,7 +467,7 @@ impl super::Workspace {
     pub fn open_browser(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
         self.reset_preview(cx);
         self.flush_save(cx);
-        self.active_group_state.stash_active_tab();
+        self.stash_active_tab(cx);
         let mut tab = Tab::empty(super::ViewMode::Pane(PaneKind::BROWSER));
         let start = start_url();
         let id = self.browser.allocate_id();
@@ -486,7 +486,7 @@ impl super::Workspace {
 
     /// Opens a browser tab for a page-requested target (Cmd/middle click).
     pub fn open_browser_url(&mut self, url: &str, foreground: bool, cx: &mut gpui::Context<Self>) {
-        self.active_group_state.stash_active_tab();
+        self.stash_active_tab(cx);
         let mut tab = Tab::empty(super::ViewMode::Pane(PaneKind::BROWSER));
         let id = self.browser.allocate_id();
         set_browser_id(&mut tab, id);

@@ -302,7 +302,7 @@ impl Workspace {
         if ix == active {
             self.load_group(from_ix, cx);
             self.load_tab(cx);
-            self.stash_active_group();
+            self.stash_active_group(cx);
         }
         Some(tab)
     }
@@ -320,7 +320,7 @@ impl Workspace {
         self.groups[ix].state.active_tab = 0;
         self.load_group(ix, cx);
         self.load_tab(cx);
-        self.stash_active_group();
+        self.stash_active_group(cx);
         true
     }
 
@@ -336,7 +336,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.flush_save(cx);
-        self.stash_active_group();
+        self.stash_active_group(cx);
         let (Some(from_ix), Some(to_ix)) = (self.group_ix(drag.source.group_id), self.group_ix(to))
         else {
             return;
@@ -401,7 +401,7 @@ impl Workspace {
         if source_was_active && !transfer.source_empty {
             self.load_group(from_ix, cx);
             self.load_tab(cx);
-            self.stash_active_group();
+            self.stash_active_group(cx);
         }
         let empty = transfer.source_empty && !self.keep_last_main_group(from_ix, cx);
         self.load_group(to_ix, cx);
@@ -433,7 +433,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.flush_save(cx);
-        self.stash_active_group();
+        self.stash_active_group(cx);
         let Some(from_ix) = self.group_ix(drag.source.group_id) else {
             return;
         };

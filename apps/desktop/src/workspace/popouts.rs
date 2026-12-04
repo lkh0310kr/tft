@@ -334,7 +334,7 @@ impl Workspace {
     /// left holding an empty tab (observed).
     pub(super) fn move_to_new_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.flush_save(cx);
-        self.stash_active_group();
+        self.stash_active_group(cx);
         let from_ix = self.active_group;
         let from_id = self.active_group_id();
         let at = self.groups[from_ix].state.active_tab;
@@ -351,7 +351,7 @@ impl Workspace {
             self.groups[from_ix].state.active_tab = 0;
             self.load_group(from_ix, cx);
             self.load_tab(cx);
-            self.stash_active_group();
+            self.stash_active_group(cx);
         }
         if self
             .open_group_in_new_window(vec![tab.clone()], 0, window, cx)
@@ -378,7 +378,7 @@ impl Workspace {
     /// the active tab in a popout; the source tab stays (observed).
     pub(super) fn open_in_new_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.flush_save(cx);
-        self.stash_active_group();
+        self.stash_active_group(cx);
         let mut tab = self.active_group_state.copy_of_active_tab();
         if tab.mode == ViewMode::Pane(PaneKind::TERMINAL) {
             tab.view_state = Some(self.terminal.new_view_state());
@@ -394,7 +394,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.flush_save(cx);
-        self.stash_active_group();
+        self.stash_active_group(cx);
         let tab = self.fresh_tab(path);
         self.open_group_in_new_window(vec![tab], 0, window, cx);
     }
@@ -406,7 +406,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Option<u64> {
         self.flush_save(cx);
-        self.stash_active_group();
+        self.stash_active_group(cx);
         let mode = self.default_mode();
         self.open_group_in_new_window(vec![Tab::empty(mode)], 0, window, cx)
     }

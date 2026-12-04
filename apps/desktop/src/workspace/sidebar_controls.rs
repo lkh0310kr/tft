@@ -71,7 +71,7 @@ impl Workspace {
             self.activate_tab(ix, cx);
         } else {
             self.flush_save(cx);
-            self.active_group_state.stash_active_tab();
+            self.stash_active_tab(cx);
             self.active_group_state.active_tab = place_new_tab(
                 &mut self.active_group_state.tabs,
                 self.active_group_state.active_tab,

@@ -155,7 +155,7 @@ impl Workspace {
                     self.active_group = ix;
                     self.load_group(ix, cx);
                     self.load_tab(cx);
-                    self.stash_active_group();
+                    self.stash_active_group(cx);
                 }
             }
             // The most recently used order Obsidian would have: the active group first.

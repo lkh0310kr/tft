@@ -134,7 +134,7 @@ impl Workspace {
         self.reset_preview(cx);
         let id = self.terminal.allocate();
         self.flush_save(cx);
-        self.active_group_state.stash_active_tab();
+        self.stash_active_tab(cx);
         let mut tab = Tab::empty(ViewMode::Pane(PaneKind::TERMINAL));
         set_terminal_id(&mut tab, id);
         self.active_group_state.active_tab = place_new_tab(

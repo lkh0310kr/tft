@@ -1756,6 +1756,38 @@ impl Editor {
         self.buf.line_count()
     }
 
+    /// The per-tab view state the workspace keeps while another tab is shown.
+    pub fn view_state(&self) -> serde_json::Value {
+        serde_json::json!({
+            "head": self.buf.head,
+            "anchor": self.buf.anchor,
+            "scroll_line": self.scroll_line,
+        })
+    }
+
+    /// Puts caret, selection and scroll back after a tab switch.
+    pub fn restore_view_state(&mut self, state: &serde_json::Value, cx: &mut Context<Self>) {
+        let anchor = state
+            .get("anchor")
+            .and_then(serde_json::Value::as_u64)
+            .map(|value| self.buf.clamp_offset(value as usize));
+        let head = state
+            .get("head")
+            .and_then(serde_json::Value::as_u64)
+            .map(|value| self.buf.clamp_offset(value as usize));
+        if let Some(anchor) = anchor {
+            self.buf.anchor = anchor;
+        }
+        if let Some(head) = head {
+            self.buf.head = head;
+        }
+        if let Some(line) = state.get("scroll_line").and_then(serde_json::Value::as_u64) {
+            self.scroll_line = (line as usize).min(self.line_count().saturating_sub(1));
+        }
+        self.buf.goal = None;
+        cx.notify();
+    }
+
     /// Milliseconds the last frame spent shaping visible lines.
     pub fn prepaint_ms(&self) -> f64 {
         self.layout.prepaint_ms

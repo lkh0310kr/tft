@@ -293,7 +293,7 @@ impl Workspace {
         position: gpui::Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
-        self.stash_active_group();
+        self.stash_active_group(cx);
         let Some(gix) = self.group_ix(id) else {
             return;
         };
@@ -350,9 +350,9 @@ impl Workspace {
             ),
             Pick::CloseAll => self.close_all_tabs(cx),
             Pick::TogglePin => {
-                self.active_group_state.stash_active_tab();
+                self.stash_active_tab(cx);
                 self.active_group_state.tabs[ix].pinned = !self.active_group_state.tabs[ix].pinned;
-                self.stash_active_group();
+                self.stash_active_group(cx);
                 cx.notify();
             }
             Pick::MoveToNewWindow => {
@@ -365,14 +365,14 @@ impl Workspace {
 
     /// `workspace:toggle-pin`: the active tab pinned or unpinned.
     pub(super) fn toggle_pin(&mut self, cx: &mut Context<Self>) {
-        self.active_group_state.stash_active_tab();
+        self.stash_active_tab(cx);
         if let Some(tab) = self
             .active_group_state
             .tabs
             .get_mut(self.active_group_state.active_tab)
         {
             tab.pinned = !tab.pinned;
-            self.stash_active_group();
+            self.stash_active_group(cx);
             cx.notify();
         }
     }
