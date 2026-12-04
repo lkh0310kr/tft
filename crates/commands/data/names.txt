@@ -132,13 +132,11 @@ graph:open	Graph view: Open graph view
 radial-tree:open	Radial tree: Open radial tree view
 canvas:new-file	Canvas: Create new canvas
 canvas:export-as-image	Canvas: Export as image
-terminal:open	Terminal: Open terminal
 terminal:new	Terminal: New terminal
 terminal:toggle	Terminal: Toggle terminal
 terminal:close	Terminal: Close terminal
 terminal:rename	Terminal: Rename terminal
 browser:open	Browser: Open browser
-browser:new	Browser: New browser
 browser:toggle	Browser: Toggle browser
 browser:close	Browser: Close browser
 browser:back	Browser: Back

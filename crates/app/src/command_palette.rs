@@ -2,9 +2,8 @@
 //! workspace can run right now, this session's recently run commands first
 //! while the query is empty, each row carrying its hotkeys.
 //!
-//! The list is exactly what the slash popup would offer (`slash_commands`),
-//! ranked by the same [`rank_commands`] the popup uses, so a command hidden
-//! by its check callback is hidden here too.
+//! Commands a dedicated editor or pane control already reaches are left out,
+//! and a command whose check callback fails is not listed.
 
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::Theme;
@@ -15,7 +14,7 @@ use gpui::{
 };
 use serde_json::{json, Value};
 use std::ops::Range;
-use tft_suggest::slash::{rank_commands, Ranked};
+use tft_suggest::command::{rank_commands, Ranked};
 use tft_suggest::CommandEntry;
 
 pub enum PaletteEvent {
@@ -289,7 +288,7 @@ mod tests {
 
     /// A command the caller left out (its check callback failed) is not
     /// listed even when the query matches it: the palette takes the list as
-    /// given, exactly as the slash popup does.
+    /// given, exactly as the command list does.
     #[test]
     fn the_palette_lists_only_the_commands_it_is_handed() {
         let available = vec![entry("graph:open", "Open graph view")];

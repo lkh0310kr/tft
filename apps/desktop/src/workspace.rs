@@ -21,7 +21,6 @@ use serde_json::json;
 #[cfg(test)]
 use serde_json::Value;
 use std::path::PathBuf;
-use tft_app::command_palette::CommandPalette;
 use tft_app::prompt::Prompt;
 use tft_cache::basename;
 
@@ -62,10 +61,8 @@ use subscriptions::workspace_subscriptions;
 use tab_drag::{DragBounds, DropBar, DropZone, TabDrag, TabDragState};
 mod canvas_actions;
 use canvas_actions::ChooserPurpose;
-mod command_palette;
 mod commands;
 mod control_api;
-use commands::CommandState;
 pub use commands::{bind_keys, Commands};
 #[allow(unused_imports)]
 pub(super) use commands::{ACTIVE_FILE_ONLY, EDITOR_ONLY, RUNNABLE};
@@ -143,14 +140,7 @@ use notices::Notice;
 
 actions!(
     workspace,
-    [
-        GoBack,
-        GoForward,
-        OpenSearch,
-        OpenGraph,
-        OpenCommandPalette,
-        FocusFiles
-    ]
+    [GoBack, GoForward, OpenSearch, OpenGraph, FocusFiles]
 );
 
 actions!(
@@ -179,8 +169,6 @@ pub struct Workspace {
     settings_state: SettingsWindowState,
     files: Entity<FilesView>,
     switcher: Entity<QuickSwitcher>,
-    /// The command palette (`Mod+Shift+P`).
-    command_palette: Entity<CommandPalette>,
     chooser: Entity<Chooser>,
     /// Attachment import and download modal lifecycle.
     attachments: attachments::AttachmentState,
@@ -197,7 +185,6 @@ pub struct Workspace {
     /// Current overlay and the window that owns its focus/presentation lifecycle.
     overlay: OverlayState,
     /// Session command history and transient command-invocation context.
-    command_state: CommandState,
     /// The notes' fold records, kept outside the vault and opened on first use.
     fold_store: FoldStoreState,
     /// Left Sidebar state and focus, persisted as the Sidebar in workspace.json.
@@ -257,7 +244,6 @@ impl Workspace {
     pub fn new(root: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Workspace {
         let files = cx.new(FilesView::new);
         let switcher = cx.new(QuickSwitcher::new);
-        let command_palette = cx.new(CommandPalette::new);
         let chooser = cx.new(Chooser::new);
         let settings = cx.new(SettingsView::new);
         let prompt = cx.new(Prompt::new);
@@ -270,7 +256,6 @@ impl Workspace {
         let subscriptions = workspace_subscriptions(
             &files,
             &switcher,
-            &command_palette,
             &chooser,
             &settings,
             &prompt,
@@ -319,7 +304,6 @@ impl Workspace {
             settings_state: SettingsWindowState::new(settings.clone()),
             files,
             switcher,
-            command_palette,
             chooser,
             attachments: attachments::AttachmentState::default(),
             render_requests: RenderRequests::default(),
@@ -328,7 +312,6 @@ impl Workspace {
             pdf_export,
             image_export,
             overlay: OverlayState::default(),
-            command_state: CommandState::default(),
             fold_store: FoldStoreState::default(),
             sidebar: SidebarState::new(cx.focus_handle(), SIDEBAR_WIDTH as f64),
             panes,

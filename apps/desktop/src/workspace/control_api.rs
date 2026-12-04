@@ -362,7 +362,6 @@ impl Workspace {
             json!(match self.overlay.modal {
                 Modal::None => "none",
                 Modal::Switcher => "switcher",
-                Modal::CommandPalette => "command-palette",
                 Modal::Prompt => "prompt",
                 Modal::CopyResults => "copy-results",
                 Modal::Chooser(_) => "chooser",
@@ -382,7 +381,6 @@ impl Workspace {
         modal.insert("rows".into(), Value::Array(Vec::new()));
         let view = match self.overlay.modal {
             Modal::Switcher => Some(self.switcher.read(cx).describe(rows, cx)),
-            Modal::CommandPalette => Some(self.command_palette.read(cx).describe(rows, cx)),
             Modal::Prompt => Some(self.prompt.view.read(cx).describe(rows, cx)),
             Modal::CopyResults => Some(self.copy_results.read(cx).describe()),
             Modal::Chooser(_) => Some(self.chooser.read(cx).describe(rows, cx)),

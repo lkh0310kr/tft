@@ -62,6 +62,7 @@ crates/vault        Scan vault, 파일 종류, .tft 읽기/쓰기
 
 - 기본은 frameless window이며 TFT 자체 title row, window button, 창 이동/확대, window menu를 사용합니다. `--frame native`를 지정하면 Desktop의 native frame을 사용합니다.
 - 왼쪽 **Sidebar**에는 **Files** 패널이 있고, 그 안의 트리를 **File tree**라고 부릅니다. Sidebar 아래의 Vault profile 영역은 **Sidebar footer**입니다. 앱 전체 하단 바나 status bar는 없습니다. 선택적 **Radial tree** 뷰가 있습니다.
+- 새 빈 탭은 **New note**, **New terminal**, **New browser**를 세로로 제공합니다.
 - 메인 영역은 가로 스크롤이 가능한 tab strip과 새 탭 버튼, tab-list 메뉴로 구성합니다. 탭을 오른쪽/아래로 분할하고, 드래그하고, 고정하고, 별도 창으로 분리하고, `workspace.json`에서 복원할 수 있습니다. stacked tab은 지원하지 않으며 모든 group은 가로 탭입니다.
 - **Files**는 폴더별 펼치기/접기와 파일 탐색을 제공합니다.
 - Settings
@@ -104,20 +105,11 @@ Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Se
 - 파일 이름과 alias를 fuzzy 검색합니다.
 - 없는 파일은 만들지 않습니다. "Not created yet" 대상에서 Enter를 눌러도 새 파일이 생기지 않습니다.
 
-### Command palette
-
-**목표**: 메뉴를 찾지 않고 필요한 명령을 실행합니다.
-
-- `Mod+Shift+P`(macOS `Cmd+Shift+P`).
-- 지금 실행할 수 있는 명령만 fuzzy 검색합니다.
-- 빈 query에서는 이 세션에서 최근 실행한 명령부터 보여 주고, 각 행에 hotkey를 표시합니다.
-- Slash commands popup과 같은 명령 목록을 씁니다.
-
 ### Terminal
 
 **목표**: 노트를 보면서 셸과 AI 에이전트를 함께 사용합니다.
 
-- `terminal:open`으로 탭을 열면 Vault root에서 login shell이 시작됩니다.
+- `terminal:new` 또는 빈 탭의 **New terminal**로 탭을 열면 Vault root에서 login shell이 시작됩니다.
 - 탭마다 별도 셸 세션이고, 탭을 닫으면 그 셸도 종료됩니다.
 - VTE/ANSI, 16/256/24-bit 색, 커서 모양(block/beam/underline/hollow, blink), 스크롤백, 마우스 선택, 복사/붙여넣기, IME를 지원합니다.
 - `Cmd+F`로 스크롤백을 검색하고, Cmd+클릭으로 링크를 엽니다.
@@ -193,7 +185,7 @@ Markdown Specification:
 - Table: 셀 편집, 행/열 명령, 정렬, 드래그 handle을 제공합니다.
 - Property는 노트 상단에 표시되는 편집 가능한 typed table입니다. 편집할 때 변경된 줄만 다시 씁니다. YAML type은 `types.json`에 저장합니다.
 - 이름 변경/이동/복사 시 위에 정의한 shortest-path, wikilink, 업데이트 전 확인 규칙에 따라 link를 수정합니다.
-- 자동 완성: `[[`, `![[`, `#`, slash command를 입력하면 파일, alias, heading, tag, block reference를 제안합니다.
+- 자동 완성: `[[`, `![[`, `#`을 입력하면 파일, alias, heading, tag, block reference를 제안합니다.
 - Paste/drop: 파일과 clipboard 이미지는 Vault root에 첨부 파일로 저장합니다.
 
 ## 7. 명령, 단축키, 자동화
@@ -218,7 +210,7 @@ Markdown Specification:
 ### Command 목록
 
 - 유지: `app:open-settings`, `workspace:new-tab`, 분할/포커스/탭 명령, 파일 작업, Editor 서식/표 명령, 검색/빠른 전환/Graph/Canvas/PDF 명령.
-- Terminal 전용: `terminal:open`, `terminal:new`, `terminal:toggle`, `terminal:close`, `terminal:rename` (Obsidian에 없는 기능). Command Palette와 slash popup에 나열됩니다.
+- Terminal 전용: `terminal:new`, `terminal:toggle`, `terminal:close`, `terminal:rename` (Obsidian에 없는 기능).
   - `terminal:new` — 새 탭과 새 세션.
   - `terminal:toggle` — Terminal 탭을 숨기거나(`Ctrl+backtick`) 새 세션을 엽니다.
   - `terminal:close` — 셸을 끝내고 탭을 닫습니다.
@@ -226,7 +218,7 @@ Markdown Specification:
   - `Ctrl+Shift+backtick` — 새 세션.
   - Terminal 포커스에서는 `Cmd+F` 검색, `Cmd+K` clear가 Workspace의 같은 단축키보다 우선합니다.
   - 세션은 탭을 닫거나 앱이 종료되거나 vault를 바꿀 때 자식 셸과 함께 정리됩니다.
-- 숨김: 탭 번호 이동(`workspace:goto-tab-*`), 표 편집(`editor:table-*`), 분할 포커스(`editor:focus-*`)는 기능과 단축키는 유지하되 command palette와 slash popup 목록에서는 숨깁니다(`PALETTE_HIDDEN`).
+
 
 ### CLI와 control socket
 

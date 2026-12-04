@@ -536,12 +536,10 @@ fn an_empty_leaf_is_called_new_tab_wherever_its_name_is_shown() {
     assert_eq!(leaf_title(Some("Folder/Note.md"), PaneKind::EDITOR), "Note");
 }
 
-/// The empty tab's three pills, in Obsidian's order and with the text it
-/// draws on them: the hotkeys come from the registry, so `New note` and
-/// `Go to file` carry the chords their commands are bound to and the
-/// other two carry none.
+/// The empty tab's three pills, top to bottom, with the text each draws:
+/// the hotkeys come from the registry.
 #[test]
-fn the_empty_tab_offers_references_four_pills() {
+fn the_empty_tab_offers_note_terminal_and_browser() {
     let registry = CommandRegistry::with_known_ids();
     let actions = empty_tab::empty_tab_actions(&registry);
     let mod_key = if cfg!(target_os = "macos") {
@@ -554,15 +552,12 @@ fn the_empty_tab_offers_references_four_pills() {
         texts,
         [
             format!("New note {mod_key} + N"),
-            "New canvas".to_string(),
-            format!("Go to file {mod_key} + P"),
+            "New terminal".to_string(),
+            format!("New browser {mod_key} + Shift + B"),
         ]
     );
     let commands: Vec<&str> = actions.iter().map(|a| a.command).collect();
-    assert_eq!(
-        commands,
-        ["files:new-file", "canvas:new-file", "switcher:open"]
-    );
+    assert_eq!(commands, ["files:new-file", "terminal:new", "browser:open"]);
     // Each pill runs its command, so each has to be one the workspace
     // will actually run.
     for action in &actions {

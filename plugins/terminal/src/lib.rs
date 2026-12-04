@@ -44,10 +44,6 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
         }],
         commands: &[
             CommandContribution {
-                id: "terminal:open",
-                run: CommandRun::Shell(open_terminal),
-            },
-            CommandContribution {
                 id: "terminal:new",
                 run: CommandRun::Shell(open_terminal),
             },

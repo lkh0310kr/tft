@@ -240,10 +240,6 @@ pub enum EditorEvent {
     RenameTo(String),
     /// Something the editor could not do, for the status text.
     Reported(SharedString),
-    /// A `/` opened the slash popup: the workspace answers with the commands it can run here.
-    SlashCommands,
-    /// A slash row was accepted and its `/query` taken out: the workspace runs the command.
-    RunCommand(String),
     /// The pointer came onto a link in the text, or left it (`None`).
     Hover(Option<crate::reading::LinkHover>),
     /// A property's type was chosen; the workspace records it in `types.json`.
@@ -264,14 +260,6 @@ pub struct IncomingAttachments {
     pub paths: Vec<std::path::PathBuf>,
     /// Where a drop landed, as a byte offset; `None` for a paste.
     pub dropped_at: Option<usize>,
-}
-
-/// The commands a slash popup offers, snapshotted when the `/` was typed.
-#[derive(Debug, Clone, Default)]
-pub struct SlashCommands {
-    pub entries: Vec<suggest::CommandEntry>,
-    pub pinned: Vec<String>,
-    pub recent: Vec<String>,
 }
 
 /// A table cell being typed into.
@@ -867,13 +855,6 @@ pub struct Editor {
     clipboard_file_reader: Option<Box<dyn Fn() -> Vec<std::path::PathBuf>>>,
     /// `newLinkFormat` and `useMarkdownLinks`, for the links it writes.
     link_options: suggest::Options,
-    /// Slash commands are offered: `/` opens the command popup.
-    slash_enabled: bool,
-    /// The commands a slash popup lists, asked of the workspace and kept while open.
-    slash_commands: Option<SlashCommands>,
-    /// The undo depth before an accepted slash row took its `/query` out, so the removal and
-    /// the command's writes become one undo step, as in Obsidian.
-    slash_undo_from: Option<usize>,
     generation: u64,
     pub stats: ParseStats,
     layout: Layout,
@@ -1002,9 +983,6 @@ impl Editor {
             suggestion_source: None,
             clipboard_file_reader: None,
             link_options: suggest::Options::default(),
-            slash_enabled: false,
-            slash_commands: None,
-            slash_undo_from: None,
             generation: 0,
             stats: ParseStats::default(),
             layout: Layout::default(),
@@ -1324,30 +1302,6 @@ impl Editor {
     /// `newLinkFormat` and `useMarkdownLinks`: the shape of the links a suggestion writes.
     pub fn set_link_options(&mut self, opts: suggest::Options) {
         self.link_options = opts;
-    }
-
-    /// Whether `/` offers commands.
-    pub fn set_slash_enabled(&mut self, on: bool, cx: &mut Context<Self>) {
-        if self.slash_enabled != on {
-            self.slash_enabled = on;
-            if !on && self.slash_commands.is_some() {
-                self.close_suggest(cx);
-            }
-        }
-    }
-
-    /// The workspace's answer to [`EditorEvent::SlashCommands`]: what the palette would list right
-    /// now, in its order. The popup opens on it if the `/` is still there.
-    pub fn open_slash(&mut self, commands: SlashCommands, cx: &mut Context<Self>) {
-        self.slash_commands = Some(commands);
-        self.update_suggest(true, cx);
-    }
-
-    /// The workspace ran the command an accepted row named: its removal and edits are one undo step.
-    pub fn finish_slash_command(&mut self) {
-        if let Some(depth) = self.slash_undo_from.take() {
-            self.buf.merge_undo_from(depth);
-        }
     }
 
     pub fn set_indent_options(&mut self, smart_indent_list: bool, use_tab: bool, tab_size: u8) {
@@ -1843,17 +1797,6 @@ impl Editor {
             ""
         };
         let replaced = line.get(s.range.clone()).unwrap_or_default();
-        if s.slash {
-            let query = suggest::slash_trigger(line, s.range.end.min(line.len()))
-                .map(|t| t.query)
-                .unwrap_or_default();
-            return Some(serde_json::json!({
-                "kind": "slash",
-                "query": query,
-                "selected": s.selected,
-                "rows": s.items.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(),
-            }));
-        }
         let t = suggest::trigger(line, s.range.end.min(line.len()));
         let kind = match t.as_ref().map(|t| t.kind) {
             Some(suggest::Kind::Link) => "link",
@@ -4213,10 +4156,9 @@ impl Editor {
         let cursor = self.cursor();
         let line = self.buf.line_text(cursor.line).to_string();
         let Some(trigger) = suggest::trigger(&line, cursor.col) else {
-            self.update_slash(&line, cursor, cx);
+            self.close_suggest(cx);
             return;
         };
-        self.slash_commands = None;
         let items = source.suggestions(&trigger, self.name.as_ref());
         if items.is_empty() {
             self.close_suggest(cx);
@@ -4227,53 +4169,11 @@ impl Editor {
             range: trigger.range.clone(),
             items,
             selected: 0,
-            slash: false,
-        });
-        cx.notify();
-    }
-
-    /// The slash popup: a `/` at a line start or after whitespace, with the plugin on. The first
-    /// keystroke asks the workspace for its commands; rows filter here each keystroke.
-    fn update_slash(&mut self, line: &str, cursor: Cursor, cx: &mut Context<Self>) {
-        let t = if self.slash_enabled {
-            suggest::slash_trigger(line, cursor.col)
-        } else {
-            None
-        };
-        let Some(t) = t else {
-            self.close_suggest(cx);
-            return;
-        };
-        let Some(commands) = self.slash_commands.as_ref() else {
-            if self.suggest.take().is_some() {
-                cx.notify();
-            }
-            cx.emit(EditorEvent::SlashCommands);
-            return;
-        };
-        let items = suggest::slash_rows(
-            &commands.entries,
-            &commands.pinned,
-            &commands.recent,
-            t.query,
-        );
-        if items.is_empty() {
-            self.close_suggest(cx);
-            return;
-        }
-        self.suggest = Some(SuggestState {
-            line: cursor.line,
-            range: t.range.clone(),
-            items,
-            selected: 0,
-            slash: true,
         });
         cx.notify();
     }
 
     pub fn close_suggest(&mut self, cx: &mut Context<Self>) {
-        // The next `/` asks again, for the pins and recent commands as they are then.
-        self.slash_commands = None;
         if self.suggest.take().is_some() {
             cx.notify();
         }
@@ -4301,50 +4201,13 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some((ix, slash)) = self.suggest.as_ref().map(|s| (s.selected, s.slash)) else {
+        let Some(ix) = self.suggest.as_ref().map(|s| s.selected) else {
             return false;
         };
-        if slash {
-            return match accept {
-                Accept::Whole => self.accept_slash(ix, window, cx),
-                // Tab does nothing while the slash popup is up; Shift+Enter is a plain newline.
-                Accept::Inside => true,
-                Accept::Typed => {
-                    self.close_suggest(cx);
-                    false
-                }
-            };
-        }
         self.accept_suggestion_at(ix, accept, window, cx)
     }
 
-    /// Accepting a slash popup row: the `/query` before the caret comes out, the caret goes where
-    /// the `/` was, and the workspace runs the command, after which the two are one undo step.
-    fn accept_slash(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some((id, at, end)) =
-            self.suggest
-                .as_ref()
-                .and_then(|s| match &s.items.get(ix)?.item {
-                    suggest::Item::Command { id, .. } => Some((id.clone(), s.line, s.range.end)),
-                    _ => None,
-                })
-        else {
-            return false;
-        };
-        let line = self.buf.line_text(at).to_string();
-        let Some(t) = suggest::slash_trigger(&line, end) else {
-            self.close_suggest(cx);
-            return false;
-        };
-        let (range, caret) = suggest::slash_accept_edit(self.buf.line_range(at).start, &t);
-        self.close_suggest(cx);
-        self.slash_undo_from = Some(self.buf.undo_depth());
-        self.edit_many(vec![(range, String::new())], caret, None, window, cx);
-        cx.emit(EditorEvent::RunCommand(id));
-        true
-    }
-
-    /// Accept a host-provided Vault suggestion; slash commands remain local to the editor.
+    /// Accept a host-provided Vault suggestion.
     pub fn accept_suggestion_at(
         &mut self,
         ix: usize,
@@ -4352,9 +4215,6 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.suggest.as_ref().is_some_and(|suggest| suggest.slash) {
-            return self.accept_slash(ix, window, cx);
-        }
         let Some(source) = self.suggestion_source.clone() else {
             return false;
         };

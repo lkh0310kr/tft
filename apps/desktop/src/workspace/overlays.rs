@@ -12,7 +12,6 @@ use tft_app::search_copy::CopyEntry;
 pub(super) enum Modal {
     None,
     Switcher,
-    CommandPalette,
     Prompt,
     Chooser(ChooserPurpose),
     CopyResults,
@@ -181,7 +180,6 @@ impl Workspace {
         match self.overlay.modal {
             Modal::None => None,
             Modal::Switcher
-            | Modal::CommandPalette
             | Modal::Prompt
             | Modal::Chooser(_)
             | Modal::Downloads
@@ -190,7 +188,6 @@ impl Workspace {
             | Modal::ImageExport => {
                 let child: gpui::AnyElement = match self.overlay.modal {
                     Modal::Switcher => self.switcher.clone().into_any_element(),
-                    Modal::CommandPalette => self.command_palette.clone().into_any_element(),
                     Modal::Chooser(_) => self.chooser.clone().into_any_element(),
                     Modal::Downloads => self.downloads_element()?,
                     Modal::CopyResults => self.copy_results.clone().into_any_element(),

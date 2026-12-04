@@ -1,16 +1,14 @@
 use super::attachments::download_modal;
 use super::{
-    FocusFiles, GoBack, GoForward, Modal, OpenCommandPalette, OpenGraph, OpenSearch, PaneKind,
-    TreeActivate, TreeDown, TreeLeft, TreeRight, TreeUp, Workspace,
+    FocusFiles, GoBack, GoForward, Modal, OpenGraph, OpenSearch, PaneKind, TreeActivate, TreeDown,
+    TreeLeft, TreeRight, TreeUp, Workspace,
 };
-use crate::editor::Editor;
 use crate::zoom;
-use gpui::{Action, App, ClipboardItem, Context, Entity, Focusable, Global, KeyBinding, Window};
+use gpui::{Action, App, ClipboardItem, Context, Focusable, Global, KeyBinding, Window};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tft_app::SplitDirection;
-use tft_commands::{hotkey_label, keystroke, CommandRegistry};
-use tft_formats::config::Hotkey;
+use tft_commands::{keystroke, CommandRegistry};
 use tft_formats::FileKind;
 use tft_text::table::TableCommand;
 use tft_text::{BlockInsert, LinePrefix, LinkSyntax};
@@ -27,13 +25,6 @@ pub struct RunCommand {
 pub struct Commands(pub Arc<CommandRegistry>);
 
 impl Global for Commands {}
-
-/// Command history and the transient slash-command suppression state.
-#[derive(Default)]
-pub(super) struct CommandState {
-    recent: Vec<String>,
-    running_from_slash: bool,
-}
 
 /// The ids that need an editor on screen with the keyboard in it (Obsidian's
 /// `editorCallback`); [`Workspace::editing_or_report`] guards the hotkey path too.
@@ -86,42 +77,6 @@ pub const EDITOR_ONLY: &[&str] = &[
     "editor:unfold-all",
     "editor:unindent-list",
     "markdown:add-alias",
-];
-
-/// Runnable commands that are deliberately kept out of the palette and the
-/// slash popup: they belong to a context (a table, a split group, tab
-/// numbers) or are better reached by their hotkey, so listing them only
-/// buries the commands a reader wants.
-pub const PALETTE_HIDDEN: &[&str] = &[
-    "workspace:goto-tab-1",
-    "workspace:goto-tab-2",
-    "workspace:goto-tab-3",
-    "workspace:goto-tab-4",
-    "workspace:goto-tab-5",
-    "workspace:goto-tab-6",
-    "workspace:goto-tab-7",
-    "workspace:goto-tab-8",
-    "workspace:goto-last-tab",
-    "editor:table-row-before",
-    "editor:table-row-after",
-    "editor:table-row-up",
-    "editor:table-row-down",
-    "editor:table-row-copy",
-    "editor:table-row-delete",
-    "editor:table-col-before",
-    "editor:table-col-after",
-    "editor:table-col-left",
-    "editor:table-col-right",
-    "editor:table-col-copy",
-    "editor:table-col-delete",
-    "editor:table-col-align-left",
-    "editor:table-col-align-center",
-    "editor:table-col-align-right",
-    "editor:focus",
-    "editor:focus-left",
-    "editor:focus-right",
-    "editor:focus-top",
-    "editor:focus-bottom",
 ];
 
 /// The ids that act on the active file, offered only while one is open
@@ -265,13 +220,11 @@ pub const RUNNABLE: &[&str] = &[
     "window:zoom-in",
     "window:zoom-out",
     "window:reset-zoom",
-    "terminal:open",
     "terminal:new",
     "terminal:toggle",
     "terminal:close",
     "terminal:rename",
     "browser:open",
-    "browser:new",
     "browser:toggle",
     "browser:close",
     "browser:back",
@@ -303,7 +256,7 @@ pub fn bind_keys(cx: &mut App, registry: &CommandRegistry) {
             // sits above `Workspace` in the focus stack, so its depth wins over
             // the window-zoom bindings below.
             let ctx = match c.id.as_str() {
-                "browser:open" | "browser:new" => workspace,
+                "browser:open" => workspace,
                 id if id.starts_with("browser:") => Some("Browser"),
                 _ => workspace,
             };
@@ -325,16 +278,6 @@ pub fn bind_keys(cx: &mut App, registry: &CommandRegistry) {
         zoom("secondary--", "window:zoom-out"),
         zoom("secondary-0", "window:reset-zoom"),
     ]);
-    // The command palette is opened by `Mod+Shift+P` rather than by a
-    // registered command's hotkey: Obsidian 1.14.4 no longer registers
-    // `command-palette:open`, and the removed-features tests hold TFT to
-    // that. It is bound here the way the view zoom keys above are.
-    if let Some(keys) = keystroke(&Hotkey {
-        modifiers: vec!["Mod".into(), "Shift".into()],
-        key: "P".into(),
-    }) {
-        cx.bind_keys([KeyBinding::new(&keys, OpenCommandPalette, ctx)]);
-    }
     // Tab steps into the Files tree from the main area; the tree's own Tab
     // hands the keyboard back (Explorer's binding, which wins over this one).
     // The editor, text fields and an open menu keep Tab for themselves.
@@ -448,11 +391,6 @@ impl Workspace {
                     }
                 }
             }
-        }
-        if RUNNABLE.contains(&id) && !self.command_state.running_from_slash {
-            self.command_state.recent.retain(|r| r != id);
-            self.command_state.recent.insert(0, id.to_string());
-            self.command_state.recent.truncate(20);
         }
         if let Some(requests) = self.panes.command(id, window, cx) {
             self.apply_pane_requests(requests, window, cx);
@@ -877,41 +815,6 @@ impl Workspace {
                 self.report(format!("{name}: not available in TFT yet"), cx);
             }
         }
-    }
-
-    /// What a slash popup lists: the commands as they stand, ordered by this session's recent ones.
-    pub(super) fn slash_commands(&self, window: &Window, cx: &App) -> crate::editor::SlashCommands {
-        let registry = cx.global::<Commands>().0.clone();
-        let entries = registry
-            .iter()
-            .filter(|c| !PALETTE_HIDDEN.contains(&c.id.as_str()))
-            .filter(|c| self.can_run(&c.id, window, cx))
-            .map(|c| tft_suggest::CommandEntry {
-                id: c.id.clone(),
-                name: c.name.clone(),
-                hotkeys: c.hotkeys.iter().map(hotkey_label).collect(),
-            })
-            .collect();
-        crate::editor::SlashCommands {
-            entries,
-            pinned: Vec::new(),
-            recent: self.command_state.recent.clone(),
-        }
-    }
-
-    /// Runs the command a slash popup row named once its `/query` is out; it is not
-    /// recorded as recent, and the removal plus the command's edits are one undo step.
-    pub(super) fn run_slash_command(
-        &mut self,
-        editor: &Entity<Editor>,
-        id: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.command_state.running_from_slash = true;
-        self.run_command(id, window, cx);
-        self.command_state.running_from_slash = false;
-        editor.update(cx, |e, _| e.finish_slash_command());
     }
 
     /// Whether a command can run now, which is what the palette lists and the socket

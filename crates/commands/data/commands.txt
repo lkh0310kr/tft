@@ -144,13 +144,11 @@ editor:table-row-copy
 editor:table-col-copy
 
 # TFT's own command: an embedded shell pane (not an Obsidian command).
-terminal:open
 terminal:new
 terminal:toggle
 terminal:close
 terminal:rename
 browser:open
-browser:new
 browser:toggle
 browser:close
 browser:back

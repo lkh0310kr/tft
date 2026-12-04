@@ -5,12 +5,12 @@ use crate::theme::Theme;
 use gpui::{prelude::*, Context, SharedString};
 use tft_commands::{hotkey_label, CommandRegistry};
 
-/// What an empty tab offers, in Obsidian's order: element id, pill label and command.
+/// What an empty tab offers, top to bottom: element id, pill label and command.
 /// What must match is the text and that each pill runs the command it names.
 pub(super) const EMPTY_TAB_ACTIONS: [(&str, &str, &str); 3] = [
     ("empty-new-note", "New note", "files:new-file"),
-    ("empty-new-canvas", "New canvas", "canvas:new-file"),
-    ("empty-go-to-file", "Go to file", "switcher:open"),
+    ("empty-new-terminal", "New terminal", "terminal:new"),
+    ("empty-new-browser", "New browser", "browser:open"),
 ];
 
 /// One pill of the empty tab.
@@ -51,7 +51,7 @@ pub(super) fn empty_tab_actions(registry: &CommandRegistry) -> Vec<EmptyAction> 
 }
 
 impl Workspace {
-    /// The empty tab's three actions, presented as a plain vertical list.
+    /// The empty tab's actions, presented as a plain vertical list.
     pub(super) fn render_empty_tab(
         &self,
         theme: &Theme,

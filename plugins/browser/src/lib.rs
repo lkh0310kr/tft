@@ -193,7 +193,7 @@ impl PaneInstance for BrowserPaneInstance {
         cx: &mut App,
     ) -> bool {
         let request = match id {
-            "browser:open" | "browser:new" => PaneRequest::Open(PaneKind::BROWSER),
+            "browser:open" => PaneRequest::Open(PaneKind::BROWSER),
             "browser:toggle" => PaneRequest::Toggle(PaneKind::BROWSER),
             "browser:close" => PaneRequest::Close(PaneKind::BROWSER),
             _ => {
@@ -352,10 +352,6 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
                 run: CommandRun::Shell(open_browser),
             },
             CommandContribution {
-                id: "browser:new",
-                run: CommandRun::Shell(open_browser),
-            },
-            CommandContribution {
                 id: "browser:toggle",
                 run: CommandRun::Shell(toggle_browser),
             },
@@ -438,10 +434,6 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
         commands: &[
             CommandContribution {
                 id: "browser:open",
-                run: CommandRun::Shell(open_browser),
-            },
-            CommandContribution {
-                id: "browser:new",
                 run: CommandRun::Shell(open_browser),
             },
             CommandContribution {

@@ -13,7 +13,6 @@ use crate::reading::{PropertyItemRemoved, ReadingEvent, ReadingView, TaskToggled
 use crate::settings::{SettingsEvent, SettingsView};
 use crate::switcher::{QuickSwitcher, SwitcherEvent};
 use gpui::{Anchor, ClipboardItem, Context, Entity, Subscription, Window};
-use tft_app::command_palette::{CommandPalette, PaletteEvent};
 use tft_app::prompt::{Prompt, PromptEvent};
 use tft_app::FileOperationRequest;
 
@@ -25,7 +24,6 @@ use tft_app::FileOperationRequest;
 pub(super) fn workspace_subscriptions(
     files: &Entity<FilesView>,
     switcher: &Entity<QuickSwitcher>,
-    command_palette: &Entity<CommandPalette>,
     chooser: &Entity<Chooser>,
     settings: &Entity<SettingsView>,
     prompt: &Entity<Prompt>,
@@ -157,20 +155,6 @@ pub(super) fn workspace_subscriptions(
             },
         ),
         cx.subscribe_in(
-            command_palette,
-            window,
-            |this, _, event: &PaletteEvent, window, cx| match event {
-                // Closing first puts the keyboard back where the command
-                // expects it; the command then runs as if its hotkey had.
-                PaletteEvent::Run(id) => {
-                    let id = id.clone();
-                    this.close_modal(window, cx);
-                    this.run_command(&id, window, cx);
-                }
-                PaletteEvent::Close => this.close_modal(window, cx),
-            },
-        ),
-        cx.subscribe_in(
             settings,
             window,
             |this, _, event: &SettingsEvent, _window, cx| match event {
@@ -297,15 +281,6 @@ pub(super) fn view_subscriptions(
                     cx.notify();
                 }
                 EditorEvent::Reported(message) => this.report(message.clone(), cx),
-                EditorEvent::SlashCommands => {
-                    this.render_requests.request_slash(editor.clone(), None);
-                    cx.notify();
-                }
-                EditorEvent::RunCommand(id) => {
-                    this.render_requests
-                        .request_slash(editor.clone(), Some(id.clone()));
-                    cx.notify();
-                }
                 EditorEvent::Attachments(incoming) => {
                     this.render_requests
                         .request_attachments(editor.clone(), incoming.clone());

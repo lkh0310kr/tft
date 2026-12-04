@@ -567,15 +567,6 @@ impl Render for Workspace {
                 this.rename_from_inline_title(&value, window, cx)
             });
         }
-        for (editor, run) in self.render_requests.take_slash() {
-            cx.defer_in(window, move |this, window, cx| match run {
-                None => {
-                    let commands = this.slash_commands(window, cx);
-                    editor.update(cx, |e, cx| e.open_slash(commands, cx));
-                }
-                Some(id) => this.run_slash_command(&editor, &id, window, cx),
-            });
-        }
         for (editor, incoming) in self.render_requests.take_attachments() {
             cx.defer_in(window, move |this, window, cx| {
                 this.save_incoming(&editor, incoming, window, cx)
@@ -741,7 +732,6 @@ impl Render for Workspace {
                     .on_action(cx.listener(Self::go_forward))
                     .on_action(cx.listener(Self::open_search_action))
                     .on_action(cx.listener(Self::open_graph_action))
-                    .on_action(cx.listener(Self::open_command_palette_action))
                     .on_action(cx.listener(Self::focus_files_action))
                     .on_action(cx.listener(Self::run_command_action))
             })

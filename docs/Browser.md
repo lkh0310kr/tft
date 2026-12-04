@@ -83,7 +83,7 @@ struct BrowserPaneState {
   자기 히스토리/스크롤/폼 상태를 유지하고, 닫으면 `close_browser`로 정리한다.
 - `viewState`에는 안정적인 workspace tab id(`browser`)와 URL/제목을 저장한다. layout 복원 시 id가
   없으면 새로 발급한다.
-- `browser:open` / `browser:new`는 `Tab::empty(ViewMode::Browser)`를 `place_new_tab`으로 넣고,
+- `browser:open`은 `Tab::empty(ViewMode::Browser)`를 `place_new_tab`으로 넣고,
   `load_tab`이 view를 없으면 만든다. `browser:close`는 view를 drop해 CEF browser를 닫는다.
 - `workspace.json` leaf type은 `"browser"`:
 
@@ -222,7 +222,6 @@ Terminal은 shell을 복원하지 않지만, Browser는 URL을 복원한다(사�
 | command                                                       | 동작                                                         |
 | ------------------------------------------------------------- | ------------------------------------------------------------ |
 | `browser:open`                                                | 현재 group에 Browser tab을 열고 주소창 포커스                |
-| `browser:new`                                                 | 새 Browser tab (같은 group)                                  |
 | `browser:toggle`                                              | Browser tab이 active면 직전 non-browser tab으로, 아니면 open |
 | `browser:close`                                               | active Browser tab 닫기                                      |
 | `browser:back` / `browser:forward` / `browser:reload`         | CEF navigation                                               |

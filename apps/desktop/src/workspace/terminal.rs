@@ -67,7 +67,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// `terminal:open`: a new terminal tab with its own shell. Existing
+    /// `terminal:new`: a new terminal tab with its own shell. Existing
     /// terminal tabs keep their sessions; invoke this again for another one.
     pub fn open_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.reset_preview(cx);

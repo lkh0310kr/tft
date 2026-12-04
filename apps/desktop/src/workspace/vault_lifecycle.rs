@@ -188,7 +188,6 @@ impl Workspace {
             format: state.link_format(),
             markdown_links: false,
         };
-        let slash = true;
         let chrome = crate::gutter::Chrome::default();
         // Every group's views, the active one's among them.
         for group in &self.groups {
@@ -202,7 +201,6 @@ impl Workspace {
                 cx.notify();
             });
             group.editor.update(cx, |e, cx| {
-                e.set_slash_enabled(slash, cx);
                 e.set_link_options(link_options);
                 e.set_readable_line_length(readable);
                 e.set_show_inline_title(inline_title);

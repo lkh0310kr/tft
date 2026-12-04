@@ -30,7 +30,7 @@ impl Workspace {
     pub fn set_mode(&mut self, mode: PaneKind, window: &mut Window, cx: &mut Context<Self>) {
         // A terminal is a pane, not a note: Reading, Graph and the editor
         // toggles do not replace it under the shell. The tab's close is the
-        // way out; `terminal:open` is the way back in.
+        // way out; `terminal:new` is the way back in.
         if self.active_group_state.mode() == PaneKind::TERMINAL && mode != PaneKind::TERMINAL {
             return;
         }
