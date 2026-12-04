@@ -23,7 +23,6 @@ cache.workspace = true
 search.workspace = true
 text.workspace = true
 suggest.workspace = true
-canvas.workspace = true
 commands.workspace = true
 highlight.workspace = true
 paste.workspace = true

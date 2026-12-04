@@ -17,7 +17,7 @@ crates/bench        합성 Vault 생성기, metadata 색인 시간 측정
 plugins/browser/browser      Browser pane 상태와 주소창 입력 (엔진 비종속)
 plugins/browser/browser-cef  TFT CEF host 프로세스용 GPUI client
 crates/cache        CachedMetadata와 vault-wide link index/resolver
-crates/canvas       Canvas viewport/geometry/hit-test/edit model
+plugins/canvas/canvas       Canvas viewport/geometry/hit-test/edit model
 plugins/browser/cef-host     CEF host process
 crates/commands     command ID, registry, 기본 hotkey
 crates/domain       정본 VaultData 그래프, domain 식별자와 불변 조건

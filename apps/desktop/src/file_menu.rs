@@ -580,7 +580,7 @@ pub fn items(target: &Target) -> Vec<Item> {
 /// want of anything behind them: **Link with tab...** (no linked panes,
 /// and the probe saw no trace of what it starts), a markdown tab's two
 /// view-mode rows (their labels in the other modes were not captured),
-/// **Export to PDF...**, a canvas's **Export as image**, **Open version
+/// **Export to PDF...**, **Open version
 /// history** and the **Open linked view** submenu; Copy path keeps the one
 /// flat row the other menus give it.
 fn tab_items(path: &str, ix: usize, tabs: usize, pinned: bool, active: bool) -> Vec<Item> {

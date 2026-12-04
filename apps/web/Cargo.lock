@@ -152,7 +152,6 @@ dependencies = [
  "anyhow",
  "audio",
  "cache",
- "canvas",
  "commands",
  "domain",
  "export",
@@ -1849,15 +1848,11 @@ name = "export"
 version = "0.7.0"
 dependencies = [
  "ab_glyph",
- "canvas",
- "formats",
  "highlight",
  "image",
  "krilla",
  "math",
  "mermaid",
- "png 0.17.16",
- "tiny-skia",
 ]
 
 [[package]]
@@ -7442,6 +7437,7 @@ version = "0.1.0"
 dependencies = [
  "app",
  "cache",
+ "canvas",
  "drive-web",
  "formats",
  "futures",

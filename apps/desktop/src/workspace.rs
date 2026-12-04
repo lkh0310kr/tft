@@ -3,7 +3,7 @@
 
 use crate::chooser::Chooser;
 use crate::copy_results::CopyResults;
-use crate::export_modals::{ImageExport, PdfExport};
+use crate::export_modals::PdfExport;
 use crate::file_menu::{self, Pick};
 use crate::files::FilesView;
 use crate::inline_field;
@@ -131,7 +131,7 @@ use window_node::{popout_outer_size, popout_placement, WindowNode};
 
 // Frontmatter migration.
 
-// Export to PDF and Export as image.
+// Export to PDF.
 mod exports;
 
 #[cfg(test)]
@@ -179,8 +179,6 @@ pub struct Workspace {
     /// "Debug info", filled each time it opens.
     /// "Export to PDF", filled each time it opens.
     pdf_export: Entity<PdfExport>,
-    /// "Export as image", at its defaults each time it opens.
-    image_export: Entity<ImageExport>,
     /// Current overlay and the window that owns its focus/presentation lifecycle.
     overlay: OverlayState,
     /// Session command history and transient command-invocation context.
@@ -246,7 +244,6 @@ impl Workspace {
         let prompt = cx.new(Prompt::new);
         let copy_results = cx.new(CopyResults::new);
         let pdf_export = cx.new(PdfExport::new);
-        let image_export = cx.new(ImageExport::new);
         let reading = cx.new(ReadingView::new);
         let editor = cx.new(|cx| crate::new_editor(window, cx));
         let pdf = cx.new(PdfView::new);
@@ -258,7 +255,6 @@ impl Workspace {
             &prompt,
             &copy_results,
             &pdf_export,
-            &image_export,
             &editor,
             &reading,
             &pdf,
@@ -306,7 +302,6 @@ impl Workspace {
             prompt: PromptState::new(prompt.clone()),
             copy_results,
             pdf_export,
-            image_export,
             overlay: OverlayState::default(),
             fold_store: FoldStoreState::default(),
             sidebar: SidebarState::new(cx.focus_handle(), SIDEBAR_WIDTH as f64),

@@ -17,7 +17,7 @@ impl WebWorkspace {
                 let text = tft_drive_web::read_file(&id).await?;
                 let canvas = tft_formats::canvas::Canvas::from_json(&text)
                     .map_err(|error| error.to_string())?;
-                Ok::<_, String>(tft_app::canvas_core::Scene::new(canvas))
+                Ok::<_, String>(tft_canvas::Scene::new(canvas))
             }
             .await;
             this.update(cx, |this, cx| {
@@ -82,7 +82,7 @@ impl WebWorkspace {
             return;
         }
         if !scene.selection.has_node(&node_id) {
-            scene.selection = tft_app::canvas_core::Selection::only_node(&node_id);
+            scene.selection = tft_canvas::Selection::only_node(&node_id);
         }
         scene.begin();
         self.canvas_drag = Some(WebCanvasDrag {
@@ -122,7 +122,7 @@ impl WebWorkspace {
         &mut self,
         file: NodeId,
         node_id: String,
-        handle: tft_app::canvas_core::Handle,
+        handle: tft_canvas::Handle,
         position: Point<Pixels>,
         scale: f64,
         window: &mut Window,
@@ -145,7 +145,7 @@ impl WebWorkspace {
             return;
         };
         scene.begin();
-        scene.selection = tft_app::canvas_core::Selection::only_node(&node_id);
+        scene.selection = tft_canvas::Selection::only_node(&node_id);
         self.canvas_drag = Some(WebCanvasDrag {
             file,
             node_id,
@@ -161,12 +161,12 @@ impl WebWorkspace {
             return;
         }
         if let Some(scene) = self.canvas_scenes.get_mut(&file) {
-            let center = tft_app::canvas_core::bounds(&scene.canvas.nodes)
+            let center = tft_canvas::bounds(&scene.canvas.nodes)
                 .map(|bounds| bounds.center())
-                .unwrap_or_else(|| tft_app::canvas_core::Point::new(125.0, 30.0));
+                .unwrap_or_else(|| tft_canvas::Point::new(125.0, 30.0));
             scene.begin();
             scene.add_text_card(
-                tft_app::canvas_core::Point::new(center.x - 125.0, center.y - 30.0),
+                tft_canvas::Point::new(center.x - 125.0, center.y - 30.0),
                 "New card",
             );
             scene.commit();
@@ -209,7 +209,7 @@ impl WebWorkspace {
                 let Some(edge) = scene.edge(&id) else {
                     continue;
                 };
-                let ends = tft_app::canvas_core::edge_ends(edge);
+                let ends = tft_canvas::edge_ends(edge);
                 let (from_arrow, to_arrow) = match ends {
                     (false, true) => (true, true),
                     (true, true) => (false, false),
@@ -281,7 +281,7 @@ impl WebWorkspace {
     pub(super) fn set_canvas_selection_color(
         &mut self,
         file: NodeId,
-        color: tft_app::canvas_core::Color,
+        color: tft_canvas::Color,
         cx: &mut Context<Self>,
     ) {
         if self.canvas_saving.contains(&file) {
@@ -347,7 +347,7 @@ impl WebWorkspace {
         };
         let text = node.text.clone().unwrap_or_default();
         if let Some(scene) = self.canvas_scenes.get_mut(&file) {
-            scene.selection = tft_app::canvas_core::Selection::only_node(&id);
+            scene.selection = tft_canvas::Selection::only_node(&id);
             scene.begin();
         }
         let path: SharedString = self.vault.path(file).unwrap_or_default().into();
@@ -398,7 +398,7 @@ impl WebWorkspace {
             let text = card.editor.read(cx).text().to_string();
             if text.trim().is_empty() {
                 let selection = std::mem::take(&mut scene.selection);
-                scene.selection = tft_app::canvas_core::Selection::only_node(&card.id);
+                scene.selection = tft_canvas::Selection::only_node(&card.id);
                 scene.delete_selection();
                 scene.selection = selection;
                 scene.selection.retain_present(&scene.canvas);
@@ -423,7 +423,7 @@ impl WebWorkspace {
         if self
             .canvas_scenes
             .get_mut(&file)
-            .is_some_and(tft_app::canvas_core::Scene::undo)
+            .is_some_and(tft_canvas::Scene::undo)
         {
             self.save_canvas(file, cx);
         }
@@ -437,7 +437,7 @@ impl WebWorkspace {
         if self
             .canvas_scenes
             .get_mut(&file)
-            .is_some_and(tft_app::canvas_core::Scene::redo)
+            .is_some_and(tft_canvas::Scene::redo)
         {
             self.save_canvas(file, cx);
         }

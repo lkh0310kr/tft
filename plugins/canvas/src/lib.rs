@@ -4,12 +4,10 @@
 //! selection, dragging, resizing, drawing edges, saving through
 //! `tft_formats::canvas` — over the model in the `canvas` crate.
 //! `cards` builds what is drawn inside a card: a text card's Markdown, a file
-//! card's note or image, a link card, a group's label. `minimap` is the
-//! picture a canvas embedded in a note is drawn as.
+//! card's note or image, a link card, a group's label.
 
 mod cards;
 mod menu;
-use tft_app::canvas::minimap;
 mod view;
 
 use view::{CanvasEvent, CanvasView, FilePick};
@@ -21,8 +19,8 @@ use std::sync::Arc;
 use gpui::{AnyView, App, AppContext, FocusHandle, Focusable, Window};
 use tft_app::vault_state::VaultState;
 use tft_plugin_api::{
-    CanvasExport, PaneContribution, PaneEvent, PaneFactory, PaneHost, PaneInstance, PaneKind,
-    PaneLeaf, PaneScope, PaneSpec, Plugin, PluginManifest,
+    PaneContribution, PaneEvent, PaneFactory, PaneHost, PaneInstance, PaneKind, PaneLeaf,
+    PaneScope, PaneSpec, Plugin, PluginManifest,
 };
 
 fn create_canvas_pane(
@@ -236,18 +234,6 @@ impl PaneInstance for CanvasPaneInstance {
     fn pick_file(&mut self, path: &str, _media: bool, cx: &mut App) {
         self.view
             .update(cx, |view, cx| view.add_file_card_at_center(path, cx));
-    }
-
-    fn canvas_export(&self, cx: &App) -> Option<CanvasExport> {
-        let view = self.view.read(cx);
-        let text = view.to_json();
-        let scene = serde_json::from_str(&text).ok()?;
-        let (viewport, size) = view.view_area();
-        Some(CanvasExport {
-            scene,
-            viewport: (viewport.x, viewport.y, viewport.zoom),
-            size,
-        })
     }
 
     fn focused_name(&self, window: &Window, cx: &App) -> Option<&'static str> {

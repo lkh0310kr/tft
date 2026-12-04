@@ -225,7 +225,6 @@ dependencies = [
  "anyhow",
  "audio",
  "cache",
- "canvas",
  "commands",
  "domain",
  "export",
@@ -2324,16 +2323,12 @@ name = "export"
 version = "0.7.0"
 dependencies = [
  "ab_glyph",
- "canvas",
- "formats",
  "highlight",
  "image",
  "krilla",
  "math",
  "mermaid",
  "pdf",
- "png 0.17.16",
- "tiny-skia",
 ]
 
 [[package]]

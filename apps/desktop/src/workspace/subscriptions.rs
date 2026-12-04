@@ -4,7 +4,7 @@ use super::{ChooserPurpose, Modal, Workspace};
 use crate::chooser::{Chooser, ChooserEvent};
 use crate::copy_results::{CopyResults, CopyResultsEvent};
 use crate::editor::{Editor, EditorEvent};
-use crate::export_modals::{ImageExport, ImageExportEvent, PdfExport, PdfExportEvent};
+use crate::export_modals::{PdfExport, PdfExportEvent};
 use crate::file_menu;
 use crate::files::{FilesEvent, FilesView};
 use crate::pane::{OpenPathMode, PaneEvent, PaneKind};
@@ -29,7 +29,6 @@ pub(super) fn workspace_subscriptions(
     prompt: &Entity<Prompt>,
     copy_results: &Entity<CopyResults>,
     pdf_export: &Entity<PdfExport>,
-    image_export: &Entity<ImageExport>,
     editor: &Entity<Editor>,
     reading: &Entity<ReadingView>,
     pdf: &Entity<PdfView>,
@@ -127,13 +126,6 @@ pub(super) fn workspace_subscriptions(
             window,
             |this, _, event: &PdfExportEvent, window, cx| {
                 this.on_pdf_export_event(event, window, cx)
-            },
-        ),
-        cx.subscribe_in(
-            image_export,
-            window,
-            |this, _, event: &ImageExportEvent, window, cx| {
-                this.on_image_export_event(event, window, cx)
             },
         ),
         cx.subscribe_in(

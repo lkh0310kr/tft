@@ -165,7 +165,7 @@ pub struct WebWorkspace {
     media_previews: HashMap<NodeId, String>,
     media_preview_loading: HashSet<NodeId>,
     media_preview_errors: HashMap<NodeId, String>,
-    canvas_scenes: HashMap<NodeId, tft_app::canvas_core::Scene>,
+    canvas_scenes: HashMap<NodeId, tft_canvas::Scene>,
     canvas_origin: std::rc::Rc<std::cell::Cell<(f32, f32)>>,
     canvas_viewports: HashMap<NodeId, WebCanvasViewport>,
     canvas_background_drag: Option<(NodeId, Point<Pixels>)>,

@@ -6,7 +6,6 @@ app:open-settings
 app:show-tab-switcher
 app:switch-vault
 app:toggle-left-sidebar
-canvas:export-as-image
 canvas:new-file
 editor:add-cursor-above
 editor:add-cursor-below

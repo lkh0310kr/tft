@@ -1,7 +1,5 @@
-//! `workspace:export-pdf` ("Export to PDF...") and `canvas:export-as-image`
-//! ("Canvas: Export as image"), as Obsidian 1.15.0 did them for the
-//! 2026-11-10 probe (export to PDF,
-//! export as image). The modals are
+//! `workspace:export-pdf` ("Export to PDF..."), as Obsidian 1.15.0 did it
+//! for the 2026-11-10 probe. The modal is
 //! [`crate::export_modals`]; the pages and the pixels are `export`'s,
 //! laid out from the reading view's own model of each note and card, which
 //! the one parser built.
@@ -13,41 +11,26 @@
 //! system's viewer. Cancelled at the dialog, nothing is written and the
 //! modal stays open.
 
-use super::{Modal, PaneKind, VaultState, Workspace};
-use crate::export_modals::{ImageExportEvent, PdfExportEvent};
+#[cfg(test)]
+use super::VaultState;
+use super::{Modal, PaneKind, Workspace};
+use crate::export_modals::PdfExportEvent;
 use crate::reading;
 use crate::reading::model::{EmbedKind, InlineStyle, LinkTarget, RBlock, RichText, Segment};
 use crate::reading::EmbedSource;
 use crate::settings::SettingChange;
 use crate::theme::Theme;
 use gpui::{App, Context, Focusable, Hsla, Window};
-use std::collections::HashMap;
 use tft_export as ex;
-use tft_formats::canvas::Canvas;
-use tft_formats::{config::PdfExportSettings, FileKind};
-
-/// The canvas on screen and the view area image export draws.
-struct CanvasToExport {
-    canvas: Canvas,
-    /// Pan x, pan y, zoom, then the element's size.
-    view: ((f64, f64, f64), (f64, f64)),
-    path: String,
-}
+use tft_formats::config::PdfExportSettings;
 
 impl Workspace {
     /// The exports' check callbacks; `None` for any other id.
-    pub(super) fn exports_can_run(&self, id: &str, cx: &App) -> Option<bool> {
+    pub(super) fn exports_can_run(&self, id: &str, _cx: &App) -> Option<bool> {
         match id {
             // A note, in any of the three modes; not a canvas, an image or
             // an empty tab (observed).
             "workspace:export-pdf" => Some(self.active_note_is_markdown()),
-            // A canvas only.
-            "canvas:export-as-image" => Some(
-                self.main_view(cx) == PaneKind::CANVAS
-                    && self
-                        .active_tab_id()
-                        .is_some_and(|id| self.panes.has_document(PaneKind::CANVAS, id, cx)),
-            ),
             _ => None,
         }
     }
@@ -63,12 +46,6 @@ impl Workspace {
             "workspace:export-pdf" => {
                 if self.exports_can_run(id, cx) == Some(true) {
                     self.show_export_pdf(window, cx);
-                }
-                true
-            }
-            "canvas:export-as-image" => {
-                if self.exports_can_run(id, cx) == Some(true) {
-                    self.show_export_image(window, cx);
                 }
                 true
             }
@@ -189,177 +166,6 @@ impl Workspace {
         })
         .detach();
     }
-
-    /// The canvas on screen as export draws it, and where its tab keeps it.
-    fn canvas_for_export(&self, cx: &App) -> Option<CanvasToExport> {
-        let tab_id = self.active_tab_id()?;
-        let path = self.active_group_state.current()?.to_string();
-        let export = self.panes.canvas_export(PaneKind::CANVAS, tab_id, cx)?;
-        let canvas = Canvas::from_json(&export.scene.to_string()).ok()?;
-        Some(CanvasToExport {
-            canvas,
-            view: (export.viewport, export.size),
-            path,
-        })
-    }
-
-    /// `canvas:export-as-image`: the modal over the canvas on screen, every
-    /// row at its default.
-    fn show_export_image(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(export) = self.canvas_for_export(cx) else {
-            return;
-        };
-        self.image_export.update(cx, |m, cx| {
-            m.open(basename(&export.path), export.canvas, export.view, cx)
-        });
-        self.overlay.modal = Modal::ImageExport;
-        window.focus(&self.image_export.focus_handle(cx), cx);
-        cx.notify();
-    }
-
-    pub(super) fn on_image_export_event(
-        &mut self,
-        event: &ImageExportEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        match event {
-            ImageExportEvent::Close => self.close_modal(window, cx),
-            ImageExportEvent::Save(options) => self.export_image(*options, window, cx),
-        }
-    }
-
-    /// "Save": the save dialog for `<basename>.png`, then the pixels. No
-    /// notice and nothing opened (observed); the modal closes once the file
-    /// is written and stays when the dialog is cancelled.
-    fn export_image(
-        &mut self,
-        options: ex::ImageOptions,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(state) = self.vault_session.state.clone() else {
-            return;
-        };
-        let Some(CanvasToExport { canvas, path, .. }) = self.canvas_for_export(cx) else {
-            return;
-        };
-        let theme = cx.global::<Theme>().clone();
-        let text = export_palette(&theme);
-        let contents = card_contents(&canvas, &path, &state, &theme, &text);
-        let palette = canvas_palette(&theme);
-        let picked = cx.prompt_for_new_path(&state.root, Some(&format!("{}.png", basename(&path))));
-        cx.spawn_in(window, async move |this, cx| {
-            let target = match picked.await {
-                Ok(Ok(Some(target))) => target,
-                Ok(Ok(None)) | Err(_) => return,
-                Ok(Err(err)) => {
-                    this.update(cx, |this, cx| {
-                        this.report(format!("Could not open the dialog: {err}"), cx)
-                    })
-                    .ok();
-                    return;
-                }
-            };
-            let out = target.clone();
-            let written = cx
-                .background_executor()
-                .spawn(async move {
-                    let fonts = ex::Fonts::new(crate::assets::export_fonts());
-                    let image = ex::CanvasImage {
-                        canvas: &canvas,
-                        contents: &contents,
-                        palette: &palette,
-                        text: &text,
-                        fonts: &fonts,
-                    };
-                    let bytes = ex::export_image(&image, &options)?;
-                    std::fs::write(&out, bytes).map_err(|e| e.to_string())
-                })
-                .await;
-            this.update_in(cx, |this, window, cx| match written {
-                Ok(()) => this.close_modal(window, cx),
-                Err(err) => this.report(format!("Could not write {}: {err}", target.display()), cx),
-            })
-            .ok();
-        })
-        .detach();
-    }
-}
-
-/// The canvas view's colours in the theme on screen.
-pub(crate) fn canvas_palette(theme: &Theme) -> ex::CanvasPalette {
-    let c = &theme.canvas;
-    let t = &theme.tokens;
-    ex::CanvasPalette {
-        background: color(c.background),
-        dot: color(c.dot),
-        card: color(t.background_primary),
-        card_border: color(c.card_border),
-        label: color(c.label),
-        text: color(t.text_normal),
-        muted: color(t.text_muted),
-        on_color: color(c.on_color),
-        presets: c.presets.map(color),
-        border_alpha: c.border_alpha,
-        tint_alpha: c.tint_alpha,
-        wash_alpha: c.wash_alpha,
-    }
-}
-
-/// What each card shows, worked out the way the canvas view's cards are:
-/// a text card's Markdown and a note's (or its section's) through the
-/// reading view's model, an image file's bytes, a line for the rest.
-pub(crate) fn card_contents(
-    canvas: &Canvas,
-    canvas_path: &str,
-    state: &VaultState,
-    theme: &Theme,
-    palette: &ex::Palette,
-) -> HashMap<String, ex::CardContent> {
-    use tft_app::canvas::{locate, subpath_linktext};
-    use tft_formats::canvas::NodeType;
-    let opts = state.build_options();
-    let mut out = HashMap::new();
-    for node in &canvas.nodes {
-        let content = match node.kind {
-            NodeType::Group => continue,
-            NodeType::Text => {
-                let text = node.text.clone().unwrap_or_default();
-                let model = reading::build_with(canvas_path, &text, state, opts);
-                ex::CardContent::Blocks(export_blocks(&model.blocks, theme, palette))
-            }
-            NodeType::Link => ex::CardContent::Text(node.url.clone().unwrap_or_default()),
-            NodeType::File => {
-                let file = node.file.clone().unwrap_or_default();
-                match locate(state, &file) {
-                    Some((path, FileKind::Markdown)) => {
-                        let Some(text) = EmbedSource::read(state, &path) else {
-                            continue;
-                        };
-                        let section = node.subpath.as_deref().map(subpath_linktext).and_then(|l| {
-                            tft_markdown::parse_linktext(&l).subpath.and_then(|sub| {
-                                reading::model::build_section(&path, &text, &sub, state, opts)
-                            })
-                        });
-                        let model = section
-                            .unwrap_or_else(|| reading::build_with(&path, &text, state, opts));
-                        ex::CardContent::Blocks(export_blocks(&model.blocks, theme, palette))
-                    }
-                    Some((path, FileKind::Image)) => {
-                        match std::fs::read(EmbedSource::absolute(state, &path)) {
-                            Ok(bytes) => ex::CardContent::Image(std::sync::Arc::new(bytes)),
-                            Err(_) => ex::CardContent::Text(path),
-                        }
-                    }
-                    Some((path, _)) => ex::CardContent::Text(basename(&path)),
-                    None => ex::CardContent::Text(file),
-                }
-            }
-        };
-        out.insert(node.id.clone(), content);
-    }
-    out
 }
 
 /// A path's file name without its extension.
@@ -748,69 +554,6 @@ mod tests {
     #[test]
     fn export_pdf_is_runnable() {
         assert!(RUNNABLE.contains(&"workspace:export-pdf"));
-    }
-
-    #[test]
-    fn export_as_image_is_runnable() {
-        assert!(RUNNABLE.contains(&"canvas:export-as-image"));
-    }
-
-    /// A canvas with a text card, a note card, an image card, a link card
-    /// and a group, through the cards' contents to a PNG: the bounds plus
-    /// the margin, the strip, and TFT's mark in it.
-    #[test]
-    fn a_canvas_exports_its_cards_and_tfts_mark() {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().join("Vault");
-        std::fs::create_dir_all(root.join(".tft")).unwrap();
-        let mut png = Vec::new();
-        image::RgbaImage::from_pixel(8, 8, image::Rgba([0, 0, 255, 255]))
-            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-            .unwrap();
-        std::fs::write(root.join("pic.png"), &png).unwrap();
-        std::fs::write(root.join("Note.md"), "# Top\n\nBody\n\n## Two\n\nSecond\n").unwrap();
-        let json = r##"{"nodes":[
-            {"id":"t","type":"text","text":"**Hello** canvas","x":0,"y":0,"width":250,"height":60},
-            {"id":"n","type":"file","file":"Note.md","subpath":"#Two","x":300,"y":0,"width":250,"height":120},
-            {"id":"i","type":"file","file":"pic.png","x":0,"y":200,"width":100,"height":100},
-            {"id":"l","type":"link","url":"https://tft.cc","x":300,"y":200,"width":250,"height":100},
-            {"id":"g","type":"group","label":"G","x":-20,"y":180,"width":140,"height":140}
-        ],"edges":[]}"##;
-        std::fs::write(root.join("Board.canvas"), json).unwrap();
-        let state = VaultState::load(&root).unwrap();
-        let canvas = Canvas::from_json(json).unwrap();
-        let theme = Theme::dark();
-        let text = export_palette(&theme);
-        let contents = card_contents(&canvas, "Board.canvas", &state, &theme, &text);
-        assert!(!contents.contains_key("g"));
-        match &contents["n"] {
-            // The section under `## Two`, not the whole note.
-            ex::CardContent::Blocks(blocks) => {
-                assert!(matches!(&blocks[0], ex::Block::Heading { level: 2, .. }));
-                assert_eq!(blocks.len(), 2);
-            }
-            other => panic!("{other:?}"),
-        }
-        assert!(matches!(contents["i"], ex::CardContent::Image(_)));
-        assert_eq!(
-            contents["l"],
-            ex::CardContent::Text("https://tft.cc".into())
-        );
-        let fonts = ex::Fonts::new(crate::assets::export_fonts());
-        let palette = canvas_palette(&theme);
-        let image = ex::CanvasImage {
-            canvas: &canvas,
-            contents: &contents,
-            palette: &palette,
-            text: &text,
-            fonts: &fonts,
-        };
-        let pixmap = ex::render_image(&image, &ex::ImageOptions::default()).unwrap();
-        // x -20..550 and y 0..320, plus 100 around.
-        assert_eq!((pixmap.width(), pixmap.height()), (770, 520));
-        // The image card's blue is drawn.
-        let px = pixmap.pixel(100 + 50, 100 + 250).unwrap().demultiply();
-        assert!(px.blue() > 200 && px.red() < 60, "{px:?}");
     }
 
     #[test]

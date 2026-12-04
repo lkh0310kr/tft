@@ -13,7 +13,6 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use tft_app::assets::icon;
-use tft_app::canvas::{locate, subpath_linktext};
 use tft_app::file_tree::display_name;
 use tft_app::reading::model::{build_section, build_with, EmbedKind, Model, RBlock, Segment};
 use tft_app::reading::view::{LinkHandler, ReadingHost, Renderer, ToggleHandler};
@@ -162,10 +161,6 @@ enum Content {
         absolute: PathBuf,
         page: Option<usize>,
     },
-    /// A `.canvas` file card: the canvas's minimap filling the card, as
-    /// Obsidian draws one (observed on `Self.canvas`, 2026-11-15); a canvas
-    /// with no cards is an empty card.
-    Minimap(Option<tft_canvas::minimap::Minimap>),
     /// A file TFT does not draw inside a card: its name and kind.
     Placeholder {
         name: String,
@@ -329,8 +324,6 @@ impl Cards {
                         absolute, &path, *page, &node.id, scale, theme, open,
                     )
                 }
-                Content::Minimap(Some(m)) => crate::minimap::card(m.clone(), theme, scale),
-                Content::Minimap(None) => div().into_any_element(),
                 Content::Placeholder { name, kind } => Cards::placeholder(
                     kind_icon(*kind),
                     name,
@@ -488,12 +481,6 @@ impl Cards {
                             .as_deref()
                             .and_then(|s| tft_pdf::parse_subpath(s).page),
                     },
-                    FileKind::Canvas => Content::Minimap(
-                        vault
-                            .read(&path)
-                            .and_then(|t| tft_formats::canvas::Canvas::from_json(&t).ok())
-                            .and_then(|c| tft_canvas::minimap::Minimap::of(&c)),
-                    ),
                     kind => Content::Placeholder {
                         name: path.rsplit('/').next().unwrap_or(&path).to_string(),
                         kind,
@@ -760,7 +747,6 @@ fn collect_deps(blocks: &[RBlock], out: &mut Vec<Dep>) {
                             }
                             EmbedKind::Image(path) => out.extend(Dep::name(path)),
                             EmbedKind::Pdf(pdf) => out.push(Dep::path(&pdf.path)),
-                            EmbedKind::Canvas(c) => out.push(Dep::path(&c.path)),
                             _ => {}
                         }
                     }
@@ -955,6 +941,33 @@ impl Element for Scaled {
                 cx,
             )
         })
+    }
+}
+
+/// Finds `path` in the vault, case-insensitively, giving back the path as
+/// the vault spells it and the file's kind.
+fn locate(state: &VaultState, path: &str) -> Option<(String, FileKind)> {
+    let vault = state.vault();
+    if let Some(file) = vault
+        .files()
+        .iter()
+        .find(|f| f.path.eq_ignore_ascii_case(path))
+    {
+        return Some((file.path.clone(), file.kind));
+    }
+    if vault.exists(path) {
+        let ext = path.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
+        return Some((path.to_string(), FileKind::from_extension(ext)));
+    }
+    None
+}
+
+/// A node's `subpath` as the subpath part of a link body.
+fn subpath_linktext(subpath: &str) -> String {
+    if subpath.starts_with('#') {
+        subpath.to_string()
+    } else {
+        format!("#{subpath}")
     }
 }
 

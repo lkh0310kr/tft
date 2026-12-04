@@ -7,8 +7,8 @@ use std::collections::HashMap;
 
 pub use tft_app::{PaneKind, PaneScope};
 pub use tft_plugin_api::{
-    CanvasExport, OpenPathMode, PaneDocument, PaneEvent, PaneFactory, PaneFactoryContext, PaneHost,
-    PaneInstance, PaneLeaf, PaneRequest, PaneSpec,
+    OpenPathMode, PaneDocument, PaneEvent, PaneFactory, PaneFactoryContext, PaneHost, PaneInstance,
+    PaneLeaf, PaneRequest, PaneSpec,
 };
 
 #[derive(Clone, Copy)]
@@ -307,10 +307,6 @@ impl PaneRegistry {
         if let Some(pane) = self.entries.get_mut(&PaneKey::Tab(kind, id)) {
             pane.pick_file(path, media, cx);
         }
-    }
-
-    pub fn canvas_export(&self, kind: PaneKind, id: u64, cx: &App) -> Option<CanvasExport> {
-        self.tab(kind, id)?.canvas_export(cx)
     }
 
     /// Rebuilds every document showing a changed vault file.

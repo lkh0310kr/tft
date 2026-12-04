@@ -14,7 +14,7 @@ members = [
     "crates/commands",
     "crates/search",
     "crates/text",
-    "crates/canvas",
+    "plugins/canvas/canvas",
     "plugins/graph/graph",
     "plugins/radial-tree/radial-tree-explorer",
     "crates/suggest",
@@ -65,7 +65,7 @@ formats = { path = "crates/formats" }
 commands = { path = "crates/commands" }
 search = { path = "crates/search" }
 text = { path = "crates/text" }
-canvas = { path = "crates/canvas" }
+canvas = { path = "plugins/canvas/canvas" }
 graph = { path = "plugins/graph/graph" }
 radial-tree-explorer = { path = "plugins/radial-tree/radial-tree-explorer" }
 suggest = { path = "crates/suggest" }
@@ -179,10 +179,6 @@ windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsA
 # PDF writer that embeds and subsets the fonts it is handed. `simple-text` is
 # off: `export` lays the pages out and hands krilla positioned glyphs.
 krilla = { version = "0.8", default-features = false, features = ["raster-images"] }
-# Already in the tree through gpui: Export as image paints the canvas with
-# tiny-skia and writes the PNG with png.
-tiny-skia = "0.11"
-png = "0.17"
 # The audio player (2026-11-15) decodes with symphonia, pure Rust: MP3, WAV
 # (PCM and ADPCM), FLAC, Ogg Vorbis, AAC in MP4/M4A/3GP, and the Matroska
 # and WebM containers. symphonia 0.5 has no Opus decoder, so `.opus` (and Opus

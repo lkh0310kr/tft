@@ -3008,15 +3008,6 @@ impl<'a> Renderer<'a> {
                     });
                 crate::pdf::embed::render(pdf, t, self.available, open)
             }
-            // `![[x.canvas]]`: a minimap under the name; a click opens the canvas.
-            EmbedKind::Canvas(canvas) => {
-                let on_link = self.on_link.clone();
-                let open: crate::canvas::minimap::OpenPath =
-                    Rc::new(move |path: &str, window: &mut Window, cx: &mut App| {
-                        on_link(LinkTarget::Internal(path.to_string()), window, cx)
-                    });
-                crate::canvas::minimap::render(canvas, t, self.available, open)
-            }
             // `![[x.mp3]]`: the player; `![[x.mp4]]`: TFT's card (`media`).
             EmbedKind::Audio(media) => crate::media::audio(media, t),
             EmbedKind::Video(media) => crate::media::video(media, t),

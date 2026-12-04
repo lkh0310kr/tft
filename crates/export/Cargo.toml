@@ -1,6 +1,6 @@
 [package]
 name = "export"
-description = "Exports without gpui: a note's reading view laid out on PDF pages, a canvas rasterised to PNG"
+description = "Exports without gpui: a note's reading view laid out on PDF pages"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,12 +14,8 @@ name = "tft_export"
 math.workspace = true
 mermaid.workspace = true
 highlight.workspace = true
-formats.workspace = true
-canvas.workspace = true
 krilla.workspace = true
 ab_glyph.workspace = true
-tiny-skia.workspace = true
-png.workspace = true
 image.workspace = true
 
 [dev-dependencies]

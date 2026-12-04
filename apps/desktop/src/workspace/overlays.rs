@@ -17,7 +17,6 @@ pub(super) enum Modal {
     CopyResults,
     Downloads,
     PdfExport,
-    ImageExport,
 }
 
 /// Modal selection and the window it is anchored to share one overlay lifecycle.
@@ -184,15 +183,13 @@ impl Workspace {
             | Modal::Chooser(_)
             | Modal::Downloads
             | Modal::CopyResults
-            | Modal::PdfExport
-            | Modal::ImageExport => {
+            | Modal::PdfExport => {
                 let child: gpui::AnyElement = match self.overlay.modal {
                     Modal::Switcher => self.switcher.clone().into_any_element(),
                     Modal::Chooser(_) => self.chooser.clone().into_any_element(),
                     Modal::Downloads => self.downloads_element()?,
                     Modal::CopyResults => self.copy_results.clone().into_any_element(),
                     Modal::PdfExport => self.pdf_export.clone().into_any_element(),
-                    Modal::ImageExport => self.image_export.clone().into_any_element(),
                     _ => self.prompt.view.clone().into_any_element(),
                 };
                 Some(

@@ -240,7 +240,7 @@ impl WebWorkspace {
         }
         if kind == tft_formats::FileKind::Canvas {
             if let Some(scene) = self.canvas_scenes.get(&node) {
-                let Some(minimap) = tft_app::canvas_core::minimap::Minimap::of(&scene.canvas)
+                let Some(minimap) = tft_canvas::minimap::Minimap::of(&scene.canvas)
                 else {
                     return tft_app::ui::workspace_notice(
                         "Empty canvas",
@@ -312,7 +312,7 @@ impl WebWorkspace {
                                 let (origin_x, origin_y) = canvas_origin.get();
                                 let local_x = event.position.x.as_f32() - origin_x;
                                 let local_y = event.position.y.as_f32() - origin_y;
-                                let at = tft_app::canvas_core::Point::new(
+                                let at = tft_canvas::Point::new(
                                     canvas_view.x + (local_x as f64 - offset.x) / edge_hit_scale,
                                     canvas_view.y + (local_y as f64 - offset.y) / edge_hit_scale,
                                 );
@@ -323,14 +323,14 @@ impl WebWorkspace {
                                     }
                                 }
                                 if let Some(scene) = this.canvas_scenes.get_mut(&node) {
-                                    if let Some(edge_ix) = tft_app::canvas_core::hit_edge(
+                                    if let Some(edge_ix) = tft_canvas::hit_edge(
                                         &scene.canvas,
                                         at,
                                         8.0 / edge_hit_scale,
                                     ) {
                                         let edge_id = scene.canvas.edges[edge_ix].id.clone();
                                         scene.selection =
-                                            tft_app::canvas_core::Selection::only_edge(&edge_id);
+                                            tft_canvas::Selection::only_edge(&edge_id);
                                         this.canvas_background_drag = None;
                                     } else {
                                         scene.selection.clear();
@@ -379,7 +379,7 @@ impl WebWorkspace {
                         ),
                 );
                 for canvas_node in &scene.canvas.nodes {
-                    let rect = tft_app::canvas_core::Rect::of(canvas_node);
+                    let rect = tft_canvas::Rect::of(canvas_node);
                     let left = offset.x + (rect.x - minimap.view.x) * scale;
                     let top = offset.y + (rect.y - minimap.view.y) * scale;
                     let width = rect.width * scale;
@@ -387,11 +387,11 @@ impl WebWorkspace {
                     let id = canvas_node.id.clone();
                     let selected = scene.selection.nodes.contains(&id);
                     let resize_handles = if selected {
-                        tft_app::canvas_core::Handle::ALL
+                        tft_canvas::Handle::ALL
                             .into_iter()
                             .map(|handle| {
                                 let handle_position = handle.position(
-                                    &tft_app::canvas_core::Rect::new(0.0, 0.0, width, height),
+                                    &tft_canvas::Rect::new(0.0, 0.0, width, height),
                                 );
                                 let resize_id = id.clone();
                                 div()
@@ -530,7 +530,7 @@ impl WebWorkspace {
                     .iter()
                     .filter(|edge| edge.label.as_deref().is_some_and(|label| !label.is_empty()))
                 {
-                    let Some(path) = tft_app::canvas_core::resolved_edge_path(&scene.canvas, edge)
+                    let Some(path) = tft_canvas::resolved_edge_path(&scene.canvas, edge)
                     else {
                         continue;
                     };
@@ -567,7 +567,7 @@ impl WebWorkspace {
                                     cx.stop_propagation();
                                     if let Some(scene) = this.canvas_scenes.get_mut(&node) {
                                         scene.selection =
-                                            tft_app::canvas_core::Selection::only_edge(&edge_id);
+                                            tft_canvas::Selection::only_edge(&edge_id);
                                     }
                                     cx.notify();
                                 }),
@@ -610,14 +610,14 @@ impl WebWorkspace {
                         .and_then(|edge| edge.label.as_deref())
                         .is_some_and(|label| !label.is_empty());
                 let canvas_color_swatches = std::iter::once((
-                    tft_app::canvas_core::Color::Default,
+                    tft_canvas::Color::Default,
                     theme.canvas.card_border,
                 ))
                 .chain((1..=6).filter_map(|preset| {
                     theme
                         .canvas
                         .preset(preset)
-                        .map(|color| (tft_app::canvas_core::Color::Preset(preset), color))
+                        .map(|color| (tft_canvas::Color::Preset(preset), color))
                 }))
                 .collect::<Vec<_>>();
                 let toolbar = div()

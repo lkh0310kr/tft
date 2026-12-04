@@ -367,7 +367,6 @@ impl Workspace {
                 Modal::Chooser(_) => "chooser",
                 Modal::Downloads => "download-attachments",
                 Modal::PdfExport => "export-pdf",
-                Modal::ImageExport => "export-image",
             }),
         );
         // The popout it draws in, by id, or null for the vault window (and
@@ -386,7 +385,6 @@ impl Workspace {
             Modal::Chooser(_) => Some(self.chooser.read(cx).describe(rows, cx)),
             Modal::Downloads => self.describe_downloads(cx),
             Modal::PdfExport => Some(self.pdf_export.read(cx).describe()),
-            Modal::ImageExport => Some(self.image_export.read(cx).describe()),
             Modal::None => None,
         };
         if let Some(Value::Object(view)) = view {

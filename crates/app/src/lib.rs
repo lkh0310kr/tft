@@ -3,7 +3,6 @@
 #[cfg(feature = "gpui-ui")]
 pub mod assets;
 #[cfg(feature = "gpui-ui")]
-pub mod canvas;
 #[cfg(feature = "gpui-ui")]
 pub mod document;
 #[cfg(feature = "gpui-ui")]
@@ -83,7 +82,6 @@ pub use workspace::{
 };
 
 pub use tft_cache as cache;
-pub use tft_canvas as canvas_core;
 pub use tft_commands as commands;
 pub use tft_formats as formats;
 pub use tft_highlight as highlight;

@@ -95,7 +95,7 @@ pub(super) struct WebCanvasDrag {
     pub(super) node_id: String,
     pub(super) last: Point<Pixels>,
     pub(super) scale: f64,
-    pub(super) resize_handle: Option<tft_app::canvas_core::Handle>,
+    pub(super) resize_handle: Option<tft_canvas::Handle>,
 }
 
 #[derive(Clone, Copy)]

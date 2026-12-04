@@ -170,15 +170,6 @@ pub enum PaneEvent {
 
 /// The read-only host data a pane can see while it is borrowed from the
 /// registry. It deliberately contains no registry or whole-Workspace handle.
-/// A canvas scene and the view area it was drawn in, for image export.
-pub struct CanvasExport {
-    pub scene: Value,
-    /// Pan x, pan y and zoom.
-    pub viewport: (f64, f64, f64),
-    /// The element's width and height.
-    pub size: (f64, f64),
-}
-
 pub struct PaneHost<'a> {
     pub vault: Option<&'a Arc<VaultState>>,
     pub requests: Option<&'a mut Vec<PaneRequest>>,
@@ -266,10 +257,6 @@ pub trait PaneInstance: 'static {
     fn rename_document(&mut self, _from: &str, _to: &str, _cx: &mut App) {}
     /// Hands a picked vault file to the document view.
     fn pick_file(&mut self, _path: &str, _media: bool, _cx: &mut App) {}
-    /// A JSON scene and view area for export.
-    fn canvas_export(&self, _cx: &App) -> Option<CanvasExport> {
-        None
-    }
     /// The name of the focused child when it is more specific than the pane.
     fn focused_name(&self, window: &gpui::Window, cx: &App) -> Option<&'static str> {
         self.focus(cx).is_focused(window).then(|| self.focus_name())

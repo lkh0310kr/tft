@@ -216,7 +216,6 @@ pub const RUNNABLE: &[&str] = &[
     "editor:download-attachments",
     "app:open-file",
     "workspace:export-pdf",
-    "canvas:export-as-image",
     "window:zoom-in",
     "window:zoom-out",
     "window:reset-zoom",
@@ -803,7 +802,7 @@ impl Workspace {
                 }
             }
             "app:switch-vault" => self.toggle_vault_menu(cx),
-            "workspace:export-pdf" | "canvas:export-as-image" => {
+            "workspace:export-pdf" => {
                 self.run_export_command(id, window, cx);
             }
             // Zoom in/out/reset: half a level between -2.5 and +3, on the vault
