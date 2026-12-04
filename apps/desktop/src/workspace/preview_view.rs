@@ -87,16 +87,24 @@ impl PaneInstance for PreviewPaneInstance {
     }
 
     fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App) {
-        if let Some(vault) = host.vault {
-            self.view.update(cx, |view, cx| view.load(vault, cx));
+        if let Some(vault) = host.vault.and_then(|vault| {
+            vault
+                .as_any()
+                .downcast_ref::<crate::workspace::VaultHandle>()
+        }) {
+            self.view.update(cx, |view, cx| view.load(&vault.0, cx));
         }
     }
 
     fn open_path(&mut self, path: &str, host: &PaneHost<'_>, cx: &mut App) {
         self.view
             .update(cx, |view, cx| view.set_path(path.to_string(), cx));
-        if let Some(vault) = host.vault {
-            self.view.update(cx, |view, cx| view.load(vault, cx));
+        if let Some(vault) = host.vault.and_then(|vault| {
+            vault
+                .as_any()
+                .downcast_ref::<crate::workspace::VaultHandle>()
+        }) {
+            self.view.update(cx, |view, cx| view.load(&vault.0, cx));
         }
     }
 }

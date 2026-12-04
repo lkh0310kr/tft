@@ -431,9 +431,10 @@ impl Workspace {
         });
         self.switcher
             .update(cx, |s, cx| s.set_state(state.clone(), cx));
+        let vault = crate::workspace::VaultHandle(state.clone());
         self.panes.refresh(
             &PaneHost {
-                vault: Some(&state),
+                vault: Some(&vault),
                 requests: None,
             },
             cx,

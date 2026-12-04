@@ -871,3 +871,14 @@ mod tests {
         assert_eq!(state.index_progress(), Some((2, 2)));
     }
 }
+
+/// The vault as panes receive it. Kept as a local wrapper so the plugin API
+/// trait has a local type to attach to; the concrete vault stays here.
+#[derive(Clone)]
+pub(crate) struct VaultHandle(pub Arc<VaultState>);
+
+impl tft_plugin_api::VaultService for VaultHandle {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}

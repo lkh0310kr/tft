@@ -12,6 +12,8 @@ name = "tft_plugin_api"
 
 [dependencies]
 app = { workspace = true, features = ["gpui-ui"] }
+gpui.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

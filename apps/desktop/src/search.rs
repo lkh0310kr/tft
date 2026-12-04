@@ -218,9 +218,13 @@ impl PaneInstance for SearchPaneInstance {
     }
 
     fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App) {
-        if let Some(state) = host.vault {
+        if let Some(state) = host.vault.and_then(|vault| {
+            vault
+                .as_any()
+                .downcast_ref::<crate::workspace::VaultHandle>()
+        }) {
             self.view
-                .update(cx, |search, cx| search.set_state(state.clone(), cx));
+                .update(cx, |search, cx| search.set_state(state.0.clone(), cx));
         }
     }
 

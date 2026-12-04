@@ -328,9 +328,10 @@ impl Workspace {
             return;
         };
         self.flush_canvas_save(&state, cx);
+        let vault = crate::workspace::VaultHandle(state.clone());
         self.panes.flush(
             &crate::pane::PaneHost {
-                vault: Some(&state),
+                vault: Some(&vault),
                 requests: None,
             },
             cx,

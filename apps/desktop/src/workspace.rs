@@ -124,7 +124,7 @@ use vault_lifecycle::{ThemeAppearanceState, VaultSessionState};
 mod vault_state;
 mod window_frame;
 use notices::FeedbackState;
-pub(crate) use vault_state::{Changes, VaultState};
+pub(crate) use vault_state::{Changes, VaultHandle, VaultState};
 use window_frame::WindowFrame;
 use window_frame::WINDOW_RADIUS;
 pub(crate) use window_frame::{
