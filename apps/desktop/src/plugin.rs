@@ -89,6 +89,11 @@ impl Plugins {
                     .path
                     .as_deref()
                     .is_some_and(|path| FileKind::from_path(path) == FileKind::Graph))
+            || (kinds.contains(&PaneKind::RADIAL_TREE)
+                && tab
+                    .path
+                    .as_deref()
+                    .is_some_and(|path| FileKind::from_path(path) == FileKind::RadialTree))
     }
 
     pub fn install_all(

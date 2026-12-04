@@ -17,6 +17,8 @@ pub enum FileKind {
     Canvas,
     /// A saved graph view (`.graph`).
     Graph,
+    /// A saved radial tree view (`.radial-tree`).
+    RadialTree,
     Image,
     Audio,
     Video,
@@ -37,6 +39,7 @@ impl FileKind {
             "md" => FileKind::Markdown,
             "canvas" => FileKind::Canvas,
             "graph" => FileKind::Graph,
+            "radial-tree" => FileKind::RadialTree,
             "pdf" => FileKind::Pdf,
             e if IMAGE_EXTENSIONS.contains(&e) => FileKind::Image,
             e if AUDIO_EXTENSIONS.contains(&e) => FileKind::Audio,
@@ -65,7 +68,7 @@ impl FileKind {
 /// (`.md` first, then every other known type).
 pub fn link_resolution_extensions() -> impl Iterator<Item = &'static str> {
     std::iter::once("md")
-        .chain(["canvas", "base", "pdf", "graph"])
+        .chain(["canvas", "base", "pdf", "graph", "radial-tree"])
         .chain(IMAGE_EXTENSIONS.iter().copied())
         .chain(AUDIO_EXTENSIONS.iter().copied())
         .chain(VIDEO_EXTENSIONS.iter().copied())
@@ -126,6 +129,10 @@ mod tests {
         assert_eq!(FileKind::from_path("clip.opus"), FileKind::Audio);
         assert_eq!(FileKind::from_path("movie.mkv"), FileKind::Video);
         assert_eq!(FileKind::from_path("doc.pdf"), FileKind::Pdf);
+        assert_eq!(
+            FileKind::from_path("Tree.radial-tree"),
+            FileKind::RadialTree
+        );
         assert_eq!(FileKind::from_path("archive.zip"), FileKind::Other);
         assert_eq!(FileKind::from_path("noext"), FileKind::Other);
         assert_eq!(FileKind::from_path("dir.v1/noext"), FileKind::Other);

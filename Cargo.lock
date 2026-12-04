@@ -1265,17 +1265,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
-name = "cli"
-version = "0.7.0"
-dependencies = [
- "control",
- "formats",
- "serde_json",
- "tempfile",
- "vault",
-]
-
-[[package]]
 name = "clipboard-win"
 version = "5.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1496,15 +1485,6 @@ dependencies = [
  "getrandom 0.2.17",
  "once_cell",
  "tiny-keccak",
-]
-
-[[package]]
-name = "control"
-version = "0.7.0"
-dependencies = [
- "serde",
- "serde_json",
- "uds_windows",
 ]
 
 [[package]]
@@ -1941,12 +1921,11 @@ dependencies = [
  "browser-cef",
  "browser-plugin",
  "cache",
- "canvas",
  "canvas-plugin",
  "chrono",
- "cli",
  "commands",
- "control",
+ "desktop-cli",
+ "desktop-control",
  "domain",
  "embed-resource",
  "export",
@@ -1954,7 +1933,6 @@ dependencies = [
  "futures",
  "gpui",
  "gpui_platform",
- "graph",
  "graph-plugin",
  "highlight",
  "http_client",
@@ -1970,7 +1948,7 @@ dependencies = [
  "paste 0.7.0",
  "pdf",
  "plugin-api",
- "radial-tree-explorer",
+ "radial-tree-plugin",
  "raw-window-handle",
  "rayon",
  "regex",
@@ -1993,6 +1971,26 @@ dependencies = [
  "web-time",
  "windows 0.61.3",
  "x11rb",
+]
+
+[[package]]
+name = "desktop-cli"
+version = "0.7.0"
+dependencies = [
+ "desktop-control",
+ "formats",
+ "serde_json",
+ "tempfile",
+ "vault",
+]
+
+[[package]]
+name = "desktop-control"
+version = "0.7.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "uds_windows",
 ]
 
 [[package]]
@@ -3324,7 +3322,6 @@ dependencies = [
  "gpui",
  "graph",
  "plugin-api",
- "radial-tree-explorer",
  "search",
  "serde_json",
  "tempfile",
@@ -5929,6 +5926,17 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "raw-window-handle",
+ "serde_json",
+]
+
+[[package]]
+name = "radial-tree-plugin"
+version = "0.7.0"
+dependencies = [
+ "app",
+ "gpui",
+ "plugin-api",
+ "radial-tree-explorer",
  "serde_json",
 ]
 

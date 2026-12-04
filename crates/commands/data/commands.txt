@@ -98,6 +98,7 @@ files:open
 files:reveal-active-file
 global-search:open
 graph:open
+radial-tree:open
 markdown:add-alias
 markdown:add-metadata-property
 markdown:clear-metadata-properties

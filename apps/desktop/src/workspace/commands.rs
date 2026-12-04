@@ -183,6 +183,7 @@ pub const RUNNABLE: &[&str] = &[
     "switcher:open",
     "global-search:open",
     "graph:open",
+    "radial-tree:open",
     "canvas:new-file",
     "markdown:add-metadata-property",
     "markdown:add-alias",
@@ -1061,14 +1062,7 @@ impl Workspace {
             Some(path) => path,
             None => {
                 let path = state.vault().available_path("", "Graph", "graph");
-                let mut document = tft_graph::GraphDocument::default();
-                // The folder scope lives in Display; a new graph opens with
-                // that section showing so the choice is not hidden.
-                document
-                    .config
-                    .extra
-                    .insert("collapse-display".into(), serde_json::json!(false));
-                let contents = document.to_json();
+                let contents = super::file_operations::new_graph_document();
                 if let Err(err) = state.vault().write_bytes(&path, contents.as_bytes()) {
                     self.report(format!("Could not create {path}: {err}"), cx);
                     return;

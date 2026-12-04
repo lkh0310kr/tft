@@ -8,12 +8,12 @@
 //! binds a socket named after that vault, and a later run finds it,
 //! connects, sends what it was asked for and exits.
 //!
-//! The socket speaks the control protocol ([`tft_control`]), which the
+//! The socket speaks the control protocol ([`tft_desktop_control`]), which the
 //! app already serves for `--control`, but a TFT someone started by
 //! double-clicking a folder should not be driveable — synthetic
 //! keystrokes, screenshots, file writes — by anything that happens to know
 //! the path. So the app binds this one in a restricted scope
-//! ([`tft_control::INSTANCE_METHODS`]): the handover calls and nothing
+//! ([`tft_desktop_control::INSTANCE_METHODS`]): the handover calls and nothing
 //! else.
 //!
 //! Where the socket lives has to be a folder only this user can write to,
@@ -27,7 +27,7 @@ use crate::args::Args;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use tft_control::Client;
+use tft_desktop_control::Client;
 use tft_vault::VaultRegistry;
 
 /// What [`forward`] did.
@@ -228,8 +228,8 @@ mod tests {
     use std::io::{BufRead, BufReader, Write};
     use std::sync::mpsc::{channel, Receiver, Sender};
     use std::sync::{Mutex, MutexGuard};
-    use tft_control::net::UnixListener;
-    use tft_control::{Request, Response};
+    use tft_desktop_control::net::UnixListener;
+    use tft_desktop_control::{Request, Response};
 
     /// The socket directory and the configuration folder are environment
     /// variables, and a test process has one environment: these tests take
@@ -310,7 +310,7 @@ mod tests {
             let request: Request = serde_json::from_str(&line).expect("a request");
             let _ = calls.send((request.method.clone(), request.params.clone()));
             let result = match request.method.as_str() {
-                "ping" => json!({"ok": true, "protocol": tft_control::PROTOCOL}),
+                "ping" => json!({"ok": true, "protocol": tft_desktop_control::PROTOCOL}),
                 "wait_loaded" => json!({"loaded": true}),
                 // A name that matches nothing: what the app answers.
                 "open" if request.params["name"] == json!("Nothing") => json!({"current": null}),

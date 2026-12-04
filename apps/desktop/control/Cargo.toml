@@ -1,13 +1,15 @@
 [package]
-name = "control"
+name = "desktop-control"
+description = "The TFT Desktop control socket's wire types, method table and blocking client"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 license.workspace = true
 publish = false
+
 [lib]
-name = "tft_control"
+name = "tft_desktop_control"
 
 [dependencies]
 serde.workspace = true

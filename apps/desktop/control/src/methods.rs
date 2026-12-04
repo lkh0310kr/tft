@@ -83,7 +83,7 @@ const NONE: &[ParamSpec] = &[];
 ///
 /// Every run that opens a vault binds a socket named after it, so that the
 /// next `tft` on the same vault can hand its note, file or URI over and
-/// raise the window (`tft_cli::instance`). That path is predictable,
+/// raise the window (`tft_desktop_cli::instance`). That path is predictable,
 /// which the `--control` one is not, so the app serves only these there:
 /// the calls a launcher needs, and none of the ones that press keys, move
 /// the pointer, read the window back or write a file. A method outside this

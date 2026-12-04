@@ -1,6 +1,6 @@
 [package]
 name = "graph-plugin"
-description = "The Graph feature plugin: force graph, radial tree and graph document"
+description = "The Graph feature plugin: force graph and graph document"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,7 +14,6 @@ name = "tft_graph_plugin"
 app = { workspace = true, features = ["gpui-ui"] }
 plugin-api.workspace = true
 graph.workspace = true
-radial-tree-explorer.workspace = true
 cache.workspace = true
 formats.workspace = true
 search.workspace = true

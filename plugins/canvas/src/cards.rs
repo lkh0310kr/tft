@@ -724,7 +724,7 @@ impl Cards {
 fn kind_icon(kind: FileKind) -> &'static str {
     match kind {
         FileKind::Canvas => "layout-dashboard",
-        FileKind::Graph => "git-fork",
+        FileKind::Graph | FileKind::RadialTree => "git-fork",
         FileKind::Pdf => "book-open",
         _ => "files",
     }
@@ -736,6 +736,7 @@ fn kind_label(kind: FileKind) -> &'static str {
         FileKind::Markdown => "Note",
         FileKind::Canvas => "Canvas",
         FileKind::Graph => "Graph",
+        FileKind::RadialTree => "Radial tree",
         FileKind::Image => "Image",
         FileKind::Audio => "Audio",
         FileKind::Video => "Video",

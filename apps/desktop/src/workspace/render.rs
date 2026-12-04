@@ -157,8 +157,13 @@ impl Workspace {
         let kind = current.map(FileKind::from_path);
         let media = kind.is_some_and(shown_as_embed);
         match mode {
-            PaneKind::GRAPH | PaneKind::SEARCH | PaneKind::TERMINAL | PaneKind::BROWSER => mode,
+            PaneKind::GRAPH
+            | PaneKind::RADIAL_TREE
+            | PaneKind::SEARCH
+            | PaneKind::TERMINAL
+            | PaneKind::BROWSER => mode,
             _ if kind == Some(FileKind::Graph) => PaneKind::GRAPH,
+            _ if kind == Some(FileKind::RadialTree) => PaneKind::RADIAL_TREE,
             _ if canvas => PaneKind::CANVAS,
             _ if pdf => PaneKind::PDF,
             // An image has no source to edit, so it reads the same in every mode.
@@ -451,6 +456,7 @@ impl Workspace {
         // where it is instead of mounting the same view twice.
         let elsewhere = match kind {
             PaneKind::GRAPH => "The graph is open in another pane",
+            PaneKind::RADIAL_TREE => "The radial tree is open in another pane",
             PaneKind::SEARCH => "Search is open in another pane",
             _ => "",
         };

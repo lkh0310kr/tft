@@ -2,6 +2,8 @@
 resolver = "2"
 members = [
     "apps/desktop",
+    "apps/desktop/cli",
+    "apps/desktop/control",
     "crates/app",
     "crates/plugin-api",
     "crates/domain",
@@ -11,8 +13,6 @@ members = [
     "crates/cache",
     "crates/formats",
     "crates/commands",
-    "crates/control",
-    "crates/cli",
     "crates/search",
     "crates/text",
     "crates/canvas",
@@ -36,6 +36,7 @@ members = [
     "plugins/graph",
     "plugins/search",
     "plugins/canvas",
+    "plugins/radial-tree",
 ]
 
 [workspace.package]
@@ -49,19 +50,20 @@ publish = false
 [workspace.dependencies]
 app = { path = "crates/app" }
 plugin-api = { path = "crates/plugin-api" }
+desktop-cli = { path = "apps/desktop/cli" }
+desktop-control = { path = "apps/desktop/control" }
 terminal-plugin = { path = "plugins/terminal" }
 browser-plugin = { path = "plugins/browser" }
 graph-plugin = { path = "plugins/graph" }
 search-plugin = { path = "plugins/search" }
 canvas-plugin = { path = "plugins/canvas" }
+radial-tree-plugin = { path = "plugins/radial-tree" }
 domain = { path = "crates/domain" }
 vault = { path = "crates/vault" }
 markdown = { path = "crates/markdown" }
 cache = { path = "crates/cache" }
 formats = { path = "crates/formats" }
 commands = { path = "crates/commands" }
-control = { path = "crates/control" }
-cli = { path = "crates/cli" }
 search = { path = "crates/search" }
 text = { path = "crates/text" }
 canvas = { path = "crates/canvas" }

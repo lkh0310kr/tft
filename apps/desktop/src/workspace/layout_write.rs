@@ -287,6 +287,7 @@ pub(crate) fn set_pinned(leaf: &mut Value, pinned: bool) {
 pub(crate) fn leaf_icon(path: &str) -> &'static str {
     match FileKind::from_path(path) {
         FileKind::Canvas => "lucide-layout-dashboard",
+        FileKind::RadialTree => "lucide-git-fork",
         FileKind::Pdf => "lucide-file-text",
         FileKind::Audio => "lucide-file-audio",
         _ => "lucide-file",
@@ -300,6 +301,7 @@ fn leaf_view_type(path: &str) -> &'static str {
         FileKind::Image => "image",
         FileKind::Pdf => "pdf",
         FileKind::Canvas => "canvas",
+        FileKind::RadialTree => "radial-tree",
         FileKind::Audio => "audio",
         FileKind::Video => "video",
         _ => "markdown",

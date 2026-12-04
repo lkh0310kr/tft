@@ -7,6 +7,8 @@ TFT는 Markdown 노트를 Vault에서 직접 다루는 Rust/GPUI 기반 지식 �
 
 ```
 apps/desktop        GPUI Desktop 앱
+apps/desktop/cli    Desktop 인자/URI 처리와 단일 창 전달 (gpui-free)
+apps/desktop/control Desktop control socket wire protocol/client (gpui-free)
 apps/web            GPUI WebAssembly 앱
 assets              아이콘과 폰트
 crates/app          공유 application state/use case 및 WASM 호환 서비스
@@ -17,9 +19,7 @@ crates/browser-cef  TFT CEF host 프로세스용 GPUI client
 crates/cache        CachedMetadata와 vault-wide link index/resolver
 crates/canvas       Canvas viewport/geometry/hit-test/edit model
 crates/cef-host     CEF host process
-crates/cli          인자/URI 처리, 단일 창 전달
 crates/commands     command ID, registry, 기본 hotkey
-crates/control      control socket wire protocol 및 blocking client
 crates/domain       정본 VaultData 그래프, domain 식별자와 불변 조건
 crates/drive-web    Google Drive browser adapter for web platform
 crates/export       PDF 내보내기 (krilla), 이미지 내보내기 (tiny-skia)
@@ -40,7 +40,7 @@ crates/vault        Scan vault, 파일 종류, .tft 읽기/쓰기
 ```
 
 `app`, `domain`, `markdown`, `formats`, `cache`, `text`, `search`, `suggest`, `canvas`, `graph`, `commands`, `highlight`, `paste`, `pdf`, `math`, `mermaid`, `export`, `drive-web`는 `wasm32-unknown-unknown`으로 빌드됩니다. 해당 경로는 `cargo wasm-check`로 검사합니다.
-`vault`, `audio`, `control`, `cli`, `terminal`, `browser`, `browser-cef`, `cef-host`, `bench`, `radial-tree-explorer`, `apps/desktop`은 native 환경을 대상으로 합니다. Web 앱은 동일한 순수 crate를 사용합니다.
+`vault`, `audio`, `terminal`, `browser`, `browser-cef`, `cef-host`, `bench`, `apps/desktop`, `desktop-cli`, `desktop-control`은 native 환경을 대상으로 합니다. Web 앱은 동일한 순수 crate를 사용합니다.
 
 브라우저 뷰포트 안에서 동일한 `crates/app`의 design token과 치수, file tree, tab group, 실시간 렌더링 Editing, Editor 동작을 사용합니다. 브라우저 UI만 피할 수 없는 차이입니다. 공유 UI 데이터는 `crates/app`에 두고, DOM widget은 같은 명세를 따르는 두 번째 구현체이지 별개의 제품이 아닙니다.
 
@@ -137,6 +137,14 @@ Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Se
 - local graph는 없습니다.
 - 존재하지 않는 노트로 가는 링크는 노드로 만들지 않습니다.
 - `graph:open`은 Vault의 첫 `.graph` 파일을 열고, 없으면 root에 `Graph.graph`를 만듭니다.
+- Graph는 force graph만 보여 줍니다. 폴더 중심 탐색은 독립된 Radial tree 뷰입니다.
+
+### Radial tree
+
+- `.radial-tree` 파일이 하나의 저장된 뷰입니다.
+- `radial-tree:open`은 Vault의 첫 `.radial-tree` 파일을 열고, 없으면 root에 `Radial tree.radial-tree`를 만듭니다.
+- 뷰는 Vault의 폴더와 Markdown 노트를 방사형 트리로 그립니다.
+- Graph와 문서·플러그인·단축키를 공유하지 않습니다.
 
 ### Canvas — 자유 배치
 
@@ -226,7 +234,7 @@ Markdown Specification:
 - Vault 하나당 창 하나를 쓰며, 두 번째 실행은 기존 프로세스에 요청을 전달합니다.
 - `--control <socket>`은 상태, 열기, mode, key, mouse, 파일, command, 종료를 다루는 newline-delimited JSON control socket을 노출합니다. 모든 플랫폼에서 Unix domain socket을 씁니다.
 - 녹화도 이 인터페이스로 수행합니다.
-- `crates/control`은 wire client, `apps/desktop/src/control.rs`는 server입니다.
+- `apps/desktop/control`이 wire protocol과 client, `apps/desktop/src/control_server.rs`가 server입니다.
 
 ## 8. 테스트와 호환성
 

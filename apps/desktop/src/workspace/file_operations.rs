@@ -109,6 +109,16 @@ pub(super) fn renamed_path(from: &str, value: &str, is_folder: bool) -> Result<S
     })
 }
 
+/// A new `.graph` file's contents. The folder scope lives in Display, so the
+/// section starts open and the choice is not hidden.
+pub(super) fn new_graph_document() -> String {
+    let mut config = tft_formats::config::GraphConfig::default();
+    config
+        .extra
+        .insert("collapse-display".into(), Value::Bool(false));
+    serde_json::to_string_pretty(&config.full_document()).unwrap_or_else(|_| "{}".to_string())
+}
+
 impl Workspace {
     /// [`renamed_path`] for a vault path, asked whether it is a folder.
     pub(super) fn renamed_path(&self, from: &str, value: &str) -> Result<String, String> {
@@ -181,14 +191,7 @@ impl Workspace {
             return;
         };
         let path = state.vault().available_path(folder, "Graph", "graph");
-        let mut document = tft_graph::GraphDocument::default();
-        // The folder is the root now, so Display opens to show the camera
-        // settings without the old Folder picker.
-        document
-            .config
-            .extra
-            .insert("collapse-display".into(), Value::Bool(false));
-        match state.create_note(&path, &document.to_json()) {
+        match state.create_note(&path, &new_graph_document()) {
             Ok(changes) => {
                 self.after_changes(changes, cx);
                 if self.active_group_state.current().is_some() {

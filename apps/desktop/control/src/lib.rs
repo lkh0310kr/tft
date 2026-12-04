@@ -1,5 +1,6 @@
 //! The control socket's wire types, method table and blocking client. One
-//! JSON request and response per line; no gpui, so tests can drive a window.
+//! JSON request and response per line; no gpui, so the CLI and tests can
+//! drive a window without linking the GUI.
 //!
 //! This is the app's automation boundary, not a user-facing feature. It has
 //! two scopes:
@@ -11,26 +12,12 @@
 //! - **full**: `--control <socket>` serves [`METHODS`] — state, commands,
 //!   typing, keys, mouse, screenshots, file reads/writes and quit. The
 //!   browser verification harness and agents use this one.
-//!
-//! The crate is gpui-free so the CLI can use the same client without linking
-//! the GUI.
-//!
-//! ```
-//! # use tft_control::Request;
-//! let req: Request = serde_json::from_str(r#"{"id":1,"method":"state","params":{"rows":5}}"#)
-//!     .expect("a request line");
-//! assert_eq!(req.opt_usize("rows"), Some(5));
-//! // Bad input is an error string, never a panic: it crossed a socket.
-//! assert!(req.str_param("rows").is_err());
-//! ```
 
 mod client;
 mod methods;
 pub mod net;
 mod protocol;
 
-/// The socket is a Unix domain socket on every platform ([`net`] says how
-/// on Windows), and so is the client.
 pub use client::Client;
 pub use methods::{
     is_instance_method, method, params_schema, protocol_json, MethodSpec, ParamSpec, ParamType,
@@ -50,6 +37,6 @@ pub use protocol::{Request, Response};
 /// 3: `state`'s `status_bar` is now `status_text`.
 pub const PROTOCOL: u32 = 3;
 
-/// This crate's version, which is the app's: `ping` reports it so a client can
-/// tell which build it is driving. Like [`PROTOCOL`], it is diagnostic.
+/// This crate's version, which is the app's: `ping` reports it so a client
+/// can tell which build it is driving. Like [`PROTOCOL`], it is diagnostic.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

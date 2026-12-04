@@ -3,7 +3,6 @@
 use super::render::GroupView;
 use super::tab_strip::TabTitle;
 use super::{leaf_title, Workspace};
-use crate::pane::PaneHeader;
 use crate::theme::Theme;
 use gpui::{div, prelude::*, px, Context};
 
@@ -20,7 +19,6 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> gpui::Div {
         let id = view.id;
-        let kind = self.group_main_view(view, cx);
         // The leaf's name, the same string its tab carries: "New tab" with nothing open.
         let title = view
             .tabs
@@ -63,31 +61,8 @@ impl Workspace {
                         .child(crate::ui::workspace_breadcrumb_separator(theme))
                 })
                 .child(self.render_title(view, title.clone(), title_color, theme, cx)),
-            crate::ui::workspace_view_header_tools(("document-header-tools", id)).child(match self
-                .panes
-                .spec(kind)
-                .map_or(PaneHeader::None, |spec| spec.header)
-            {
-                // The radial tree is a second engine for a graph document,
-                // not a graph a note can switch into.
-                PaneHeader::GraphEngine => div().flex().flex_row().gap(px(2.)).child(
-                    crate::ui::workspace_graph_engine_button(
-                        "radial-tree",
-                        "radial-tree",
-                        true,
-                        self.panes
-                            .header_selected(kind, PaneHeader::GraphEngine, cx),
-                        theme,
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.activate_group(id, cx);
-                        this.panes
-                            .header_action(kind, PaneHeader::GraphEngine, window, cx);
-                    })),
-                ),
-                // A terminal or browser is not a note: no graph and no mode switch.
-                PaneHeader::None => div().flex().flex_row().gap(px(2.)),
-            }),
+            crate::ui::workspace_view_header_tools(("document-header-tools", id))
+                .child(div().flex().flex_row().gap(px(2.))),
             theme,
         )
     }

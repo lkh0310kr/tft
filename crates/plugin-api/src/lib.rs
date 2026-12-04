@@ -5,14 +5,6 @@
 
 pub use tft_app::{PaneKind, PaneScope};
 
-/// The header controls a pane asks the shell to draw.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PaneHeader {
-    None,
-    /// The graph's radial-tree engine button.
-    GraphEngine,
-}
-
 /// How `workspace.json` stores a tab that has no file.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum PaneLeaf {
@@ -42,7 +34,6 @@ impl PaneLeaf {
 pub struct PaneSpec {
     pub scope: PaneScope,
     pub leaf: PaneLeaf,
-    pub header: PaneHeader,
     /// What to say where the registered view is not up yet.
     pub missing: Option<&'static str>,
 }
@@ -52,18 +43,12 @@ impl PaneSpec {
         Self {
             scope,
             leaf: PaneLeaf::Own,
-            header: PaneHeader::None,
             missing: None,
         }
     }
 
     pub const fn leaf(mut self, leaf: PaneLeaf) -> Self {
         self.leaf = leaf;
-        self
-    }
-
-    pub const fn header(mut self, header: PaneHeader) -> Self {
-        self.header = header;
         self
     }
 
@@ -293,19 +278,6 @@ pub trait PaneInstance: 'static {
         &mut self,
         _id: &str,
         _host: &mut PaneHost<'_>,
-        _window: &mut gpui::Window,
-        _cx: &mut App,
-    ) -> bool {
-        false
-    }
-    /// Whether this pane's header control for `action` is selected.
-    fn header_selected(&self, _action: PaneHeader, _cx: &App) -> bool {
-        false
-    }
-    /// Runs a header control. The pane owns what the control does.
-    fn header_action(
-        &mut self,
-        _action: PaneHeader,
         _window: &mut gpui::Window,
         _cx: &mut App,
     ) -> bool {

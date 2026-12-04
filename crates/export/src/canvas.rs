@@ -96,6 +96,20 @@ pub enum Area {
     },
 }
 
+impl Area {
+    /// "Viewport only" from a pane's pan x, pan y, zoom and element size.
+    pub fn viewport(view: (f64, f64, f64), size: (f64, f64)) -> Area {
+        Area::Viewport {
+            viewport: Viewport {
+                x: view.0,
+                y: view.1,
+                zoom: view.2,
+            },
+            size,
+        }
+    }
+}
+
 /// The modal's three rows.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ImageOptions {

@@ -33,6 +33,7 @@ impl PaneKind {
     pub const CANVAS: PaneKind = PaneKind("canvas");
     pub const PDF: PaneKind = PaneKind("pdf");
     pub const GRAPH: PaneKind = PaneKind("graph");
+    pub const RADIAL_TREE: PaneKind = PaneKind("radial-tree");
     pub const SEARCH: PaneKind = PaneKind("search");
     pub const TERMINAL: PaneKind = PaneKind("terminal");
     pub const BROWSER: PaneKind = PaneKind("browser");
@@ -54,6 +55,7 @@ impl PaneKind {
             "canvas" => Some(Self::CANVAS),
             "pdf" => Some(Self::PDF),
             "graph" => Some(Self::GRAPH),
+            "radial-tree" => Some(Self::RADIAL_TREE),
             "search" => Some(Self::SEARCH),
             "terminal" => Some(Self::TERMINAL),
             "browser" => Some(Self::BROWSER),
@@ -85,6 +87,12 @@ impl PaneKind {
                 link_opens_new_tab: false,
                 reuses_tab_for_document: true,
                 untitled: "Graph view",
+            },
+            Self::RADIAL_TREE => PaneTraits {
+                tool: true,
+                link_opens_new_tab: false,
+                reuses_tab_for_document: true,
+                untitled: "Radial tree",
             },
             Self::SEARCH => PaneTraits {
                 tool: true,
@@ -135,6 +143,7 @@ pub fn tab_display_name(file_name: &str) -> &str {
         Some((stem, ext))
             if (ext.eq_ignore_ascii_case("canvas")
                 || ext.eq_ignore_ascii_case("graph")
+                || ext.eq_ignore_ascii_case("radial-tree")
                 || ext.eq_ignore_ascii_case("pdf")
                 || matches!(
                     crate::formats::FileKind::from_extension(&ext.to_ascii_lowercase()),

@@ -25,26 +25,25 @@ screenshot = ["gpui/test-support", "gpui_platform/test-support"]
 
 [dependencies]
 app = { workspace = true, features = ["gpui-ui"] }
+desktop-cli.workspace = true
+desktop-control.workspace = true
 plugin-api.workspace = true
 terminal-plugin.workspace = true
 browser-plugin.workspace = true
 graph-plugin.workspace = true
 search-plugin.workspace = true
 canvas-plugin.workspace = true
+radial-tree-plugin.workspace = true
 domain.workspace = true
 vault.workspace = true
 markdown.workspace = true
 highlight.workspace = true
 cache.workspace = true
 commands.workspace = true
-cli = { workspace = true }
-control = { workspace = true }
 formats.workspace = true
 search.workspace = true
 suggest.workspace = true
 text.workspace = true
-canvas.workspace = true
-graph.workspace = true
 pdf.workspace = true
 math.workspace = true
 mermaid.workspace = true
@@ -54,7 +53,6 @@ lyon.workspace = true
 export.workspace = true
 audio.workspace = true
 paste.workspace = true
-radial-tree-explorer.workspace = true
 # A stacked tab's title is drawn on its side, which gpui's text cannot do:
 # its glyphs are outlined here and the bitmap turned.
 ab_glyph.workspace = true

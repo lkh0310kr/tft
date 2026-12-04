@@ -7,8 +7,8 @@ use std::collections::HashMap;
 
 pub use tft_app::{PaneKind, PaneScope};
 pub use tft_plugin_api::{
-    CanvasExport, OpenPathMode, PaneDocument, PaneEvent, PaneFactory, PaneFactoryContext,
-    PaneHeader, PaneHost, PaneInstance, PaneLeaf, PaneRequest, PaneSpec,
+    CanvasExport, OpenPathMode, PaneDocument, PaneEvent, PaneFactory, PaneFactoryContext, PaneHost,
+    PaneInstance, PaneLeaf, PaneRequest, PaneSpec,
 };
 
 #[derive(Clone, Copy)]
@@ -180,12 +180,6 @@ impl PaneRegistry {
         }
     }
 
-    /// Whether a singleton pane's header action is selected.
-    pub fn header_selected(&self, kind: PaneKind, action: PaneHeader, cx: &App) -> bool {
-        self.singleton(kind)
-            .is_some_and(|pane| pane.header_selected(action, cx))
-    }
-
     /// Offers `id` to every registered pane in key order. `Some` carries the
     /// shell actions the handler asked for; `None` means no pane owns it.
     pub fn command(
@@ -236,18 +230,6 @@ impl PaneRegistry {
             }
         }
         None
-    }
-
-    /// Runs a singleton pane's header action, if it has one.
-    pub fn header_action(
-        &mut self,
-        kind: PaneKind,
-        action: PaneHeader,
-        window: &mut gpui::Window,
-        cx: &mut App,
-    ) -> bool {
-        self.singleton_mut(kind)
-            .is_some_and(|pane| pane.header_action(action, window, cx))
     }
 
     /// The name of the pane holding focus, if one registered pane does.
@@ -464,19 +446,15 @@ impl PaneRegistry {
 
 #[cfg(test)]
 mod tests {
-    use super::{PaneHeader, PaneKind, PaneScope, PaneSpec};
+    use super::{PaneKind, PaneScope, PaneSpec};
 
     #[test]
-    fn pane_spec_defaults_to_own_leaf_without_header_controls() {
+    fn pane_spec_defaults_to_own_leaf_without_a_missing_notice() {
         let spec = PaneSpec::new(PaneScope::Singleton);
         assert_eq!(spec.scope, PaneScope::Singleton);
-        assert_eq!(spec.header, PaneHeader::None);
         assert!(spec.missing.is_none());
 
-        let graph = PaneSpec::new(PaneScope::Singleton)
-            .header(PaneHeader::GraphEngine)
-            .missing("waiting");
-        assert_eq!(graph.header, PaneHeader::GraphEngine);
+        let graph = PaneSpec::new(PaneScope::Singleton).missing("waiting");
         assert_eq!(graph.missing, Some("waiting"));
     }
 

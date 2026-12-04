@@ -302,6 +302,7 @@ impl Workspace {
             tft_graph_plugin::PLUGIN,
             tft_search_plugin::PLUGIN,
             tft_canvas_plugin::PLUGIN,
+            tft_radial_tree_plugin::PLUGIN,
             tft_terminal_plugin::PLUGIN,
             tft_browser_plugin::PLUGIN,
         ]);

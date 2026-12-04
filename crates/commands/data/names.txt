@@ -129,6 +129,7 @@ files:new-folder	Files: Create new folder
 global-search:open	Search: Search in all files
 switcher:open	Quick switcher: Open quick switcher
 graph:open	Graph view: Open graph view
+radial-tree:open	Radial tree: Open radial tree view
 canvas:new-file	Canvas: Create new canvas
 canvas:export-as-image	Canvas: Export as image
 terminal:open	Terminal: Open terminal

@@ -11,9 +11,7 @@
       "highlight",
       "mermaid",
       "commands",
-      "paste",
-      "control",
-      "cli"
+      "paste"
     ],
     "engines": [
       "search",
@@ -37,10 +35,13 @@
       "browser-plugin",
       "graph-plugin",
       "search-plugin",
-      "canvas-plugin"
+      "canvas-plugin",
+      "radial-tree-plugin"
     ],
     "host": [
-      "desktop"
+      "desktop",
+      "desktop-cli",
+      "desktop-control"
     ],
     "apps": [
       "web"

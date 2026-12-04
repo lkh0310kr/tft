@@ -22,7 +22,6 @@ use crate::settings::SettingChange;
 use crate::theme::Theme;
 use gpui::{App, Context, Focusable, Hsla, Window};
 use std::collections::HashMap;
-use tft_canvas::Viewport;
 use tft_export as ex;
 use tft_formats::canvas::Canvas;
 use tft_formats::{config::PdfExportSettings, FileKind};
@@ -30,7 +29,8 @@ use tft_formats::{config::PdfExportSettings, FileKind};
 /// The canvas on screen and the view area image export draws.
 struct CanvasToExport {
     canvas: Canvas,
-    view: (Viewport, (f64, f64)),
+    /// Pan x, pan y, zoom, then the element's size.
+    view: ((f64, f64, f64), (f64, f64)),
     path: String,
 }
 
@@ -196,10 +196,9 @@ impl Workspace {
         let path = self.active_group_state.current()?.to_string();
         let export = self.panes.canvas_export(PaneKind::CANVAS, tab_id, cx)?;
         let canvas = Canvas::from_json(&export.scene.to_string()).ok()?;
-        let (x, y, zoom) = export.viewport;
         Some(CanvasToExport {
             canvas,
-            view: (Viewport { x, y, zoom }, export.size),
+            view: (export.viewport, export.size),
             path,
         })
     }

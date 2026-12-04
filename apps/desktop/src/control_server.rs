@@ -1,6 +1,12 @@
-//! The control socket: one JSON request per line, driving the running window.
-//! The full protocol is bound by `--control`; the predictable handover socket
-//! answers only its small method set. Every request has a deadline.
+//! The control socket server: drives the running window over one JSON
+//! request per line. The full protocol is bound by `--control`; the
+//! predictable handover socket answers only its small method set. Every
+//! request has a deadline.
+
+use tft_desktop_control::net::{UnixListener, UnixStream};
+use tft_desktop_control::{
+    is_instance_method, protocol_json, Request, Response, PROTOCOL, VERSION,
+};
 
 use crate::popout::PopoutWindow;
 use crate::workspace::{context_names, PaneKind, Workspace};
@@ -16,8 +22,6 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
-use tft_control::net::{UnixListener, UnixStream};
-use tft_control::{Request, Response};
 
 /// How often a deferred reply looks at the app again. Short enough that a
 /// client's round trip is dominated by the thing it is waiting for.
@@ -114,8 +118,8 @@ pub fn start(path: PathBuf, scope: Scope, window: WindowHandle<Workspace>, cx: &
             };
             // The handover socket serves a launcher, not a driver, and says
             // so by name rather than answering `unknown method`.
-            let out_of_scope = scope == Scope::Instance
-                && !tft_control::is_instance_method(&pending.request.method);
+            let out_of_scope =
+                scope == Scope::Instance && !is_instance_method(&pending.request.method);
             let line = if out_of_scope {
                 let error = format!(
                     "the handover socket does not answer `{}`; run the app with --control for that",
@@ -342,10 +346,10 @@ fn handle(
     match request.method.as_str() {
         "ping" => Ok(Some(json!({
             "ok": true,
-            "protocol": tft_control::PROTOCOL,
-            "version": tft_control::VERSION,
+            "protocol": PROTOCOL,
+            "version": VERSION,
         }))),
-        "protocol" => Ok(Some(tft_control::protocol_json())),
+        "protocol" => Ok(Some(protocol_json())),
         "wait_loaded" => {
             let timeout = request
                 .opt_usize("timeout_ms")

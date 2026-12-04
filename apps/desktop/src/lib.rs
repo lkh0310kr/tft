@@ -13,7 +13,7 @@ pub(crate) mod plugin;
 pub use tft_app::pdf;
 mod chooser;
 mod clipboard_extra;
-mod control;
+mod control_server;
 mod copy_results;
 mod export_modals;
 mod file_menu;
@@ -34,8 +34,8 @@ use gpui::{
 };
 use std::fmt::Write as _;
 use std::sync::Arc;
-use tft_cli::{instance, Args, Forward, Target};
 use tft_commands::CommandRegistry;
+use tft_desktop_cli::{instance, Args, Forward, Target};
 use theme::Theme;
 use workspace::{Commands, PaneKind, Workspace};
 
@@ -150,7 +150,7 @@ enum Startup {
 /// not be used, 1 for a handover that was refused — so a script can tell a
 /// typo from a vault that answered.
 fn startup() -> Startup {
-    let mut args = match tft_cli::parse(std::env::args().skip(1)) {
+    let mut args = match tft_desktop_cli::parse(std::env::args().skip(1)) {
         Ok(args) => args,
         Err(error) => {
             eprintln!("tft: {error}");
@@ -159,18 +159,18 @@ fn startup() -> Startup {
         }
     };
     if args.help {
-        print!("{}", tft_cli::usage());
+        print!("{}", tft_desktop_cli::usage());
         return Startup::Done;
     }
     if args.version {
-        println!("{}", tft_cli::version());
+        println!("{}", tft_desktop_cli::version());
         return Startup::Done;
     }
     // A folder is the vault; a file is a note (or a canvas, a base, a PDF)
     // in the vault above it, which is what a file manager hands over and
     // what shell completion produces.
     if let Some(given) = args.vault.clone() {
-        match tft_cli::resolve(&given) {
+        match tft_desktop_cli::resolve(&given) {
             Ok(Target::Vault(root)) => args.vault = Some(root),
             Ok(Target::File { vault, path }) => {
                 args.vault = Some(vault);
@@ -234,7 +234,7 @@ fn frame_style() -> String {
     // Parsed again rather than threaded through: `hidden_frame` is asked
     // from inside a paint, where there is no `Args` to hand it, and the
     // answer is kept in a `OnceLock` either way.
-    if let Some(frame) = tft_cli::parse(std::env::args().skip(1))
+    if let Some(frame) = tft_desktop_cli::parse(std::env::args().skip(1))
         .ok()
         .and_then(|args| args.frame)
     {
@@ -430,14 +430,14 @@ pub fn run() {
         cx.on_action(move |_: &Quit, cx| {
             // Save the note and the layout before the window goes away.
             window.update(cx, |ws, _, cx| ws.on_quit(cx)).ok();
-            control::cleanup();
+            control_server::cleanup();
             cx.quit();
         });
         // Ctrl+Q is not the only way out: closing the window from the
         // titlebar quits too, and a socket file left behind makes the next
         // run look like one that is already listening.
         cx.on_app_quit(|_| {
-            control::cleanup();
+            control_server::cleanup();
             async {}
         })
         .detach();
@@ -445,10 +445,10 @@ pub fn run() {
         // Bound before the startup flags are applied, so `--control`
         // composes with `--note` and the rest of them.
         if let Some(path) = args.control.clone() {
-            control::start(path, control::Scope::Full, window, cx);
+            control_server::start(path, control_server::Scope::Full, window, cx);
         }
         if let Some(path) = handover.clone() {
-            control::start(path, control::Scope::Instance, window, cx);
+            control_server::start(path, control_server::Scope::Instance, window, cx);
         }
 
         let note = args.note.clone();

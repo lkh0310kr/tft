@@ -179,6 +179,19 @@ impl Workspace {
                 }
                 Err(err) => self.unreadable(path, previous, &err, state, cx),
             },
+            // A radial tree document is a saved view: opening it shows the
+            // folder tree the radial pane builds.
+            FileKind::RadialTree => match std::fs::read_to_string(state.vault().absolute(path)) {
+                Ok(text) => {
+                    self.active_reading().update(cx, |r, cx| r.clear_note(cx));
+                    self.release_buffer(cx);
+                    if let Some(document) = self.panes.document(PaneKind::RADIAL_TREE) {
+                        document.open_document(path.to_string(), &text, cx);
+                    }
+                    self.feedback.set_status(path.to_string());
+                }
+                Err(err) => self.unreadable(path, previous, &err, state, cx),
+            },
             // A PDF is drawn by its own view and never writes; a tab switch back to the
             // open file keeps its page and zoom, and the view remembers a file it showed
             // earlier this session.

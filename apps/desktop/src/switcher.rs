@@ -281,6 +281,7 @@ impl QuickSwitcher {
                 let recent = self.recent.iter().any(|path| path == &c.path);
                 let file_icon = match FileKind::from_path(&c.path) {
                     FileKind::Canvas => "layout-dashboard",
+                    FileKind::RadialTree => "git-fork",
                     FileKind::Pdf => "book-open",
                     _ => "files",
                 };

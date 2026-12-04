@@ -9,7 +9,6 @@ use gpui::{
     SharedString, Window,
 };
 use serde_json::{json, Value};
-use tft_canvas::Viewport;
 use tft_export::{Area, ImageOptions, Margin, PageSize, PdfSettings};
 use tft_formats::canvas::Canvas;
 
@@ -451,7 +450,8 @@ pub struct ImageExport {
     name: String,
     /// The canvas and the view, for the size estimate.
     canvas: Option<Canvas>,
-    view: (Viewport, (f64, f64)),
+    /// Pan x, pan y, zoom, then the element's size.
+    view: ((f64, f64, f64), (f64, f64)),
     pub options: ImageOptions,
     open: bool,
     menu_at: Point<Pixels>,
@@ -471,7 +471,7 @@ impl ImageExport {
             focus_handle: cx.focus_handle(),
             name: String::new(),
             canvas: None,
-            view: (Viewport::default(), (0.0, 0.0)),
+            view: ((0.0, 0.0, 0.0), (0.0, 0.0)),
             options: ImageOptions::default(),
             open: false,
             menu_at: Point::default(),
@@ -484,7 +484,7 @@ impl ImageExport {
         &mut self,
         name: String,
         canvas: Canvas,
-        view: (Viewport, (f64, f64)),
+        view: ((f64, f64, f64), (f64, f64)),
         cx: &mut Context<Self>,
     ) {
         self.name = name;
@@ -501,10 +501,7 @@ impl ImageExport {
 
     fn set_viewport_only(&mut self, on: bool) {
         self.options.area = if on {
-            Area::Viewport {
-                viewport: self.view.0,
-                size: self.view.1,
-            }
+            Area::viewport(self.view.0, self.view.1)
         } else {
             Area::Full
         };
