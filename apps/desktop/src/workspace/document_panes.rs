@@ -4,10 +4,42 @@
 
 use crate::canvas::CanvasView;
 use crate::editor::Editor;
-use crate::pane::{PaneHost, PaneInstance, PaneKind};
+use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneScope, PaneSpec};
 use gpui::{App, Entity, FocusHandle, Focusable};
 use serde_json::Value;
 use tft_app::pdf::view::PdfView;
+
+/// Registers the document views. Their entities are pooled by the host and
+/// supplied through the factory context; the adapters stay per-tab.
+pub(super) fn install(panes: &mut PaneRegistry) {
+    panes.register_factory(
+        PaneKind::EDITOR,
+        PaneSpec::new(PaneScope::PerTab),
+        |_, context| {
+            Some(Box::new(EditorPaneInstance {
+                editor: context.editor.clone()?,
+            }))
+        },
+    );
+    panes.register_factory(
+        PaneKind::CANVAS,
+        PaneSpec::new(PaneScope::PerTab),
+        |_, context| {
+            Some(Box::new(CanvasPaneInstance {
+                canvas: context.canvas.clone()?,
+            }))
+        },
+    );
+    panes.register_factory(
+        PaneKind::PDF,
+        PaneSpec::new(PaneScope::PerTab),
+        |_, context| {
+            Some(Box::new(PdfPaneInstance {
+                pdf: context.pdf.clone()?,
+            }))
+        },
+    );
+}
 
 pub(super) struct EditorPaneInstance {
     pub(super) editor: Entity<Editor>,

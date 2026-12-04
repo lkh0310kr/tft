@@ -483,11 +483,11 @@ impl Workspace {
 
     /// A tool pane whose registered view is not up yet, or no longer running.
     fn render_missing_pane(&self, kind: PaneKind, theme: &Theme) -> gpui::AnyElement {
-        let message = match kind {
-            PaneKind::BROWSER => "The browser is starting",
-            PaneKind::TERMINAL => "The terminal is not running",
-            _ => "",
-        };
+        let message = self
+            .panes
+            .spec(kind)
+            .and_then(|spec| spec.missing)
+            .unwrap_or("");
         Self::render_notice(message, theme)
     }
 

@@ -10,8 +10,16 @@ use tft_terminal::{
 };
 
 use super::Workspace;
-use crate::pane::{PaneHost, PaneInstance, PaneKind};
+use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneScope, PaneSpec};
 use crate::theme::Theme;
+
+/// Registers the terminal pane; its views are created when a tab starts a shell.
+pub(super) fn install(panes: &mut PaneRegistry) {
+    panes.register(
+        PaneKind::TERMINAL,
+        PaneSpec::new(PaneScope::PerTab).missing("The terminal is not running"),
+    );
+}
 
 /// Every terminal tab's shell, keyed by the id stored in the tab's
 /// `viewState`. Tabs own their sessions: a new terminal tab starts a new

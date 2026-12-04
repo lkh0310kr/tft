@@ -74,7 +74,7 @@ mod macos {
     use tft_browser::BrowserState;
     use tft_browser_cef::{BrowserEvent, BrowserView};
 
-    use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneScope};
+    use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneScope, PaneSpec};
 
     /// The stable registry entry for the one browser surface. The lifecycle
     /// stays in `BrowserPaneState`; this entity only paints and focuses the
@@ -261,8 +261,11 @@ mod macos {
             }
         }
 
-        pub(crate) fn register(&self, panes: &mut PaneRegistry, _cx: &App) {
-            panes.register(PaneKind::BROWSER, PaneScope::Singleton);
+        pub(crate) fn install(&self, panes: &mut PaneRegistry, _cx: &App) {
+            panes.register(
+                PaneKind::BROWSER,
+                PaneSpec::new(PaneScope::Singleton).missing("The browser is starting"),
+            );
             panes.insert(Box::new(BrowserPaneInstance::new(self.pane.clone())));
         }
 

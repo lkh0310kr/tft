@@ -2,10 +2,19 @@
 
 use super::VaultState;
 use crate::pane::PaneHost;
-use crate::pane::{PaneInstance, PaneKind};
+use crate::pane::{PaneInstance, PaneKind, PaneRegistry, PaneScope, PaneSpec};
 use crate::reading::{self, ReadingView};
 use gpui::{App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement, Render, Window};
 use std::sync::Arc;
+
+/// Registers the per-tab preview used for media and unsupported files.
+pub(super) fn install(panes: &mut PaneRegistry) {
+    panes.register_factory(
+        PaneKind::PREVIEW,
+        PaneSpec::new(PaneScope::PerTab),
+        |cx, _| Some(Box::new(PreviewPaneInstance::new(cx))),
+    );
+}
 
 pub(super) struct PreviewView {
     reading: Entity<ReadingView>,

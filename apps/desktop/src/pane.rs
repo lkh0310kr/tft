@@ -75,9 +75,47 @@ pub struct PaneFactoryContext {
 
 pub type PaneFactory = fn(&mut App, &PaneFactoryContext) -> Option<Box<dyn PaneInstance>>;
 
+/// The header controls a pane asks the shell to draw.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaneHeader {
+    None,
+    /// The graph's radial-tree engine button.
+    GraphEngine,
+}
+
+/// The host-only facts a pane declares when it registers. Shared tab facts
+/// live on [`PaneKind::traits`]; this holds what only the Desktop shell needs.
+#[derive(Clone, Copy)]
+pub struct PaneSpec {
+    pub scope: PaneScope,
+    pub header: PaneHeader,
+    /// What to say where the registered view is not up yet.
+    pub missing: Option<&'static str>,
+}
+
+impl PaneSpec {
+    pub const fn new(scope: PaneScope) -> Self {
+        Self {
+            scope,
+            header: PaneHeader::None,
+            missing: None,
+        }
+    }
+
+    pub const fn header(mut self, header: PaneHeader) -> Self {
+        self.header = header;
+        self
+    }
+
+    pub const fn missing(mut self, text: &'static str) -> Self {
+        self.missing = Some(text);
+        self
+    }
+}
+
 #[derive(Clone, Copy)]
 struct PaneRegistration {
-    scope: PaneScope,
+    spec: PaneSpec,
     factory: Option<PaneFactory>,
 }
 
@@ -139,21 +177,28 @@ pub struct PaneRegistry {
 }
 
 impl PaneRegistry {
-    pub fn register(&mut self, kind: PaneKind, scope: PaneScope) {
+    pub fn register(&mut self, kind: PaneKind, spec: PaneSpec) {
         self.registrations.entry(kind).or_insert(PaneRegistration {
-            scope,
+            spec,
             factory: None,
         });
     }
 
-    pub fn register_factory(&mut self, kind: PaneKind, scope: PaneScope, factory: PaneFactory) {
+    pub fn register_factory(&mut self, kind: PaneKind, spec: PaneSpec, factory: PaneFactory) {
         self.registrations.insert(
             kind,
             PaneRegistration {
-                scope,
+                spec,
                 factory: Some(factory),
             },
         );
+    }
+
+    /// The spec a kind registered, if it did.
+    pub fn spec(&self, kind: PaneKind) -> Option<PaneSpec> {
+        self.registrations
+            .get(&kind)
+            .map(|registration| registration.spec)
     }
 
     /// Creates a singleton from its registered factory when it is absent.
@@ -333,7 +378,7 @@ impl PaneRegistry {
     fn scope(&self, kind: PaneKind) -> Option<PaneScope> {
         self.registrations
             .get(&kind)
-            .map(|registration| registration.scope)
+            .map(|registration| registration.spec.scope)
     }
 
     fn singleton(&self, kind: PaneKind) -> Option<&dyn PaneInstance> {

@@ -2,7 +2,8 @@
 
 use super::render::GroupView;
 use super::tab_strip::TabTitle;
-use super::{leaf_title, PaneKind, Workspace};
+use super::{leaf_title, Workspace};
+use crate::pane::PaneHeader;
 use crate::theme::Theme;
 use gpui::{div, prelude::*, px, Context};
 
@@ -62,36 +63,33 @@ impl Workspace {
                         .child(crate::ui::workspace_breadcrumb_separator(theme))
                 })
                 .child(self.render_title(view, title.clone(), title_color, theme, cx)),
-            crate::ui::workspace_view_header_tools(("document-header-tools", id)).child(
-                if matches!(kind, PaneKind::TERMINAL | PaneKind::BROWSER) {
-                    // A terminal or browser is not a note: no graph and no mode switch.
-                    div()
-                } else if kind == PaneKind::GRAPH {
-                    // The radial tree is a second engine for a graph document,
-                    // not a graph a note can switch into.
-                    div().flex().flex_row().gap(px(2.)).child(
-                        crate::ui::workspace_graph_engine_button(
-                            "radial-tree",
-                            "radial-tree",
-                            true,
-                            self.radial_tree.active,
-                            theme,
-                        )
-                        .on_click(cx.listener(
-                            move |this, _, window, cx| {
-                                this.activate_group(id, cx);
-                                if this.radial_tree.active {
-                                    this.show_force_graph(window, cx)
-                                } else {
-                                    this.show_radial_tree(window, cx)
-                                }
-                            },
-                        )),
+            crate::ui::workspace_view_header_tools(("document-header-tools", id)).child(match self
+                .panes
+                .spec(kind)
+                .map_or(PaneHeader::None, |spec| spec.header)
+            {
+                // The radial tree is a second engine for a graph document,
+                // not a graph a note can switch into.
+                PaneHeader::GraphEngine => div().flex().flex_row().gap(px(2.)).child(
+                    crate::ui::workspace_graph_engine_button(
+                        "radial-tree",
+                        "radial-tree",
+                        true,
+                        self.radial_tree.active,
+                        theme,
                     )
-                } else {
-                    div().flex().flex_row().gap(px(2.))
-                },
-            ),
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.activate_group(id, cx);
+                        if this.radial_tree.active {
+                            this.show_force_graph(window, cx)
+                        } else {
+                            this.show_radial_tree(window, cx)
+                        }
+                    })),
+                ),
+                // A terminal or browser is not a note: no graph and no mode switch.
+                PaneHeader::None => div().flex().flex_row().gap(px(2.)),
+            }),
             theme,
         )
     }

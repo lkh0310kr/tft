@@ -7,11 +7,9 @@ use crate::copy_results::CopyResults;
 use crate::export_modals::{ImageExport, PdfExport};
 use crate::file_menu::{self, Pick};
 use crate::files::FilesView;
-use crate::graph::{GraphPane, GraphPaneInstance};
 use crate::inline_field;
 use crate::pdf::view::PdfView;
 use crate::reading::{LinkTarget, ReadingView};
-use crate::search::SearchPaneInstance;
 use crate::settings::SettingsView;
 use crate::switcher::QuickSwitcher;
 use crate::theme::{SIDEBAR_WIDTH, WINDOW_BUTTON_WIDTH};
@@ -87,11 +85,10 @@ mod inline_title;
 use inline_title::TitleEditingState;
 mod notices;
 mod overlays;
-use crate::pane::{PaneFactoryContext, PaneRegistry, PaneScope};
+use crate::pane::PaneRegistry;
 use overlays::{Modal, OverlayState};
 mod popouts;
 mod preview_view;
-use preview_view::PreviewPaneInstance;
 mod previews;
 mod radial_tree_explorer;
 use previews::PreviewState;
@@ -313,36 +310,12 @@ impl Workspace {
         });
         let browser = BrowserPaneState::new(cx);
         let mut panes = PaneRegistry::default();
-        panes.register_factory(PaneKind::GRAPH, PaneScope::Singleton, |cx, _| {
-            let view = cx.new(GraphPane::new);
-            Some(Box::new(GraphPaneInstance::new(view, cx)))
-        });
-        panes.register_factory(PaneKind::SEARCH, PaneScope::Singleton, |cx, _| {
-            let view = cx.new(crate::search::SearchPane::new);
-            Some(Box::new(SearchPaneInstance::new(view, cx)))
-        });
-        panes.register(PaneKind::TERMINAL, PaneScope::PerTab);
-        panes.register_factory(PaneKind::PREVIEW, PaneScope::PerTab, |cx, _| {
-            Some(Box::new(PreviewPaneInstance::new(cx)))
-        });
-        panes.register_factory(PaneKind::EDITOR, PaneScope::PerTab, |_, context| {
-            Some(Box::new(document_panes::EditorPaneInstance {
-                editor: context.editor.clone()?,
-            }))
-        });
-        panes.register_factory(PaneKind::CANVAS, PaneScope::PerTab, |_, context| {
-            Some(Box::new(document_panes::CanvasPaneInstance {
-                canvas: context.canvas.clone()?,
-            }))
-        });
-        panes.register_factory(PaneKind::PDF, PaneScope::PerTab, |_, context| {
-            Some(Box::new(document_panes::PdfPaneInstance {
-                pdf: context.pdf.clone()?,
-            }))
-        });
-        panes.ensure_singleton(PaneKind::GRAPH, &PaneFactoryContext::default(), cx);
-        panes.ensure_singleton(PaneKind::SEARCH, &PaneFactoryContext::default(), cx);
-        browser.register(&mut panes, cx);
+        crate::graph::install(&mut panes, cx);
+        crate::search::install(&mut panes, cx);
+        terminal::install(&mut panes);
+        preview_view::install(&mut panes);
+        document_panes::install(&mut panes);
+        browser.install(&mut panes, cx);
         let mut ws = Workspace {
             focus: WorkspaceFocusState::new(cx.focus_handle()),
             theme_appearance: ThemeAppearanceState::new(true),
