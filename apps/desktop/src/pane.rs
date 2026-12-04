@@ -3,16 +3,11 @@
 //! A pane names itself and its lifetime; the workspace renders and focuses it
 //! through the registry instead of holding a branch for each concrete view.
 
-use crate::canvas::CanvasView;
-use crate::editor::Editor;
 use crate::workspace::VaultState;
-use gpui::{
-    AnyElement, AnyView, App, Bounds, Entity, FocusHandle, IntoElement, Modifiers, Pixels, Point,
-};
+use gpui::{AnyElement, AnyView, App, Bounds, FocusHandle, IntoElement, Modifiers, Pixels, Point};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
-use tft_app::pdf::view::PdfView;
 
 /// A pointer over a pane's target, for the page preview.
 #[derive(Clone)]
@@ -65,15 +60,7 @@ pub trait PaneDocument {
     fn open_document(&mut self, path: String, text: &str, cx: &mut App);
 }
 
-/// The pooled document views a factory may need. Tool panes ignore them.
-#[derive(Default)]
-pub struct PaneFactoryContext {
-    pub editor: Option<Entity<Editor>>,
-    pub canvas: Option<Entity<CanvasView>>,
-    pub pdf: Option<Entity<PdfView>>,
-}
-
-pub type PaneFactory = fn(&mut App, &PaneFactoryContext) -> Option<Box<dyn PaneInstance>>;
+pub type PaneFactory = fn(&mut App) -> Option<Box<dyn PaneInstance>>;
 
 /// The header controls a pane asks the shell to draw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -202,7 +189,7 @@ impl PaneRegistry {
     }
 
     /// Creates a singleton from its registered factory when it is absent.
-    pub fn ensure_singleton(&mut self, kind: PaneKind, context: &PaneFactoryContext, cx: &mut App) {
+    pub fn ensure_singleton(&mut self, kind: PaneKind, cx: &mut App) {
         if self.singleton(kind).is_some() {
             return;
         }
@@ -210,20 +197,14 @@ impl PaneRegistry {
             .registrations
             .get(&kind)
             .and_then(|registration| registration.factory)
-            .and_then(|factory| factory(cx, context))
+            .and_then(|factory| factory(cx))
         {
             self.insert(instance);
         }
     }
 
     /// Creates a per-tab pane from its registered factory when it is absent.
-    pub fn ensure_tab(
-        &mut self,
-        kind: PaneKind,
-        id: u64,
-        context: &PaneFactoryContext,
-        cx: &mut App,
-    ) {
+    pub fn ensure_tab(&mut self, kind: PaneKind, id: u64, cx: &mut App) {
         if self.has_tab(kind, id) {
             return;
         }
@@ -231,7 +212,7 @@ impl PaneRegistry {
             .registrations
             .get(&kind)
             .and_then(|registration| registration.factory)
-            .and_then(|factory| factory(cx, context))
+            .and_then(|factory| factory(cx))
         {
             self.insert_tab(id, instance);
         }

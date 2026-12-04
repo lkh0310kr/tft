@@ -9,11 +9,9 @@ use std::sync::Arc;
 
 /// Registers the per-tab preview used for media and unsupported files.
 pub(super) fn install(panes: &mut PaneRegistry) {
-    panes.register_factory(
-        PaneKind::PREVIEW,
-        PaneSpec::new(PaneScope::PerTab),
-        |cx, _| Some(Box::new(PreviewPaneInstance::new(cx))),
-    );
+    panes.register_factory(PaneKind::PREVIEW, PaneSpec::new(PaneScope::PerTab), |cx| {
+        Some(Box::new(PreviewPaneInstance::new(cx)))
+    });
 }
 
 pub(super) struct PreviewView {

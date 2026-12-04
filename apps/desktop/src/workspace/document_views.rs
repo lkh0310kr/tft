@@ -202,12 +202,7 @@ impl Workspace {
                 else {
                     return;
                 };
-                self.panes.ensure_tab(
-                    PaneKind::PREVIEW,
-                    id,
-                    &crate::pane::PaneFactoryContext::default(),
-                    cx,
-                );
+                self.panes.ensure_tab(PaneKind::PREVIEW, id, cx);
                 let host = PaneHost {
                     vault: Some(state),
                     graph_document: None,

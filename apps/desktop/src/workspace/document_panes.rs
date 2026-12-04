@@ -9,36 +9,12 @@ use gpui::{App, Entity, FocusHandle, Focusable};
 use serde_json::Value;
 use tft_app::pdf::view::PdfView;
 
-/// Registers the document views. Their entities are pooled by the host and
-/// supplied through the factory context; the adapters stay per-tab.
+/// Registers the document views. The host owns their pooled entities and
+/// inserts an adapter per tab; the registry only records the scope here.
 pub(super) fn install(panes: &mut PaneRegistry) {
-    panes.register_factory(
-        PaneKind::EDITOR,
-        PaneSpec::new(PaneScope::PerTab),
-        |_, context| {
-            Some(Box::new(EditorPaneInstance {
-                editor: context.editor.clone()?,
-            }))
-        },
-    );
-    panes.register_factory(
-        PaneKind::CANVAS,
-        PaneSpec::new(PaneScope::PerTab),
-        |_, context| {
-            Some(Box::new(CanvasPaneInstance {
-                canvas: context.canvas.clone()?,
-            }))
-        },
-    );
-    panes.register_factory(
-        PaneKind::PDF,
-        PaneSpec::new(PaneScope::PerTab),
-        |_, context| {
-            Some(Box::new(PdfPaneInstance {
-                pdf: context.pdf.clone()?,
-            }))
-        },
-    );
+    for kind in [PaneKind::EDITOR, PaneKind::CANVAS, PaneKind::PDF] {
+        panes.register(kind, PaneSpec::new(PaneScope::PerTab));
+    }
 }
 
 pub(super) struct EditorPaneInstance {

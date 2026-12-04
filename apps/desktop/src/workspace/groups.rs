@@ -273,7 +273,7 @@ impl Workspace {
             .get(self.active_group_state.active_tab)
         {
             let id = tab.id;
-            self.ensure_document_panes(id, cx);
+            self.ensure_document_panes(id);
         }
         self.restore_editor_state(cx);
         self.request_focus_main(cx);
@@ -380,16 +380,30 @@ impl Workspace {
         }
     }
 
-    fn ensure_document_panes(&mut self, id: u64, cx: &mut Context<Self>) {
-        let context = crate::pane::PaneFactoryContext {
-            editor: Some(self.active_editor().clone()),
-            canvas: Some(self.active_canvas().clone()),
-            pdf: Some(self.active_pdf().clone()),
-        };
+    /// Gives the active tab adapters over this group's document entities.
+    fn ensure_document_panes(&mut self, id: u64) {
+        use super::document_panes::{CanvasPaneInstance, EditorPaneInstance, PdfPaneInstance};
         for kind in [PaneKind::EDITOR, PaneKind::CANVAS, PaneKind::PDF] {
             self.panes.remove_tab(kind, id);
-            self.panes.ensure_tab(kind, id, &context, cx);
         }
+        self.panes.insert_tab(
+            id,
+            Box::new(EditorPaneInstance {
+                editor: self.active_editor().clone(),
+            }),
+        );
+        self.panes.insert_tab(
+            id,
+            Box::new(CanvasPaneInstance {
+                canvas: self.active_canvas().clone(),
+            }),
+        );
+        self.panes.insert_tab(
+            id,
+            Box::new(PdfPaneInstance {
+                pdf: self.active_pdf().clone(),
+            }),
+        );
     }
 
     pub(super) fn stash_active_tab(&mut self, cx: &mut Context<Self>) {

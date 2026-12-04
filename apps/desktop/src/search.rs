@@ -14,10 +14,7 @@
 
 use crate::assets::icon;
 use crate::files::SortOrder;
-use crate::pane::{
-    PaneEvent, PaneFactoryContext, PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneScope,
-    PaneSpec,
-};
+use crate::pane::{PaneEvent, PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneScope, PaneSpec};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
 use crate::ui::{focus_ring, menu, menu_item, toggle, tooltip};
@@ -179,12 +176,12 @@ pub(crate) fn install(panes: &mut PaneRegistry, cx: &mut App) {
     panes.register_factory(
         PaneKind::SEARCH,
         PaneSpec::new(PaneScope::Singleton),
-        |cx, _| {
+        |cx| {
             let view = cx.new(SearchPane::new);
             Some(Box::new(SearchPaneInstance::new(view, cx)))
         },
     );
-    panes.ensure_singleton(PaneKind::SEARCH, &PaneFactoryContext::default(), cx);
+    panes.ensure_singleton(PaneKind::SEARCH, cx);
 }
 
 impl PaneInstance for SearchPaneInstance {
