@@ -18,6 +18,7 @@
       "canvas",
       "pdf",
       "audio",
+      "media-view",
       "browser",
       "suggest"
     ],
@@ -35,7 +36,8 @@
       "search-plugin",
       "canvas-plugin",
       "radial-tree-plugin",
-      "pdf-plugin"
+      "pdf-plugin",
+      "media-plugin"
     ],
     "host": [
       "desktop",

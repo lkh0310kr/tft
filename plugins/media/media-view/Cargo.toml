@@ -1,0 +1,19 @@
+[package]
+name = "media-view"
+description = "Audio player and video card used by note embeds and media tabs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "tft_media_view"
+
+[dependencies]
+audio.workspace = true
+gpui.workspace = true
+
+[lints]
+workspace = true

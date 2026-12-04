@@ -36,6 +36,8 @@ members = [
     "plugins/canvas",
     "plugins/radial-tree",
     "plugins/pdf",
+    "plugins/media",
+    "plugins/media/media-view",
     "plugins/pdf/pdf-view",
 ]
 
@@ -59,6 +61,8 @@ search-plugin = { path = "plugins/search" }
 canvas-plugin = { path = "plugins/canvas" }
 radial-tree-plugin = { path = "plugins/radial-tree" }
 pdf-plugin = { path = "plugins/pdf" }
+media-plugin = { path = "plugins/media" }
+media-view = { path = "plugins/media/media-view" }
 pdf-view = { path = "plugins/pdf/pdf-view" }
 domain = { path = "crates/domain" }
 vault = { path = "crates/vault" }

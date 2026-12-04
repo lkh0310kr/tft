@@ -150,7 +150,6 @@ name = "app"
 version = "0.7.0"
 dependencies = [
  "anyhow",
- "audio",
  "cache",
  "commands",
  "domain",
@@ -162,6 +161,7 @@ dependencies = [
  "lyon",
  "markdown",
  "math",
+ "media-view",
  "mermaid",
  "paste 0.7.0",
  "rayon",
@@ -3745,6 +3745,14 @@ dependencies = [
  "foreign-types",
  "metal",
  "objc",
+]
+
+[[package]]
+name = "media-view"
+version = "0.7.0"
+dependencies = [
+ "audio",
+ "gpui",
 ]
 
 [[package]]

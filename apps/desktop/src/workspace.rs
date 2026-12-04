@@ -84,7 +84,6 @@ use crate::plugin::Plugins;
 use overlays::{Modal, OverlayState};
 mod plugins;
 mod popouts;
-mod preview_view;
 mod previews;
 use previews::PreviewState;
 mod quick_switcher;
@@ -273,12 +272,12 @@ impl Workspace {
             tft_canvas_plugin::PLUGIN,
             tft_radial_tree_plugin::PLUGIN,
             tft_pdf_plugin::PLUGIN,
+            tft_media_plugin::PLUGIN,
             tft_terminal_plugin::PLUGIN,
             tft_browser_plugin::PLUGIN,
         ]);
         let mut panes = PaneRegistry::default();
         plugins.install_all(&mut panes, cx);
-        preview_view::install(&mut panes);
         document_panes::install(&mut panes);
         let mut ws = Workspace {
             focus: WorkspaceFocusState::new(cx.focus_handle()),

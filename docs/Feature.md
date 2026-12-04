@@ -151,11 +151,12 @@ Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Se
 - 페이지 렌더링, toolbar, thumbnail, 검색, text 선택, spread.
 - `.pdf` 파일은 PDF plugin의 탭에서 열립니다.
 
-### Media — 오디오/비디오
+### Media — 이미지/오디오/비디오
 
-**목표**: Vault에 첨부한 미디어를 앱 안에서 재생합니다.
+**목표**: Vault에 첨부한 미디어를 앱 안에서 미리 봅니다.
 
-- 오디오 재생과 비디오 header를 제공합니다.
+- 이미지, 오디오, 비디오 탭은 `media` plugin의 preview pane으로 열립니다.
+- 오디오 재생과 비디오 header, 노트 안 미디어 embed를 제공합니다.
 
 ### Math / Mermaid
 

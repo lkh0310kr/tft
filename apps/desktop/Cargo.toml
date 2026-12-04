@@ -35,6 +35,7 @@ search-plugin.workspace = true
 canvas-plugin.workspace = true
 radial-tree-plugin.workspace = true
 pdf-plugin.workspace = true
+media-plugin.workspace = true
 domain.workspace = true
 vault.workspace = true
 markdown.workspace = true
@@ -48,7 +49,6 @@ text.workspace = true
 math.workspace = true
 mermaid.workspace = true
 lyon.workspace = true
-audio.workspace = true
 paste.workspace = true
 # A stacked tab's title is drawn on its side, which gpui's text cannot do:
 # its glyphs are outlined here and the bitmap turned.

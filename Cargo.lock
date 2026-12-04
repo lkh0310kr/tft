@@ -223,7 +223,6 @@ name = "app"
 version = "0.7.0"
 dependencies = [
  "anyhow",
- "audio",
  "cache",
  "commands",
  "domain",
@@ -235,6 +234,7 @@ dependencies = [
  "lyon",
  "markdown",
  "math",
+ "media-view",
  "mermaid",
  "paste 0.7.0",
  "rayon",
@@ -1912,7 +1912,6 @@ dependencies = [
  "anyhow",
  "app",
  "async-channel 2.5.0",
- "audio",
  "browser-plugin",
  "cache",
  "canvas-plugin",
@@ -1935,6 +1934,7 @@ dependencies = [
  "lyon",
  "markdown",
  "math",
+ "media-plugin",
  "mermaid",
  "notify",
  "objc2",
@@ -4353,6 +4353,24 @@ dependencies = [
  "foreign-types",
  "metal",
  "objc",
+]
+
+[[package]]
+name = "media-plugin"
+version = "0.7.0"
+dependencies = [
+ "app",
+ "formats",
+ "gpui",
+ "plugin-api",
+]
+
+[[package]]
+name = "media-view"
+version = "0.7.0"
+dependencies = [
+ "audio",
+ "gpui",
 ]
 
 [[package]]
