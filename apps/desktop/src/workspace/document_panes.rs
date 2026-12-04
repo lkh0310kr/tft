@@ -2,12 +2,12 @@
 //! heavy view entities per group; these adapters give each tab the same
 //! PaneInstance contract as a tool pane.
 
-use crate::canvas::CanvasView;
 use crate::editor::Editor;
 use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneRegistry, PaneScope, PaneSpec};
 use gpui::{App, Entity, FocusHandle, Focusable};
 use serde_json::Value;
 use tft_app::pdf::view::PdfView;
+use tft_canvas_plugin::CanvasView;
 
 /// Registers the document views. The host owns their pooled entities and
 /// inserts an adapter per tab; the registry only records the scope here.

@@ -1,10 +1,10 @@
 //! Desktop Workspace actions initiated from a canvas.
 
 use super::{Modal, Workspace};
-use crate::canvas::FilePick;
 use crate::chooser::Row as ChooserRow;
 use gpui::{Context, Window};
 use tft_cache::basename;
+use tft_canvas_plugin::FilePick;
 use tft_formats::FileKind;
 
 /// What the chooser is open for: a vault file for a canvas card.

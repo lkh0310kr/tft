@@ -13,3 +13,22 @@ pub use tft_app::canvas::minimap;
 pub mod view;
 
 pub use view::{CanvasEvent, CanvasView, FilePick};
+
+use tft_plugin_api::{
+    PaneContribution, PaneFactory, PaneKind, PaneLeaf, PaneScope, PaneSpec, Plugin, PluginManifest,
+};
+
+pub const PLUGIN: Plugin<PaneFactory> = Plugin {
+    id: "canvas",
+    manifest: PluginManifest {
+        panes: &[PaneContribution {
+            kind: PaneKind::CANVAS,
+            spec: PaneSpec::new(PaneScope::PerTab)
+                .leaf(PaneLeaf::Own)
+                .missing("The canvas is loading"),
+            factory: None,
+        }],
+        commands: &[],
+        bind_keys: Some(view::bind_keys),
+    },
+};

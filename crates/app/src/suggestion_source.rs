@@ -1,6 +1,6 @@
-use crate::workspace::VaultState;
+use crate::editor::{SuggestionInsertion, SuggestionSource};
+use crate::vault_state::VaultState;
 use std::sync::Arc;
-use tft_app::editor::{SuggestionInsertion, SuggestionSource};
 use tft_suggest::blocks;
 use tft_suggest::{self as suggest, Accept, BlockId, Item, Suggestion, Triggered, Vault};
 
@@ -22,7 +22,7 @@ impl DesktopSuggestionSource {
             files: vault.files(),
             cache: &cache,
             source,
-            show_unsupported: tft_app::fixed::SHOW_UNSUPPORTED_FILES,
+            show_unsupported: crate::fixed::SHOW_UNSUPPORTED_FILES,
             text: &texts,
             excluded: &self.state.excluded(),
         })

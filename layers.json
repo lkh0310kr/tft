@@ -36,7 +36,8 @@
       "terminal-plugin",
       "browser-plugin",
       "graph-plugin",
-      "search-plugin"
+      "search-plugin",
+      "canvas-plugin"
     ],
     "host": [
       "desktop"

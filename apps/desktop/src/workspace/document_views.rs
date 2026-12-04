@@ -1,13 +1,13 @@
 //! Loading files into Desktop views and restoring document/heading/footnote positions.
 
 use super::{debug_status, PaneKind, VaultState, Workspace};
-use crate::canvas::CanvasView;
 use crate::pane::PaneHost;
 use crate::reading::{self, LinkTarget};
 use gpui::{ClipboardItem, Context};
 use std::sync::Arc;
 use std::time::Instant;
 use tft_app::HistoryEntry;
+use tft_canvas_plugin::CanvasView;
 use tft_formats::FileKind;
 use tft_markdown::Subpath;
 

@@ -409,7 +409,7 @@ impl Workspace {
         editor.update(cx, |e, cx| {
             e.set_vault(Some(embed_source), build_options, cx);
             e.set_suggestion_source(Some(Arc::new(
-                crate::suggestion_source::DesktopSuggestionSource::new(state.clone()),
+                tft_app::suggestion_source::DesktopSuggestionSource::new(state.clone()),
             )));
         });
     }

@@ -1,8 +1,8 @@
 //! UI requests received without a `Window` and consumed by the next Workspace render.
 
-use crate::canvas::FilePick;
 use crate::editor::{Editor, IncomingAttachments};
 use gpui::Entity;
+use tft_canvas_plugin::FilePick;
 
 #[derive(Default)]
 pub(super) struct RenderRequests {

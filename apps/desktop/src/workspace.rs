@@ -1,7 +1,6 @@
 //! The workspace shell: docks, tab groups, the reading/editor area, overlays and popouts.
 //! Commands run by id; hotkeys come from `hotkeys.json`; the vault is indexed in the background.
 
-use crate::canvas::CanvasView;
 use crate::chooser::Chooser;
 use crate::copy_results::CopyResults;
 use crate::export_modals::{ImageExport, PdfExport};
@@ -25,6 +24,7 @@ use std::path::PathBuf;
 use tft_app::command_palette::CommandPalette;
 use tft_app::prompt::Prompt;
 use tft_cache::basename;
+use tft_canvas_plugin::CanvasView;
 
 // Files from outside the vault: insert attachment, download attachments, open file.
 mod attachments;
@@ -305,6 +305,7 @@ impl Workspace {
         let mut plugins = Plugins::new(vec![
             tft_graph_plugin::PLUGIN,
             tft_search_plugin::PLUGIN,
+            tft_canvas_plugin::PLUGIN,
             tft_terminal_plugin::PLUGIN,
             tft_browser_plugin::PLUGIN,
         ]);

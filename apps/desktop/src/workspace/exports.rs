@@ -297,7 +297,7 @@ pub(crate) fn card_contents(
     theme: &Theme,
     palette: &ex::Palette,
 ) -> HashMap<String, ex::CardContent> {
-    use crate::canvas::cards::{locate, subpath_linktext};
+    use tft_canvas_plugin::cards::{locate, subpath_linktext};
     use tft_formats::canvas::NodeType;
     let opts = state.build_options();
     let mut out = HashMap::new();

@@ -35,6 +35,7 @@ members = [
     "plugins/browser",
     "plugins/graph",
     "plugins/search",
+    "plugins/canvas",
 ]
 
 [workspace.package]
@@ -52,6 +53,7 @@ terminal-plugin = { path = "plugins/terminal" }
 browser-plugin = { path = "plugins/browser" }
 graph-plugin = { path = "plugins/graph" }
 search-plugin = { path = "plugins/search" }
+canvas-plugin = { path = "plugins/canvas" }
 domain = { path = "crates/domain" }
 vault = { path = "crates/vault" }
 markdown = { path = "crates/markdown" }

@@ -5,7 +5,6 @@ use super::window_frame::WindowFrame;
 use super::{
     client_frame, debug_status, window_controls, window_handle, Modal, PaneKind, Workspace,
 };
-use crate::canvas::CanvasView;
 use crate::editor::Editor;
 use crate::pdf::view::PdfView;
 use crate::theme::Theme;
@@ -14,6 +13,7 @@ use gpui::{
     SharedString, Window,
 };
 use tft_app::{Layout, SplitDirection, Tab};
+use tft_canvas_plugin::CanvasView;
 use tft_formats::FileKind;
 
 /// An Outline row as drawn, with the offset the pane scrolls the note to.

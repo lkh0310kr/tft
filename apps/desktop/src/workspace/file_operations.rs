@@ -2,7 +2,6 @@
 
 use super::RenameOutcome;
 use super::{basename, plural, PaneKind, VaultState, Workspace};
-use crate::canvas::CanvasView;
 use crate::files;
 use crate::settings::SettingChange;
 use gpui::{Context, Entity, Window};
@@ -12,6 +11,7 @@ use std::sync::Arc;
 use tft_app::prompt::Prompt;
 use tft_app::prompt::{PromptAction, PromptButton, PromptSpec};
 use tft_app::{DocumentState, FileOperationRequest};
+use tft_canvas_plugin::CanvasView;
 use tft_formats::{validate_renamed_file, FileKind};
 use tft_vault::{TrashOption, VaultError, WriteStatus};
 

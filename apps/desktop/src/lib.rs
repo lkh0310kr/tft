@@ -8,7 +8,6 @@ pub use tft_app::{
     editor, fixed, fold, gutter, inline_field, math, media, mermaid, preview, properties, reading,
     rtl, suggest, title_field,
 };
-mod canvas;
 pub(crate) mod pane;
 pub(crate) mod plugin;
 pub use tft_app::pdf;
@@ -23,7 +22,6 @@ mod hover_preview;
 mod popout;
 mod remote;
 mod settings;
-mod suggestion_source;
 mod switcher;
 mod uri;
 mod watch;
@@ -274,7 +272,9 @@ pub fn bind_all_keys(cx: &mut App, registry: &CommandRegistry) {
     if let Some(bind_keys) = tft_graph_plugin::PLUGIN.manifest.bind_keys {
         bind_keys(cx);
     }
-    canvas::view::bind_keys(cx);
+    if let Some(bind_keys) = tft_canvas_plugin::PLUGIN.manifest.bind_keys {
+        bind_keys(cx);
+    }
     pdf::view::bind_keys(cx);
     files::bind_keys(cx);
     file_menu::bind_keys(cx);

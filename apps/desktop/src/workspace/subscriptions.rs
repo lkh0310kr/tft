@@ -1,7 +1,6 @@
 //! GPUI event subscriptions connecting live view entities to Workspace actions.
 
 use super::{ChooserPurpose, Modal, Workspace};
-use crate::canvas::{CanvasEvent, CanvasView};
 use crate::chooser::{Chooser, ChooserEvent};
 use crate::copy_results::{CopyResults, CopyResultsEvent};
 use crate::editor::{Editor, EditorEvent};
@@ -17,6 +16,7 @@ use gpui::{Anchor, ClipboardItem, Context, Entity, Subscription, Window};
 use tft_app::command_palette::{CommandPalette, PaletteEvent};
 use tft_app::prompt::{Prompt, PromptEvent};
 use tft_app::FileOperationRequest;
+use tft_canvas_plugin::{CanvasEvent, CanvasView};
 
 /// Connects every Workspace-owned view and panel entity to the Workspace event handlers.
 #[allow(

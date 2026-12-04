@@ -2,13 +2,6 @@
 //! Text is rendered by the same parser and block renderer as the reading view,
 //! with every size scaled by the canvas zoom.
 
-use crate::assets::icon;
-use crate::files::display_name;
-use crate::reading::model::{build_section, build_with, EmbedKind, Model, RBlock, Segment};
-use crate::reading::view::{LinkHandler, ReadingHost, Renderer, ToggleHandler};
-use crate::reading::{EmbedSource, LinkTarget, TaskMarker};
-use crate::theme::Theme;
-use crate::workspace::VaultState;
 use gpui::{
     div, img, prelude::*, px, AnyElement, App, Bounds, Div, DivFrameState, Element, ElementId,
     FontWeight, GlobalElementId, Hitbox, InspectorElementId, LayoutId, ObjectFit, Pixels,
@@ -19,6 +12,13 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+use tft_app::assets::icon;
+use tft_app::file_tree::display_name;
+use tft_app::reading::model::{build_section, build_with, EmbedKind, Model, RBlock, Segment};
+use tft_app::reading::view::{LinkHandler, ReadingHost, Renderer, ToggleHandler};
+use tft_app::reading::{EmbedSource, LinkTarget, TaskMarker};
+use tft_app::theme::Theme;
+use tft_app::vault_state::VaultState;
 use tft_canvas::ZOOM_THRESHOLD;
 use tft_formats::canvas::{BackgroundStyle, Node, NodeType};
 use tft_formats::properties::PropertiesInDocument;
@@ -315,7 +315,7 @@ impl Cards {
                     // "Open" in the card's toolbar opens the file, through
                     // the same link handler a card's links use.
                     let path = node.file.clone().unwrap_or_default();
-                    let open: crate::pdf::embed::OpenPath = {
+                    let open: tft_app::pdf::embed::OpenPath = {
                         let handler = self.on_link.clone();
                         let source = path.clone();
                         Rc::new(move |target: &str, window: &mut Window, cx: &mut App| {
@@ -324,11 +324,11 @@ impl Cards {
                             }
                         })
                     };
-                    crate::pdf::embed::render_card(
+                    tft_app::pdf::embed::render_card(
                         absolute, &path, *page, &node.id, scale, theme, open,
                     )
                 }
-                Content::Minimap(Some(m)) => crate::canvas::minimap::card(m.clone(), theme, scale),
+                Content::Minimap(Some(m)) => crate::minimap::card(m.clone(), theme, scale),
                 Content::Minimap(None) => div().into_any_element(),
                 Content::Placeholder { name, kind } => Cards::placeholder(
                     kind_icon(*kind),
@@ -718,7 +718,7 @@ impl Cards {
 
 /// Finds `path` in the vault, case-insensitively, giving back the path as
 /// the vault spells it and the file's kind.
-pub(crate) fn locate(state: &VaultState, path: &str) -> Option<(String, FileKind)> {
+pub fn locate(state: &VaultState, path: &str) -> Option<(String, FileKind)> {
     let vault = state.vault();
     if let Some(file) = vault
         .files()
@@ -739,7 +739,7 @@ pub(crate) fn locate(state: &VaultState, path: &str) -> Option<(String, FileKind
 /// A node's `subpath` as the subpath part of a link body, so the link
 /// parser reads it. Obsidian writes it with its `#`; one written without is
 /// taken as a heading all the same.
-pub(crate) fn subpath_linktext(subpath: &str) -> String {
+pub fn subpath_linktext(subpath: &str) -> String {
     if subpath.starts_with('#') {
         subpath.to_string()
     } else {
@@ -990,7 +990,7 @@ impl Element for Scaled {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::reading::BuildOptions;
+    use tft_app::reading::BuildOptions;
 
     /// A vault of in-memory notes for building sections without a disk.
     struct Stub(Vec<(&'static str, &'static str)>);

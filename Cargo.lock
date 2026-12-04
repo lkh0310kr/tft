@@ -1030,6 +1030,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "canvas-plugin"
+version = "0.7.0"
+dependencies = [
+ "app",
+ "canvas",
+ "formats",
+ "gpui",
+ "markdown",
+ "pdf",
+ "plugin-api",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "cargo-platform"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1926,6 +1941,7 @@ dependencies = [
  "browser-plugin",
  "cache",
  "canvas",
+ "canvas-plugin",
  "chrono",
  "cli",
  "commands",

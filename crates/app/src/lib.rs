@@ -49,6 +49,8 @@ pub mod search_copy;
 #[cfg(feature = "gpui-ui")]
 pub mod suggest;
 #[cfg(feature = "gpui-ui")]
+pub mod suggestion_source;
+#[cfg(feature = "gpui-ui")]
 pub mod text_input;
 #[cfg(feature = "gpui-ui")]
 pub mod theme;

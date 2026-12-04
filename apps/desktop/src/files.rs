@@ -17,9 +17,7 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
-pub use tft_app::file_tree::{
-    display_name, drop_folder, drop_moves, kind_name, move_into_label, FileTree,
-};
+pub use tft_app::file_tree::{drop_folder, drop_moves, kind_name, move_into_label, FileTree};
 
 actions!(
     files,

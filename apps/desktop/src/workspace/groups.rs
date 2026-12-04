@@ -3,7 +3,6 @@
 use super::layout_write::desktop_split_node;
 use super::subscriptions::view_subscriptions;
 use super::{leaf_id, set_dimension, Layout, PaneKind, SplitDirection, VaultState, Workspace};
-use crate::canvas::CanvasView;
 use crate::editor::Editor;
 use crate::pdf::view::PdfView;
 use crate::reading::ReadingView;
@@ -11,6 +10,7 @@ use gpui::{AppContext, Context, Entity, SharedString, Window};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use tft_app::{place_new_tab, ClosedTabHistory as SharedClosedTabHistory, HistoryEntry, Tab};
+use tft_canvas_plugin::CanvasView;
 use tft_markdown::Subpath;
 
 /// Session-local undo history for closed tabs, oldest first.
