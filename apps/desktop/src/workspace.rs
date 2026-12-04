@@ -343,7 +343,6 @@ impl Workspace {
         panes.register(PaneKind::SEARCH, PaneScope::Singleton);
         panes.register(PaneKind::TERMINAL, PaneScope::PerTab);
         panes.register(PaneKind::PREVIEW, PaneScope::PerTab);
-        panes.register(PaneKind::PREVIEW, PaneScope::PerTab);
         panes.insert(Box::new(GraphPaneInstance::new(graph.clone(), cx)));
         panes.insert(Box::new(SearchPaneInstance::new(search.clone(), cx)));
         browser.register(&mut panes, cx);
