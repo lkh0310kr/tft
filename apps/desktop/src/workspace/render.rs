@@ -461,17 +461,6 @@ impl Workspace {
                 Some(path) => Self::render_unsupported_file(path, theme),
                 None => self.render_empty_tab(theme, cx),
             },
-            // The radial tree is a second engine for one graph, owned by the shell.
-            PaneKind::GRAPH if self.radial_tree.active => self
-                .radial_tree
-                .view
-                .as_ref()
-                .map(|tree| tree.clone().into_any_element())
-                .unwrap_or_else(|| {
-                    self.panes
-                        .render(PaneKind::GRAPH)
-                        .unwrap_or_else(|| div().into_any_element())
-                }),
             kind => {
                 let tab_id = view.tabs.get(view.active_tab).map(|tab| tab.id);
                 self.panes

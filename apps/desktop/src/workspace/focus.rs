@@ -82,14 +82,6 @@ impl Workspace {
         let handle = match self.main_view(cx) {
             PaneKind::EMPTY => self.focus.handle.clone(),
             PaneKind::EDITOR => self.active_editor().focus_handle(cx),
-            // The radial tree is a second engine for one graph; its handle is the
-            // shell's, not the registered graph view's.
-            PaneKind::GRAPH if self.radial_tree.active => self
-                .radial_tree
-                .focus
-                .clone()
-                .or_else(|| self.panes.focus_active(PaneKind::GRAPH, tab_id, cx))
-                .unwrap_or_else(|| self.focus.handle.clone()),
             kind => self
                 .panes
                 .focus_active(kind, tab_id, cx)

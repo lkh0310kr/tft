@@ -1,6 +1,7 @@
 //! Graph view: notes as nodes, resolved links as edges.
 
 mod pane;
+mod radial;
 mod source;
 mod view;
 

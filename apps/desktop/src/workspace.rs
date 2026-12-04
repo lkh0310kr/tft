@@ -90,9 +90,7 @@ use overlays::{Modal, OverlayState};
 mod popouts;
 mod preview_view;
 mod previews;
-mod radial_tree_explorer;
 use previews::PreviewState;
-use radial_tree_explorer::RadialTreeState;
 mod quick_switcher;
 mod render;
 mod render_requests;
@@ -213,8 +211,6 @@ pub struct Workspace {
     /// other groups show a placeholder, so this is intentionally not group-owned.
     /// The tool panes the shell paints without naming their concrete view.
     panes: PaneRegistry,
-    /// Optional folder hierarchy view, separate from the Graph pane.
-    radial_tree: RadialTreeState,
     /// Live tabs and navigation state for the active group, separate from its stashed snapshot.
     active_group_state: ActiveGroupState,
     /// Tabs eligible for session-local close/restore, with the history limit enforced.
@@ -339,7 +335,6 @@ impl Workspace {
             fold_store: FoldStoreState::default(),
             sidebar: SidebarState::new(cx.focus_handle(), SIDEBAR_WIDTH as f64),
             panes,
-            radial_tree: RadialTreeState::default(),
             active_group_state: ActiveGroupState::new(PaneKind::EDITOR),
             closed_tab_history: groups::ClosedTabHistory::default(),
             groups,

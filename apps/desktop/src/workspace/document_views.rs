@@ -203,10 +203,7 @@ impl Workspace {
                     return;
                 };
                 self.panes.ensure_tab(PaneKind::PREVIEW, id, cx);
-                let host = PaneHost {
-                    vault: Some(state),
-                    graph_document: None,
-                };
+                let host = PaneHost { vault: Some(state) };
                 self.panes
                     .open_tab_path(PaneKind::PREVIEW, id, path, &host, cx);
                 self.active_reading().update(cx, |r, cx| r.clear_note(cx));

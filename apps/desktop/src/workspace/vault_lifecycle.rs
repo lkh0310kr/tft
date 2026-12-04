@@ -431,15 +431,9 @@ impl Workspace {
         });
         self.switcher
             .update(cx, |s, cx| s.set_state(state.clone(), cx));
-        let graph_document = self
-            .panes
-            .document(PaneKind::GRAPH)
-            .and_then(|document| document.path(cx))
-            .and_then(|path| state.vault().read_text(&path).ok());
         self.panes.refresh(
             &PaneHost {
                 vault: Some(&state),
-                graph_document: graph_document.as_deref(),
             },
             cx,
         );

@@ -8,16 +8,22 @@ use gpui::{
     prelude::*, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Render, Subscription,
     Window,
 };
+use radial_tree_explorer::{RadialTree, RadialTreeEvent, TreeViewOptions};
 use serde_json::Value;
 
+use super::radial::{self, RadialState};
 use super::source::GraphSource;
 use super::view::{GraphEvent, GraphView};
-use crate::pane::{PaneDocument, PaneEvent, PaneHost, PaneHover, PaneInstance, PaneKind};
+use crate::pane::{
+    PaneDocument, PaneEvent, PaneHeader, PaneHost, PaneHover, PaneInstance, PaneKind,
+};
 
 use tft_app::DocumentState;
 
 pub struct GraphPane {
     view: Entity<GraphView>,
+    source: Option<Arc<dyn GraphSource>>,
+    radial: RadialState,
     _subscription: Subscription,
 }
 
@@ -62,11 +68,29 @@ impl PaneInstance for GraphPaneInstance {
     }
 
     fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App) {
-        if let Some(state) = host.vault {
-            self.pane.update(cx, |pane, cx| {
-                pane.set_state(state.clone(), host.graph_document, cx)
-            });
+        let Some(state) = host.vault else {
+            return;
+        };
+        // The pane owns its document: read it from the vault rather than
+        // requiring every pane's host to carry a graph-specific string.
+        let document =
+            PaneDocument::path(self, cx).and_then(|path| state.vault().read_text(&path).ok());
+        self.pane.update(cx, |pane, cx| {
+            pane.set_state(state.clone(), document.as_deref(), cx)
+        });
+    }
+
+    fn header_selected(&self, action: PaneHeader, cx: &App) -> bool {
+        action == PaneHeader::GraphEngine && self.pane.read(cx).radial_active()
+    }
+
+    fn header_action(&mut self, action: PaneHeader, window: &mut Window, cx: &mut App) -> bool {
+        if action != PaneHeader::GraphEngine {
+            return false;
         }
+        self.pane
+            .update(cx, |pane, cx| pane.toggle_radial(window, cx));
+        true
     }
 
     fn document(&mut self) -> Option<&mut dyn PaneDocument> {
@@ -134,6 +158,8 @@ impl GraphPane {
         });
         Self {
             view,
+            source: None,
+            radial: RadialState::default(),
             _subscription: subscription,
         }
     }
@@ -144,8 +170,38 @@ impl GraphPane {
         document: Option<&str>,
         cx: &mut Context<Self>,
     ) {
+        self.source = Some(state.clone());
         self.view
             .update(cx, |view, cx| view.set_state(state, document, cx));
+    }
+
+    /// Switches between the force graph and the radial folder tree, building
+    /// the latter on first use from the vault the graph already reads.
+    pub fn toggle_radial(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.radial.active {
+            self.radial.active = false;
+            cx.notify();
+            return;
+        }
+        let Some(source) = self.source.clone() else {
+            return;
+        };
+        radial::register_fonts(window);
+        let (data, paths) = radial::folder_tree(source.as_ref());
+        let focus = cx.focus_handle();
+        let view =
+            cx.new(|_| RadialTree::new(data, window, focus.clone(), TreeViewOptions::default()));
+        self.radial.paths = paths;
+        self.radial.focus = Some(focus);
+        self.radial._subscription =
+            Some(cx.subscribe(&view, |this, _, event: &RadialTreeEvent, cx| {
+                if let Some(Some(path)) = this.radial.paths.get(event.0).cloned() {
+                    cx.emit(PaneEvent::OpenPath { path, offset: None });
+                }
+            }));
+        self.radial.view = Some(view);
+        self.radial.active = true;
+        cx.notify();
     }
 
     pub fn open_document(&mut self, path: String, text: &str, cx: &mut Context<Self>) {
@@ -169,6 +225,10 @@ impl GraphPane {
 
     pub fn describe(&self, cx: &App) -> Value {
         self.view.read(cx).describe()
+    }
+
+    pub fn radial_active(&self) -> bool {
+        self.radial.active
     }
 }
 
@@ -197,12 +257,20 @@ impl DocumentState for GraphPane {
 
 impl Focusable for GraphPane {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
+        if self.radial.active {
+            if let Some(focus) = &self.radial.focus {
+                return focus.clone();
+            }
+        }
         self.view.read(cx).focus_handle(cx)
     }
 }
 
 impl Render for GraphPane {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        self.view.clone().into_any_element()
+        match (self.radial.active, self.radial.view.clone()) {
+            (true, Some(tree)) => tree.into_any_element(),
+            _ => self.view.clone().into_any_element(),
+        }
     }
 }

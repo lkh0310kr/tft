@@ -75,16 +75,14 @@ impl Workspace {
                         "radial-tree",
                         "radial-tree",
                         true,
-                        self.radial_tree.active,
+                        self.panes
+                            .header_selected(kind, PaneHeader::GraphEngine, cx),
                         theme,
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.activate_group(id, cx);
-                        if this.radial_tree.active {
-                            this.show_force_graph(window, cx)
-                        } else {
-                            this.show_radial_tree(window, cx)
-                        }
+                        this.panes
+                            .header_action(kind, PaneHeader::GraphEngine, window, cx);
                     })),
                 ),
                 // A terminal or browser is not a note: no graph and no mode switch.

@@ -45,7 +45,6 @@ pub use tft_app::{PaneKind, PaneScope};
 /// registry. It deliberately contains no registry or whole-Workspace handle.
 pub struct PaneHost<'a> {
     pub vault: Option<&'a Arc<VaultState>>,
-    pub graph_document: Option<&'a str>,
 }
 
 /// A pane's document lifecycle, when it owns a file-backed document.
@@ -122,6 +121,19 @@ pub trait PaneInstance: 'static {
 
     fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App);
     fn open_path(&mut self, _path: &str, _host: &PaneHost<'_>, _cx: &mut App) {}
+    /// Whether this pane's header control for `action` is selected.
+    fn header_selected(&self, _action: PaneHeader, _cx: &App) -> bool {
+        false
+    }
+    /// Runs a header control. The pane owns what the control does.
+    fn header_action(
+        &mut self,
+        _action: PaneHeader,
+        _window: &mut gpui::Window,
+        _cx: &mut App,
+    ) -> bool {
+        false
+    }
     fn take_events(&mut self, _cx: &mut App) -> Vec<PaneEvent> {
         Vec::new()
     }
@@ -284,6 +296,24 @@ impl PaneRegistry {
             PaneScope::Singleton => self.render(kind),
             PaneScope::PerTab => self.render_tab(kind, tab_id?),
         }
+    }
+
+    /// Whether a singleton pane's header action is selected.
+    pub fn header_selected(&self, kind: PaneKind, action: PaneHeader, cx: &App) -> bool {
+        self.singleton(kind)
+            .is_some_and(|pane| pane.header_selected(action, cx))
+    }
+
+    /// Runs a singleton pane's header action, if it has one.
+    pub fn header_action(
+        &mut self,
+        kind: PaneKind,
+        action: PaneHeader,
+        window: &mut gpui::Window,
+        cx: &mut App,
+    ) -> bool {
+        self.singleton_mut(kind)
+            .is_some_and(|pane| pane.header_action(action, window, cx))
     }
 
     /// The name of the pane holding focus, if one registered pane does.
