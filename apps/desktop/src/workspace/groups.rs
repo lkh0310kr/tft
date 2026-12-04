@@ -2,9 +2,7 @@
 
 use super::layout_write::desktop_split_node;
 use super::subscriptions::view_subscriptions;
-use super::{
-    leaf_id, set_dimension, Layout, SplitDirection, VaultState, ViewMode, Workspace,
-};
+use super::{leaf_id, set_dimension, Layout, SplitDirection, VaultState, ViewMode, Workspace};
 use crate::canvas::CanvasView;
 use crate::editor::Editor;
 use crate::pdf::view::PdfView;

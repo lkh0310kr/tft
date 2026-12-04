@@ -3,8 +3,8 @@
 use super::render::GroupView;
 use super::tab_drag::{measure_for_drag, DragPart, TabDrag, TabDragPreview, DROP_BAR_WIDTH};
 use super::{
-    file_menu, window_handle, GoBack, GoForward, Pick, Tab, ViewMode, WindowFrame,
-    Workspace, WINDOW_BUTTON_WIDTH, WINDOW_RADIUS,
+    file_menu, window_handle, GoBack, GoForward, Pick, Tab, ViewMode, WindowFrame, Workspace,
+    WINDOW_BUTTON_WIDTH, WINDOW_RADIUS,
 };
 use crate::theme::Theme;
 use gpui::{

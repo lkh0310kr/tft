@@ -136,8 +136,6 @@ pub(crate) use window_frame::{
 use window_node::WindowBounds;
 use window_node::{popout_outer_size, popout_placement, WindowNode};
 
-// The app's own commands: debug info and release notes.
-
 // Frontmatter migration.
 
 // Export to PDF and Export as image.
@@ -229,7 +227,6 @@ pub struct Workspace {
     pdf_export: Entity<PdfExport>,
     /// "Export as image", at its defaults each time it opens.
     image_export: Entity<ImageExport>,
-    /// Dedicated Reading view and loaded-version state for release notes.
     /// Current overlay and the window that owns its focus/presentation lifecycle.
     overlay: OverlayState,
     /// Session command history and transient command-invocation context.
