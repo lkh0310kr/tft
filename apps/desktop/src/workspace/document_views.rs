@@ -1,7 +1,9 @@
 //! Loading files into Desktop views and restoring document/heading/footnote positions.
 
+use super::preview_view::PreviewPaneInstance;
 use super::{debug_status, VaultState, ViewMode, Workspace};
 use crate::canvas::CanvasView;
+use crate::pane::PaneHost;
 use crate::reading::{self, LinkTarget};
 use gpui::{ClipboardItem, Context};
 use std::sync::Arc;
@@ -211,16 +213,34 @@ impl Workspace {
                 }
                 self.feedback.set_status(path.to_string());
             }
-            // An image, audio or video file is drawn as its own embed.
+            // An image, audio or video file is drawn by its tab's preview pane.
             FileKind::Image | FileKind::Audio | FileKind::Video => {
-                let model = reading::build_with(
-                    path,
-                    &format!("![[{path}]]"),
-                    state.as_ref(),
-                    state.build_options(),
-                );
-                self.active_reading()
-                    .update(cx, |r, cx| r.set_note(Some(path.to_string()), model, cx));
+                let Some(id) = self
+                    .active_group_state
+                    .tabs
+                    .get(self.active_group_state.active_tab)
+                    .map(|tab| tab.id)
+                else {
+                    return;
+                };
+                if !self.panes.has_tab(PaneKind::PREVIEW, id) {
+                    self.panes
+                        .insert_tab(id, Box::new(PreviewPaneInstance::new(cx)));
+                }
+                let host = PaneHost {
+                    vault: Some(state),
+                    graph_document: None,
+                    requests: None,
+                };
+                self.panes
+                    .open_tab_path(PaneKind::PREVIEW, id, path, &host, cx);
+                self.active_reading().update(cx, |r, cx| {
+                    r.set_note(
+                        Some(path.to_string()),
+                        reading::build_with("", "", state.as_ref(), state.build_options()),
+                        cx,
+                    )
+                });
                 self.release_buffer(cx);
                 self.feedback.set_status(path.to_string());
             }

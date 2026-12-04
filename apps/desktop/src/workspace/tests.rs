@@ -303,6 +303,7 @@ fn leaf(id: &str, file: &str, mode: &str) -> Value {
 fn a_restored_leaf_is_written_back_as_it_was_read() {
     let read = leaf("a1072f377b3d1c69", "Sub/Note.md", "editing");
     let tab = Tab {
+        id: tft_app::workspace::next_tab_id(),
         node: None,
         path: Some("Sub/Note.md".into()),
         mode: ViewMode::Editing,
@@ -319,6 +320,7 @@ fn a_restored_leaf_is_written_back_as_it_was_read() {
 fn an_editing_leaf_writes_one_mode() {
     let read = leaf("a1072f377b3d1c69", "Note.md", "editing");
     let tab = Tab {
+        id: tft_app::workspace::next_tab_id(),
         node: None,
         path: Some("Note.md".into()),
         mode: ViewMode::Editing,
@@ -340,6 +342,7 @@ fn an_editing_leaf_writes_one_mode() {
 #[test]
 fn a_canvas_tab_is_written_as_a_canvas_leaf() {
     let tab = Tab {
+        id: tft_app::workspace::next_tab_id(),
         node: None,
         path: Some("Plans/Board.canvas".into()),
         mode: ViewMode::Editing,
@@ -371,6 +374,7 @@ fn a_canvas_tab_is_written_as_a_canvas_leaf() {
 #[test]
 fn audio_and_video_tabs_are_written_as_reference_writes_them() {
     let tab = |path: &str| Tab {
+        id: tft_app::workspace::next_tab_id(),
         node: None,
         path: Some(path.into()),
         mode: ViewMode::Editing,
@@ -402,6 +406,7 @@ fn audio_and_video_tabs_are_written_as_reference_writes_them() {
 #[test]
 fn a_pdf_tab_is_written_as_a_file_only_pdf_leaf() {
     let tab = Tab {
+        id: tft_app::workspace::next_tab_id(),
         node: None,
         path: Some("Papers/Field.pdf".into()),
         mode: ViewMode::Editing,
@@ -478,6 +483,7 @@ fn a_pinned_leaf_is_written_in_references_shape() {
 fn a_tab_that_moved_to_another_note_gets_a_fresh_leaf() {
     let read = leaf("a1072f377b3d1c69", "Old.md", "editing");
     let tab = Tab {
+        id: tft_app::workspace::next_tab_id(),
         node: None,
         path: Some("New.md".into()),
         mode: ViewMode::Editing,

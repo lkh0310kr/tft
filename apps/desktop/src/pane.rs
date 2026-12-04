@@ -78,6 +78,7 @@ pub trait PaneInstance: 'static {
     }
 
     fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App);
+    fn open_path(&mut self, _path: &str, _host: &PaneHost<'_>, _cx: &mut App) {}
     fn command(
         &mut self,
         _id: &str,
@@ -163,6 +164,10 @@ impl PaneRegistry {
         self.entries.insert(PaneKey::Tab(kind, id), instance);
     }
 
+    pub fn has_tab(&self, kind: PaneKind, id: u64) -> bool {
+        self.entries.contains_key(&PaneKey::Tab(kind, id))
+    }
+
     pub fn remove_tab(&mut self, kind: PaneKind, id: u64) {
         self.entries.remove(&PaneKey::Tab(kind, id));
     }
@@ -215,6 +220,19 @@ impl PaneRegistry {
     pub fn set_query(&mut self, kind: PaneKind, query: &str, cx: &mut App) {
         if let Some(pane) = self.singleton_mut(kind) {
             pane.set_query(query, cx);
+        }
+    }
+
+    pub fn open_tab_path(
+        &mut self,
+        kind: PaneKind,
+        id: u64,
+        path: &str,
+        host: &PaneHost<'_>,
+        cx: &mut App,
+    ) {
+        if let Some(pane) = self.entries.get_mut(&PaneKey::Tab(kind, id)) {
+            pane.open_path(path, host, cx);
         }
     }
 

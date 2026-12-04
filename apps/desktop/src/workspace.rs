@@ -89,6 +89,7 @@ mod overlays;
 use crate::pane::{PaneRegistry, PaneScope};
 use overlays::{Modal, OverlayState};
 mod popouts;
+mod preview_view;
 mod previews;
 mod radial_tree_explorer;
 use previews::PreviewState;
@@ -341,6 +342,8 @@ impl Workspace {
         panes.register(PaneKind::GRAPH, PaneScope::Singleton);
         panes.register(PaneKind::SEARCH, PaneScope::Singleton);
         panes.register(PaneKind::TERMINAL, PaneScope::PerTab);
+        panes.register(PaneKind::PREVIEW, PaneScope::PerTab);
+        panes.register(PaneKind::PREVIEW, PaneScope::PerTab);
         panes.insert(Box::new(GraphPaneInstance::new(graph.clone(), cx)));
         panes.insert(Box::new(SearchPaneInstance::new(search.clone(), cx)));
         browser.register(&mut panes, cx);

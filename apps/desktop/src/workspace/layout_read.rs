@@ -177,6 +177,7 @@ pub(crate) fn tab_from_leaf(
                 default_mode
             };
             Tab {
+                id: tft_app::workspace::next_tab_id(),
                 node: None,
                 path: Some(file.to_string()),
                 mode,

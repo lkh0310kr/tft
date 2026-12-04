@@ -68,6 +68,12 @@ impl Workspace {
             .panes
             .focus(PaneKind::SEARCH, cx)
             .unwrap_or_else(|| self.focus.handle.clone());
+        let preview_focus = self
+            .active_group_state
+            .tabs
+            .get(self.active_group_state.active_tab)
+            .and_then(|tab| self.panes.focus_tab(PaneKind::PREVIEW, tab.id, cx))
+            .unwrap_or_else(|| self.active_reading().focus_handle(cx));
         let unpainted =
             |view: MainView, handle: &FocusHandle| painted != view && handle.is_focused(window);
         if painted != MainView::Pane(PaneKind::TERMINAL)
@@ -83,7 +89,7 @@ impl Workspace {
         if unpainted(
             MainView::Editor,
             self.active_editor().read(cx).focus_handle_ref(),
-        ) || unpainted(MainView::Preview, &self.active_reading().focus_handle(cx))
+        ) || unpainted(MainView::Preview, &preview_focus)
             || unpainted(MainView::Pane(PaneKind::GRAPH), &graph_focus)
             || unpainted(MainView::Pane(PaneKind::SEARCH), &search_focus)
             || self
@@ -109,7 +115,12 @@ impl Workspace {
     pub(super) fn focus_main(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus.refocus_main = false;
         let handle = match self.main_view(cx) {
-            MainView::Preview => self.active_reading().focus_handle(cx),
+            MainView::Preview => self
+                .active_group_state
+                .tabs
+                .get(self.active_group_state.active_tab)
+                .and_then(|tab| self.panes.focus_tab(PaneKind::PREVIEW, tab.id, cx))
+                .unwrap_or_else(|| self.active_reading().focus_handle(cx)),
             MainView::Editor => self.active_editor().focus_handle(cx),
             MainView::Pane(kind) if kind == PaneKind::GRAPH => self
                 .radial_tree

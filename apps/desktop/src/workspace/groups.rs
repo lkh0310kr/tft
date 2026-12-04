@@ -117,7 +117,9 @@ impl ActiveGroupState {
             .filter(|t| t.path == self.current)
             .and_then(|t| t.view_state.clone());
         let pinned = slot.is_some_and(|t| t.pinned);
+        let id = slot.map_or_else(tft_app::workspace::next_tab_id, |t| t.id);
         let tab = Tab {
+            id,
             node: None,
             path: self.current.clone(),
             mode: self.mode,
@@ -149,6 +151,7 @@ impl ActiveGroupState {
     }
     pub(super) fn copy_of_active_tab(&self) -> Tab {
         Tab {
+            id: tft_app::workspace::next_tab_id(),
             node: None,
             path: self.current.clone(),
             mode: self.mode,
@@ -399,6 +402,7 @@ impl Workspace {
         ) else {
             return;
         };
+        self.panes.remove_tab(PaneKind::PREVIEW, tab.id);
         if tab.mode == ViewMode::Pane(PaneKind::TERMINAL) {
             self.close_terminal_tabs(std::iter::once(&tab));
         }
@@ -512,6 +516,7 @@ impl Workspace {
         }
         self.close_terminal_tabs(closed.iter().map(|(_, tab)| tab));
         for (_, tab) in &closed {
+            self.panes.remove_tab(PaneKind::PREVIEW, tab.id);
             if tab.mode == ViewMode::Pane(PaneKind::BROWSER) {
                 if let Some(id) = super::browser::browser_id(tab) {
                     self.close_browser_for_tab(id, cx);
@@ -733,6 +738,7 @@ impl Workspace {
     /// "Open to the right" and a row's "Open in new window" show.
     pub(super) fn fresh_tab(&self, path: String) -> Tab {
         Tab {
+            id: tft_app::workspace::next_tab_id(),
             node: None,
             path: Some(path),
             mode: self.default_mode(),
@@ -802,6 +808,9 @@ impl Workspace {
             self.flush_save(cx);
             self.active_group_state.stash_active_tab();
             let tabs = std::mem::take(&mut self.active_group_state.tabs);
+            for tab in &tabs {
+                self.panes.remove_tab(PaneKind::PREVIEW, tab.id);
+            }
             self.close_terminal_tabs(tabs.iter());
             if remember {
                 for (i, tab) in tabs.into_iter().enumerate().rev() {
@@ -824,6 +833,9 @@ impl Workspace {
             self.stash_active_group();
         }
         let group_tabs = self.groups[ix].state.tabs.clone();
+        for tab in &group_tabs {
+            self.panes.remove_tab(PaneKind::PREVIEW, tab.id);
+        }
         self.close_terminal_tabs(group_tabs.iter());
         if remember {
             for (i, tab) in group_tabs.into_iter().enumerate().rev() {

@@ -544,7 +544,11 @@ impl Workspace {
             }
             MainView::Canvas => view.canvas.clone().into_any_element(),
             MainView::Pdf => view.pdf.clone().into_any_element(),
-            MainView::Preview => view.reading.clone().into_any_element(),
+            MainView::Preview => view
+                .tabs
+                .get(view.active_tab)
+                .and_then(|tab| self.panes.render_tab(PaneKind::PREVIEW, tab.id))
+                .unwrap_or_else(|| view.reading.clone().into_any_element()),
             MainView::Editor => Self::render_editor(&view.editor, view.detached.clone(), theme),
             MainView::Empty => match view.current.as_deref() {
                 Some(path) => Self::render_unsupported_file(path, theme),

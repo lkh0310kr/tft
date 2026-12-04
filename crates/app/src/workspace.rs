@@ -27,6 +27,8 @@ pub enum PaneScope {
 }
 
 impl PaneKind {
+    pub const EDITOR: PaneKind = PaneKind("editor");
+    pub const PREVIEW: PaneKind = PaneKind("preview");
     pub const GRAPH: PaneKind = PaneKind("graph");
     pub const SEARCH: PaneKind = PaneKind("search");
     pub const TERMINAL: PaneKind = PaneKind("terminal");
@@ -38,6 +40,8 @@ impl PaneKind {
 
     pub fn parse(name: &str) -> Option<PaneKind> {
         match name {
+            "editor" => Some(Self::EDITOR),
+            "preview" => Some(Self::PREVIEW),
             "graph" => Some(Self::GRAPH),
             "search" => Some(Self::SEARCH),
             "terminal" => Some(Self::TERMINAL),
@@ -350,8 +354,10 @@ pub enum HistoryDirection {
     Forward,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Tab {
+    /// Runtime identity for per-tab pane instances. Not persisted.
+    pub id: u64,
     pub node: Option<NodeId>,
     pub path: Option<String>,
     pub mode: ViewMode,
@@ -403,9 +409,28 @@ pub struct TabDragSource {
     pub tab_index: usize,
 }
 
+pub fn next_tab_id() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+impl PartialEq for Tab {
+    fn eq(&self, other: &Self) -> bool {
+        self.node == other.node
+            && self.path == other.path
+            && self.mode == other.mode
+            && self.history == other.history
+            && self.history_ix == other.history_ix
+            && self.leaf == other.leaf
+            && self.view_state == other.view_state
+            && self.pinned == other.pinned
+    }
+}
+
 impl Tab {
     pub fn empty(mode: ViewMode) -> Self {
         Self {
+            id: next_tab_id(),
             node: None,
             path: None,
             mode,
