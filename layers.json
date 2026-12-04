@@ -19,7 +19,6 @@
       "pdf",
       "audio",
       "browser",
-      "export",
       "suggest"
     ],
     "shared-ui": [

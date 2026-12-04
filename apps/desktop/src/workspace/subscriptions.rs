@@ -4,7 +4,6 @@ use super::{ChooserPurpose, Modal, Workspace};
 use crate::chooser::{Chooser, ChooserEvent};
 use crate::copy_results::{CopyResults, CopyResultsEvent};
 use crate::editor::{Editor, EditorEvent};
-use crate::export_modals::{PdfExport, PdfExportEvent};
 use crate::file_menu;
 use crate::files::{FilesEvent, FilesView};
 use crate::pane::{OpenPathMode, PaneEvent, PaneKind};
@@ -27,7 +26,6 @@ pub(super) fn workspace_subscriptions(
     settings: &Entity<SettingsView>,
     prompt: &Entity<Prompt>,
     copy_results: &Entity<CopyResults>,
-    pdf_export: &Entity<PdfExport>,
     editor: &Entity<Editor>,
     reading: &Entity<ReadingView>,
     window: &mut Window,
@@ -117,13 +115,6 @@ pub(super) fn workspace_subscriptions(
                     this.report("Results copied to your clipboard.", cx);
                 }
                 CopyResultsEvent::Close => this.close_modal(window, cx),
-            },
-        ),
-        cx.subscribe_in(
-            pdf_export,
-            window,
-            |this, _, event: &PdfExportEvent, window, cx| {
-                this.on_pdf_export_event(event, window, cx)
             },
         ),
         cx.subscribe_in(

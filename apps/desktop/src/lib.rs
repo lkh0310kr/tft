@@ -12,7 +12,6 @@ mod chooser;
 mod clipboard_extra;
 mod control_server;
 mod copy_results;
-mod export_modals;
 mod file_menu;
 mod files;
 mod hover_preview;
@@ -285,7 +284,6 @@ pub fn bind_all_keys(cx: &mut App, registry: &CommandRegistry) {
     settings::bind_keys(cx);
     tft_app::prompt::bind_keys(cx);
     copy_results::bind_keys(cx);
-    export_modals::bind_keys(cx);
     // Quit: Cmd+Q on macOS, Ctrl+Q elsewhere.
     cx.bind_keys([KeyBinding::new("secondary-q", Quit, None)]);
 }

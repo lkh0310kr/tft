@@ -215,18 +215,6 @@ const NOTO_BOLD: &[u8] = include_bytes!("../../../assets/fonts/noto-sans-kr/Noto
 const NOTO_BOLD_ITALIC: &[u8] =
     include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-BoldItalic.ttf");
 
-/// The faces the exports set their text in: the same files the text
-/// system has, handed to `export` as bytes.
-pub fn export_fonts() -> tft_export::FontFiles {
-    tft_export::FontFiles {
-        regular: NOTO_REGULAR,
-        italic: NOTO_ITALIC,
-        bold: NOTO_BOLD,
-        bold_italic: NOTO_BOLD_ITALIC,
-        semibold: NOTO_SEMIBOLD,
-    }
-}
-
 /// The faces Mermaid diagrams are measured in (`mermaid`): Noto Sans KR,
 /// its bold at the `--bold-weight` of 600.
 pub fn mermaid_fonts() -> tft_mermaid::Fonts {

@@ -22,7 +22,6 @@ plugins/browser/cef-host     CEF host process
 crates/commands     command ID, registry, 기본 hotkey
 crates/domain       정본 VaultData 그래프, domain 식별자와 불변 조건
 apps/web/drive-web    Google Drive browser adapter for web platform
-crates/export       PDF 내보내기 (krilla)
 crates/formats      디스크 형식: file kind, .tft config, JSON Canvas, Bases YAML
 plugins/graph/graph        Graph document(.graph), vault graph data, force layout, tuning
 crates/highlight    Prism tokenizer와 85개 언어 grammar
@@ -30,7 +29,7 @@ crates/markdown     CommonMark + GFM + TFT Markdown 확장, byte span을 포함�
 crates/math         RaTeX 기반 TeX 조판 (KaTeX 호환)
 crates/mermaid      Mermaid layout (engine: limu)
 crates/paste        첨부 파일명, text/uri-list 디코딩
-crates/pdf          PDF 페이지, outline, text, #page= 하위 경로 (hayro)
+plugins/pdf/pdf          PDF 페이지, outline, text, #page= 하위 경로 (hayro)
 plugins/radial-tree/radial-tree-explorer  radial focus tree engine과 GPUI renderer
 crates/search       query 문법, matcher, fuzzy search, 제외 규칙
 crates/suggest      completion trigger, 후보, 확정된 link 문자열
@@ -39,7 +38,7 @@ crates/text         Editor text model
 crates/vault        Scan vault, 파일 종류, .tft 읽기/쓰기
 ```
 
-`app`, `domain`, `markdown`, `formats`, `cache`, `text`, `search`, `suggest`, `canvas`, `graph`, `commands`, `highlight`, `paste`, `pdf`, `math`, `mermaid`, `export`는 `wasm32-unknown-unknown`으로 빌드됩니다. 해당 경로는 `cargo wasm-check`로 검사합니다.
+`app`, `domain`, `markdown`, `formats`, `cache`, `text`, `search`, `suggest`, `canvas`, `graph`, `commands`, `highlight`, `paste`, `pdf`, `math`, `mermaid`는 `wasm32-unknown-unknown`으로 빌드됩니다. 해당 경로는 `cargo wasm-check`로 검사합니다.
 `vault`, `audio`, `terminal`, `browser`, `browser-cef`, `cef-host`, `bench`, `apps/desktop`, `desktop-cli`, `desktop-control`은 native 환경을 대상으로 합니다. Web 앱은 동일한 순수 crate를 사용합니다.
 
 브라우저 뷰포트 안에서 동일한 `crates/app`의 design token과 치수, file tree, tab group, 실시간 렌더링 Editing, Editor 동작을 사용합니다. 브라우저 UI만 피할 수 없는 차이입니다. 공유 UI 데이터는 `crates/app`에 두고, DOM widget은 같은 명세를 따르는 두 번째 구현체이지 별개의 제품이 아닙니다.
@@ -158,11 +157,10 @@ Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Se
 
 - 오디오 재생과 비디오 header를 제공합니다.
 
-### Math / Mermaid / Export
+### Math / Mermaid
 
 - **Math** — KaTeX 호환 display·inline 수식.
 - **Mermaid** — diagram을 배치하고 그립니다.
-- **Export** — PDF로 내보냅니다.
 
 ## 5. Markdown
 

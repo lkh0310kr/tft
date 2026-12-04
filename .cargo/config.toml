@@ -1,5 +1,5 @@
 [alias]
-wasm-check = "check --target wasm32-unknown-unknown -p app@0.7.0 --features app/gpui-ui -p cache@0.7.0 -p canvas@0.7.0 -p commands@0.7.0 -p domain@0.7.0 -p export@0.7.0 -p formats@0.7.0 -p graph@0.7.0 -p highlight@0.7.0 -p markdown@0.7.0 -p math@0.7.0 -p mermaid@0.7.0 -p paste@0.7.0 -p pdf@0.7.0 -p search@0.7.0 -p suggest@0.7.0 -p text@0.7.0"
+wasm-check = "check --target wasm32-unknown-unknown -p app@0.7.0 --features app/gpui-ui -p cache@0.7.0 -p canvas@0.7.0 -p commands@0.7.0 -p domain@0.7.0 -p formats@0.7.0 -p graph@0.7.0 -p highlight@0.7.0 -p markdown@0.7.0 -p math@0.7.0 -p mermaid@0.7.0 -p paste@0.7.0 -p pdf@0.7.0 -p search@0.7.0 -p suggest@0.7.0 -p text@0.7.0"
 
 # Apple Silicon: CoreText crashes in CopyEmojiImage (SIGBUS) when it
 # rasterizes an emoji from a binary that lacks the hardened runtime flag,

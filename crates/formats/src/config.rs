@@ -69,13 +69,6 @@ pub struct AppConfig {
         deserialize_with = "present"
     )]
     pub user_ignore_filters: Option<Option<Vec<String>>>,
-    /// Export to PDF's last values.
-    #[serde(
-        default,
-        rename = "pdfExportSettings",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub pdf_export_settings: Option<PdfExportSettings>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -104,34 +97,6 @@ where
     T: Deserialize<'de>,
 {
     Option::<T>::deserialize(d).map(Some)
-}
-
-/// `app.json`'s `pdfExportSettings`, in the key order 기준 앱 writes:
-/// `includeName` (only once the toggle has been touched), `pageSize`,
-/// `landscape`, `margin` (a **string**: `"0"` Default, `"1"` None, `"2"`
-/// Minimal) and `downscalePercent`.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct PdfExportSettings {
-    #[serde(
-        default,
-        rename = "includeName",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub include_name: Option<bool>,
-    #[serde(default, rename = "pageSize", skip_serializing_if = "Option::is_none")]
-    pub page_size: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub landscape: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub margin: Option<String>,
-    #[serde(
-        default,
-        rename = "downscalePercent",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub downscale_percent: Option<u32>,
-    #[serde(flatten)]
-    pub extra: Map<String, Value>,
 }
 
 /// `appearance.json`: the base color scheme only.
@@ -568,30 +533,6 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&app).unwrap(),
             r#"{"userIgnoreFilters":["Drafts/"]}"#
-        );
-    }
-
-    #[test]
-    fn pdf_export_settings_keep_references_order_a_string_margin_and_unknown_keys() {
-        let text = r#"{"pdfExportSettings":{"includeName":true,"pageSize":"A4","landscape":false,"margin":"2","downscalePercent":80,"future":1},"unmodeledKey":true}"#;
-        let app: AppConfig = serde_json::from_str(text).unwrap();
-        let pdf = app.pdf_export_settings.clone().unwrap();
-        assert_eq!(pdf.page_size.as_deref(), Some("A4"));
-        assert_eq!(pdf.margin.as_deref(), Some("2"));
-        assert_eq!(pdf.downscale_percent, Some(80));
-        assert_eq!(serde_json::to_string(&app).unwrap(), text);
-        // The first export from `{}` writes four keys, `includeName` not
-        // among them.
-        let first = PdfExportSettings {
-            page_size: Some("Letter".into()),
-            landscape: Some(false),
-            margin: Some("0".into()),
-            downscale_percent: Some(100),
-            ..PdfExportSettings::default()
-        };
-        assert_eq!(
-            serde_json::to_string(&first).unwrap(),
-            r#"{"pageSize":"Letter","landscape":false,"margin":"0","downscalePercent":100}"#
         );
     }
 

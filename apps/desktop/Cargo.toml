@@ -48,7 +48,6 @@ text.workspace = true
 math.workspace = true
 mermaid.workspace = true
 lyon.workspace = true
-export.workspace = true
 audio.workspace = true
 paste.workspace = true
 # A stacked tab's title is drawn on its side, which gpui's text cannot do:
@@ -97,7 +96,6 @@ web-sys = { version = "0.3", features = ["Clipboard", "Navigator", "Window"] }
 embed-resource.workspace = true
 
 [dev-dependencies]
-pdf.workspace = true
 tempfile.workspace = true
 
 [lints]

@@ -19,7 +19,6 @@ workspace:edit-file-title	Rename file
 workspace:copy-path	Copy current file path from vault folder
 workspace:copy-full-path	Copy current file path from system root
 workspace:undo-close-pane	Undo close tab
-workspace:export-pdf	Export to PDF...
 editor:rename-heading	Rename this heading...
 workspace:open-in-new-window	Open current tab in new window
 workspace:move-to-new-window	Move current tab to new window

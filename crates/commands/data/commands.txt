@@ -116,7 +116,6 @@ workspace:close-window
 workspace:copy-full-path
 workspace:copy-path
 workspace:edit-file-title
-workspace:export-pdf
 workspace:goto-last-tab
 workspace:goto-tab-1
 workspace:goto-tab-2

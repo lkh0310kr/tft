@@ -215,7 +215,6 @@ pub const RUNNABLE: &[&str] = &[
     "editor:attach-file",
     "editor:download-attachments",
     "app:open-file",
-    "workspace:export-pdf",
     "window:zoom-in",
     "window:zoom-out",
     "window:reset-zoom",
@@ -802,11 +801,6 @@ impl Workspace {
                 }
             }
             "app:switch-vault" => self.toggle_vault_menu(cx),
-            "workspace:export-pdf" => {
-                self.run_export_command(id, window, cx);
-            }
-            // Zoom in/out/reset: half a level between -2.5 and +3, on the vault
-            // window (see window zoom).
             "window:zoom-in" => self.zoom_main(zoom::stepped(self.main_window.zoom_level(), 1), cx),
             "window:zoom-out" => {
                 self.zoom_main(zoom::stepped(self.main_window.zoom_level(), -1), cx)
@@ -861,9 +855,6 @@ impl Workspace {
                 && self.active_editor().read(cx).heading_to_rename().is_some();
         }
         if let Some(can) = self.attachments_can_run(id) {
-            return can;
-        }
-        if let Some(can) = self.exports_can_run(id, cx) {
             return can;
         }
         if EDITOR_ONLY.contains(&id) {
@@ -931,13 +922,6 @@ impl Workspace {
     pub(crate) fn open_search_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let query = self.panes.query(PaneKind::SEARCH, cx);
         self.show_search(query.as_deref().unwrap_or(""), Some(window), cx);
-    }
-
-    /// Whether the open file is a Markdown note.
-    pub(super) fn active_note_is_markdown(&self) -> bool {
-        self.active_group_state
-            .current()
-            .is_some_and(|path| FileKind::from_path(path) == FileKind::Markdown)
     }
 
     /// A graph view is a `.graph` document now: open the vault's, or make
