@@ -1,0 +1,17 @@
+[package]
+name = "plugin-api"
+description = "The contract a TFT feature plugin uses to contribute panes and commands"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+[lib]
+name = "tft_plugin_api"
+
+[dependencies]
+app = { workspace = true, features = ["gpui-ui"] }
+
+[lints]
+workspace = true

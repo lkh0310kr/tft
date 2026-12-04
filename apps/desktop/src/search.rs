@@ -14,7 +14,7 @@
 
 use crate::assets::icon;
 use crate::files::SortOrder;
-use crate::pane::{PaneEvent, PaneHost, PaneInstance, PaneKind, PaneScope, PaneSpec};
+use crate::pane::{PaneEvent, PaneFactory, PaneHost, PaneInstance, PaneKind, PaneScope, PaneSpec};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
 use crate::ui::{focus_ring, menu, menu_item, toggle, tooltip};
@@ -30,6 +30,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 use tft_cache::CachedMetadata;
+use tft_plugin_api::{PaneContribution, Plugin, PluginManifest, ShellHost};
 use tft_search::{context_window, match_lines, parse, MatchLine, Query, Search, SearchFile};
 
 #[derive(Debug, Clone)]
@@ -171,12 +172,8 @@ impl SearchPaneInstance {
     }
 }
 
-fn open_search(
-    workspace: &mut crate::workspace::Workspace,
-    window: &mut Window,
-    cx: &mut Context<crate::workspace::Workspace>,
-) {
-    workspace.show_search("", Some(window), cx);
+fn open_search(host: &mut dyn ShellHost) {
+    host.open_pane(PaneKind::SEARCH);
 }
 
 fn create_pane(cx: &mut App) -> Option<Box<dyn PaneInstance>> {
@@ -184,17 +181,17 @@ fn create_pane(cx: &mut App) -> Option<Box<dyn PaneInstance>> {
     Some(Box::new(SearchPaneInstance::new(view, cx)))
 }
 
-pub(crate) const PLUGIN: crate::plugin::Plugin = crate::plugin::Plugin {
+pub(crate) const PLUGIN: Plugin<PaneFactory> = Plugin {
     id: "search",
-    manifest: crate::plugin::PluginManifest {
-        panes: &[crate::plugin::PaneContribution {
+    manifest: PluginManifest {
+        panes: &[PaneContribution {
             kind: PaneKind::SEARCH,
             spec: PaneSpec::new(PaneScope::Singleton).leaf(crate::pane::PaneLeaf::Empty),
             factory: Some(create_pane),
         }],
-        commands: &[crate::plugin::CommandContribution {
+        commands: &[tft_plugin_api::CommandContribution {
             id: "global-search:open",
-            run: crate::plugin::CommandRun::Shell(open_search),
+            run: tft_plugin_api::CommandRun::Shell(open_search),
         }],
     },
 };

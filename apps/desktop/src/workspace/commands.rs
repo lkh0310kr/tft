@@ -435,11 +435,12 @@ impl Workspace {
                 return;
             }
             match route {
-                crate::plugin::CommandRun::Shell(run) => {
-                    run(self, window, cx);
+                tft_plugin_api::CommandRun::Shell(run) => {
+                    let mut host = self.shell(window, cx);
+                    run(&mut host);
                     return;
                 }
-                crate::plugin::CommandRun::Pane(kind) => {
+                tft_plugin_api::CommandRun::Pane(kind) => {
                     if let Some(requests) = self.panes.command_for(kind, id, window, cx) {
                         self.apply_pane_requests(requests, window, cx);
                         return;

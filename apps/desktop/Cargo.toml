@@ -25,6 +25,7 @@ screenshot = ["gpui/test-support", "gpui_platform/test-support"]
 
 [dependencies]
 app = { workspace = true, features = ["gpui-ui"] }
+plugin-api.workspace = true
 domain.workspace = true
 vault.workspace = true
 markdown.workspace = true

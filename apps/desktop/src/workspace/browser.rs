@@ -45,149 +45,139 @@ pub(super) fn set_browser_state(tab: &mut Tab, url: &str, title: &str) {
     tab.view_state = Some(Value::Object(state));
 }
 
-fn open_browser(
-    workspace: &mut super::Workspace,
-    window: &mut gpui::Window,
-    cx: &mut gpui::Context<super::Workspace>,
-) {
-    workspace.open_browser(window, cx);
+fn open_browser(host: &mut dyn tft_plugin_api::ShellHost) {
+    host.open_pane(super::PaneKind::BROWSER);
 }
 
-fn toggle_browser(
-    workspace: &mut super::Workspace,
-    window: &mut gpui::Window,
-    cx: &mut gpui::Context<super::Workspace>,
-) {
-    workspace.toggle_browser(window, cx);
+fn toggle_browser(host: &mut dyn tft_plugin_api::ShellHost) {
+    host.toggle_pane(super::PaneKind::BROWSER);
 }
 
-fn close_browser(
-    workspace: &mut super::Workspace,
-    window: &mut gpui::Window,
-    cx: &mut gpui::Context<super::Workspace>,
-) {
-    workspace.close_browser(window, cx);
+fn close_browser(host: &mut dyn tft_plugin_api::ShellHost) {
+    host.close_pane(super::PaneKind::BROWSER);
 }
 
 #[cfg(target_os = "macos")]
-pub(super) const PLUGIN: crate::plugin::Plugin = crate::plugin::Plugin {
-    id: "browser",
-    manifest: crate::plugin::PluginManifest {
-        panes: &[crate::plugin::PaneContribution {
-            kind: super::PaneKind::BROWSER,
-            spec: crate::pane::PaneSpec::new(crate::pane::PaneScope::Singleton)
-                .leaf(crate::pane::PaneLeaf::Browser)
-                .missing("The browser is starting"),
-            factory: Some(macos::create_pane),
-        }],
-        commands: &[
-            crate::plugin::CommandContribution {
-                id: "browser:open",
-                run: crate::plugin::CommandRun::Shell(open_browser),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:new",
-                run: crate::plugin::CommandRun::Shell(open_browser),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:toggle",
-                run: crate::plugin::CommandRun::Shell(toggle_browser),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:close",
-                run: crate::plugin::CommandRun::Shell(close_browser),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:back",
-                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:forward",
-                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:reload",
-                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:focus-address",
-                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:find",
-                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:find-next",
-                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:find-previous",
-                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:zoom-in",
-                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:zoom-out",
-                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:zoom-reset",
-                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:devtools",
-                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:print",
-                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:save-pdf",
-                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:open-external",
-                run: crate::plugin::CommandRun::Pane(super::PaneKind::BROWSER),
-            },
-        ],
-    },
-};
+pub(super) const PLUGIN: tft_plugin_api::Plugin<crate::pane::PaneFactory> =
+    tft_plugin_api::Plugin {
+        id: "browser",
+        manifest: tft_plugin_api::PluginManifest {
+            panes: &[tft_plugin_api::PaneContribution {
+                kind: super::PaneKind::BROWSER,
+                spec: crate::pane::PaneSpec::new(crate::pane::PaneScope::Singleton)
+                    .leaf(crate::pane::PaneLeaf::Browser)
+                    .missing("The browser is starting"),
+                factory: Some(macos::create_pane),
+            }],
+            commands: &[
+                tft_plugin_api::CommandContribution {
+                    id: "browser:open",
+                    run: tft_plugin_api::CommandRun::Shell(open_browser),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:new",
+                    run: tft_plugin_api::CommandRun::Shell(open_browser),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:toggle",
+                    run: tft_plugin_api::CommandRun::Shell(toggle_browser),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:close",
+                    run: tft_plugin_api::CommandRun::Shell(close_browser),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:back",
+                    run: tft_plugin_api::CommandRun::Pane(super::PaneKind::BROWSER),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:forward",
+                    run: tft_plugin_api::CommandRun::Pane(super::PaneKind::BROWSER),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:reload",
+                    run: tft_plugin_api::CommandRun::Pane(super::PaneKind::BROWSER),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:focus-address",
+                    run: tft_plugin_api::CommandRun::Pane(super::PaneKind::BROWSER),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:find",
+                    run: tft_plugin_api::CommandRun::Pane(super::PaneKind::BROWSER),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:find-next",
+                    run: tft_plugin_api::CommandRun::Pane(super::PaneKind::BROWSER),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:find-previous",
+                    run: tft_plugin_api::CommandRun::Pane(super::PaneKind::BROWSER),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:zoom-in",
+                    run: tft_plugin_api::CommandRun::Pane(super::PaneKind::BROWSER),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:zoom-out",
+                    run: tft_plugin_api::CommandRun::Pane(super::PaneKind::BROWSER),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:zoom-reset",
+                    run: tft_plugin_api::CommandRun::Pane(super::PaneKind::BROWSER),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:devtools",
+                    run: tft_plugin_api::CommandRun::Pane(super::PaneKind::BROWSER),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:print",
+                    run: tft_plugin_api::CommandRun::Pane(super::PaneKind::BROWSER),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:save-pdf",
+                    run: tft_plugin_api::CommandRun::Pane(super::PaneKind::BROWSER),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:open-external",
+                    run: tft_plugin_api::CommandRun::Pane(super::PaneKind::BROWSER),
+                },
+            ],
+        },
+    };
 
 #[cfg(not(target_os = "macos"))]
-pub(super) const PLUGIN: crate::plugin::Plugin = crate::plugin::Plugin {
-    id: "browser",
-    manifest: crate::plugin::PluginManifest {
-        panes: &[crate::plugin::PaneContribution {
-            kind: super::PaneKind::BROWSER,
-            spec: crate::pane::PaneSpec::new(crate::pane::PaneScope::Singleton)
-                .leaf(crate::pane::PaneLeaf::Browser)
-                .missing("The browser is starting"),
-            factory: None,
-        }],
-        commands: &[
-            crate::plugin::CommandContribution {
-                id: "browser:open",
-                run: crate::plugin::CommandRun::Shell(open_browser),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:new",
-                run: crate::plugin::CommandRun::Shell(open_browser),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:toggle",
-                run: crate::plugin::CommandRun::Shell(toggle_browser),
-            },
-            crate::plugin::CommandContribution {
-                id: "browser:close",
-                run: crate::plugin::CommandRun::Shell(close_browser),
-            },
-        ],
-    },
-};
+pub(super) const PLUGIN: tft_plugin_api::Plugin<crate::pane::PaneFactory> =
+    tft_plugin_api::Plugin {
+        id: "browser",
+        manifest: tft_plugin_api::PluginManifest {
+            panes: &[tft_plugin_api::PaneContribution {
+                kind: super::PaneKind::BROWSER,
+                spec: crate::pane::PaneSpec::new(crate::pane::PaneScope::Singleton)
+                    .leaf(crate::pane::PaneLeaf::Browser)
+                    .missing("The browser is starting"),
+                factory: None,
+            }],
+            commands: &[
+                tft_plugin_api::CommandContribution {
+                    id: "browser:open",
+                    run: tft_plugin_api::CommandRun::Shell(open_browser),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:new",
+                    run: tft_plugin_api::CommandRun::Shell(open_browser),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:toggle",
+                    run: tft_plugin_api::CommandRun::Shell(toggle_browser),
+                },
+                tft_plugin_api::CommandContribution {
+                    id: "browser:close",
+                    run: tft_plugin_api::CommandRun::Shell(close_browser),
+                },
+            ],
+        },
+    };
 
 #[cfg(target_os = "macos")]
 mod macos {

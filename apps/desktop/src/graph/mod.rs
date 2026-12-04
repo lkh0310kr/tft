@@ -5,18 +5,24 @@ mod radial;
 mod source;
 mod view;
 
-pub use pane::{GraphPane, GraphPaneInstance};
-pub use source::GraphSource;
-pub use view::bind_keys;
+use pane::{GraphPane, GraphPaneInstance};
+pub(crate) use source::GraphSource;
+pub(crate) use view::bind_keys;
 
-use gpui::{AppContext, Context, Window};
+use gpui::AppContext;
+use tft_plugin_api::{PaneContribution, Plugin, PluginManifest, ShellHost};
 
-use crate::pane::{PaneHeader, PaneKind, PaneLeaf, PaneScope, PaneSpec};
-use crate::plugin::Plugin;
-use crate::workspace::Workspace;
+use crate::pane::{PaneFactory, PaneHeader, PaneKind, PaneLeaf, PaneScope, PaneSpec};
 
-fn open_graph(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
-    workspace.open_graph_view(window, cx);
+fn open_graph(host: &mut dyn ShellHost) {
+    let mut document = tft_graph::GraphDocument::default();
+    // The folder scope lives in Display; a new graph opens with that
+    // section showing so the choice is not hidden.
+    document
+        .config
+        .extra
+        .insert("collapse-display".into(), serde_json::json!(false));
+    host.open_or_create_document("", "Graph", "graph", &document.to_json());
 }
 
 fn create_pane(cx: &mut gpui::App) -> Option<Box<dyn crate::pane::PaneInstance>> {
@@ -24,19 +30,19 @@ fn create_pane(cx: &mut gpui::App) -> Option<Box<dyn crate::pane::PaneInstance>>
     Some(Box::new(GraphPaneInstance::new(view, cx)))
 }
 
-pub(crate) const PLUGIN: Plugin = Plugin {
+pub(crate) const PLUGIN: Plugin<PaneFactory> = Plugin {
     id: "graph",
-    manifest: crate::plugin::PluginManifest {
-        panes: &[crate::plugin::PaneContribution {
+    manifest: PluginManifest {
+        panes: &[PaneContribution {
             kind: PaneKind::GRAPH,
             spec: PaneSpec::new(PaneScope::Singleton)
                 .leaf(PaneLeaf::Graph)
                 .header(PaneHeader::GraphEngine),
             factory: Some(create_pane),
         }],
-        commands: &[crate::plugin::CommandContribution {
+        commands: &[tft_plugin_api::CommandContribution {
             id: "graph:open",
-            run: crate::plugin::CommandRun::Shell(open_graph),
+            run: tft_plugin_api::CommandRun::Shell(open_graph),
         }],
     },
 };

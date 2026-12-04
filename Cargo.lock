@@ -1937,6 +1937,7 @@ dependencies = [
  "objc2",
  "paste 0.7.0",
  "pdf",
+ "plugin-api",
  "radial-tree-explorer",
  "raw-window-handle",
  "rayon",
@@ -5512,6 +5513,13 @@ dependencies = [
  "quick-xml 0.42.0",
  "serde",
  "time",
+]
+
+[[package]]
+name = "plugin-api"
+version = "0.7.0"
+dependencies = [
+ "app",
 ]
 
 [[package]]

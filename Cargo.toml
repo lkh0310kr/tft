@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "apps/desktop",
     "crates/app",
+    "crates/plugin-api",
     "crates/domain",
     "crates/drive-web",
     "crates/vault",
@@ -42,6 +43,7 @@ publish = false
 
 [workspace.dependencies]
 app = { path = "crates/app" }
+plugin-api = { path = "crates/plugin-api" }
 domain = { path = "crates/domain" }
 vault = { path = "crates/vault" }
 markdown = { path = "crates/markdown" }

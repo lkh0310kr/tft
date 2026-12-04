@@ -92,6 +92,7 @@ mod plugins;
 mod popouts;
 mod preview_view;
 mod previews;
+mod shell;
 use previews::PreviewState;
 mod quick_switcher;
 mod render;

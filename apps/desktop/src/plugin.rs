@@ -6,54 +6,12 @@
 
 use std::collections::HashMap;
 
-use gpui::{App, Context, Window};
-use tft_app::{PaneKind, Tab};
+use gpui::App;
+use tft_app::Tab;
 use tft_formats::FileKind;
+use tft_plugin_api::{CommandRun, PaneKind, Plugin, PluginManifest};
 
-use crate::pane::{PaneFactory, PaneRegistry, PaneScope, PaneSpec};
-use crate::workspace::Workspace;
-
-/// A command the shell host runs.
-pub type ShellCommand = fn(&mut Workspace, &mut Window, &mut Context<Workspace>);
-
-/// Where a command executes. Both arms are commands; this only says who
-/// handles the id.
-#[derive(Clone, Copy)]
-pub enum CommandRun {
-    /// The shell host runs it, usually because it creates or closes a tab.
-    Shell(ShellCommand),
-    /// The pane of this kind owns the handler.
-    Pane(PaneKind),
-}
-
-/// One command a plugin contributes.
-#[derive(Clone, Copy)]
-pub struct CommandContribution {
-    pub id: &'static str,
-    pub run: CommandRun,
-}
-
-/// One pane a plugin contributes.
-#[derive(Clone, Copy)]
-pub struct PaneContribution {
-    pub kind: PaneKind,
-    pub spec: PaneSpec,
-    pub factory: Option<PaneFactory>,
-}
-
-/// What a plugin contributes, in one value.
-#[derive(Clone, Copy)]
-pub struct PluginManifest {
-    pub panes: &'static [PaneContribution],
-    pub commands: &'static [CommandContribution],
-}
-
-/// One feature module.
-#[derive(Clone, Copy)]
-pub struct Plugin {
-    pub id: &'static str,
-    pub manifest: PluginManifest,
-}
+use crate::pane::{PaneFactory, PaneRegistry, PaneScope};
 
 #[derive(Clone, Copy)]
 struct CommandEntry {
@@ -69,7 +27,7 @@ pub struct CommandTable {
 
 impl CommandTable {
     pub fn get(&self, id: &str) -> Option<(&'static str, CommandRun)> {
-        self.entries.get(id).map(|entry| (entry.plugin, entry.run))
+        self.entries.get(&id).map(|entry| (entry.plugin, entry.run))
     }
 
     fn insert(&mut self, id: &'static str, plugin: &'static str, run: CommandRun) {
@@ -79,13 +37,13 @@ impl CommandTable {
 
 /// The plugin set, its enabled flags and the panes each one registered.
 pub struct Plugins {
-    all: Vec<Plugin>,
+    all: Vec<Plugin<PaneFactory>>,
     enabled: HashMap<&'static str, bool>,
     panes: HashMap<&'static str, Vec<PaneKind>>,
 }
 
 impl Plugins {
-    pub fn new(all: Vec<Plugin>) -> Self {
+    pub fn new(all: Vec<Plugin<PaneFactory>>) -> Self {
         let enabled = all.iter().map(|plugin| (plugin.id, true)).collect();
         Self {
             all,
@@ -94,11 +52,11 @@ impl Plugins {
         }
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = &Plugin> {
+    pub fn iter(&self) -> impl Iterator<Item = &Plugin<PaneFactory>> {
         self.all.iter()
     }
 
-    pub fn get(&self, id: &str) -> Option<&Plugin> {
+    pub fn get(&self, id: &str) -> Option<&Plugin<PaneFactory>> {
         self.all.iter().find(|plugin| plugin.id == id)
     }
 
@@ -163,7 +121,8 @@ impl Plugins {
         cx: &mut App,
     ) {
         let plugin = self.all[ix];
-        for contribution in plugin.manifest.panes {
+        let manifest: PluginManifest<PaneFactory> = plugin.manifest;
+        for contribution in manifest.panes {
             match contribution.factory {
                 Some(factory) => {
                     panes.register_factory(contribution.kind, contribution.spec, factory)
@@ -174,11 +133,10 @@ impl Plugins {
                 panes.ensure_singleton(contribution.kind, cx);
             }
         }
-        for command in plugin.manifest.commands {
+        for command in manifest.commands {
             commands.insert(command.id, plugin.id, command.run);
         }
-        let kinds = plugin
-            .manifest
+        let kinds = manifest
             .panes
             .iter()
             .map(|contribution| contribution.kind)
@@ -191,12 +149,12 @@ impl Plugins {
 mod tests {
     use super::*;
 
-    const EMPTY: PluginManifest = PluginManifest {
+    const EMPTY: PluginManifest<PaneFactory> = PluginManifest {
         panes: &[],
         commands: &[],
     };
 
-    const DEMO: Plugin = Plugin {
+    const DEMO: Plugin<PaneFactory> = Plugin {
         id: "demo",
         manifest: EMPTY,
     };
