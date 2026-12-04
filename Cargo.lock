@@ -1951,6 +1951,7 @@ dependencies = [
  "suggest",
  "tempfile",
  "terminal",
+ "terminal-plugin",
  "text",
  "ureq",
  "vault",
@@ -7557,6 +7558,16 @@ dependencies = [
  "parking_lot",
  "portable-pty",
  "regex",
+]
+
+[[package]]
+name = "terminal-plugin"
+version = "0.7.0"
+dependencies = [
+ "app",
+ "gpui",
+ "plugin-api",
+ "terminal",
 ]
 
 [[package]]

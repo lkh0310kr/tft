@@ -177,7 +177,10 @@ fn open_search(host: &mut dyn ShellHost) {
     host.open_pane(PaneKind::SEARCH);
 }
 
-fn create_pane(cx: &mut App) -> Option<Box<dyn PaneInstance>> {
+fn create_pane(
+    cx: &mut App,
+    _context: &tft_plugin_api::PaneFactoryContext,
+) -> Option<Box<dyn PaneInstance>> {
     let view = cx.new(SearchPane::new);
     Some(Box::new(SearchPaneInstance::new(view, cx)))
 }

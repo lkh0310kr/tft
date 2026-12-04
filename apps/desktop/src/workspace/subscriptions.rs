@@ -427,6 +427,10 @@ impl Workspace {
             }
             PaneEvent::OpenUrl { url, foreground } => self.open_browser_url(url, *foreground, cx),
             PaneEvent::OpenExternal(url) => cx.open_url(url),
+            PaneEvent::TabTitle { tab, title } => self.set_terminal_tab_title(*tab, title, cx),
+            PaneEvent::OpenLink { target, cwd } => {
+                self.open_terminal_link(target.clone(), cwd.clone(), cx)
+            }
         }
     }
 }

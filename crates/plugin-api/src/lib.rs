@@ -73,6 +73,7 @@ impl PaneSpec {
     }
 }
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{AnyView, App, Bounds, FocusHandle, Modifiers, Pixels, Point};
@@ -196,6 +197,16 @@ pub enum PaneEvent {
         foreground: bool,
     },
     OpenExternal(String),
+    /// A tab-owned view changed the title it wants on its tab.
+    TabTitle {
+        tab: u64,
+        title: String,
+    },
+    /// A link in a pane, with the working directory that resolves it.
+    OpenLink {
+        target: String,
+        cwd: Option<PathBuf>,
+    },
 }
 
 /// The read-only host data a pane can see while it is borrowed from the
@@ -222,7 +233,16 @@ pub trait PaneDocument {
     fn open_document(&mut self, path: String, text: &str, cx: &mut App);
 }
 
-pub type PaneFactory = fn(&mut App) -> Option<Box<dyn PaneInstance>>;
+/// What the host knows when it creates a pane. Document factories ignore
+/// most of it; a terminal needs `tab_id` for title routing and `vault_root`
+/// for its shell's working directory.
+#[derive(Clone, Debug, Default)]
+pub struct PaneFactoryContext {
+    pub tab_id: Option<u64>,
+    pub vault_root: Option<PathBuf>,
+}
+
+pub type PaneFactory = fn(&mut App, &PaneFactoryContext) -> Option<Box<dyn PaneInstance>>;
 
 /// One live pane instance, erased so the workspace never names its view type.
 pub trait PaneInstance: 'static {

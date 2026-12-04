@@ -484,7 +484,10 @@ mod macos {
     }
 
     /// Creates the one browser surface and registers it.
-    pub(super) fn create_pane(cx: &mut App) -> Option<Box<dyn PaneInstance>> {
+    pub(super) fn create_pane(
+        cx: &mut App,
+        _context: &tft_plugin_api::PaneFactoryContext,
+    ) -> Option<Box<dyn PaneInstance>> {
         let pane = cx.new(BrowserPane::new);
         Some(Box::new(BrowserPaneInstance::new(pane, cx)))
     }

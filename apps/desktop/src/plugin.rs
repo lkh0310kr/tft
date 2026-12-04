@@ -137,7 +137,11 @@ impl Plugins {
                 None => panes.register(contribution.kind, contribution.spec),
             }
             if contribution.spec.scope == PaneScope::Singleton {
-                panes.ensure_singleton(contribution.kind, cx);
+                panes.ensure_singleton(
+                    contribution.kind,
+                    &tft_plugin_api::PaneFactoryContext::default(),
+                    cx,
+                );
             }
         }
         for command in manifest.commands {

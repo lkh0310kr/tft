@@ -31,6 +31,7 @@ members = [
     "crates/audio",
     "crates/paste",
     "crates/bench",
+    "plugins/terminal",
 ]
 
 [workspace.package]
@@ -44,6 +45,7 @@ publish = false
 [workspace.dependencies]
 app = { path = "crates/app" }
 plugin-api = { path = "crates/plugin-api" }
+terminal-plugin = { path = "plugins/terminal" }
 domain = { path = "crates/domain" }
 vault = { path = "crates/vault" }
 markdown = { path = "crates/markdown" }

@@ -305,7 +305,7 @@ impl Workspace {
         let mut plugins = Plugins::new(vec![
             crate::graph::PLUGIN,
             crate::search::PLUGIN,
-            terminal::PLUGIN,
+            tft_terminal_plugin::PLUGIN,
             browser::PLUGIN,
         ]);
         let mut panes = PaneRegistry::default();

@@ -7,8 +7,8 @@ use std::collections::HashMap;
 
 pub use tft_app::{PaneKind, PaneScope};
 pub use tft_plugin_api::{
-    OpenPathMode, PaneDocument, PaneEvent, PaneFactory, PaneHeader, PaneHost, PaneHover,
-    PaneInstance, PaneLeaf, PaneRequest, PaneSpec,
+    OpenPathMode, PaneDocument, PaneEvent, PaneFactory, PaneFactoryContext, PaneHeader, PaneHost,
+    PaneHover, PaneInstance, PaneLeaf, PaneRequest, PaneSpec,
 };
 
 #[derive(Clone, Copy)]
@@ -71,7 +71,7 @@ impl PaneRegistry {
     }
 
     /// Creates a singleton from its registered factory when it is absent.
-    pub fn ensure_singleton(&mut self, kind: PaneKind, cx: &mut App) {
+    pub fn ensure_singleton(&mut self, kind: PaneKind, context: &PaneFactoryContext, cx: &mut App) {
         if self.singleton(kind).is_some() {
             return;
         }
@@ -79,14 +79,20 @@ impl PaneRegistry {
             .registrations
             .get(&kind)
             .and_then(|registration| registration.factory)
-            .and_then(|factory| factory(cx))
+            .and_then(|factory| factory(cx, context))
         {
             self.insert(instance);
         }
     }
 
     /// Creates a per-tab pane from its registered factory when it is absent.
-    pub fn ensure_tab(&mut self, kind: PaneKind, id: u64, cx: &mut App) {
+    pub fn ensure_tab(
+        &mut self,
+        kind: PaneKind,
+        id: u64,
+        context: &PaneFactoryContext,
+        cx: &mut App,
+    ) {
         if self.has_tab(kind, id) {
             return;
         }
@@ -94,7 +100,7 @@ impl PaneRegistry {
             .registrations
             .get(&kind)
             .and_then(|registration| registration.factory)
-            .and_then(|factory| factory(cx))
+            .and_then(|factory| factory(cx, context))
         {
             self.insert_tab(id, instance);
         }

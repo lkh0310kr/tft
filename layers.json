@@ -34,9 +34,9 @@
       "plugin-api"
     ],
     "plugins": [
-      "terminal",
       "browser-cef",
-      "cef-host"
+      "cef-host",
+      "terminal-plugin"
     ],
     "host": [
       "desktop"
@@ -46,6 +46,9 @@
     ],
     "tools": [
       "bench"
+    ],
+    "plugin-engines": [
+      "terminal"
     ]
   },
   "allowed": {
@@ -71,28 +74,37 @@
       "core",
       "engines",
       "shared-ui",
-      "plugin-api"
+      "plugin-api",
+      "plugin-engines"
     ],
     "host": [
       "core",
       "engines",
-      "shared-ui",
+      "host",
       "plugin-api",
+      "plugin-engines",
       "plugins",
-      "host"
+      "shared-ui"
     ],
     "apps": [
+      "apps",
       "core",
       "engines",
-      "shared-ui",
-      "plugin-api",
-      "plugins",
       "host",
-      "apps"
+      "plugin-api",
+      "plugin-engines",
+      "plugins",
+      "shared-ui"
     ],
     "tools": [
       "core",
       "engines"
+    ],
+    "plugin-engines": [
+      "core",
+      "engines",
+      "shared-ui",
+      "plugin-engines"
     ]
   }
 }

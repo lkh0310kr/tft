@@ -25,7 +25,10 @@ fn open_graph(host: &mut dyn ShellHost) {
     host.open_or_create_document("", "Graph", "graph", &document.to_json());
 }
 
-fn create_pane(cx: &mut gpui::App) -> Option<Box<dyn crate::pane::PaneInstance>> {
+fn create_pane(
+    cx: &mut gpui::App,
+    _context: &tft_plugin_api::PaneFactoryContext,
+) -> Option<Box<dyn crate::pane::PaneInstance>> {
     let view = cx.new(GraphPane::new);
     Some(Box::new(GraphPaneInstance::new(view, cx)))
 }

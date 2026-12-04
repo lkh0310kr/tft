@@ -1,66 +1,12 @@
 //! The terminal pane: spawning the shell, painting its view, and the tab that holds it.
 
-use gpui::{px, App, Context, Edges, FocusHandle, Hsla, Subscription, Window};
+use gpui::{App, Context, Window};
 use serde_json::{json, Value};
 use tft_app::{place_new_tab, Tab};
-use tft_terminal::{ColorPalette, TerminalConfig, TerminalLink, TerminalSession, TerminalTitle};
 
 use super::Workspace;
-use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneScope, PaneSpec};
-use crate::plugin::{CommandContribution, CommandRun, PaneContribution, Plugin, PluginManifest};
-use crate::theme::Theme;
-use tft_plugin_api::ShellHost;
-
-fn open_terminal(host: &mut dyn ShellHost) {
-    host.open_pane(PaneKind::TERMINAL);
-}
-
-fn toggle_terminal(host: &mut dyn ShellHost) {
-    host.toggle_pane(PaneKind::TERMINAL);
-}
-
-fn close_terminal(host: &mut dyn ShellHost) {
-    host.close_pane(PaneKind::TERMINAL);
-}
-
-fn rename_terminal(host: &mut dyn ShellHost) {
-    host.rename_pane(PaneKind::TERMINAL);
-}
-
-pub(super) const PLUGIN: Plugin = Plugin {
-    id: "terminal",
-    manifest: PluginManifest {
-        panes: &[PaneContribution {
-            kind: PaneKind::TERMINAL,
-            spec: PaneSpec::new(PaneScope::PerTab)
-                .leaf(crate::pane::PaneLeaf::Empty)
-                .missing("The terminal is not running"),
-            factory: None,
-        }],
-        commands: &[
-            CommandContribution {
-                id: "terminal:open",
-                run: CommandRun::Shell(open_terminal),
-            },
-            CommandContribution {
-                id: "terminal:new",
-                run: CommandRun::Shell(open_terminal),
-            },
-            CommandContribution {
-                id: "terminal:toggle",
-                run: CommandRun::Shell(toggle_terminal),
-            },
-            CommandContribution {
-                id: "terminal:close",
-                run: CommandRun::Shell(close_terminal),
-            },
-            CommandContribution {
-                id: "terminal:rename",
-                run: CommandRun::Shell(rename_terminal),
-            },
-        ],
-    },
-};
+use crate::pane::PaneKind;
+use tft_plugin_api::PaneFactoryContext;
 
 fn set_tab_title(tab: &mut Tab, title: &str) {
     let mut state = tab
@@ -101,6 +47,26 @@ fn set_tab_title_locked(tab: &mut Tab, locked: bool) {
 }
 
 impl Workspace {
+    pub(super) fn set_terminal_tab_title(
+        &mut self,
+        tab_id: u64,
+        title: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let apply = |tabs: &mut Vec<Tab>| {
+            for tab in tabs.iter_mut() {
+                if tab.id == tab_id && tab.mode == PaneKind::TERMINAL && !tab_title_locked(tab) {
+                    set_tab_title(tab, title);
+                }
+            }
+        };
+        apply(&mut self.active_group_state.tabs);
+        for group in self.groups.iter_mut() {
+            apply(&mut group.state.tabs);
+        }
+        cx.notify();
+    }
+
     /// `terminal:open`: a new terminal tab with its own shell. Existing
     /// terminal tabs keep their sessions; invoke this again for another one.
     pub fn open_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -221,39 +187,18 @@ impl Workspace {
         self.ensure_terminal(tab_id, cx);
     }
 
-    /// Starts the shell for `tab_id`. The pane instance owns the session, so
-    /// dropping the instance is what ends the shell.
+    /// Starts the shell for `tab_id` through the terminal plugin's factory.
     pub(super) fn ensure_terminal(&mut self, tab_id: u64, cx: &mut Context<Self>) {
         if self.panes.is_alive(PaneKind::TERMINAL, tab_id, cx) {
             return;
         }
         self.panes.remove_tab(PaneKind::TERMINAL, tab_id);
-        let theme = cx.global::<Theme>().clone();
-        let config = terminal_config(&theme);
-        let cwd = self
-            .vault_root()
-            .or_else(|| std::env::current_dir().ok())
-            .unwrap_or_default();
-        match TerminalSession::spawn(&cwd, None, config, cx) {
-            Ok(session) => {
-                let view = session.view().clone();
-                let subscription =
-                    cx.subscribe(&view, move |this, _, event: &TerminalTitle, cx| {
-                        this.apply_terminal_title(tab_id, &event.0, cx);
-                    });
-                let link_subscription = cx.subscribe(&view, |this, _, event: &TerminalLink, cx| {
-                    this.open_terminal_link(event.target.clone(), event.cwd.clone(), cx);
-                });
-                self.panes.insert_tab(
-                    tab_id,
-                    Box::new(TerminalInstance::new(
-                        session,
-                        vec![subscription, link_subscription],
-                    )),
-                );
-            }
-            Err(err) => self.report(format!("Could not open the terminal: {err}"), cx),
-        }
+        let context = PaneFactoryContext {
+            tab_id: Some(tab_id),
+            vault_root: self.vault_root(),
+        };
+        self.panes
+            .ensure_tab(PaneKind::TERMINAL, tab_id, &context, cx);
     }
 
     /// The theme's colours and monospace face as the terminal's config. Each
@@ -277,7 +222,7 @@ impl Workspace {
     /// open the note in TFT or the file in the desktop's default app. A
     /// relative path resolves against the shell's OSC 7 working directory
     /// first, then the vault root.
-    fn open_terminal_link(
+    pub(super) fn open_terminal_link(
         &mut self,
         target: String,
         cwd: Option<std::path::PathBuf>,
@@ -373,133 +318,6 @@ impl Workspace {
         {
             self.report(format!("Could not open {}: {err}", path.display()), cx);
         }
-    }
-
-    /// An OSC 0/2 title from a terminal: write it into every tab holding that
-    /// session, so the strip, view header and window title all follow it.
-    fn apply_terminal_title(&mut self, tab_id: u64, title: &str, cx: &mut Context<Self>) {
-        for tab in self.active_group_state.tabs.iter_mut() {
-            if tab.id == tab_id && tab.mode == PaneKind::TERMINAL && !tab_title_locked(tab) {
-                set_tab_title(tab, title);
-            }
-        }
-        for group in self.groups.iter_mut() {
-            for tab in group.state.tabs.iter_mut() {
-                if tab.id == tab_id && tab.mode == PaneKind::TERMINAL && !tab_title_locked(tab) {
-                    set_tab_title(tab, title);
-                }
-            }
-        }
-        cx.notify();
-    }
-}
-
-/// The terminal's colours, from the same tokens the rest of the app paints
-/// with. Bright colours reuse the normal ones; text tokens cover white/black.
-pub(super) fn terminal_colors(theme: &Theme) -> ColorPalette {
-    let to_rgb = |c: Hsla| {
-        let c = gpui::Rgba::from(c);
-        let b = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
-        (b(c.r), b(c.g), b(c.b))
-    };
-    let t = &theme.tokens;
-    let (bg_r, bg_g, bg_b) = to_rgb(t.background_primary);
-    let (fg_r, fg_g, fg_b) = to_rgb(t.text_normal);
-    let (muted_r, muted_g, muted_b) = to_rgb(t.text_muted);
-    let (red_r, red_g, red_b) = to_rgb(t.color_red);
-    let (green_r, green_g, green_b) = to_rgb(t.color_green);
-    let (yellow_r, yellow_g, yellow_b) = to_rgb(t.color_yellow);
-    let (blue_r, blue_g, blue_b) = to_rgb(t.color_blue);
-    let (magenta_r, magenta_g, magenta_b) = to_rgb(t.color_purple);
-    let (cyan_r, cyan_g, cyan_b) = to_rgb(t.color_cyan);
-    let (cursor_r, cursor_g, cursor_b) = to_rgb(t.interactive_accent);
-    ColorPalette::builder()
-        .background(bg_r, bg_g, bg_b)
-        .foreground(fg_r, fg_g, fg_b)
-        .cursor(cursor_r, cursor_g, cursor_b)
-        .black(bg_r, bg_g, bg_b)
-        .red(red_r, red_g, red_b)
-        .green(green_r, green_g, green_b)
-        .yellow(yellow_r, yellow_g, yellow_b)
-        .blue(blue_r, blue_g, blue_b)
-        .magenta(magenta_r, magenta_g, magenta_b)
-        .cyan(cyan_r, cyan_g, cyan_b)
-        .white(muted_r, muted_g, muted_b)
-        .bright_black(muted_r, muted_g, muted_b)
-        .bright_red(red_r, red_g, red_b)
-        .bright_green(green_r, green_g, green_b)
-        .bright_yellow(yellow_r, yellow_g, yellow_b)
-        .bright_blue(blue_r, blue_g, blue_b)
-        .bright_magenta(magenta_r, magenta_g, magenta_b)
-        .bright_cyan(cyan_r, cyan_g, cyan_b)
-        .bright_white(fg_r, fg_g, fg_b)
-        .build()
-}
-
-fn terminal_config(theme: &Theme) -> TerminalConfig {
-    TerminalConfig {
-        cols: 80,
-        rows: 24,
-        font_family: theme.mono_font.to_string(),
-        font_size: px(theme.base_font_size),
-        scrollback: 10_000,
-        line_height_multiplier: 1.2,
-        padding: Edges::all(px(8.)),
-        colors: terminal_colors(theme),
-        shell: None,
-        env: Vec::new(),
-        login_shell: true,
-        cursor_blink: true,
-        copy_on_select: false,
-        option_as_meta: true,
-        bell: true,
-    }
-}
-
-pub struct TerminalInstance {
-    session: TerminalSession,
-    _subscriptions: Vec<Subscription>,
-}
-
-impl TerminalInstance {
-    fn new(session: TerminalSession, subscriptions: Vec<Subscription>) -> Self {
-        Self {
-            session,
-            _subscriptions: subscriptions,
-        }
-    }
-}
-
-impl PaneInstance for TerminalInstance {
-    fn kind(&self) -> PaneKind {
-        PaneKind::TERMINAL
-    }
-
-    fn view(&self) -> gpui::AnyView {
-        self.session.view().clone().into()
-    }
-
-    fn focus(&self, cx: &App) -> FocusHandle {
-        self.session.view().read(cx).focus_handle().clone()
-    }
-
-    fn refresh(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}
-
-    fn alive(&self, _cx: &App) -> bool {
-        !self.session.has_exited()
-    }
-
-    fn type_input(&mut self, text: &str, window: &mut Window, cx: &mut App) -> bool {
-        self.session.write(text, window, cx);
-        true
-    }
-
-    fn theme_changed(&mut self, cx: &mut App) {
-        let theme = cx.global::<Theme>().clone();
-        let mut config = self.session.config(cx).clone();
-        config.font_family = theme.mono_font.to_string();
-        config.colors = terminal_colors(&theme);
-        self.session.update_config(config, cx);
     }
 }
 
