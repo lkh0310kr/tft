@@ -243,8 +243,6 @@ pub struct Workspace {
     feedback: FeedbackState,
     /// Delayed writes for the active document session.
     document_save: DocumentSaveState,
-    /// The pending debounced write of the open `.graph` settings.
-    graph_save: DocumentSaveState,
     /// Startup readiness barrier reported to control clients.
     control_api_state: control_api::ControlApiState,
     _subscriptions: Vec<Subscription>,
@@ -351,7 +349,6 @@ impl Workspace {
             file_menu_state: FileMenuState::new(cx),
             feedback: FeedbackState::new("Pass a vault folder as the first argument"),
             document_save: DocumentSaveState::default(),
-            graph_save: DocumentSaveState::default(),
             control_api_state: control_api::ControlApiState::default(),
             _subscriptions: subscriptions,
         };

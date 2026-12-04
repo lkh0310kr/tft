@@ -263,51 +263,6 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Writes the graph file now if its debounce has fired, through the same
-    /// check as the canvas: a file changed underneath is left alone.
-    pub(super) fn flush_graph_save(&mut self, cx: &mut Context<Self>) {
-        self.graph_save.cancel();
-        let Some(state) = self.vault_session.state.clone() else {
-            return;
-        };
-        let (path, result) = {
-            let Some(document) = self.panes.document(PaneKind::GRAPH) else {
-                return;
-            };
-            let Some(path) = document.path(cx) else {
-                return;
-            };
-            if !document.is_dirty(cx) {
-                return;
-            }
-            let text = document.text_to_write(cx);
-            let result = state.vault().write_if_unchanged_by(
-                &path,
-                |on_disk| document.unchanged(cx, on_disk),
-                text.as_bytes(),
-            );
-            if matches!(result, Ok(WriteStatus::Written)) {
-                document.mark_saved(&text, cx);
-            }
-            (path, result)
-        };
-        match result {
-            Ok(WriteStatus::Written) => {}
-            Ok(WriteStatus::ChangedOnDisk) => self.report(
-                format!(
-                    "{path} changed on disk; not overwritten, your graph settings are still here"
-                ),
-                cx,
-            ),
-            Ok(WriteStatus::Missing) => self.report(
-                format!("{path} is no longer on disk; your graph settings are kept but not saved"),
-                cx,
-            ),
-            Err(err) => self.report(format!("{path} not saved: {err}"), cx),
-        }
-        cx.notify();
-    }
-
     /// A canvas view moved: the tab records where it looks, so `workspace.json` gets it
     /// whether or not the tab is live. The wheel reaches an inactive pane.
     pub(super) fn record_canvas_view_state(

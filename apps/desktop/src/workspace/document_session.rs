@@ -315,18 +315,6 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Writes the graph settings a beat after the last change, so a dragged
-    /// slider is one write rather than one per pixel.
-    pub(super) fn schedule_graph_save(&mut self, cx: &mut Context<Self>) {
-        let task = cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(300))
-                .await;
-            this.update(cx, |ws, cx| ws.flush_graph_save(cx)).ok();
-        });
-        self.graph_save.schedule(task);
-    }
-
     /// Writes the editor's buffer back two seconds after the last edit, as Obsidian's autosave does.
     pub(super) fn schedule_save(&mut self, cx: &mut Context<Self>) {
         let task = cx.spawn(async move |this, cx| {
@@ -344,7 +332,13 @@ impl Workspace {
             return;
         };
         self.flush_canvas_save(&state, cx);
-        self.flush_graph_save(cx);
+        self.panes.flush(
+            &crate::pane::PaneHost {
+                vault: Some(&state),
+                requests: None,
+            },
+            cx,
+        );
         let (dirty, name) = {
             let editor = self.active_editor().read(cx);
             (editor.is_dirty(), editor.name.to_string())

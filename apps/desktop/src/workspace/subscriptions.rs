@@ -418,7 +418,7 @@ impl Workspace {
                 });
                 cx.notify();
             }
-            PaneEvent::Edited if kind == PaneKind::GRAPH => self.schedule_graph_save(cx),
+            PaneEvent::Report(message) => self.report(message.clone(), cx),
             _ => {}
         }
     }

@@ -35,8 +35,8 @@ pub enum PaneEvent {
     Dismiss,
     /// The pane's serializable state changed.
     StateChanged,
-    /// The pane's document changed and its host should save it.
-    Edited,
+    /// Something the user should see, in the shell's status surface.
+    Report(String),
 }
 
 pub use tft_app::{PaneKind, PaneScope};
@@ -59,10 +59,7 @@ pub enum PaneRequest {
 /// A pane's document lifecycle, when it owns a file-backed document.
 pub trait PaneDocument {
     fn path(&self, cx: &App) -> Option<String>;
-    fn is_dirty(&self, cx: &App) -> bool;
-    fn text_to_write(&self, cx: &App) -> String;
     fn unchanged(&self, cx: &App, on_disk: &str) -> bool;
-    fn mark_saved(&mut self, text: &str, cx: &mut App);
     fn reload_document(&mut self, text: &str, cx: &mut App);
     fn rename_document(&mut self, from: &str, to: &str, cx: &mut App);
     fn open_document(&mut self, path: String, text: &str, cx: &mut App);
@@ -158,6 +155,8 @@ pub trait PaneInstance: 'static {
         Vec::new()
     }
     fn rerun(&mut self, _cx: &mut App) {}
+    /// Writes any dirty document now. The host calls this when a save is due.
+    fn flush(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}
     fn query(&self, _cx: &App) -> String {
         String::new()
     }
@@ -416,6 +415,12 @@ impl PaneRegistry {
     pub fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App) {
         for pane in self.entries.values_mut() {
             pane.refresh(host, cx);
+        }
+    }
+
+    pub fn flush(&mut self, host: &PaneHost<'_>, cx: &mut App) {
+        for pane in self.entries.values_mut() {
+            pane.flush(host, cx);
         }
     }
 
