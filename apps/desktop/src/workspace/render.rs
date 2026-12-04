@@ -183,7 +183,7 @@ impl Workspace {
             _ if canvas => MainView::Canvas,
             _ if pdf => MainView::Pdf,
             // An image has no source to edit, so it reads the same in every mode.
-            ViewMode::Editing if image && has_note => MainView::Reading,
+            ViewMode::Editing if image && has_note => MainView::Preview,
             ViewMode::Editing if has_buffer => MainView::Editor,
             _ => MainView::Empty,
         }
@@ -544,7 +544,7 @@ impl Workspace {
             }
             MainView::Canvas => view.canvas.clone().into_any_element(),
             MainView::Pdf => view.pdf.clone().into_any_element(),
-            MainView::Reading => view.reading.clone().into_any_element(),
+            MainView::Preview => view.reading.clone().into_any_element(),
             MainView::Editor => Self::render_editor(&view.editor, view.detached.clone(), theme),
             MainView::Empty => match view.current.as_deref() {
                 Some(path) => Self::render_unsupported_file(path, theme),

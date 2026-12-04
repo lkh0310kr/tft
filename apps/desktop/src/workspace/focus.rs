@@ -83,7 +83,7 @@ impl Workspace {
         if unpainted(
             MainView::Editor,
             self.active_editor().read(cx).focus_handle_ref(),
-        ) || unpainted(MainView::Reading, &self.active_reading().focus_handle(cx))
+        ) || unpainted(MainView::Preview, &self.active_reading().focus_handle(cx))
             || unpainted(MainView::Pane(PaneKind::GRAPH), &graph_focus)
             || unpainted(MainView::Pane(PaneKind::SEARCH), &search_focus)
             || self
@@ -109,7 +109,7 @@ impl Workspace {
     pub(super) fn focus_main(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus.refocus_main = false;
         let handle = match self.main_view(cx) {
-            MainView::Reading => self.active_reading().focus_handle(cx),
+            MainView::Preview => self.active_reading().focus_handle(cx),
             MainView::Editor => self.active_editor().focus_handle(cx),
             MainView::Pane(kind) if kind == PaneKind::GRAPH => self
                 .radial_tree
@@ -360,7 +360,7 @@ impl Workspace {
         let wanted = match name {
             "workspace" => return Ok(None),
             "editor" => MainView::Editor,
-            "reading" => MainView::Reading,
+            "reading" | "preview" => MainView::Preview,
             "graph" => MainView::Pane(PaneKind::GRAPH),
             "search" => MainView::Pane(PaneKind::SEARCH),
             "terminal" => MainView::Pane(PaneKind::TERMINAL),

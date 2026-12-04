@@ -167,7 +167,7 @@ pub use tft_app::{PaneKind, ViewMode};
 /// it can show one, and `Empty` stands in when it cannot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum MainView {
-    Reading,
+    Preview,
     Editor,
     Pane(PaneKind),
     Canvas,
@@ -179,7 +179,7 @@ impl MainView {
     /// The name the socket's `focus` and `state` use for this view.
     fn as_str(self) -> &'static str {
         match self {
-            MainView::Reading => "reading",
+            MainView::Preview => "preview",
             MainView::Editor => "editor",
             MainView::Pane(kind) => kind.as_str(),
             MainView::Canvas => "canvas",
@@ -192,7 +192,7 @@ impl MainView {
 #[cfg(test)]
 use tft_app::{place_new_tab, HistoryEntry};
 /// One place back and forward can land: the note and the state the view was left
-/// in, so back to a note read in Reading returns it in Reading.
+/// in, so back to a previewed file returns it in Preview.
 use tft_app::{Layout, SplitDirection, Tab};
 
 pub struct Workspace {

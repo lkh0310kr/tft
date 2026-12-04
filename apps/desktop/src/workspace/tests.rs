@@ -1466,7 +1466,7 @@ fn the_main_area_paints_no_editor_without_a_file_behind_it() {
     );
     assert_eq!(
         Workspace::main_view_for(mode, true, true, true, false, false),
-        MainView::Reading,
+        MainView::Preview,
         "{mode:?} over an image"
     );
     assert_eq!(
@@ -1533,7 +1533,7 @@ fn typing_reaches_no_editor_the_main_area_is_not_painting() {
         );
         assert_eq!(Workspace::typed_text_target(focus, MainView::Empty), "none");
         assert_eq!(
-            Workspace::typed_text_target(focus, MainView::Reading),
+            Workspace::typed_text_target(focus, MainView::Preview),
             "none"
         );
     }
@@ -1553,7 +1553,7 @@ fn typing_reaches_no_editor_the_main_area_is_not_painting() {
 /// reading view too; the pane with no field takes none.
 #[test]
 fn typing_reaches_a_file_properties_field_in_every_view() {
-    for painted in [MainView::Editor, MainView::Reading, MainView::Empty] {
+    for painted in [MainView::Editor, MainView::Preview, MainView::Empty] {
         assert_eq!(
             Workspace::typed_text_target("file-properties-field", painted),
             "editor"
