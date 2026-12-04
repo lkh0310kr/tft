@@ -184,8 +184,8 @@ impl Workspace {
                     });
                     self.release_buffer(cx);
                     self.active_group_state.mode = ViewMode::Pane(PaneKind::GRAPH);
-                    if let Some(graph) = self.graph_pane() {
-                        graph.update(cx, |g, cx| g.open_document(path.to_string(), &text, cx));
+                    if let Some(document) = self.panes.document(PaneKind::GRAPH) {
+                        document.open_document(path.to_string(), &text, cx);
                     }
                     self.feedback.set_status(path.to_string());
                 }

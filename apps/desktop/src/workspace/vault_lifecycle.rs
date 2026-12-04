@@ -1,6 +1,7 @@
 use super::{Changes, VaultState, Workspace};
 use crate::editor::Editor;
 use crate::files::FileTree;
+use crate::pane::PaneHost;
 use crate::reading;
 use crate::settings::{self, SettingChange};
 use crate::theme::Theme;
@@ -430,19 +431,18 @@ impl Workspace {
         });
         self.switcher
             .update(cx, |s, cx| s.set_state(state.clone(), cx));
-        if let Some(search) = self.search_pane() {
-            search.update(cx, |s, cx| s.set_state(state.clone(), cx));
-        }
-        let graph = self.graph_pane();
-        let graph_document = graph
-            .as_ref()
-            .and_then(|g| g.read(cx).document_path(cx))
+        let graph_document = self
+            .panes
+            .document(PaneKind::GRAPH)
+            .and_then(|document| document.path(cx))
             .and_then(|path| state.vault().read_text(&path).ok());
-        if let Some(graph) = graph {
-            graph.update(cx, |g, cx| {
-                g.set_state(state.clone(), graph_document.as_deref(), cx)
-            });
-        }
+        self.panes.refresh(
+            &PaneHost {
+                vault: Some(&state),
+                graph_document: graph_document.as_deref(),
+            },
+            cx,
+        );
         self.settings_state.set_vault_state(state.clone(), cx);
         cx.notify();
     }
@@ -600,8 +600,8 @@ impl Workspace {
         };
         if changes.structural() {
             self.refresh_vault_views(cx);
-        } else if let Some(search) = self.search_pane() {
-            search.update(cx, |s, cx| s.rerun(cx));
+        } else {
+            self.panes.rerun(PaneKind::SEARCH, cx);
         }
         let n = changes.files.len();
         self.feedback.set_status(if n == 1 {
@@ -639,12 +639,12 @@ impl Workspace {
         }
         // An open `.graph` follows a change made outside the panel. TFT's own
         // save carries the bytes the view last wrote, so it is ignored.
-        if let Some(graph) = self.graph_pane() {
-            if let Some(path) = graph.read(cx).document_path(cx) {
+        if let Some(graph) = self.panes.document(PaneKind::GRAPH) {
+            if let Some(path) = graph.path(cx) {
                 if changes.files.iter().any(|c| c.path() == path) {
                     if let Ok(text) = state.vault().read_text(&path) {
-                        if !graph.read(cx).matches_file(&text, cx) {
-                            graph.update(cx, |g, cx| g.reload_document(&text, cx));
+                        if !graph.unchanged(cx, &text) {
+                            graph.reload_document(&text, cx);
                         }
                     }
                 }

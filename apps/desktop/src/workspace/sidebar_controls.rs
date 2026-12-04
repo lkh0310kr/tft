@@ -79,11 +79,9 @@ impl Workspace {
             );
             self.load_tab(cx);
         }
-        if let Some(search) = self.search_pane() {
-            search.update(cx, |s, cx| s.set_query(query, cx));
-        }
+        self.panes.set_query(PaneKind::SEARCH, query, cx);
         if let Some(window) = window {
-            if let Some(handle) = self.panes.focus(PaneKind::SEARCH) {
+            if let Some(handle) = self.panes.focus(PaneKind::SEARCH, cx) {
                 window.focus(&handle, cx);
             }
         } else {

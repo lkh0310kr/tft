@@ -74,7 +74,7 @@ mod macos {
     use tft_browser::BrowserState;
     use tft_browser_cef::{BrowserEvent, BrowserView};
 
-    use crate::pane::{PaneController, PaneKind, PaneRegistry, PaneScope};
+    use crate::pane::{PaneInstance, PaneKind, PaneRegistry, PaneScope};
 
     /// The stable registry entry for the one browser surface. The lifecycle
     /// stays in `BrowserPaneState`; this entity only paints and focuses the
@@ -126,7 +126,17 @@ mod macos {
         }
     }
 
-    impl PaneController for BrowserPane {
+    pub(crate) struct BrowserPaneInstance {
+        pane: Entity<BrowserPane>,
+    }
+
+    impl BrowserPaneInstance {
+        pub(crate) fn new(pane: Entity<BrowserPane>) -> Self {
+            Self { pane }
+        }
+    }
+
+    impl PaneInstance for BrowserPaneInstance {
         fn kind(&self) -> PaneKind {
             PaneKind::BROWSER
         }
@@ -135,11 +145,23 @@ mod macos {
             PaneScope::Singleton
         }
 
+        fn view(&self) -> gpui::AnyView {
+            self.pane.clone().into()
+        }
+
+        fn focus(&self, cx: &App) -> FocusHandle {
+            self.pane.read(cx).focus_handle(cx)
+        }
+
         fn describe(&self, cx: &App, _limit: usize) -> serde_json::Value {
-            self.view
+            self.pane
+                .read(cx)
+                .view
                 .as_ref()
                 .map_or(serde_json::Value::Null, |view| view_state_json(view, cx))
         }
+
+        fn refresh(&mut self, _host: &crate::pane::PaneHost<'_>, _cx: &mut App) {}
     }
 
     fn view_state_json(view: &Entity<BrowserView>, cx: &App) -> serde_json::Value {
@@ -243,9 +265,9 @@ mod macos {
             }
         }
 
-        pub(crate) fn register(&self, panes: &mut PaneRegistry, cx: &App) {
+        pub(crate) fn register(&self, panes: &mut PaneRegistry, _cx: &App) {
             panes.register(PaneKind::BROWSER, PaneScope::Singleton);
-            panes.insert(&self.pane, cx);
+            panes.insert(Box::new(BrowserPaneInstance::new(self.pane.clone())));
         }
 
         pub(crate) fn view(&self) -> Option<Entity<BrowserView>> {
@@ -540,8 +562,7 @@ impl super::Workspace {
             }
         };
         if self.browser.view().is_none() {
-            let focus = self.browser.create(id, url, cx);
-            self.panes.set_focus(PaneKind::BROWSER, focus);
+            self.browser.create(id, url, cx);
         } else {
             self.browser.select(id, &url, cx);
         }

@@ -7,12 +7,12 @@ use crate::copy_results::CopyResults;
 use crate::export_modals::{ImageExport, PdfExport};
 use crate::file_menu::{self, Pick};
 use crate::files::FilesView;
-use crate::graph::GraphPane;
+use crate::graph::{GraphPane, GraphPaneInstance};
 use crate::inline_field;
 use crate::pdf::view::PdfView;
 use crate::prompt::Prompt;
 use crate::reading::{LinkTarget, ReadingView};
-use crate::search::SearchPane;
+use crate::search::{SearchPane, SearchPaneInstance};
 use crate::settings::SettingsView;
 use crate::switcher::QuickSwitcher;
 use crate::theme::{SIDEBAR_WIDTH, WINDOW_BUTTON_WIDTH};
@@ -296,14 +296,6 @@ impl Focusable for Workspace {
 }
 
 impl Workspace {
-    pub(super) fn search_pane(&self) -> Option<Entity<SearchPane>> {
-        self.panes.entity(PaneKind::SEARCH)
-    }
-
-    pub(super) fn graph_pane(&self) -> Option<Entity<GraphPane>> {
-        self.panes.entity(PaneKind::GRAPH)
-    }
-
     pub fn new(root: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Workspace {
         let files = cx.new(FilesView::new);
         let search = cx.new(SearchPane::new);
@@ -362,8 +354,8 @@ impl Workspace {
         panes.register(PaneKind::GRAPH, PaneScope::Singleton);
         panes.register(PaneKind::SEARCH, PaneScope::Singleton);
         panes.register(PaneKind::TERMINAL, PaneScope::PerTab);
-        panes.insert(&graph, cx);
-        panes.insert(&search, cx);
+        panes.insert(Box::new(GraphPaneInstance::new(graph.clone())));
+        panes.insert(Box::new(SearchPaneInstance::new(search.clone())));
         browser.register(&mut panes, cx);
         let mut ws = Workspace {
             focus: WorkspaceFocusState::new(cx.focus_handle()),

@@ -14,7 +14,7 @@
 
 use crate::assets::icon;
 use crate::files::SortOrder;
-use crate::pane::{PaneController, PaneEvent, PaneKind, PaneScope};
+use crate::pane::{PaneEvent, PaneHost, PaneInstance, PaneKind, PaneScope};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
 use crate::ui::{focus_ring, menu, menu_item, toggle, tooltip};
@@ -150,7 +150,17 @@ pub struct SearchPane {
 
 impl EventEmitter<PaneEvent> for SearchPane {}
 
-impl PaneController for SearchPane {
+pub struct SearchPaneInstance {
+    view: Entity<SearchPane>,
+}
+
+impl SearchPaneInstance {
+    pub fn new(view: Entity<SearchPane>) -> Self {
+        Self { view }
+    }
+}
+
+impl PaneInstance for SearchPaneInstance {
     fn kind(&self) -> PaneKind {
         PaneKind::SEARCH
     }
@@ -159,8 +169,36 @@ impl PaneController for SearchPane {
         PaneScope::Singleton
     }
 
+    fn view(&self) -> gpui::AnyView {
+        self.view.clone().into()
+    }
+
+    fn focus(&self, cx: &App) -> FocusHandle {
+        self.view.read(cx).focus_handle(cx)
+    }
+
     fn describe(&self, cx: &App, limit: usize) -> Value {
-        SearchPane::describe(self, limit, cx)
+        self.view.read(cx).describe(limit, cx)
+    }
+
+    fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App) {
+        if let Some(state) = host.vault {
+            self.view
+                .update(cx, |search, cx| search.set_state(state.clone(), cx));
+        }
+    }
+
+    fn rerun(&mut self, cx: &mut App) {
+        self.view.update(cx, |search, cx| search.rerun(cx));
+    }
+
+    fn query(&self, cx: &App) -> String {
+        self.view.read(cx).query(cx)
+    }
+
+    fn set_query(&mut self, query: &str, cx: &mut App) {
+        self.view
+            .update(cx, |search, cx| search.set_query(query, cx));
     }
 }
 

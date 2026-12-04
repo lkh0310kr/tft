@@ -987,11 +987,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(search) = self.search_pane() else {
-            return;
-        };
-        let query = search.read(cx).query(cx);
-        self.show_search(&query, Some(window), cx);
+        let query = self.panes.query(PaneKind::SEARCH, cx);
+        self.show_search(query.as_deref().unwrap_or(""), Some(window), cx);
     }
 
     /// Whether the open file is a Markdown note.

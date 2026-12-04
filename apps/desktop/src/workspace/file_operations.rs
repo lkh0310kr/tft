@@ -270,11 +270,26 @@ impl Workspace {
         let Some(state) = self.vault_session.state.clone() else {
             return;
         };
-        let Some(graph) = self.graph_pane() else {
-            return;
-        };
-        let Some((path, result)) = Self::save_bound_document(&state, &graph, cx) else {
-            return;
+        let (path, result) = {
+            let Some(document) = self.panes.document(crate::pane::PaneKind::GRAPH) else {
+                return;
+            };
+            let Some(path) = document.path(cx) else {
+                return;
+            };
+            if !document.is_dirty(cx) {
+                return;
+            }
+            let text = document.text_to_write(cx);
+            let result = state.vault().write_if_unchanged_by(
+                &path,
+                |on_disk| document.unchanged(cx, on_disk),
+                text.as_bytes(),
+            );
+            if matches!(result, Ok(WriteStatus::Written)) {
+                document.mark_saved(&text, cx);
+            }
+            (path, result)
         };
         match result {
             Ok(WriteStatus::Written) => {}
@@ -958,9 +973,9 @@ impl Workspace {
                 }
             });
         }
-        if let Some(graph) = self.graph_pane() {
+        if let Some(document) = self.panes.document(crate::pane::PaneKind::GRAPH) {
             for (from, to) in &renamed {
-                graph.update(cx, |g, cx| g.rename_document(from, to, cx));
+                document.rename_document(from, to, cx);
             }
         }
         if let Some(current) = self.active_group_state.current.clone() {

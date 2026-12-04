@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use gpui::{px, App, Context, Edges, EntityId, FocusHandle, Hsla, Subscription, Window};
+use gpui::{px, App, Context, Edges, Entity, EntityId, FocusHandle, Hsla, Subscription, Window};
 use serde_json::{json, Value};
 use tft_app::{place_new_tab, Tab};
 use tft_terminal::{
@@ -10,7 +10,7 @@ use tft_terminal::{
 };
 
 use super::{ViewMode, Workspace};
-use crate::pane::PaneKind;
+use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneScope};
 use crate::theme::Theme;
 
 /// Every terminal tab's shell, keyed by the id stored in the tab's
@@ -286,7 +286,8 @@ impl Workspace {
         match TerminalSession::spawn(&cwd, None, config, cx) {
             Ok(session) => {
                 let view = session.view().clone();
-                self.panes.insert_tab(id, &view, cx);
+                self.panes
+                    .insert_tab(id, Box::new(TerminalInstance::new(view.clone())));
                 self.terminal.sessions.insert(id, session);
                 let subscription = cx.subscribe(&view, |this, view, event: &TerminalTitle, cx| {
                     this.apply_terminal_title(view.entity_id(), &event.0, cx);
@@ -319,7 +320,7 @@ impl Workspace {
             .get(self.active_group_state.active_tab)?;
         let id = terminal_id(tab)?;
         self.panes
-            .focus_tab(PaneKind::TERMINAL, id)
+            .focus_tab(PaneKind::TERMINAL, id, cx)
             .or_else(|| self.terminal.focus(id, cx))
     }
 
@@ -557,12 +558,32 @@ impl Workspace {
     }
 }
 
-impl crate::pane::PaneController for TerminalView {
+pub struct TerminalInstance {
+    view: Entity<TerminalView>,
+}
+
+impl TerminalInstance {
+    fn new(view: Entity<TerminalView>) -> Self {
+        Self { view }
+    }
+}
+
+impl PaneInstance for TerminalInstance {
     fn kind(&self) -> PaneKind {
         PaneKind::TERMINAL
     }
 
-    fn scope(&self) -> crate::pane::PaneScope {
-        crate::pane::PaneScope::PerTab
+    fn scope(&self) -> PaneScope {
+        PaneScope::PerTab
     }
+
+    fn view(&self) -> gpui::AnyView {
+        self.view.clone().into()
+    }
+
+    fn focus(&self, cx: &App) -> FocusHandle {
+        self.view.read(cx).focus_handle().clone()
+    }
+
+    fn refresh(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}
 }

@@ -4,6 +4,6 @@ mod pane;
 mod source;
 mod view;
 
-pub use pane::GraphPane;
+pub use pane::{GraphPane, GraphPaneInstance};
 pub use source::GraphSource;
 pub use view::bind_keys;

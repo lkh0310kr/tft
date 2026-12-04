@@ -12,7 +12,9 @@ use serde_json::Value;
 
 use super::source::GraphSource;
 use super::view::{GraphEvent, GraphView};
-use crate::pane::{PaneController, PaneEvent, PaneHover, PaneKind, PaneScope};
+use crate::pane::{
+    PaneDocument, PaneEvent, PaneHost, PaneHover, PaneInstance, PaneKind, PaneScope,
+};
 
 use tft_app::DocumentState;
 
@@ -23,7 +25,17 @@ pub struct GraphPane {
 
 impl EventEmitter<PaneEvent> for GraphPane {}
 
-impl PaneController for GraphPane {
+pub struct GraphPaneInstance {
+    pane: Entity<GraphPane>,
+}
+
+impl GraphPaneInstance {
+    pub fn new(pane: Entity<GraphPane>) -> Self {
+        Self { pane }
+    }
+}
+
+impl PaneInstance for GraphPaneInstance {
     fn kind(&self) -> PaneKind {
         PaneKind::GRAPH
     }
@@ -32,8 +44,66 @@ impl PaneController for GraphPane {
         PaneScope::Singleton
     }
 
+    fn view(&self) -> gpui::AnyView {
+        self.pane.clone().into()
+    }
+
+    fn focus(&self, cx: &App) -> FocusHandle {
+        self.pane.read(cx).focus_handle(cx)
+    }
+
     fn describe(&self, cx: &App, _limit: usize) -> Value {
-        GraphPane::describe(self, cx)
+        self.pane.read(cx).describe(cx)
+    }
+
+    fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App) {
+        if let Some(state) = host.vault {
+            self.pane.update(cx, |pane, cx| {
+                pane.set_state(state.clone(), host.graph_document, cx)
+            });
+        }
+    }
+
+    fn document(&mut self) -> Option<&mut dyn PaneDocument> {
+        Some(self)
+    }
+}
+
+impl PaneDocument for GraphPaneInstance {
+    fn path(&self, cx: &App) -> Option<String> {
+        DocumentState::path(self.pane.read(cx), cx)
+    }
+
+    fn is_dirty(&self, cx: &App) -> bool {
+        DocumentState::is_dirty(self.pane.read(cx), cx)
+    }
+
+    fn text_to_write(&self, cx: &App) -> String {
+        DocumentState::text_to_write(self.pane.read(cx), cx)
+    }
+
+    fn unchanged(&self, cx: &App, on_disk: &str) -> bool {
+        DocumentState::unchanged(self.pane.read(cx), cx, on_disk)
+    }
+
+    fn mark_saved(&mut self, text: &str, cx: &mut App) {
+        self.pane
+            .update(cx, |pane, cx| DocumentState::mark_saved(pane, cx, text));
+    }
+
+    fn reload_document(&mut self, text: &str, cx: &mut App) {
+        self.pane
+            .update(cx, |pane, cx| pane.reload_document(text, cx));
+    }
+
+    fn rename_document(&mut self, from: &str, to: &str, cx: &mut App) {
+        self.pane
+            .update(cx, |pane, cx| pane.rename_document(from, to, cx));
+    }
+
+    fn open_document(&mut self, path: String, text: &str, cx: &mut App) {
+        self.pane
+            .update(cx, |pane, cx| pane.open_document(path, text, cx));
     }
 }
 
@@ -76,10 +146,6 @@ impl GraphPane {
 
     pub fn document_path(&self, cx: &App) -> Option<String> {
         self.view.read(cx).document_path().map(str::to_string)
-    }
-
-    pub fn matches_file(&self, text: &str, cx: &App) -> bool {
-        self.view.read(cx).matches_file(text)
     }
 
     pub fn reload_document(&mut self, text: &str, cx: &mut Context<Self>) {

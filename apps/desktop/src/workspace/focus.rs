@@ -62,20 +62,20 @@ impl Workspace {
             .active
             .then(|| self.radial_tree.focus.clone())
             .flatten()
-            .or_else(|| self.panes.focus(PaneKind::GRAPH))
+            .or_else(|| self.panes.focus(PaneKind::GRAPH, cx))
             .unwrap_or_else(|| self.focus.handle.clone());
         let search_focus = self
             .panes
-            .focus(PaneKind::SEARCH)
+            .focus(PaneKind::SEARCH, cx)
             .unwrap_or_else(|| self.focus.handle.clone());
         let unpainted =
             |view: MainView, handle: &FocusHandle| painted != view && handle.is_focused(window);
         if painted != MainView::Pane(PaneKind::TERMINAL)
-            && self.panes.any_tab_focus(PaneKind::TERMINAL, window)
+            && self.panes.any_tab_focus(PaneKind::TERMINAL, window, cx)
         {
             return true;
         }
-        if let Some(handle) = self.panes.focus(PaneKind::BROWSER) {
+        if let Some(handle) = self.panes.focus(PaneKind::BROWSER, cx) {
             if unpainted(MainView::Pane(PaneKind::BROWSER), &handle) {
                 return true;
             }
@@ -120,14 +120,14 @@ impl Workspace {
                 .active
                 .then(|| self.radial_tree.focus.clone())
                 .flatten()
-                .or_else(|| self.panes.focus(PaneKind::GRAPH))
+                .or_else(|| self.panes.focus(PaneKind::GRAPH, cx))
                 .unwrap_or_else(|| self.focus.handle.clone()),
             MainView::Pane(kind) if kind == PaneKind::TERMINAL => self
                 .terminal_focus(cx)
                 .unwrap_or_else(|| self.focus.handle.clone()),
             MainView::Pane(kind) => self
                 .panes
-                .focus(kind)
+                .focus(kind, cx)
                 .unwrap_or_else(|| self.focus.handle.clone()),
             MainView::Canvas => self.active_canvas().focus_handle(cx),
             MainView::Pdf => self.active_pdf().focus_handle(cx),
@@ -151,7 +151,7 @@ impl Workspace {
     pub(super) fn leave_search_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self
             .panes
-            .focus(PaneKind::SEARCH)
+            .focus(PaneKind::SEARCH, cx)
             .is_some_and(|handle| handle.is_focused(window))
         {
             self.focus_main(window, cx);
@@ -264,7 +264,7 @@ impl Workspace {
         }
         if self
             .panes
-            .focus(PaneKind::GRAPH)
+            .focus(PaneKind::GRAPH, cx)
             .is_some_and(|handle| handle.is_focused(window))
         {
             return "graph";
@@ -302,7 +302,7 @@ impl Workspace {
         }
         if self
             .panes
-            .focus(PaneKind::SEARCH)
+            .focus(PaneKind::SEARCH, cx)
             .is_some_and(|handle| handle.is_focused(window))
         {
             return "search-input";
