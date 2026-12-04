@@ -54,7 +54,7 @@ fn function_char(vk: i32) -> Option<u16> {
 
 fn ev(vk: i32, mods: u32, t: KeyEventType, ch: u16) -> KeyEvent {
     KeyEvent {
-        size: std::mem::size_of::<sys::cef_key_event_t>(),
+        size: size_of::<sys::cef_key_event_t>(),
         type_: t,
         modifiers: mods,
         windows_key_code: vk,

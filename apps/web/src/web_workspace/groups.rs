@@ -172,36 +172,6 @@ impl WebWorkspace {
         }
     }
 
-    pub(super) fn sync_group_folds(
-        &mut self,
-        group_id: u64,
-        to_editor: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(views) = self.group_views.get(&group_id) else {
-            return;
-        };
-        if to_editor {
-            let (keys, properties) = {
-                let reader = views.reading.read(cx);
-                (reader.fold_keys(), reader.properties_folded())
-            };
-            views.editor.update(cx, |editor, cx| {
-                editor.set_fold_keys(keys, cx);
-                editor.set_properties_folded(properties, cx);
-            });
-        } else {
-            let (keys, properties) = {
-                let editor = views.editor.read(cx);
-                (editor.fold_keys(), editor.properties_folded())
-            };
-            views.reading.update(cx, |reader, cx| {
-                reader.set_fold_keys(keys, cx);
-                reader.set_properties_folded(properties, cx);
-            });
-        }
-    }
-
     pub(super) fn sync_group_document(&mut self, group_id: u64, cx: &mut Context<Self>) {
         let Some((node, path, mode)) = self.model.group(group_id).and_then(|group| {
             group
@@ -236,7 +206,7 @@ impl WebWorkspace {
     pub(super) fn tab_drag_over_group(
         &mut self,
         group_id: u64,
-        bounds: gpui::Bounds<Pixels>,
+        bounds: Bounds<Pixels>,
         position: Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
@@ -457,7 +427,7 @@ impl WebWorkspace {
 
     pub(super) fn close_tabs_except(
         &mut self,
-        keep: impl Fn(usize, &tft_app::Tab) -> bool,
+        keep: impl Fn(usize, &Tab) -> bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {

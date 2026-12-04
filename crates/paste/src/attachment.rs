@@ -4,8 +4,8 @@
 //! compared).
 //!
 //! Observed in Obsidian 1.14.4 and 1.14.5
-//! (`Specification#Observed attachment paste behavior, Obsidian 1.14.4`, and
-//! its 2026-10-25 and 2026-11-15 passes):
+//! (observed attachment paste behavior in 1.14.4, and its 2026-10-25 and
+//! 2026-11-15 passes):
 //!
 //! - An image on the system clipboard is always saved as a PNG named
 //!   `Pasted image ` plus the paste's **local** time as fourteen digits,

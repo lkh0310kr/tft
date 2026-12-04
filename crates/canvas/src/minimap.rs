@@ -1,7 +1,7 @@
 //! The minimap a canvas embedded in a note is drawn as: `![[Board.canvas]]`
 //! is not a live canvas in Obsidian but a picture of the cards' outlines and
 //! the edges between them, scaled to fit the note's width
-//! ([[Specification#Observed canvas embeds, audio and video, Obsidian 1.15.0]]).
+//! (observed canvas embeds, audio and video, Obsidian 1.15.0).
 //!
 //! Observed (2026-11-15,
 //! `s01b`, `s01e`): an SVG whose `viewBox` is the cards' bounding box grown

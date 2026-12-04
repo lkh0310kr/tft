@@ -1,6 +1,6 @@
 #![cfg_attr(target_arch = "wasm32", allow(dead_code, unused_imports))]
 
-//! TFT's GPUI application: a vault, its Files dock, tabs and reading/editor
+//! TFT's GPUI application: a vault, its Files dock, tabs and editor
 //! views. The command line lives in `cli`; `--control` exposes the socket.
 
 pub use tft_app::{assets, keymap, text_input, theme, ui};
@@ -45,10 +45,7 @@ use workspace::{Commands, ViewMode, Workspace};
 actions!(tft, [Quit]);
 
 /// Constructs the shared Editor with the Desktop-only clipboard side channel installed.
-pub fn new_editor(
-    window: &mut gpui::Window,
-    cx: &mut gpui::Context<editor::Editor>,
-) -> editor::Editor {
+pub fn new_editor(window: &mut gpui::Window, cx: &mut Context<editor::Editor>) -> editor::Editor {
     let mut editor = editor::Editor::new(window, cx);
     editor.set_clipboard_file_reader(|| clipboard_extra::read().files);
     editor
@@ -317,7 +314,8 @@ pub fn run() {
         .map(|a| Theme::from_appearance(a, true))
         .unwrap_or_else(Theme::dark);
     let mut registry = CommandRegistry::with_known_ids();
-    // Every core plugin is on, so every command is in the registry.
+    // The command registry holds every known command; hotkeys.json can
+    // override or unbind any of them.
     if let Some(hotkeys) = vault.as_ref().and_then(|v| v.hotkeys().ok()) {
         registry.apply_overrides(&hotkeys);
     }
@@ -345,7 +343,7 @@ pub fn run() {
         // Remote images (`![alt](https://...)`) load through gpui's `img()`,
         // which fetches with the app's HTTP client; the default refuses all.
         #[cfg(not(target_arch = "wasm32"))]
-        cx.set_http_client(std::sync::Arc::new(remote::RemoteClient::new()));
+        cx.set_http_client(Arc::new(remote::RemoteClient::new()));
         if let Err(e) = cx.text_system().add_fonts(assets::fonts()) {
             eprintln!("could not register the bundled fonts: {e}");
         }

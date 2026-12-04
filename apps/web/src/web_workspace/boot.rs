@@ -1,6 +1,10 @@
 use super::*;
 
 impl WebWorkspace {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the call carries the view's state at this boundary"
+    )]
     pub fn from_vault_with_state(
         vault: VaultData,
         initial_node: Option<NodeId>,
@@ -63,7 +67,7 @@ impl WebWorkspace {
         let loaded_texts = vault
             .text_entries()
             .map(|(node, _)| node)
-            .collect::<std::collections::HashSet<_>>();
+            .collect::<HashSet<_>>();
         let mut tree = FileTree::from_vault(&vault);
         let mut model = WorkspaceModel::new(ViewMode::default_editing());
         let mut recent_files = Vec::new();
@@ -91,7 +95,7 @@ impl WebWorkspace {
             }
             if let Some(saved_groups) = state.get("groups").and_then(serde_json::Value::as_array) {
                 let mut restored_groups = Vec::new();
-                let mut seen = std::collections::HashSet::new();
+                let mut seen = HashSet::new();
                 for saved in saved_groups {
                     let Some(id) = saved.get("id").and_then(serde_json::Value::as_u64) else {
                         continue;
@@ -218,7 +222,7 @@ impl WebWorkspace {
         let reading = cx.new(ReadingView::new);
         let pdf = cx.new(PdfView::new);
         let group_id = model.active_group;
-        let mut group_views = std::collections::HashMap::new();
+        let mut group_views = HashMap::new();
         for group in model.groups.iter().filter(|group| group.id != group_id) {
             let editor = cx.new(|cx| Editor::new(window, cx));
             editor.update(cx, |editor, cx| {
@@ -631,7 +635,7 @@ impl WebWorkspace {
             graph_layout: Arc::new(Mutex::new(graph_layout)),
             graph_config,
             radial_trees: HashMap::new(),
-            radial_tree_active: std::collections::HashSet::new(),
+            radial_tree_active: HashSet::new(),
             pending_radial_open: None,
             graph_panel_open,
             graph_search_input,
@@ -682,16 +686,16 @@ impl WebWorkspace {
             search_sort: SortOrder::default(),
             search_sort_menu_open: false,
             search_collapse_all: false,
-            search_toggled_paths: std::collections::HashSet::new(),
+            search_toggled_paths: HashSet::new(),
             pending_search_open: None,
             search_error: None,
             search_generation: 0,
             search_documents,
-            requested_text: std::collections::HashSet::new(),
+            requested_text: HashSet::new(),
             loaded_texts,
-            loaded_folders: std::collections::HashSet::new(),
-            requested_folders: std::collections::HashSet::new(),
-            loading_folders: std::collections::HashSet::new(),
+            loaded_folders: HashSet::new(),
+            requested_folders: HashSet::new(),
+            loading_folders: HashSet::new(),
             vault_menu_open: false,
             recent_files,
             excluded,
@@ -700,20 +704,20 @@ impl WebWorkspace {
             page_preview_config,
             hotkeys,
             media_previews: HashMap::new(),
-            media_preview_loading: std::collections::HashSet::new(),
+            media_preview_loading: HashSet::new(),
             media_preview_errors: HashMap::new(),
             canvas_scenes: HashMap::new(),
             canvas_origin: std::rc::Rc::new(std::cell::Cell::new((0.0, 0.0))),
             canvas_viewports,
             canvas_background_drag: None,
-            canvas_loading: std::collections::HashSet::new(),
+            canvas_loading: HashSet::new(),
             canvas_errors: HashMap::new(),
-            canvas_saving: std::collections::HashSet::new(),
+            canvas_saving: HashSet::new(),
             canvas_drag: None,
             canvas_card_editor: None,
-            audio_ticking: std::collections::HashSet::new(),
-            pdf_loading: std::collections::HashSet::new(),
-            pdf_loaded: std::collections::HashSet::new(),
+            audio_ticking: HashSet::new(),
+            pdf_loading: HashSet::new(),
+            pdf_loaded: HashSet::new(),
             pdf_errors: HashMap::new(),
             vault,
             tree,
@@ -737,7 +741,7 @@ impl WebWorkspace {
             last_link_event: String::new(),
             recent_group_order,
             last_web_action: String::new(),
-            group_subscriptions: std::collections::HashMap::new(),
+            group_subscriptions: HashMap::new(),
             vault_name: "Vault".into(),
             drive_controls: false,
             _subscriptions: subscriptions,

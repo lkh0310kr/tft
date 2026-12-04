@@ -1,7 +1,7 @@
 //! The audio player: an audio file opened in a tab or embedded with
 //! `![[x.mp3]]`, decoded here and played through the default output device.
 //! Obsidian's is Chromium's `<audio controls>` (observed 2026-11-15, see
-//! [[Specification#Observed canvas embeds, audio and video, Obsidian 1.15.0]]);
+//! observed canvas embeds, audio and video, Obsidian 1.15.0);
 //! the controls are the app's, this is what they drive.
 //!
 //! - [`Source`]: a file opened for decoding. symphonia reads the container
@@ -625,11 +625,12 @@ impl Engine {
                 if s.quit {
                     return;
                 }
-                let _ = self
-                    .inner
-                    .1
-                    .wait_timeout(s, Duration::from_millis(50))
-                    .map(|_| ());
+                drop(
+                    self.inner
+                        .1
+                        .wait_timeout(s, Duration::from_millis(50))
+                        .map(|_| ()),
+                );
             }
         }
     }
@@ -750,7 +751,7 @@ impl Drop for Player {
     fn drop(&mut self) {
         self.engine.quit();
         if let Some(w) = self.worker.take() {
-            let _ = w.join();
+            drop(w.join());
         }
     }
 }

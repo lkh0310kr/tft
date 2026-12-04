@@ -577,10 +577,10 @@ fn handle(
             .map(Some)
         }
         "drop" => {
-            let paths: Vec<std::path::PathBuf> = request
+            let paths: Vec<PathBuf> = request
                 .str_list("paths")?
                 .into_iter()
-                .map(std::path::PathBuf::from)
+                .map(PathBuf::from)
                 .collect();
             let position = position(request)?;
             ctl.input(request.opt_str("window"), |window, cx| {

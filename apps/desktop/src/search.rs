@@ -1338,7 +1338,7 @@ pub fn run_search(search: &Search, state: &VaultState) -> Vec<FileResult> {
 /// full-path-descending order, which is what `getVault().getMarkdownFiles()`
 /// returns, so a tie is broken by the path **descending**: a note in a folder
 /// sorts ahead of a root note of the same name, and `notes/apple` ahead of
-/// `apple.md` (see [[Specification#The search collation tie, explained]]).
+/// `apple.md` (see the search collation tie, explained).
 /// Z to A swaps the basename groups only — inside a tie the order is
 /// unchanged, so the reversal is of the name comparison alone. The time
 /// orders sort by the time alone and are stable, so files sharing a time keep

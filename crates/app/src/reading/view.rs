@@ -433,7 +433,7 @@ impl Remap {
 }
 
 /// The byte offset a point fell on in a laid-out run: exact inside the text, else nearest.
-fn index_at(layout: &gpui::TextLayout, position: gpui::Point<Pixels>) -> usize {
+fn index_at(layout: &TextLayout, position: Point<Pixels>) -> usize {
     match layout.index_for_position(position) {
         Ok(at) | Err(at) => at,
     }
@@ -699,7 +699,7 @@ pub enum ReadingEvent {
     OpenLinkInNewTab(LinkTarget),
     /// A right click on a rendered link: the file menu, at the click — what
     /// Obsidian's reading view raises and nothing else
-    /// ([[Specification#Observed editor context menu and view header actions]]).
+    /// (observed editor context menu and view header actions).
     ContextMenu {
         target: LinkTarget,
         position: Point<Pixels>,
@@ -726,6 +726,10 @@ pub struct PropertyItemRemoved {
     /// The pill's index among the list's items.
     pub index: usize,
 }
+
+type DeferredModel = (String, String, Box<dyn FnOnce(&str, &str) -> Model>);
+type TableClick = Option<Rc<dyn Fn(usize, &mut Window, &mut App)>>;
+type LinkPressed = Option<Rc<std::cell::Cell<Option<(usize, usize)>>>>;
 
 pub struct ReadingView {
     focus_handle: FocusHandle,
@@ -766,7 +770,7 @@ pub struct ReadingView {
     selected: Rc<HashMap<usize, Range<usize>>>,
     /// A note handed over in an editing mode, built only when something reads it
     /// (first render, fold sync, control socket).
-    pending: Option<(String, String, Box<dyn FnOnce(&str, &str) -> Model>)>,
+    pending: Option<DeferredModel>,
     /// The note `model` was built from, which a reload compares against.
     built_path: Option<String>,
 }
@@ -789,7 +793,7 @@ fn code_text(text: &str, language: Option<&str>, theme: &Theme) -> AnyElement {
     if runs.is_empty() {
         return SharedString::from(text.to_string()).into_any_element();
     }
-    let highlights: Vec<(std::ops::Range<usize>, HighlightStyle)> = runs
+    let highlights: Vec<(Range<usize>, HighlightStyle)> = runs
         .into_iter()
         .map(|run| {
             (
@@ -1172,7 +1176,7 @@ impl ReadingView {
         }
     }
 
-    /// Byte offset of the top block, which the Outline marks in reading mode.
+    /// Byte offset of the top block, which the Outline marks in the reading view.
     pub fn top_offset(&self) -> Option<usize> {
         let top = self.list.logical_scroll_top();
         self.model.starts.get(top.item_ix).copied()
@@ -1230,7 +1234,7 @@ impl ReadingView {
     /// What the reader is looking at, for the control socket: the top block and
     /// how far into it the view starts, which [`ReadingView::scroll_to_block`]
     /// takes back.
-    pub fn describe(&self, _cx: &gpui::App) -> Value {
+    pub fn describe(&self, _cx: &App) -> Value {
         let top = self.list.logical_scroll_top();
         json!({
             "path": self.path,
@@ -1486,7 +1490,7 @@ impl ReadingView {
                                 .cursor_pointer()
                                 .when(!collapsed, |d| d.invisible())
                                 .group_hover("heading", |s| s.visible())
-                                .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {
+                                .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                                     let key = key.clone();
                                     view.update(cx, |v, cx| v.toggle_heading(key, cx));
                                 })
@@ -1569,7 +1573,7 @@ impl Render for ReadingView {
             .on_action(cx.listener(Self::copy))
             // A left press drops the selection; a run's handler puts one back,
             // bubbling after this capture listener. A right press leaves it.
-            .capture_any_mouse_down(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+            .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, cx| {
                 if event.button == MouseButton::Left {
                     this.clear_selection(cx);
                 }
@@ -2152,9 +2156,7 @@ impl<'a> Renderer<'a> {
                             .gap_2()
                             .cursor_pointer()
                             .block_mouse_except_scroll()
-                            .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {
-                                on_toggle(id, cx)
-                            })
+                            .on_mouse_down(MouseButton::Left, move |_, _, cx| on_toggle(id, cx))
                             .child(icon(
                                 if collapsed {
                                     "chevron-right"
@@ -2242,7 +2244,7 @@ impl<'a> Renderer<'a> {
                             .when(foldable, |d| {
                                 d.cursor_pointer()
                                     .block_mouse_except_scroll()
-                                    .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {
+                                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                                         on_toggle(id, cx)
                                     })
                             })
@@ -2254,7 +2256,7 @@ impl<'a> Renderer<'a> {
                                     // leaves the fold alone. The rest of the row still folds.
                                     match foldable && !title.links.is_empty() {
                                         true => div()
-                                            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                                            .on_mouse_down(MouseButton::Left, |_, _, cx| {
                                                 cx.stop_propagation()
                                             })
                                             .child(self.rich(title))
@@ -3144,7 +3146,7 @@ impl<'a> Renderer<'a> {
                             "\u{25be}"
                         }))
                         .child(SharedString::from("Properties"))
-                        .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {
+                        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                             on_toggle(PROPERTIES_FOLD_ID, cx);
                         }),
                 )
@@ -3196,7 +3198,7 @@ impl<'a> Renderer<'a> {
                             .text_color(t.tokens.text_faint)
                             .child(SharedString::from("+"))
                             .child(SharedString::from("Add property"))
-                            .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                                 on_action(PropertyAction::AddRow, window, cx);
                             }),
                     )
@@ -3304,7 +3306,7 @@ impl<'a> Renderer<'a> {
                                 glyph
                                     .id(("property-type", row.id))
                                     .cursor_pointer()
-                                    .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                                         on_action(
                                             PropertyAction::OpenTypeMenu { key: key.clone() },
                                             window,
@@ -3331,19 +3333,16 @@ impl<'a> Renderer<'a> {
                                     let key = row.key.clone();
                                     cell.id(("property-key", row.id))
                                         .cursor_pointer()
-                                        .on_mouse_down(
-                                            gpui::MouseButton::Left,
-                                            move |_, window, cx| {
-                                                on_action(
-                                                    PropertyAction::Edit {
-                                                        target: Target::Existing(key.clone()),
-                                                        part: Part::Key,
-                                                    },
-                                                    window,
-                                                    cx,
-                                                );
-                                            },
-                                        )
+                                        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                                            on_action(
+                                                PropertyAction::Edit {
+                                                    target: Target::Existing(key.clone()),
+                                                    part: Part::Key,
+                                                },
+                                                window,
+                                                cx,
+                                            );
+                                        })
                                         .into_any_element()
                                 }
                                 None => cell.into_any_element(),
@@ -3382,7 +3381,7 @@ impl<'a> Renderer<'a> {
                                 .cursor_pointer()
                                 .text_color(t.tokens.text_faint)
                                 .child(SharedString::from("\u{00d7}"))
-                                .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                                     on_action(
                                         PropertyAction::Remove { key: key.clone() },
                                         window,
@@ -3442,7 +3441,7 @@ impl<'a> Renderer<'a> {
                     .hover(|d| d.bg(t.tokens.background_modifier_hover))
                     .child(SharedString::from(crate::properties::type_glyph(ty)))
                     .child(SharedString::from(ty.label()))
-                    .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                         on_action(
                             PropertyAction::Retype {
                                 key: key.clone(),
@@ -3490,7 +3489,7 @@ impl<'a> Renderer<'a> {
                 .min_w_0()
                 .cursor_pointer()
                 .child(self.property_value(row))
-                .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     let _ = checked;
                     on_toggle(PropertyAction::Toggle { key: key.clone() }, window, cx);
                 })
@@ -3505,7 +3504,7 @@ impl<'a> Renderer<'a> {
             .min_w_0()
             .cursor_text()
             .child(self.property_value(row))
-            .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 let action = match append {
                     Some(index) => PropertyAction::EditItem {
                         key: key.clone(),
@@ -3594,7 +3593,7 @@ impl<'a> Renderer<'a> {
         // A click in the open field is not one on the cell behind.
         let item_field = |field: &Field| {
             div()
-                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(self.property_field(field, false, false))
                 .into_any_element()
         };
@@ -3628,9 +3627,8 @@ impl<'a> Renderer<'a> {
                     .child(self.rich(item))
                     .when_some(on_action.clone(), |d, on_action| {
                         let key = row.key.clone();
-                        d.cursor_text().on_mouse_down(
-                            gpui::MouseButton::Left,
-                            move |_, window, cx| {
+                        d.cursor_text()
+                            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                                 // The cell behind opens the append input; the pill opens itself.
                                 cx.stop_propagation();
                                 on_action(
@@ -3641,8 +3639,7 @@ impl<'a> Renderer<'a> {
                                     window,
                                     cx,
                                 );
-                            },
-                        )
+                            })
                     })
                     .when_some(remove.clone(), |d, remove| {
                         let key = row.key.clone();
@@ -3653,12 +3650,8 @@ impl<'a> Renderer<'a> {
                                 .items_center()
                                 .cursor_pointer()
                                 // `.multi-select-pill-remove-button`: a 14 px `lucide-x`, always drawn.
-                                .child(crate::assets::icon(
-                                    "x",
-                                    t.base_font_size * 0.875,
-                                    t.tokens.text_faint,
-                                ))
-                                .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                                .child(icon("x", t.base_font_size * 0.875, t.tokens.text_faint))
+                                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                                     cx.stop_propagation();
                                     remove(
                                         PropertyAction::RemoveItem {
@@ -3706,7 +3699,7 @@ impl<'a> Renderer<'a> {
         &self,
         text: &RichText,
         size: f32,
-        table_click: Option<Rc<dyn Fn(usize, &mut Window, &mut App)>>,
+        table_click: TableClick,
     ) -> AnyElement {
         // Each `$x$` run in text style; an unparsable one stays its source in error red.
         let formulas: Vec<(Range<usize>, Arc<tft_math::Formula>)> = text
@@ -3843,7 +3836,7 @@ impl<'a> Renderer<'a> {
         &self,
         element: AnyElement,
         layout: &TextLayout,
-        handler: Option<Rc<dyn Fn(usize, &mut Window, &mut App)>>,
+        handler: TableClick,
         remap: Option<Rc<Remap>>,
     ) -> AnyElement {
         let Some(handler) = handler else {
@@ -3939,7 +3932,7 @@ impl<'a> Renderer<'a> {
         &self,
         element: AnyElement,
         text: &RichText,
-        layout: &gpui::TextLayout,
+        layout: &TextLayout,
         remap: Option<Rc<Remap>>,
     ) -> AnyElement {
         let Some(host) = self.select else {
@@ -3947,7 +3940,7 @@ impl<'a> Renderer<'a> {
         };
         let id = text.id;
         // A hit in the laid-out string, as an offset of the paragraph's own.
-        let at = move |layout: &gpui::TextLayout, position| {
+        let at = move |layout: &TextLayout, position| {
             let shaped = index_at(layout, position);
             remap.as_ref().map_or(shaped, |r| r.to_model(shaped))
         };
@@ -3956,7 +3949,7 @@ impl<'a> Renderer<'a> {
             .child(element)
             .on_mouse_down(MouseButton::Left, {
                 let (on_select, layout) = (host.on_select.clone(), layout.clone());
-                move |event: &gpui::MouseDownEvent, window, cx| {
+                move |event: &MouseDownEvent, window, cx| {
                     let gesture = match event.click_count {
                         0 | 1 => SelectGesture::Press,
                         2 => SelectGesture::Word,
@@ -3967,7 +3960,7 @@ impl<'a> Renderer<'a> {
             })
             .on_mouse_move({
                 let (on_select, layout) = (host.on_select.clone(), layout.clone());
-                move |event: &gpui::MouseMoveEvent, window, cx| {
+                move |event: &MouseMoveEvent, window, cx| {
                     if event.pressed_button == Some(MouseButton::Left) {
                         on_select(
                             SelectGesture::Drag,
@@ -3990,7 +3983,7 @@ impl<'a> Renderer<'a> {
         runs: &[(Range<usize>, InlineStyle)],
         links: &[(Range<usize>, LinkTarget)],
         remap: Option<&Remap>,
-    ) -> (InteractiveText, gpui::TextLayout) {
+    ) -> (InteractiveText, TextLayout) {
         let t = self.theme;
         let highlights: Vec<_> = runs
             .iter()
@@ -4151,7 +4144,7 @@ struct LinkMenu {
     links: Vec<(Range<usize>, LinkTarget)>,
     on_menu: Option<MenuHandler>,
     on_link: Option<LinkHandler>,
-    link_pressed: Option<Rc<std::cell::Cell<Option<(usize, usize)>>>>,
+    link_pressed: LinkPressed,
     hover: Option<HoverHost>,
 }
 

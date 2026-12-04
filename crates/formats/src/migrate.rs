@@ -1,7 +1,7 @@
 //! The Format converter's "Frontmatter migration" (`app:migrate-frontmatter`):
 //! `tags`, `aliases` and `cssclasses` brought to the list form Obsidian 1.9
 //! requires, as Obsidian 1.15.0 converted the 45 notes of the 2026-11-09 probe
-//! ([[Specification#Format converter: Frontmatter migration]]).
+//! (format converter: Frontmatter migration).
 //!
 //! Unlike every other properties write in TFT, which is surgical
 //! ([`crate::properties::plan`]), a note the migration changes has its whole

@@ -264,7 +264,7 @@ impl ListEdit {
     /// item typed empty is dropped, the way a pill's remove control drops it;
     /// removing the last item leaves the key with an empty value rather than
     /// a list, which is what Obsidian writes for the gesture (see
-    /// [[Specification#Property pills, four open gestures]]):
+    /// property pills, four open gestures):
     /// `tags:\n  - one\n` emptied a pill at a time ends as `tags:\n`, not
     /// `tags: []`, and the key is not deleted. The flow `[]` stays the form
     /// [`render_entry`] gives a value that *is* an empty list, which is how a
@@ -299,7 +299,7 @@ pub struct Field {
     /// Byte offset of the caret in `text`.
     pub cursor: usize,
     /// Selection range; `cursor` is the active end of the selection.
-    pub selection: Option<std::ops::Range<usize>>,
+    pub selection: Option<Range<usize>>,
     /// The text the field opened with. A value nobody typed into writes
     /// nothing: re-reading it would serialize the value again, and
     /// `aliases: [One, "Two, with comma"]` does not survive that round trip.
@@ -430,11 +430,11 @@ impl Field {
                 }
             })
             .unwrap_or(self.cursor);
-        let from = if !extend && self.selection.is_some() {
-            if right {
-                self.selection.as_ref().unwrap().end
-            } else {
-                self.selection.as_ref().unwrap().start
+        let from = if !extend {
+            match self.selection.as_ref() {
+                Some(selection) if right => selection.end,
+                Some(selection) => selection.start,
+                None => self.cursor,
             }
         } else {
             self.cursor
@@ -627,7 +627,7 @@ pub fn value_field(row: &Row) -> Field {
 /// Obsidian takes **two** presses to remove a pill: with the trailing input
 /// focused and empty the first moves focus to the last pill and changes
 /// nothing, and the second removes that pill and writes the file (see
-/// [[Specification#The property pills]]). Repeating walks backwards a pill at
+/// the property pills). Repeating walks backwards a pill at
 /// a time, and once the list is empty focus is back in the input and further
 /// presses do nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -140,7 +140,7 @@ impl Workspace {
     /// The status items, left to right, for what a leaf holds.
     ///
     /// An **empty** tab is not a blank status text: with one active
-    /// Obsidian's reads `0 properties` (see [[Specification#The empty tab]]),
+    /// Obsidian's reads `0 properties` (see the empty tab),
     /// so the item stays and reads as zero. A canvas tab shows nothing. The
     /// caret position is TFT's own; the parse and shape numbers behind it
     /// are diagnostics and appear only with `TFT_DEBUG_STATUS` set.
@@ -723,8 +723,6 @@ impl Render for Workspace {
 
         let frameless = frame.frameless;
         let mac = frame.mac_frame();
-        // A pane whose plugin is off has no tab, so it cannot be the one
-        // showing.
         let left_body: gpui::AnyElement = self.files.clone().into_any_element();
         let index_progress = self
             .vault_session
@@ -803,7 +801,7 @@ impl Render for Workspace {
                 this.cross_window_drag_moved(e.bounds, e.event.position, window, cx)
             }))
             .on_mouse_up_out(
-                gpui::MouseButton::Left,
+                MouseButton::Left,
                 cx.listener(|this, _, window, cx| this.cross_window_drop(window, cx)),
             )
             .when(hotkeys_live, |d| {

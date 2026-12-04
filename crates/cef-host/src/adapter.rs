@@ -272,7 +272,7 @@ pub fn find_result() -> (i32, i32) {
     with(|s| (s.find.0, s.find.1))
 }
 
-pub fn tab_list() -> (u64, Vec<(u64, String, String, u64, bool)>) {
+pub fn tab_list() -> host::TabList {
     host::tab_list()
 }
 
@@ -438,7 +438,7 @@ pub fn drop_at(x: i32, y: i32, modifiers: u32) {
 pub fn save_pdf(path: &str) {
     if let Some(host) = host(Which::Main) {
         let settings = PdfPrintSettings::default();
-        let mut callback = crate::host::PDFCB::new();
+        let mut callback = host::PDFCB::new();
         host.print_to_pdf(
             Some(&CefString::from(path)),
             Some(&settings),
@@ -552,6 +552,10 @@ fn host(which: Which) -> Option<BrowserHost> {
     .and_then(|browser| browser.host())
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "mirrors the CEF mouse event's fields"
+)]
 pub fn mouse_button(
     target: BrowserTarget,
     x: i32,
@@ -761,7 +765,7 @@ pub fn ime_set_composition(target: BrowserTarget, text: &str, selection: Option<
         let n = text.encode_utf16().count();
 
         let underline = CompositionUnderline {
-            size: std::mem::size_of::<sys::cef_composition_underline_t>(),
+            size: size_of::<sys::cef_composition_underline_t>(),
             range: Range {
                 from: 0,
                 to: n as u32,

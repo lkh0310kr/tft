@@ -512,7 +512,7 @@ fn an_empty_tab_and_a_graph_tab_write_their_own_leaf_types() {
 /// An empty leaf is called "New tab" wherever its name is shown: the
 /// tab strip, the view header and the window title all ask for the one
 /// string, so none of them can read "No file is open" (see
-/// [[Specification#The empty tab]]).
+/// the empty tab).
 #[test]
 fn an_empty_leaf_is_called_new_tab_wherever_its_name_is_shown() {
     for mode in [

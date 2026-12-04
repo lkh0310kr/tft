@@ -41,7 +41,7 @@ impl TitleEditingState {
 
 impl Workspace {
     /// The view header's title, editable where it stands, so a click starts an edit
-    /// (see [[Specification#The view-header title is an inline rename field]]). Painted
+    /// (see the view-header title is an inline rename field). Painted
     /// as a shaped line so a click lands the caret on a glyph; a leaf with no file is not renamed.
     pub(super) fn render_title(
         &self,

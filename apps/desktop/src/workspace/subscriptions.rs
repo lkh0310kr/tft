@@ -20,6 +20,10 @@ use tft_app::command_palette::{CommandPalette, PaletteEvent};
 use tft_app::FileOperationRequest;
 
 /// Connects every Workspace-owned view and panel entity to the Workspace event handlers.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one call wires every workspace-owned entity"
+)]
 pub(super) fn workspace_subscriptions(
     files: &Entity<FilesView>,
     search: &Entity<SearchPane>,
@@ -240,7 +244,7 @@ pub(super) fn workspace_subscriptions(
                     // selected and scrolled into view, while the keyboard
                     // stays on the note that just opened.
                     this.sidebar.set_visible(true);
-                    this.files.update(cx, |e, cx| e.reveal(&path, cx));
+                    this.files.update(cx, |e, cx| e.reveal(path, cx));
                     cx.notify();
                 }
                 SwitcherEvent::Close => this.close_modal(window, cx),

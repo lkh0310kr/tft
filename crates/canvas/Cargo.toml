@@ -14,3 +14,6 @@ name = "tft_canvas"
 formats.workspace = true
 serde_json.workspace = true
 web-time.workspace = true
+
+[lints]
+workspace = true

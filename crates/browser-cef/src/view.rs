@@ -352,7 +352,7 @@ impl BrowserView {
             });
         cx.spawn(async move |this, cx| loop {
             cx.background_executor()
-                .timer(std::time::Duration::from_millis(16))
+                .timer(Duration::from_millis(16))
                 .await;
             if this.update(cx, |_, cx| cx.notify()).is_err() {
                 break;

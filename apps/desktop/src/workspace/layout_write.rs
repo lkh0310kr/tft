@@ -272,7 +272,7 @@ pub(crate) fn leaf_json(tab: &Tab) -> Value {
 /// 2026-11-09). A key
 /// already in place is left where it is.
 pub(crate) fn set_pinned(leaf: &mut Value, pinned: bool) {
-    fn put_after(map: &mut serde_json::Map<String, Value>, after: &str, pinned: bool) {
+    fn put_after(map: &mut Map<String, Value>, after: &str, pinned: bool) {
         if !pinned {
             map.shift_remove("pinned");
             return;

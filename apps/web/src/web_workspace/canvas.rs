@@ -38,6 +38,10 @@ impl WebWorkspace {
         .detach();
     }
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the call carries the view's state at this boundary"
+    )]
     pub(super) fn begin_canvas_drag(
         &mut self,
         file: NodeId,
@@ -110,6 +114,10 @@ impl WebWorkspace {
         cx.notify();
     }
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the call carries the view's state at this boundary"
+    )]
     pub(super) fn begin_canvas_resize(
         &mut self,
         file: NodeId,
@@ -193,7 +201,7 @@ impl WebWorkspace {
             return;
         }
         let dirty = if let Some(scene) = self.canvas_scenes.get_mut(&file) {
-            if scene.selection.nodes.len() != 0 || scene.selection.edges.len() != 1 {
+            if !scene.selection.nodes.is_empty() || scene.selection.edges.len() != 1 {
                 return;
             }
             scene.begin();
@@ -225,7 +233,7 @@ impl WebWorkspace {
             return;
         }
         let dirty = if let Some(scene) = self.canvas_scenes.get_mut(&file) {
-            if scene.selection.nodes.len() != 0 || scene.selection.edges.is_empty() {
+            if !scene.selection.nodes.is_empty() || scene.selection.edges.is_empty() {
                 return;
             }
             scene.begin();
@@ -356,7 +364,7 @@ impl WebWorkspace {
             move |this, editor, event: &tft_app::editor::EditorEvent, cx| match event {
                 tft_app::editor::EditorEvent::Edited => {
                     if let Some(scene) = this.canvas_scenes.get_mut(&file) {
-                        scene.set_text(&card_id, &editor.read(cx).text());
+                        scene.set_text(&card_id, editor.read(cx).text());
                     }
                     cx.notify();
                 }

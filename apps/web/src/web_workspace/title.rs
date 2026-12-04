@@ -126,7 +126,8 @@ impl WebWorkspace {
             return;
         }
         self.activate_group(group_id, cx);
-        let name = tft_app::workspace::workspace_leaf_title(Some(&path), ViewMode::default_editing());
+        let name =
+            tft_app::workspace::workspace_leaf_title(Some(&path), ViewMode::default_editing());
         let mut edit = match self.title_editing.editing.take() {
             Some(edit) if edit.group == group_id && edit.path == path => edit,
             _ => WebTitleEdit {
@@ -211,7 +212,8 @@ impl WebWorkspace {
         ) {
             return;
         }
-        let name = tft_app::workspace::workspace_leaf_title(Some(&path), ViewMode::default_editing());
+        let name =
+            tft_app::workspace::workspace_leaf_title(Some(&path), ViewMode::default_editing());
         self.title_editing.editing = Some(WebTitleEdit {
             group,
             path,

@@ -428,8 +428,8 @@ pub fn move_line(at: &TableAt, columns: bool, from: usize, slot: usize) -> Optio
 /// Obsidian 1.15.0 rewrites a table this way on the first click into a
 /// cell, with nothing typed (`| A | B |` became `| A   | B   |`), so a
 /// table is not left ragged once a caret has been in it, even though
-/// typing itself re-pads nothing ([[Specification#Observed table
-/// behavior]], the `inline-title-and-table-entry` probe of 2026-11-08).
+/// typing itself re-pads nothing (observed table
+/// behavior, the `inline-title-and-table-entry` probe of 2026-11-08).
 pub fn repad(at: &TableAt) -> TableEdit {
     let text = at.table.render();
     let cursor = at.table.cursor_at(&text, at.row, at.col);

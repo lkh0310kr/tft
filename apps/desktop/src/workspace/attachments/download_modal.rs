@@ -1,6 +1,6 @@
 //! The "Download attachments" modal of `editor:download-attachments`, as
 //! Obsidian 1.15.0 draws it
-//! ([[Specification#Download attachments for current file]]): the title, a
+//! (download attachments for current file): the title, a
 //! gallery with one item per distinct remote image URL in document order,
 //! each selected to begin with and a click away from deselected, then
 //! Cancel and Download. Download hands the selected URLs to the workspace,

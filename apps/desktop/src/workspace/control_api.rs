@@ -359,10 +359,7 @@ impl Workspace {
         );
         // The popout it draws in, by id, or null for the vault window (and
         // with nothing up).
-        modal.insert(
-            "window".into(),
-            json!(self.overlay.window.flatten()),
-        );
+        modal.insert("window".into(), json!(self.overlay.window.flatten()));
         // The four list modals fill these in; with no modal up they stay
         // empty rather than disappearing.
         modal.insert("query".into(), Value::Null);

@@ -103,7 +103,7 @@ pub fn menu_box_with_submenu<V: 'static>(
 /// Obsidian's `data-section` on a menu item. Items are grouped by it in the
 /// order below, and a separator is drawn wherever the section changes — which
 /// is how the captured menus get their separators without any being written
-/// down one at a time ([[Specification#The Files context menu]]).
+/// down one at a time (the Files context menu).
 /// [`Section::Danger`] takes **two**: Obsidian emits an empty section before
 /// it, and both Files menus were captured with the two consecutive
 /// separators that leaves.
@@ -241,7 +241,7 @@ pub enum Target {
     /// Links row or a mentions group of the Outgoing links pane. Obsidian's menu there is the file menu without "Make a copy",
     /// "Delete" and the version history, with Rename moved up beside Move
     /// and "Reveal file in navigation" added at the end
-    /// ([[Specification#Observed outgoing links pane behavior, Obsidian 1.14.4 (installer build 1.13.7)]]).
+    /// (observed outgoing links pane behavior, Obsidian 1.14.4 (installer build 1.13.7)).
     Linked(String),
     /// A right click in the editor's text, in either editing view: the
     /// probe raised the same rows in Live Preview and in Source view.

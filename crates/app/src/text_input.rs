@@ -60,7 +60,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-end", SelectEnd, ctx),
         // Obsidian swallows Ctrl+E inside a text input: it neither moves the
         // caret to the end of the field nor toggles reading view (see
-        // [[Specification#Ctrl+E inside a text input does nothing]]). Binding
+        // ctrl+E inside a text input does nothing). Binding
         // it to End was a divergence, and leaving it unbound is another --
         // the chord would reach the workspace and toggle the mode -- so the
         // field eats it. Literal Ctrl, as the observation is.

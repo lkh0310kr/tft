@@ -15,3 +15,6 @@ markdown.workspace = true
 formats.workspace = true
 serde.workspace = true
 serde_yaml.workspace = true
+
+[lints]
+workspace = true

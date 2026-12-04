@@ -1,7 +1,7 @@
 //! `workspace:export-pdf` ("Export to PDF...") and `canvas:export-as-image`
 //! ("Canvas: Export as image"), as Obsidian 1.15.0 did them for the
-//! 2026-11-10 probe ([[Specification#Export to PDF]],
-//! [[Specification#Export as image]]). The modals are
+//! 2026-11-10 probe (export to PDF,
+//! export as image). The modals are
 //! [`crate::export_modals`]; the pages and the pixels are `export`'s,
 //! laid out from the reading view's own model of each note and card, which
 //! the one parser built.

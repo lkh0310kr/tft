@@ -21,7 +21,7 @@ pub fn bind_keys(cx: &mut App) {
 /// The labels are Obsidian's, as the Settings tab shows them; the values
 /// are what it puts in the file, which the phase 3 probe confirmed for
 /// every one of these keys. See
-/// [[Specification#Observed settings write behavior, Obsidian 1.14.4]].
+/// observed settings write behavior, Obsidian 1.14.4.
 type Options = &'static [(&'static str, &'static str)];
 
 /// A setting that is not a toggle: the key it writes and the one pair of
@@ -315,9 +315,6 @@ impl SettingsView {
         true
     }
 
-    /// A click on a toggle: ask the workspace to write the flipped value.
-    /// The modal redraws from the vault's config once the write lands, so a
-    /// failed write leaves the control where it was.
     // ----- the single list -----------------------------------------------
 
     /// Every setting, in one list: Appearance, then Editor.

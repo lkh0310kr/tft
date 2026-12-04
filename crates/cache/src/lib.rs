@@ -414,7 +414,7 @@ impl<'a> Indexer<'a> {
     fn frontmatter_links(&mut self, key: &str, value: &serde_yaml::Value) {
         match value {
             serde_yaml::Value::String(s) => {
-                let doc = tft_markdown::parse(s);
+                let doc = parse(s);
                 let mut found = Vec::new();
                 for block in &doc.blocks {
                     if let BlockKind::Paragraph { content } = &block.kind {

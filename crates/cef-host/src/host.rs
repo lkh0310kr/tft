@@ -67,7 +67,7 @@ pub struct St {
     pub tab_snap: HashMap<u64, TabSnap>,
     pub tab_surf: HashMap<i32, Surf>,
     pub tab_hidden: HashMap<u64, bool>,
-    pub tab_paints: std::collections::HashMap<i32, u64>,
+    pub tab_paints: HashMap<i32, u64>,
     pub block_no_gesture: bool,
     pub popup_log: Vec<String>,
     // ---- 브라우저 기능 검증용 이벤트 상태 ----
@@ -353,7 +353,10 @@ pub fn hide_all() {
     });
 }
 
-pub fn tab_list() -> (u64, Vec<(u64, String, String, u64, bool)>) {
+/// The active tab and each tab's id, title, url, browser id and hover state.
+pub type TabList = (u64, Vec<(u64, String, String, u64, bool)>);
+
+pub fn tab_list() -> TabList {
     with(|s| {
         let mut tabs: Vec<(u64, String, String, u64, bool)> = s
             .tab_snap
@@ -1481,7 +1484,7 @@ pub fn create_tab(url: &str, ctx: Option<&mut RequestContext>) -> i32 {
 /// 별도 프로필 컨텍스트 생성. cache_path 가 비어 있으면 메모리 전용(시크릿).
 pub fn make_context(cache_path: &str) -> Option<RequestContext> {
     let st = RequestContextSettings {
-        size: std::mem::size_of::<sys::cef_request_context_settings_t>(),
+        size: size_of::<sys::cef_request_context_settings_t>(),
         cache_path: CefString::from(cache_path),
         ..Default::default()
     };

@@ -1,6 +1,7 @@
 //! The browser pane's engine-neutral state: what the address bar accepts and
 //! what the tab shows. The protocol to the CEF host lives here too; nothing
 //! here depends on Chromium or GPUI.
+#![allow(unsafe_code, reason = "the shared frame header is read from raw bytes")]
 
 pub mod history;
 pub mod ipc;

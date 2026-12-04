@@ -34,7 +34,7 @@ impl WebWorkspace {
         // them before the pane paints.
         if is_graph {
             if let Some(text) = self.vault.text(node) {
-                if let Ok(document) = tft_graph::GraphDocument::parse(&text) {
+                if let Ok(document) = tft_graph::GraphDocument::parse(text) {
                     self.graph_config = document.config;
                     self.graph_scope = tft_graph::GraphDocument::root_of(&path).map(str::to_owned);
                     self.rebuild_graph_data();
@@ -156,12 +156,7 @@ impl WebWorkspace {
 impl WebWorkspace {
     /// Captures the position owned by the visible document view: the start
     /// of the shared Editor selection, matching Desktop's history convention.
-    pub(super) fn document_view_offset(
-        &self,
-        group_id: u64,
-        _mode: ViewMode,
-        cx: &App,
-    ) -> usize {
+    pub(super) fn document_view_offset(&self, group_id: u64, _mode: ViewMode, cx: &App) -> usize {
         let Some(views) = self.group_views.get(&group_id) else {
             return 0;
         };

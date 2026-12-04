@@ -36,3 +36,6 @@ formats.workspace = true
 suggest.workspace = true
 vault.workspace = true
 tempfile.workspace = true
+
+[lints]
+workspace = true

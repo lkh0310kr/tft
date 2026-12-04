@@ -413,7 +413,7 @@ impl RadialTree {
 }
 
 impl Render for RadialTree {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         self.sync_appearance(window);
         if let Some((path, delay)) = self.shot.clone() {
             let elapsed = self.sh.borrow().start.elapsed().as_secs_f64() * 1000.0;
@@ -722,6 +722,10 @@ fn with_alpha(c: Hsla, a: f64) -> Hsla {
     }
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a drawing primitive whose geometry is all arguments"
+)]
 fn circle(
     window: &mut Window,
     cx_: f64,

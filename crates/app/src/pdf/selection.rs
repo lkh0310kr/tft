@@ -2,7 +2,7 @@
 //! what a selection covers, the text it copies and the link it names.
 //!
 //! What it does is observed (Obsidian 1.15.0, 2026-11-15, written up in
-//! [[Specification#Observed PDF text selection, Obsidian 1.15.0]]): pdf.js's
+//! observed PDF text selection, Obsidian 1.15.0): pdf.js's
 //! text layer is one span per text item, so a drag selects characters of
 //! items, a double click a word, a triple click one item (one line of a
 //! paragraph, not the paragraph); `Ctrl+C` and "Copy" write the selection

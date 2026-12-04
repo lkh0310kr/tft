@@ -429,6 +429,10 @@ impl WebWorkspace {
         )
     }
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the call carries the view's state at this boundary"
+    )]
     pub(super) fn insert_drive_file(
         &mut self,
         id: String,
@@ -478,6 +482,10 @@ impl WebWorkspace {
         Ok(node)
     }
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the call carries the view's state at this boundary"
+    )]
     pub fn insert_drive_copy(
         &mut self,
         id: String,

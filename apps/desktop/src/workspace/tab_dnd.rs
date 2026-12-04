@@ -25,8 +25,8 @@ impl Workspace {
     pub(super) fn strip_drag_moved(
         &mut self,
         group: u64,
-        bounds: gpui::Bounds<gpui::Pixels>,
-        position: gpui::Point<gpui::Pixels>,
+        bounds: gpui::Bounds<Pixels>,
+        position: gpui::Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
         if !bounds.contains(&position) {
@@ -36,7 +36,7 @@ impl Workspace {
             }
             return;
         }
-        let mut tabs: Vec<(usize, gpui::Bounds<gpui::Pixels>)> = self
+        let mut tabs: Vec<(usize, gpui::Bounds<Pixels>)> = self
             .tab_drag_state
             .tab_bounds
             .iter()
@@ -227,8 +227,8 @@ impl Workspace {
     pub(super) fn tab_drag_moved(
         &mut self,
         id: u64,
-        bounds: gpui::Bounds<gpui::Pixels>,
-        position: gpui::Point<gpui::Pixels>,
+        bounds: gpui::Bounds<Pixels>,
+        position: gpui::Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
         let next = if bounds.contains(&position) {

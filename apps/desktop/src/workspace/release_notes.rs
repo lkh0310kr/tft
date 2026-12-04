@@ -1,6 +1,6 @@
 //! Release notes: a restored tab of view type
 //! `release-notes` at the end of the strip, as Obsidian 1.15.0 opens one
-//! ([[Specification#Show release notes]]): state `{"currentVersion": …}`,
+//! (show release notes): state `{"currentVersion": …}`,
 //! icon `lucide-book-up`, titled `Release Notes <version>`.
 //!
 //! The version is TFT's and so are the notes. Obsidian fetches its

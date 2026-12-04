@@ -139,7 +139,7 @@ impl Workspace {
     }
 
     /// One popout's content: its groups through the main area's renderers, under the
-    /// window buttons, with no Sidebar or status text (see [[Specification#Observed popout windows]]).
+    /// window buttons, with no Sidebar or status text (see observed popout windows).
     /// `None` once the node is gone, which tells the view to close. Nothing here may `notify`.
     pub(crate) fn render_popout(
         &mut self,

@@ -364,7 +364,7 @@ impl WorkspaceDropZone {
 
 /// The wash and half-pane outline shown under a dragged tab.
 pub fn workspace_drop_zone_overlay(zone: WorkspaceDropZone, theme: &Theme) -> Div {
-    let half = gpui::relative(0.5);
+    let half = relative(0.5);
     div()
         .absolute()
         .bg(theme.tokens.interactive_accent.opacity(0.12))
@@ -440,7 +440,7 @@ pub fn workspace_view_header(theme: &Theme) -> Div {
         .flex()
         .flex_row()
         .items_center()
-        .h(px(crate::theme::HEADER_HEIGHT))
+        .h(px(HEADER_HEIGHT))
         .border_b_1()
         .border_color(theme.tokens.background_modifier_border)
         .pr(px(16.))

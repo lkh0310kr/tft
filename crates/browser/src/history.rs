@@ -77,7 +77,7 @@ pub fn load_from(path: &Path) -> Vec<String> {
 /// convenience, not browser state the user can lose work in.
 pub fn save(urls: &[String]) {
     if let Some(path) = data_path() {
-        let _ = save_to(&path, urls);
+        drop(save_to(&path, urls));
     }
 }
 
@@ -106,7 +106,7 @@ pub fn save_to(path: &Path, urls: &[String]) -> std::io::Result<()> {
         ))
     };
     if result.is_err() {
-        let _ = fs::remove_file(&temp);
+        drop(fs::remove_file(&temp));
     }
     result
 }

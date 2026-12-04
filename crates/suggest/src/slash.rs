@@ -2,7 +2,7 @@
 //! accepting one takes the `/query` out and runs the command.
 //!
 //! Observed in Obsidian 1.15.0 and recorded in
-//! [[Specification#Observed Slash commands, Obsidian 1.15.0]]: the core
+//! observed Slash commands, Obsidian 1.15.0: the core
 //! plugin `slash-command` (off in a fresh vault, no options, no command
 //! of its own) adds one more editor suggester. The trigger is the last `/`
 //! before the caret on the caret's line, at the start of the line or after

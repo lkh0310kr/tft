@@ -1,6 +1,10 @@
 use super::*;
 
 impl WebWorkspace {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the hover call carries the row, anchor and modifiers"
+    )]
     pub(super) fn file_tree_row_hover(
         &mut self,
         node: Option<NodeId>,

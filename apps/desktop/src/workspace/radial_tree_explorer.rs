@@ -20,7 +20,8 @@ pub(super) struct RadialTreeState {
 pub(super) fn folder_tree(vault: &Vault) -> (Value, Vec<Option<String>>) {
     let folders = vault.folders();
     let files = vault.markdown_files().cloned().collect::<Vec<_>>();
-    tft_app::file_tree::radial_tree_data(&vault.name(), &folders, &files)
+    let name = vault.name();
+    tft_app::file_tree::radial_tree_data(name.as_str(), folders, &files)
 }
 
 impl super::Workspace {
@@ -29,7 +30,7 @@ impl super::Workspace {
             return;
         };
         FONTS_REGISTERED.get_or_init(|| {
-            radial_tree_explorer::register_fonts(&window.text_system());
+            radial_tree_explorer::register_fonts(window.text_system());
         });
         let (data, paths) = folder_tree(&state.vault());
         let focus = cx.focus_handle();

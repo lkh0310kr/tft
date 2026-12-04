@@ -93,7 +93,7 @@ struct OpenTag<'t> {
 
 /// `walkTokens` from `prism-jsx.js`.
 fn walk_jsx(text: &str, tokens: &mut Vec<Node>) {
-    let mut opened: Vec<OpenTag> = Vec::new();
+    let mut opened: Vec<OpenTag<'_>> = Vec::new();
     let mut i = 0;
     while i < tokens.len() {
         let mut not_tag_nor_brace = false;

@@ -108,7 +108,7 @@ pub(super) const DROP_BAR_WIDTH: f32 = 3.;
 pub(super) struct TabDragPreview {
     pub(super) title: SharedString,
     /// Where in the tab the press landed.
-    pub(super) grab: gpui::Point<gpui::Pixels>,
+    pub(super) grab: gpui::Point<Pixels>,
     /// The window it was picked up in; gpui paints the active drag in every window,
     /// so others would show a frozen ghost (seen on X11).
     pub(super) source: gpui::AnyWindowHandle,

@@ -664,7 +664,7 @@ impl Workspace {
     }
 
     /// `workspace:split-vertical`/`split-horizontal`: a new group beside the active one
-    /// showing the same note and mode, taking the focus (see [[Specification#Observed tab group behavior]]).
+    /// showing the same note and mode, taking the focus (see observed tab group behavior).
     pub(super) fn split(
         &mut self,
         direction: SplitDirection,

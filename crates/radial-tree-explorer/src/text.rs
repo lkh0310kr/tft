@@ -255,26 +255,26 @@ impl TextCtx {
                     let a = phase + i as f64 * 2.0 * std::f64::consts::PI / n as f64;
                     let (dx, dy) = (ring_r * a.cos(), ring_r * a.sin());
                     for (gx, fid, gid) in &c.glyphs {
-                        let _ = window.paint_glyph(
+                        drop(window.paint_glyph(
                             point(px((x0 + gx + dx) as f32), px((baseline + dy) as f32)),
                             *fid,
                             *gid,
                             fsp,
                             h,
-                        );
+                        ));
                         draws += 1;
                     }
                 }
             }
         }
         for (gx, fid, gid) in &c.glyphs {
-            let _ = window.paint_glyph(
+            drop(window.paint_glyph(
                 point(px((x0 + gx) as f32), px(baseline as f32)),
                 *fid,
                 *gid,
                 fsp,
                 fill,
-            );
+            ));
             draws += 1;
         }
         self.glyph_draws.set(self.glyph_draws.get() + draws);

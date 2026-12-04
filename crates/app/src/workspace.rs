@@ -428,7 +428,7 @@ impl Tab {
                 .view_state
                 .as_ref()
                 .and_then(|state| state.get("title"))
-                .and_then(serde_json::Value::as_str)
+                .and_then(Value::as_str)
                 .filter(|title| !title.trim().is_empty())
                 .unwrap_or("Browser")
                 .to_string();

@@ -254,13 +254,11 @@ impl Layout {
         if !connected {
             // Nothing to separate from: the isolated nodes are the graph.
             self.boundary = None;
-            let mut k = 0usize;
-            for body in self.bodies.iter_mut().filter(|b| b.isolated) {
+            for (k, body) in self.bodies.iter_mut().filter(|b| b.isolated).enumerate() {
                 let angle = k as f32 * GOLDEN_ANGLE;
                 let radius = 12.0 * (k as f32 + 0.5).sqrt();
                 body.x = radius * angle.cos();
                 body.y = radius * angle.sin();
-                k += 1;
             }
             return;
         }
@@ -280,13 +278,11 @@ impl Layout {
             .map(|b| 2.0 * b.radius + self.collision)
             .fold(7.0f32, f32::max);
         let start = radius + spacing;
-        let mut k = 0usize;
-        for body in self.bodies.iter_mut().filter(|b| b.isolated) {
+        for (k, body) in self.bodies.iter_mut().filter(|b| b.isolated).enumerate() {
             let angle = k as f32 * GOLDEN_ANGLE;
             let r = start + spacing * (k as f32).sqrt();
             body.x = cx + r * angle.cos();
             body.y = cy + r * angle.sin();
-            k += 1;
         }
     }
 

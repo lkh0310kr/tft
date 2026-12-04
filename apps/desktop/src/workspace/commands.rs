@@ -832,7 +832,7 @@ impl Workspace {
                 self.run_export_command(id, window, cx);
             }
             // Zoom in/out/reset: half a level between -2.5 and +3, on the vault
-            // window (see [[Specification#Window zoom]]).
+            // window (see window zoom).
             "terminal:open" | "terminal:new" => self.open_terminal(window, cx),
             "terminal:toggle" => self.toggle_terminal(window, cx),
             "terminal:close" => self.close_terminal(window, cx),

@@ -88,7 +88,7 @@ pub struct WebWorkspace {
     graph_layout: Arc<Mutex<tft_graph::Layout>>,
     graph_config: tft_formats::config::GraphConfig,
     radial_trees: HashMap<u64, WebRadialTree>,
-    radial_tree_active: std::collections::HashSet<u64>,
+    radial_tree_active: HashSet<u64>,
     pending_radial_open: Option<(u64, String)>,
     graph_panel_open: bool,
     graph_search_input: Entity<TextInput>,
@@ -104,7 +104,7 @@ pub struct WebWorkspace {
     graph_drag_moved: std::cell::Cell<bool>,
     graph_hovered: std::cell::Cell<Option<usize>>,
     graph_slider_drag: std::cell::Cell<Option<WebGraphSlider>>,
-    group_views: std::collections::HashMap<u64, GroupViews>,
+    group_views: HashMap<u64, GroupViews>,
     /// Live Preview widgets (tables, Mermaid, embeds) are built only when the
     /// Editor has an embed source, so every Web editor shares this snapshot.
     embed_source: Arc<WebEmbedSource>,
@@ -143,21 +143,21 @@ pub struct WebWorkspace {
     search_sort: SortOrder,
     search_sort_menu_open: bool,
     search_collapse_all: bool,
-    search_toggled_paths: std::collections::HashSet<String>,
+    search_toggled_paths: HashSet<String>,
     pending_search_open: Option<(usize, Option<usize>)>,
     search_error: Option<String>,
     search_generation: u64,
     search_documents: Vec<SearchDocument>,
     /// Notes whose text has been requested but not streamed in yet.
-    requested_text: std::collections::HashSet<NodeId>,
+    requested_text: HashSet<NodeId>,
     /// Notes whose body actually came from the backend. A `refresh_reading`
     /// placeholder can put an empty string in `VaultData`, which must not be
     /// mistaken for loaded content.
-    loaded_texts: std::collections::HashSet<NodeId>,
+    loaded_texts: HashSet<NodeId>,
     /// Folders whose direct children have been fetched from Drive.
-    loaded_folders: std::collections::HashSet<NodeId>,
-    requested_folders: std::collections::HashSet<NodeId>,
-    loading_folders: std::collections::HashSet<NodeId>,
+    loaded_folders: HashSet<NodeId>,
+    requested_folders: HashSet<NodeId>,
+    loading_folders: HashSet<NodeId>,
     vault_menu_open: bool,
     recent_files: Vec<String>,
     excluded: tft_search::ExcludeFilters,
@@ -166,20 +166,20 @@ pub struct WebWorkspace {
     page_preview_config: tft_formats::config::PagePreviewConfig,
     hotkeys: tft_formats::config::Hotkeys,
     media_previews: HashMap<NodeId, String>,
-    media_preview_loading: std::collections::HashSet<NodeId>,
+    media_preview_loading: HashSet<NodeId>,
     media_preview_errors: HashMap<NodeId, String>,
     canvas_scenes: HashMap<NodeId, tft_app::canvas_core::Scene>,
     canvas_origin: std::rc::Rc<std::cell::Cell<(f32, f32)>>,
     canvas_viewports: HashMap<NodeId, WebCanvasViewport>,
     canvas_background_drag: Option<(NodeId, Point<Pixels>)>,
-    canvas_loading: std::collections::HashSet<NodeId>,
+    canvas_loading: HashSet<NodeId>,
     canvas_errors: HashMap<NodeId, String>,
-    canvas_saving: std::collections::HashSet<NodeId>,
+    canvas_saving: HashSet<NodeId>,
     canvas_drag: Option<WebCanvasDrag>,
     canvas_card_editor: Option<WebCanvasCardEditor>,
-    audio_ticking: std::collections::HashSet<NodeId>,
-    pdf_loading: std::collections::HashSet<NodeId>,
-    pdf_loaded: std::collections::HashSet<NodeId>,
+    audio_ticking: HashSet<NodeId>,
+    pdf_loading: HashSet<NodeId>,
+    pdf_loaded: HashSet<NodeId>,
     pdf_errors: HashMap<NodeId, String>,
     vault: VaultData,
     tree: FileTree,
@@ -210,7 +210,7 @@ pub struct WebWorkspace {
     /// Last workspace action dispatched to the root handler; Web is a good
     /// place to lose key focus, so this makes dispatch testable.
     last_web_action: String,
-    group_subscriptions: std::collections::HashMap<u64, Vec<Subscription>>,
+    group_subscriptions: HashMap<u64, Vec<Subscription>>,
     _subscriptions: Vec<Subscription>,
 }
 

@@ -1,4 +1,8 @@
 #![allow(dead_code)]
+#![allow(
+    unsafe_code,
+    reason = "CEF hands the host raw pointers and shared memory"
+)]
 //! The CEF browser host: a separate process so Chromium never has to share
 //! GPUI's NSApplication. It renders off-screen, publishes frames through a
 //! shared-memory file, and takes commands over a Unix socket.

@@ -413,10 +413,8 @@ impl WebWorkspace {
                             self.render_drive_preview_notice(*group_id, node, theme, cx)
                         }
                     } else if tab.node.is_some_and(|node| {
-                        matches!(
-                            tab.mode,
-                            ViewMode::LivePreview | ViewMode::Source
-                        ) && !self.has_text(node)
+                        matches!(tab.mode, ViewMode::LivePreview | ViewMode::Source)
+                            && !self.has_text(node)
                     }) {
                         // The lazy Drive read has not landed yet. Never mount
                         // an empty editor here: it would be editable, and its

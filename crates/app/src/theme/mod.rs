@@ -11,7 +11,7 @@ use tft_formats::config::AppearanceConfig;
 
 pub use crate::design::{
     heading_style, DEFAULT_MONO_FONT, FONT_UI_MEDIUM, FONT_UI_SMALL, FONT_UI_SMALLER,
-    HEADER_HEIGHT, HEADINGS, ICON_SIZE, WINDOW_BUTTON_WIDTH, SIDEBAR_WIDTH,
+    HEADER_HEIGHT, HEADINGS, ICON_SIZE, SIDEBAR_WIDTH, WINDOW_BUTTON_WIDTH,
 };
 pub use registry::Tokens;
 

@@ -28,7 +28,7 @@ impl Workspace {
         };
         let wanted = |k: FileKind| match kind {
             FilePick::Note => k == FileKind::Markdown,
-            crate::canvas::FilePick::Media => matches!(
+            FilePick::Media => matches!(
                 k,
                 FileKind::Image | FileKind::Pdf | FileKind::Audio | FileKind::Video
             ),

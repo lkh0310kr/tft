@@ -1,5 +1,6 @@
 //! GPUI client for the TFT CEF host process. Chromium lives in the separate
 //! `tft-cef-host` binary; this crate only owns the socket and shared frame.
+#![allow(unsafe_code, reason = "the shared frame is memory-mapped")]
 
 #[cfg(target_os = "macos")]
 mod client;

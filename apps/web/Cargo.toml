@@ -43,3 +43,19 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 panic = "abort"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+unused_qualifications = "warn"
+unused_lifetimes = "warn"
+
+[workspace.lints.clippy]
+all = "deny"
+correctness = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+
+[lints]
+workspace = true

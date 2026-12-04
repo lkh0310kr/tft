@@ -40,7 +40,7 @@ pub struct Decor {
     pub frontmatter: bool,
     /// The line is a checked task: its text is struck through and muted, the
     /// way Obsidian styles `.cm-line.HyperMD-task-line` of a done item (see
-    /// [[Specification#A checked task is struck through and muted]]).
+    /// a checked task is struck through and muted).
     pub task_done: bool,
 }
 
@@ -443,8 +443,8 @@ pub fn display_line_scripted(
         match k {
             // A setext underline is *not* hidden: the `=====` or `-----` row
             // keeps its characters and its own line, at body size and weight
-            // (see [[Specification#The setext underline row stays, at body
-            // size]]). Its size is `line_block`'s business; there is nothing
+            // (see the setext underline row stays, at body
+            // size). Its size is `line_block`'s business; there is nothing
             // to hide here, and the arm below finds no hash run on it.
             HighlightKind::Heading(_) => {
                 let hashes = t.bytes().take_while(|&b| b == b'#').count();

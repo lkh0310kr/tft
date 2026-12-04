@@ -51,6 +51,10 @@ use web_time::Instant;
 pub trait SuggestionSource: Send + Sync {
     fn suggestions(&self, trigger: &Triggered<'_>, source: &str) -> Vec<Suggestion>;
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the host suggestion contract passes the trigger and target text"
+    )]
     fn insert(
         &self,
         trigger: &Triggered<'_>,
@@ -201,8 +205,6 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-end", SelectDocumentEnd, ctx),
     ]);
 }
-
-/// The dominant line ending of `text`, which is what a write into it uses.
 
 /// Horizontal padding either side of the text.
 const GUTTER: f32 = 24.0;
@@ -865,7 +867,7 @@ pub struct Editor {
     clipboard_file_reader: Option<Box<dyn Fn() -> Vec<std::path::PathBuf>>>,
     /// `newLinkFormat` and `useMarkdownLinks`, for the links it writes.
     link_options: suggest::Options,
-    /// The Slash commands core plugin is on: `/` offers commands.
+    /// Slash commands are offered: `/` opens the command popup.
     slash_enabled: bool,
     /// The commands a slash popup lists, asked of the workspace and kept while open.
     slash_commands: Option<SlashCommands>,
@@ -1342,7 +1344,7 @@ impl Editor {
         self.link_options = opts;
     }
 
-    /// Whether the Slash commands core plugin is on.
+    /// Whether `/` offers commands.
     pub fn set_slash_enabled(&mut self, on: bool, cx: &mut Context<Self>) {
         if self.slash_enabled != on {
             self.slash_enabled = on;
@@ -4679,7 +4681,7 @@ impl Editor {
         let Some(block) = self.properties() else {
             return Vec::new();
         };
-        let mut next_id = crate::properties::PROPERTY_ID_BASE;
+        let mut next_id = properties::PROPERTY_ID_BASE;
         properties::rows(
             &block.entries,
             |key| props::type_of(key, &block.entries, &self.property_types),
@@ -6113,7 +6115,7 @@ pub struct CodeRun {
 /// so an offset in it is not an offset in the document. The mapping is done
 /// a line at a time: a body line is a suffix of the document line it came
 /// from, and the difference in length is the prefix the parser removed.
-fn code_highlights(doc: &tft_markdown::Document<'_>) -> Vec<Vec<CodeRun>> {
+fn code_highlights(doc: &Document<'_>) -> Vec<Vec<CodeRun>> {
     let lines = tft_markdown::LineIndex::new(doc.source);
     let mut out: Vec<Vec<CodeRun>> = vec![Vec::new(); lines.line_count()];
     collect_code_runs(doc.source, &doc.blocks, &lines, &mut out);
@@ -7417,7 +7419,7 @@ impl Element for EditorElement {
                 let entity = entity.clone();
                 move |id, cx| {
                     entity.update(cx, |e, cx| {
-                        if id == crate::properties::PROPERTIES_FOLD_ID {
+                        if id == properties::PROPERTIES_FOLD_ID {
                             e.properties_folded = !e.properties_folded;
                         } else if !e.callout_folds.remove(&id) {
                             e.callout_folds.insert(id);
@@ -7430,7 +7432,7 @@ impl Element for EditorElement {
             // the same place the reading view keeps callout folds.
             let mut no_toggles = editor.callout_folds.clone();
             if editor.properties_folded {
-                no_toggles.insert(crate::properties::PROPERTIES_FOLD_ID);
+                no_toggles.insert(properties::PROPERTIES_FOLD_ID);
             }
             let property_types = editor.property_types.clone();
             // Live Preview's properties block is editable: the open field is

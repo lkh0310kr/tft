@@ -5,7 +5,7 @@
 //! **Audio** is a player: play and pause, the time and the length, a seek
 //! bar, and mute, drawn after Chromium's `<audio controls>`, which is what
 //! Obsidian shows (observed 2026-11-15,
-//! [[Specification#Observed canvas embeds, audio and video, Obsidian 1.15.0]]:
+//! observed canvas embeds, audio and video, Obsidian 1.15.0:
 //! `.internal-embed.media-embed.audio-embed`, the note's full width, the
 //! control 42 px tall and 6 px of line under it; a tab's `.audio-container`
 //! is the same at the top of the view, 12 px in; `|300` changes nothing;

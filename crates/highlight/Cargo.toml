@@ -22,3 +22,6 @@ serde_json = { workspace = true }
 
 [[example]]
 name = "diffcorpus"
+
+[lints]
+workspace = true

@@ -25,3 +25,6 @@ portable-pty.workspace = true
 flume.workspace = true
 parking_lot.workspace = true
 arboard.workspace = true
+
+[lints]
+workspace = true

@@ -1065,7 +1065,7 @@ impl CanvasView {
             }
             if event.click_count == 2 && is_text {
                 // The text editing hook: see the field.
-                self.scene.selection = tft_canvas::Selection::only_node(&id);
+                self.scene.selection = Selection::only_node(&id);
                 self.editing = Some(id);
                 cx.notify();
                 return;
@@ -1076,7 +1076,7 @@ impl CanvasView {
                 return;
             }
             if !self.scene.selection.has_node(&id) {
-                self.scene.selection = tft_canvas::Selection::only_node(&id);
+                self.scene.selection = Selection::only_node(&id);
             }
             self.scene.begin();
             self.drag = Some(Drag::Move {
@@ -1093,7 +1093,7 @@ impl CanvasView {
             if shift {
                 self.scene.selection.toggle_edge(&id);
             } else {
-                self.scene.selection = tft_canvas::Selection::only_edge(&id);
+                self.scene.selection = Selection::only_edge(&id);
             }
             cx.notify();
             return;
@@ -1292,7 +1292,7 @@ impl CanvasView {
                 if let Some(card) = created {
                     // The new card, not its edge, is what the user works
                     // on next.
-                    self.scene.selection = tft_canvas::Selection::only_node(&card);
+                    self.scene.selection = Selection::only_node(&card);
                 }
                 self.scene.commit();
                 self.edited(cx);

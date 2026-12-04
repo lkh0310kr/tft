@@ -166,6 +166,9 @@ pub fn stub_measure(s: &str, fs: f64, _wt: i32) -> f64 {
         .sum()
 }
 
+/// Measures a label at a size and weight, in pixels.
+type Measure = Box<dyn Fn(&str, f64, i32) -> f64>;
+
 pub struct Engine {
     pub nodes: Vec<Node>,
     pub stack: Vec<usize>,
@@ -203,18 +206,12 @@ pub struct Engine {
     timer_seq: u64,
     /// svg.dataset.root (스택 길이 < 2)
     pub root_flag: bool,
-    measure: Box<dyn Fn(&str, f64, i32) -> f64>,
+    measure: Measure,
 }
 
 impl Engine {
     /// 원본 하단의 `geom();beginTrans();afterNav();` 와 같은 초기화
-    pub fn new(
-        data: &Value,
-        w: f64,
-        h: f64,
-        now: f64,
-        measure: Box<dyn Fn(&str, f64, i32) -> f64>,
-    ) -> Engine {
+    pub fn new(data: &Value, w: f64, h: f64, now: f64, measure: Measure) -> Engine {
         let mut nodes = Vec::new();
         fn mk(d: &Value, p: Option<usize>, nodes: &mut Vec<Node>) -> usize {
             let id = nodes.len();
@@ -684,8 +681,12 @@ impl Engine {
                     }
                 }
             };
-            if in_t && c.fx.is_some() && (t.is_some() || c.ex.is_some()) {
-                let fx = c.fx.unwrap();
+            let fx = if in_t && (t.is_some() || c.ex.is_some()) {
+                c.fx
+            } else {
+                None
+            };
+            if let Some(fx) = fx {
                 c.x = fx + (tx - fx) * ue;
                 c.y = c.fy + (ty - c.fy) * ue;
                 c.o = c.fo + (to - c.fo) * ue;

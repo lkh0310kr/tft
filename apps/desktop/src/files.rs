@@ -752,7 +752,7 @@ impl FilesView {
     fn select_on_press(
         &mut self,
         ix: usize,
-        event: &gpui::MouseDownEvent,
+        event: &MouseDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1051,16 +1051,14 @@ impl FilesView {
                         .when(!renaming, |d| {
                             d.on_mouse_down(
                                 MouseButton::Left,
-                                cx.listener(
-                                    move |this, event: &gpui::MouseDownEvent, window, cx| {
-                                        this.select_on_press(ix, event, window, cx)
-                                    },
-                                ),
+                                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                    this.select_on_press(ix, event, window, cx)
+                                }),
                             )
                         })
                         .on_mouse_down(
                             MouseButton::Right,
-                            cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                            cx.listener(move |this, event: &MouseDownEvent, _, cx| {
                                 // The empty space below the rows has its own
                                 // right-click; without this the row's menu
                                 // would open and then be replaced by that one.
@@ -1307,7 +1305,7 @@ impl Render for FilesView {
                     )
                     .on_mouse_down(
                         MouseButton::Right,
-                        cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                        cx.listener(|this, event: &MouseDownEvent, _, cx| {
                             this.open_blank_menu(event.position, cx)
                         }),
                     )

@@ -1763,7 +1763,7 @@ impl Render for WebWorkspace {
                                                     },
                                                 ))
                                                 .on_mouse_down(
-                                                    gpui::MouseButton::Middle,
+                                                    MouseButton::Middle,
                                                     cx.listener(move |this, _, window, cx| {
                                                         this.close_tab(index, window, cx)
                                                     }),

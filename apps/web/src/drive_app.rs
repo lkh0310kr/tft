@@ -921,6 +921,10 @@ impl DriveApp {
         cx.notify();
     }
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the call carries the view's state at this boundary"
+    )]
     fn finish_drive_move(
         &mut self,
         from: String,
@@ -1020,6 +1024,10 @@ impl DriveApp {
         .detach();
     }
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the call carries the view's state at this boundary"
+    )]
     fn duplicate_drive_file(
         &mut self,
         source_path: String,
@@ -2320,33 +2328,31 @@ impl Render for DriveApp {
 
         if let Some(note) = self.pending_note.take() {
             if let Some(workspace) = self.workspace.clone() {
-                let result = workspace.update(cx, |workspace, cx| {
-                    match note.kind {
-                        tft_formats::FileKind::Canvas => workspace.insert_drive_canvas(
-                            note.id.clone(),
-                            note.name.clone(),
-                            note.path.clone(),
-                            note.contents.clone(),
-                            window,
-                            cx,
-                        ),
-                        tft_formats::FileKind::Graph => workspace.insert_drive_graph(
-                            note.id.clone(),
-                            note.name.clone(),
-                            note.path.clone(),
-                            note.contents.clone(),
-                            window,
-                            cx,
-                        ),
-                        _ => workspace.insert_drive_note(
-                            note.id.clone(),
-                            note.name.clone(),
-                            note.path.clone(),
-                            note.contents.clone(),
-                            window,
-                            cx,
-                        ),
-                    }
+                let result = workspace.update(cx, |workspace, cx| match note.kind {
+                    tft_formats::FileKind::Canvas => workspace.insert_drive_canvas(
+                        note.id.clone(),
+                        note.name.clone(),
+                        note.path.clone(),
+                        note.contents.clone(),
+                        window,
+                        cx,
+                    ),
+                    tft_formats::FileKind::Graph => workspace.insert_drive_graph(
+                        note.id.clone(),
+                        note.name.clone(),
+                        note.path.clone(),
+                        note.contents.clone(),
+                        window,
+                        cx,
+                    ),
+                    _ => workspace.insert_drive_note(
+                        note.id.clone(),
+                        note.name.clone(),
+                        note.path.clone(),
+                        note.contents.clone(),
+                        window,
+                        cx,
+                    ),
                 });
                 match result {
                     Ok(node) => {

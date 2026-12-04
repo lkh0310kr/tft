@@ -628,7 +628,7 @@ impl PlatformWindow for ZoomWindow {
     fn set_edited(&mut self, edited: bool) {
         self.inner.set_edited(edited)
     }
-    fn set_document_path(&self, path: Option<&std::path::Path>) {
+    fn set_document_path(&self, path: Option<&Path>) {
         self.inner.set_document_path(path)
     }
     fn show_character_palette(&self) {
@@ -725,7 +725,7 @@ mod tests {
 
     #[test]
     fn the_factors_are_chromiums() {
-        // The table of [[Specification#Window zoom]], to its four places.
+        // The table of window zoom, to its four places.
         for (level, want) in [
             (3.0, 1.728),
             (2.5, 1.5774),

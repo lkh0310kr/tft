@@ -259,7 +259,7 @@ pub fn canonical_callout_type(name: &str) -> &'static str {
 /// differently from the reading view is the one bug this crate exists to
 /// prevent.
 pub fn parse_callout_header(line: &str) -> Option<(&str, Option<bool>, &str)> {
-    let (ty, fold, title_offset) = crate::block::parse_callout_header_raw(line)?;
+    let (ty, fold, title_offset) = block::parse_callout_header_raw(line)?;
     Some((ty, fold, line[title_offset..].trim()))
 }
 

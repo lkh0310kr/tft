@@ -73,9 +73,7 @@ impl SuggestionSource for DesktopSuggestionSource {
                 .unwrap_or(0)
                 ^ (*end as u64).wrapping_mul(0x9e37_79b9);
             let id = blocks::new_id(seed, &taken);
-            let newline = if crlf && own {
-                "\r\n"
-            } else if text.contains("\r\n") {
+            let newline = if (crlf && own) || text.contains("\r\n") {
                 "\r\n"
             } else {
                 "\n"

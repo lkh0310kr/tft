@@ -164,7 +164,7 @@ impl WebWorkspace {
                                     .left_0()
                                     .top_0()
                                     .h_full()
-                                    .w(gpui::relative(fraction as f32))
+                                    .w(relative(fraction as f32))
                                     .rounded(px(2.))
                                     .bg(theme.tokens.text_normal),
                             )

@@ -109,7 +109,7 @@ impl WebWorkspace {
                 .and_then(|tab| tab.node)
                 .map_or(-1, |node| node.0 as i32);
             let mode = active.map_or("source", |tab| match tab.mode {
-                    ViewMode::LivePreview => "live-preview",
+                ViewMode::LivePreview => "live-preview",
                 ViewMode::Source => "source",
                 ViewMode::Graph => "graph",
                 ViewMode::Search => "search",

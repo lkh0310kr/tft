@@ -1,6 +1,6 @@
 //! Export as image: a canvas rasterised to a PNG.
 //!
-//! What the probe settled ([[Specification#Export as image]]): Full canvas
+//! What the probe settled (export as image): Full canvas
 //! is the nodes' bounds plus 100 px on every side at zoom 1, RGBA, in the
 //! canvas's own background with its dot grid, edges, labels and the
 //! groups' colours; Viewport only is the pane's visible area, RGB
@@ -655,5 +655,3 @@ impl Ctx<'_, '_> {
         }
     }
 }
-
-

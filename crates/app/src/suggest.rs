@@ -6,7 +6,7 @@
 //! rows. This module is the window onto that: a list anchored under the
 //! cursor, the selected row, and the mouse.
 //!
-//! The slash popup (the Slash commands core plugin) is the same popup over
+//! The slash popup is the same popup over
 //! command rows, drawn to the measurements of Obsidian 1.15.0's: rows of
 //! 31.5 px at 15 px text with their hotkeys as pills, a box at most 500 px
 //! wide and 300 px tall, 5 px under the line, and a selection that wraps.

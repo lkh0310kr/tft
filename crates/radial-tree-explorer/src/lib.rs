@@ -1,3 +1,5 @@
+#![allow(unsafe_code, reason = "the macOS screenshot helper retains an NSView")]
+
 mod shot;
 mod text;
 

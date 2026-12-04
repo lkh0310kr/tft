@@ -113,7 +113,9 @@ impl Workspace {
             dragging,
             theme,
         )
-        .on_drag(SidebarDrag { left }, |_, _, _, cx| cx.new(|_| NoDragPreview))
+        .on_drag(SidebarDrag { left }, |_, _, _, cx| {
+            cx.new(|_| NoDragPreview)
+        })
     }
 
     /// A sidebar handle dragged: the dock follows the pointer between a header row's

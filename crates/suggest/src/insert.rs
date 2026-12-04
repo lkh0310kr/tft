@@ -6,7 +6,7 @@
 //! difference is the point: Enter finishes the link, Tab leaves the cursor
 //! inside it so a `#heading` can follow, and Shift+Enter links the text as
 //! typed. See
-//! [[Specification#Observed autocompletion behavior, Obsidian 1.14.4]].
+//! observed autocompletion behavior, Obsidian 1.14.4.
 
 use crate::candidates::{Item, Vault};
 use crate::trigger::{Kind, Triggered};

@@ -12,10 +12,7 @@ struct Sample {
 }
 
 fn main() {
-    let corpora = [(
-        "prism",
-        include_str!("../tests/corpus/prism-1.29.0.json"),
-    )];
+    let corpora = [("prism", include_str!("../tests/corpus/prism-1.29.0.json"))];
     let only = std::env::args().nth(1);
     for (name, text) in corpora {
         let corpus: BTreeMap<String, Sample> = serde_json::from_str(text).unwrap();

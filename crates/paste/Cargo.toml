@@ -11,3 +11,6 @@ publish.workspace = true
 name = "tft_paste"
 
 
+
+[lints]
+workspace = true

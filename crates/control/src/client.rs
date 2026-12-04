@@ -69,7 +69,7 @@ impl Client {
         let result = self.exchange(method, params);
         // Leave the socket blocking again, so a later `call` is not silently
         // bounded by whatever this one asked for.
-        let _ = self.set_timeout(None);
+        drop(self.set_timeout(None));
         result
     }
 

@@ -1,7 +1,7 @@
 //! `![[Board.canvas]]` in a note, and a canvas file card holding another
 //! canvas: the canvas's minimap under its name, which is what Obsidian
 //! draws there — not a live canvas
-//! ([[Specification#Observed canvas embeds, audio and video, Obsidian 1.15.0]]).
+//! (observed canvas embeds, audio and video, Obsidian 1.15.0).
 //!
 //! Observed (2026-11-15,
 //! `s01`..`s05`): `.internal-embed.canvas-embed`, a block the note's full

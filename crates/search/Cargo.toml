@@ -14,3 +14,6 @@ name = "tft_search"
 cache.workspace = true
 regex.workspace = true
 serde_yaml.workspace = true
+
+[lints]
+workspace = true

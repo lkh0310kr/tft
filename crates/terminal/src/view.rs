@@ -1408,11 +1408,7 @@ impl TerminalView {
 
     /// The editor's find panel, floating at the terminal's top right: the
     /// same UI shell and text field as the editor's search.
-    fn render_find_panel(
-        &self,
-        theme: &Theme,
-        cx: &mut Context<Self>,
-    ) -> gpui::Stateful<gpui::Div> {
+    fn render_find_panel(&self, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         let query_empty = self.find_query.read(cx).text().is_empty();
         let count = self.find_matches.len();
         let status: SharedString = match (query_empty, count) {
@@ -1499,12 +1495,7 @@ impl TerminalView {
 
     /// The link target under the pointer, as a floating label; long paths
     /// wrap instead of running off the pane.
-    fn render_link_tooltip(
-        &self,
-        target: &str,
-        point: Point<Pixels>,
-        theme: &Theme,
-    ) -> gpui::AnyElement {
+    fn render_link_tooltip(&self, target: &str, point: Point<Pixels>, theme: &Theme) -> AnyElement {
         let origin = self
             .viewport_bounds
             .get()
@@ -1535,7 +1526,7 @@ impl TerminalView {
         point: Point<Pixels>,
         theme: &Theme,
         cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
+    ) -> AnyElement {
         let origin = self
             .viewport_bounds
             .get()
@@ -2104,7 +2095,7 @@ impl TerminalView {
                     } else {
                         palette.foreground()
                     };
-                    let c = gpui::Rgba::from(color);
+                    let c = Rgba::from(color);
                     let byte = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
                     let reply = format(alacritty_terminal::vte::ansi::Rgb {
                         r: byte(c.r),
@@ -2189,7 +2180,6 @@ impl TerminalView {
         // Trigger a repaint - cell dimensions will be recalculated via measure_cell()
         cx.notify();
     }
-
 }
 
 /// The URL or path-like token around character `char_ix` in a line, with the
@@ -2602,14 +2592,14 @@ impl Render for TerminalView {
                                 fn columns(&self) -> usize {
                                     self.cols
                                 }
-                                fn last_column(&self) -> alacritty_terminal::index::Column {
-                                    alacritty_terminal::index::Column(self.cols.saturating_sub(1))
+                                fn last_column(&self) -> Column {
+                                    Column(self.cols.saturating_sub(1))
                                 }
-                                fn bottommost_line(&self) -> alacritty_terminal::index::Line {
-                                    alacritty_terminal::index::Line(self.rows as i32 - 1)
+                                fn bottommost_line(&self) -> Line {
+                                    Line(self.rows as i32 - 1)
                                 }
-                                fn topmost_line(&self) -> alacritty_terminal::index::Line {
-                                    alacritty_terminal::index::Line(0)
+                                fn topmost_line(&self) -> Line {
+                                    Line(0)
                                 }
                             }
 

@@ -73,7 +73,7 @@ fn run() {
                     }
                     #[cfg(not(feature = "browser-test"))]
                     {
-                        cx.new(|cx| DriveApp::new(cx))
+                        cx.new(DriveApp::new)
                     }
                 },
             )

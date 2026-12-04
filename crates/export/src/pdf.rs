@@ -2,7 +2,7 @@
 //! and the pages written with krilla.
 //!
 //! Obsidian prints its reading view through Chromium
-//! ([[Specification#Export to PDF]]). TFT lays the same blocks out
+//! (export to PDF). TFT lays the same blocks out
 //! itself ([`crate::layout`]) and writes the result: the page sizes are
 //! Chromium's, in points, measured on the probe's files; the text's left
 //! edge sits where the probe measured it, 51.75 pt in with the Default

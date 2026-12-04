@@ -156,7 +156,7 @@ impl Workspace {
     }
 
     /// `canvas:new-file`: an empty `Untitled.canvas` (or next free number), opened like a
-    /// new note; Obsidian writes it empty (see [[Specification#Observed canvas write behavior]]).
+    /// new note; Obsidian writes it empty (see observed canvas write behavior).
     pub(super) fn new_canvas(&mut self, folder: &str, cx: &mut Context<Self>) {
         let Some(state) = self.vault_session.state.clone() else {
             return;

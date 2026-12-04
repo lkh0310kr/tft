@@ -1171,7 +1171,7 @@ mod tests {
     /// A note that is *only* frontmatter becomes a zero-byte file when every
     /// property goes, which is what Obsidian 1.14.5 writes for
     /// `markdown:clear-metadata-properties` (see
-    /// [[Specification#Clearing every property leaves a blank line]]): the
+    /// clearing every property leaves a blank line): the
     /// block is the whole file, so removing it leaves nothing at all rather
     /// than a bare pair of fences or a stray newline.
     #[test]

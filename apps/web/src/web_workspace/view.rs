@@ -25,7 +25,7 @@ impl WebWorkspace {
         self.activate_group(group_id, cx);
         if !self.radial_trees.contains_key(&group_id) {
             RADIAL_TREE_FONTS_REGISTERED.get_or_init(|| {
-                radial_tree_explorer::register_fonts(&window.text_system());
+                radial_tree_explorer::register_fonts(window.text_system());
             });
             let folders = self.vault.folders();
             let files = self.vault.files();

@@ -108,8 +108,8 @@ impl Workspace {
             },
             FileKind::Markdown => match std::fs::read_to_string(state.vault().absolute(path)) {
                 Ok(text) => {
-                    // In an editing mode the reading model is built lazily -- on a switch
-                    // to reading, a fold sync or a state dump -- not on every open.
+                    // The reading model is built lazily -- on first use, a fold
+                    // sync or a state dump -- not on every open.
                     let build_ms = if self.active_group_state.mode.is_editing() && !debug_status() {
                         let (path, text, state) = (path.to_string(), text.clone(), state.clone());
                         self.active_reading().update(cx, |r, cx| {
@@ -119,12 +119,7 @@ impl Workspace {
                                 path,
                                 text,
                                 move |path, text| {
-                                    crate::reading::build_with(
-                                        path,
-                                        text,
-                                        state.as_ref(),
-                                        build_options,
-                                    )
+                                    reading::build_with(path, text, state.as_ref(), build_options)
                                 },
                                 cx,
                             )

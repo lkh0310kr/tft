@@ -180,7 +180,7 @@ pub enum EmbedKind {
     Video(crate::media::MediaEmbed),
     /// `![alt](https://...)`: an `http:`/`https:` image fetched with no prompt,
     /// its alt shown on failure. The URL as written; a wikilink naming a URL is a
-    /// missing file, not this ([[Specification#Observed remote image behavior]]).
+    /// missing file, not this (observed remote image behavior).
     Remote(String),
     /// The target file does not exist.
     Missing,
@@ -690,7 +690,7 @@ impl<'v> Builder<'v> {
             }
             // A block of nothing but comments and scripts draws nothing:
             // Obsidian's sanitizer takes a `<script>` out whole and keeps what
-            // follows, and no DOM paints a comment ([[Specification#Sanitizer]]).
+            // follows, and no DOM paints a comment (sanitizer).
             BlockKind::HtmlBlock { content } if html_block_is_invisible(content) => return None,
             BlockKind::HtmlBlock { content } => match html_images(content) {
                 // Obsidian resolves a raw `<img src>` like a wikilink and renders a
@@ -895,7 +895,7 @@ impl<'v> Builder<'v> {
 
     /// A raw HTML block that is not a run of images: a `<pre>` as a wrapped code
     /// block, `<details>` as a fold, a container as a paragraph, everything else as
-    /// muted source ([[Specification#Observed raw HTML behavior]]).
+    /// muted source (observed raw HTML behavior).
     fn html_block(&mut self, content: &str) -> RBlock {
         match classify_html_block(content) {
             HtmlBlockKind::Pre { text, code } => RBlock::Code {
@@ -1356,8 +1356,8 @@ fn rich_from_html(html: &str, id: usize) -> RichText {
 
 /// What Live Preview draws for one inline HTML element while no cursor touches it:
 /// the element rendered with its content literal (`<b>**md**</b>` shows `**md**`
-/// bold), where the reading view parses it ([[Specification#Inline HTML in Live
-/// Preview]]). `None` keeps the source: nothing rendered, un-drawable, or a line break.
+/// bold), where the reading view parses it (inline HTML in Live
+/// Preview). `None` keeps the source: nothing rendered, un-drawable, or a line break.
 pub fn html_inline_widget(element: &str) -> Option<RichText> {
     let rich = rich_from_html(element, 0);
     let drawable = !rich.text.trim().is_empty()

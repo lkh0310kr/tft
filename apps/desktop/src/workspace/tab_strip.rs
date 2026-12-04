@@ -42,6 +42,10 @@ pub(crate) fn leaf_title(path: Option<&str>, mode: ViewMode) -> SharedString {
 impl Workspace {
     /// A group's tab strip. `first`/`last` mark the top-left/top-right corners, whose
     /// strips carry the collapsed-sidebar toggles and clear the window controls.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the strip needs the group, its window and the frame"
+    )]
     pub(super) fn render_tab_strip(
         &self,
         view: &GroupView,

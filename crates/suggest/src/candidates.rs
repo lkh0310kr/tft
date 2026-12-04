@@ -4,7 +4,7 @@
 //! file and every alias, and — unlike the quick switcher — no unresolved
 //! link targets. An empty query is ordered by modification time, newest
 //! first; a query is fuzzy matched. See
-//! [[Specification#Observed autocompletion behavior, Obsidian 1.14.4]].
+//! observed autocompletion behavior, Obsidian 1.14.4.
 
 use crate::blocks::Placement;
 use crate::trigger::{Kind, Triggered};
@@ -261,7 +261,7 @@ fn heading_suggestions(path: &str, query: &str, v: &Vault<'_>) -> Vec<Suggestion
 /// note when such a row is accepted. TFT offers only the rows it can
 /// link to without touching another file; the rest wait for the commit that
 /// writes ids. See
-/// [[Specification#Observed block reference behavior, Obsidian 1.14.4]].
+/// observed block reference behavior, Obsidian 1.14.4.
 fn block_suggestions(path: &str, query: &str, v: &Vault<'_>) -> Vec<Suggestion> {
     let target = match target_note(path, v) {
         Some(t) => t,

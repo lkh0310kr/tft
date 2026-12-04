@@ -708,9 +708,8 @@ impl TerminalRenderer {
                 let flags = cell.flags;
 
                 // The second cell of a wide character is a placeholder.
-                if flags.contains(alacritty_terminal::term::cell::Flags::WIDE_CHAR_SPACER)
-                    || flags
-                        .contains(alacritty_terminal::term::cell::Flags::LEADING_WIDE_CHAR_SPACER)
+                if flags.contains(Flags::WIDE_CHAR_SPACER)
+                    || flags.contains(Flags::LEADING_WIDE_CHAR_SPACER)
                 {
                     continue;
                 }
@@ -726,9 +725,9 @@ impl TerminalRenderer {
                 // Get cell colours (reverse video swaps the two).
                 let (fg_color, _) = self.cell_colors(&cell, colors);
 
-                let bold = flags.contains(alacritty_terminal::term::cell::Flags::BOLD);
-                let italic = flags.contains(alacritty_terminal::term::cell::Flags::ITALIC);
-                let underline = flags.contains(alacritty_terminal::term::cell::Flags::UNDERLINE);
+                let bold = flags.contains(Flags::BOLD);
+                let italic = flags.contains(Flags::ITALIC);
+                let underline = flags.contains(Flags::UNDERLINE);
 
                 // Create font with styling
                 let font = Font {

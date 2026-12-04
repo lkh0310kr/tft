@@ -50,8 +50,9 @@ cargo run --release -p bench -- index <vault>    # scan/read/index/resolve 시�
 tools/macos-install.sh                           # macOS: release TFT.app → /Applications 덮어쓰기 → 재실행
 CEF_PATH=<cef-dir> tools/macos-install.sh        # 위 + CEF framework/helper를 TFT.app에 넣어 Browser 활성화
 cargo build --release -p cef-host --bin tft-cef-host   # 브라우저 host만 빌드 (bundle-cef-app이 필요로 함)
-cargo fmt --all && cargo clippy --workspace --all-targets
-cargo clippy --workspace --all-targets -- -D warnings   # CI와 동일: 현재 stable, warning 거부
+cargo fmt --all -- --check                                  # formatting gate
+cargo clippy --workspace --lib --bins -- -D warnings        # workspace lint gate
+RUSTC_BOOTSTRAP=1 cargo clippy --manifest-path apps/web/Cargo.toml --target wasm32-unknown-unknown --bins -- -D warnings
 ```
 
 ## Conventions

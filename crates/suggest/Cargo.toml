@@ -19,3 +19,6 @@ search.workspace = true
 [dev-dependencies]
 text.workspace = true
 serde_json.workspace = true
+
+[lints]
+workspace = true
