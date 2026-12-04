@@ -395,20 +395,16 @@ impl Workspace {
         }
     }
 
-    fn ensure_document_panes(&mut self, id: u64, _cx: &mut Context<Self>) {
-        let editor = self.active_editor().clone();
-        self.panes.insert_tab(
-            id,
-            Box::new(super::document_panes::EditorPaneInstance { editor }),
-        );
-        let canvas = self.active_canvas().clone();
-        self.panes.insert_tab(
-            id,
-            Box::new(super::document_panes::CanvasPaneInstance { canvas }),
-        );
-        let pdf = self.active_pdf().clone();
-        self.panes
-            .insert_tab(id, Box::new(super::document_panes::PdfPaneInstance { pdf }));
+    fn ensure_document_panes(&mut self, id: u64, cx: &mut Context<Self>) {
+        let context = crate::pane::PaneFactoryContext {
+            editor: Some(self.active_editor().clone()),
+            canvas: Some(self.active_canvas().clone()),
+            pdf: Some(self.active_pdf().clone()),
+        };
+        for kind in [PaneKind::EDITOR, PaneKind::CANVAS, PaneKind::PDF] {
+            self.panes.remove_tab(kind, id);
+            self.panes.ensure_tab(kind, id, &context, cx);
+        }
     }
 
     pub(super) fn stash_active_tab(&mut self, cx: &mut Context<Self>) {

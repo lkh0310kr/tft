@@ -12,7 +12,7 @@ use crate::inline_field;
 use crate::pdf::view::PdfView;
 use crate::prompt::Prompt;
 use crate::reading::{LinkTarget, ReadingView};
-use crate::search::{SearchPane, SearchPaneInstance};
+use crate::search::SearchPaneInstance;
 use crate::settings::SettingsView;
 use crate::switcher::QuickSwitcher;
 use crate::theme::{SIDEBAR_WIDTH, WINDOW_BUTTON_WIDTH};
@@ -87,10 +87,11 @@ mod inline_title;
 use inline_title::TitleEditingState;
 mod notices;
 mod overlays;
-use crate::pane::{PaneRegistry, PaneScope};
+use crate::pane::{PaneFactoryContext, PaneRegistry, PaneScope};
 use overlays::{Modal, OverlayState};
 mod popouts;
 mod preview_view;
+use preview_view::PreviewPaneInstance;
 mod previews;
 mod radial_tree_explorer;
 use previews::PreviewState;
@@ -283,7 +284,6 @@ impl Focusable for Workspace {
 impl Workspace {
     pub fn new(root: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Workspace {
         let files = cx.new(FilesView::new);
-        let search = cx.new(SearchPane::new);
         let switcher = cx.new(QuickSwitcher::new);
         let command_palette = cx.new(CommandPalette::new);
         let chooser = cx.new(Chooser::new);
@@ -296,7 +296,6 @@ impl Workspace {
         let editor = cx.new(|cx| crate::new_editor(window, cx));
         let canvas = cx.new(CanvasView::new);
         let pdf = cx.new(PdfView::new);
-        let graph = cx.new(GraphPane::new);
         let subscriptions = workspace_subscriptions(
             &files,
             &switcher,
@@ -332,15 +331,35 @@ impl Workspace {
         });
         let browser = BrowserPaneState::new(cx);
         let mut panes = PaneRegistry::default();
-        panes.register(PaneKind::GRAPH, PaneScope::Singleton);
-        panes.register(PaneKind::SEARCH, PaneScope::Singleton);
+        panes.register_factory(PaneKind::GRAPH, PaneScope::Singleton, |cx, _| {
+            let view = cx.new(GraphPane::new);
+            Some(Box::new(GraphPaneInstance::new(view, cx)))
+        });
+        panes.register_factory(PaneKind::SEARCH, PaneScope::Singleton, |cx, _| {
+            let view = cx.new(crate::search::SearchPane::new);
+            Some(Box::new(SearchPaneInstance::new(view, cx)))
+        });
         panes.register(PaneKind::TERMINAL, PaneScope::PerTab);
-        panes.register(PaneKind::PREVIEW, PaneScope::PerTab);
-        panes.register(PaneKind::EDITOR, PaneScope::PerTab);
-        panes.register(PaneKind::CANVAS, PaneScope::PerTab);
-        panes.register(PaneKind::PDF, PaneScope::PerTab);
-        panes.insert(Box::new(GraphPaneInstance::new(graph.clone(), cx)));
-        panes.insert(Box::new(SearchPaneInstance::new(search.clone(), cx)));
+        panes.register_factory(PaneKind::PREVIEW, PaneScope::PerTab, |cx, _| {
+            Some(Box::new(PreviewPaneInstance::new(cx)))
+        });
+        panes.register_factory(PaneKind::EDITOR, PaneScope::PerTab, |_, context| {
+            Some(Box::new(document_panes::EditorPaneInstance {
+                editor: context.editor.clone()?,
+            }))
+        });
+        panes.register_factory(PaneKind::CANVAS, PaneScope::PerTab, |_, context| {
+            Some(Box::new(document_panes::CanvasPaneInstance {
+                canvas: context.canvas.clone()?,
+            }))
+        });
+        panes.register_factory(PaneKind::PDF, PaneScope::PerTab, |_, context| {
+            Some(Box::new(document_panes::PdfPaneInstance {
+                pdf: context.pdf.clone()?,
+            }))
+        });
+        panes.ensure_singleton(PaneKind::GRAPH, &PaneFactoryContext::default(), cx);
+        panes.ensure_singleton(PaneKind::SEARCH, &PaneFactoryContext::default(), cx);
         browser.register(&mut panes, cx);
         let mut ws = Workspace {
             focus: WorkspaceFocusState::new(cx.focus_handle()),

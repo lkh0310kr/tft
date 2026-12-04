@@ -3,11 +3,16 @@
 //! A pane names itself and its lifetime; the workspace renders and focuses it
 //! through the registry instead of holding a branch for each concrete view.
 
+use crate::canvas::CanvasView;
+use crate::editor::Editor;
 use crate::workspace::VaultState;
-use gpui::{AnyElement, AnyView, App, Bounds, FocusHandle, IntoElement, Modifiers, Pixels, Point};
+use gpui::{
+    AnyElement, AnyView, App, Bounds, Entity, FocusHandle, IntoElement, Modifiers, Pixels, Point,
+};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
+use tft_app::pdf::view::PdfView;
 
 /// A pointer over a pane's target, for the page preview.
 #[derive(Clone)]
@@ -64,6 +69,22 @@ pub trait PaneDocument {
     fn reload_document(&mut self, text: &str, cx: &mut App);
     fn rename_document(&mut self, from: &str, to: &str, cx: &mut App);
     fn open_document(&mut self, path: String, text: &str, cx: &mut App);
+}
+
+/// The pooled document views a factory may need. Tool panes ignore them.
+#[derive(Default)]
+pub struct PaneFactoryContext {
+    pub editor: Option<Entity<Editor>>,
+    pub canvas: Option<Entity<CanvasView>>,
+    pub pdf: Option<Entity<PdfView>>,
+}
+
+pub type PaneFactory = fn(&mut App, &PaneFactoryContext) -> Option<Box<dyn PaneInstance>>;
+
+#[derive(Clone, Copy)]
+struct PaneRegistration {
+    scope: PaneScope,
+    factory: Option<PaneFactory>,
 }
 
 /// One live pane instance, erased so the workspace never names its view type.
@@ -128,12 +149,61 @@ impl PaneKey {
 #[derive(Default)]
 pub struct PaneRegistry {
     entries: HashMap<PaneKey, Box<dyn PaneInstance>>,
-    registrations: HashMap<PaneKind, PaneScope>,
+    registrations: HashMap<PaneKind, PaneRegistration>,
 }
 
 impl PaneRegistry {
     pub fn register(&mut self, kind: PaneKind, scope: PaneScope) {
-        self.registrations.insert(kind, scope);
+        self.registrations.entry(kind).or_insert(PaneRegistration {
+            scope,
+            factory: None,
+        });
+    }
+
+    pub fn register_factory(&mut self, kind: PaneKind, scope: PaneScope, factory: PaneFactory) {
+        self.registrations.insert(
+            kind,
+            PaneRegistration {
+                scope,
+                factory: Some(factory),
+            },
+        );
+    }
+
+    /// Creates a singleton from its registered factory when it is absent.
+    pub fn ensure_singleton(&mut self, kind: PaneKind, context: &PaneFactoryContext, cx: &mut App) {
+        if self.singleton(kind).is_some() {
+            return;
+        }
+        if let Some(instance) = self
+            .registrations
+            .get(&kind)
+            .and_then(|registration| registration.factory)
+            .and_then(|factory| factory(cx, context))
+        {
+            self.insert(instance);
+        }
+    }
+
+    /// Creates a per-tab pane from its registered factory when it is absent.
+    pub fn ensure_tab(
+        &mut self,
+        kind: PaneKind,
+        id: u64,
+        context: &PaneFactoryContext,
+        cx: &mut App,
+    ) {
+        if self.has_tab(kind, id) {
+            return;
+        }
+        if let Some(instance) = self
+            .registrations
+            .get(&kind)
+            .and_then(|registration| registration.factory)
+            .and_then(|factory| factory(cx, context))
+        {
+            self.insert_tab(id, instance);
+        }
     }
 
     pub fn insert(&mut self, instance: Box<dyn PaneInstance>) {
@@ -143,7 +213,7 @@ impl PaneRegistry {
             || self
                 .registrations
                 .get(&kind)
-                .is_some_and(|registered| *registered != scope)
+                .is_some_and(|registered| registered.scope != scope)
         {
             return;
         }
@@ -157,7 +227,7 @@ impl PaneRegistry {
             || self
                 .registrations
                 .get(&kind)
-                .is_some_and(|registered| *registered != scope)
+                .is_some_and(|registered| registered.scope != scope)
         {
             return;
         }

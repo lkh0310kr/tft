@@ -1,6 +1,5 @@
 //! Loading files into Desktop views and restoring document/heading/footnote positions.
 
-use super::preview_view::PreviewPaneInstance;
 use super::{debug_status, PaneKind, VaultState, Workspace};
 use crate::canvas::CanvasView;
 use crate::pane::PaneHost;
@@ -222,10 +221,12 @@ impl Workspace {
                 else {
                     return;
                 };
-                if !self.panes.has_tab(PaneKind::PREVIEW, id) {
-                    self.panes
-                        .insert_tab(id, Box::new(PreviewPaneInstance::new(cx)));
-                }
+                self.panes.ensure_tab(
+                    PaneKind::PREVIEW,
+                    id,
+                    &crate::pane::PaneFactoryContext::default(),
+                    cx,
+                );
                 let host = PaneHost {
                     vault: Some(state),
                     graph_document: None,
