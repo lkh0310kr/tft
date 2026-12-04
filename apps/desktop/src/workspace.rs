@@ -306,7 +306,7 @@ impl Workspace {
             crate::graph::PLUGIN,
             crate::search::PLUGIN,
             tft_terminal_plugin::PLUGIN,
-            browser::PLUGIN,
+            tft_browser_plugin::PLUGIN,
         ]);
         let mut panes = PaneRegistry::default();
         let mut command_table = CommandTable::default();

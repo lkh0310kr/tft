@@ -34,9 +34,9 @@
       "plugin-api"
     ],
     "plugins": [
-      "browser-cef",
       "cef-host",
-      "terminal-plugin"
+      "terminal-plugin",
+      "browser-plugin"
     ],
     "host": [
       "desktop"
@@ -48,7 +48,9 @@
       "bench"
     ],
     "plugin-engines": [
-      "terminal"
+      "terminal",
+      "browser",
+      "browser-cef"
     ]
   },
   "allowed": {
