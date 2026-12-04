@@ -9,21 +9,22 @@ use super::Workspace;
 use crate::pane::{PaneHost, PaneInstance, PaneKind, PaneScope, PaneSpec};
 use crate::plugin::{CommandContribution, CommandRun, PaneContribution, Plugin, PluginManifest};
 use crate::theme::Theme;
+use tft_plugin_api::ShellHost;
 
-fn open_terminal(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
-    workspace.open_terminal(window, cx);
+fn open_terminal(host: &mut dyn ShellHost) {
+    host.open_pane(PaneKind::TERMINAL);
 }
 
-fn toggle_terminal(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
-    workspace.toggle_terminal(window, cx);
+fn toggle_terminal(host: &mut dyn ShellHost) {
+    host.toggle_pane(PaneKind::TERMINAL);
 }
 
-fn close_terminal(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
-    workspace.close_terminal(window, cx);
+fn close_terminal(host: &mut dyn ShellHost) {
+    host.close_pane(PaneKind::TERMINAL);
 }
 
-fn rename_terminal(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
-    workspace.start_rename_terminal(window, cx);
+fn rename_terminal(host: &mut dyn ShellHost) {
+    host.rename_pane(PaneKind::TERMINAL);
 }
 
 pub(super) const PLUGIN: Plugin = Plugin {

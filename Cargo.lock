@@ -240,6 +240,7 @@ dependencies = [
  "mermaid",
  "paste 0.7.0",
  "pdf",
+ "rayon",
  "search",
  "serde",
  "serde_json",
@@ -5520,6 +5521,8 @@ name = "plugin-api"
 version = "0.7.0"
 dependencies = [
  "app",
+ "gpui",
+ "serde_json",
 ]
 
 [[package]]

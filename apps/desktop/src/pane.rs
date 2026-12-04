@@ -1,172 +1,20 @@
-//! The host-side contract for a tool pane.
-//!
-//! A pane names itself and its lifetime; the workspace renders and focuses it
-//! through the registry instead of holding a branch for each concrete view.
+//! The host-side pane registry. The pane contract itself lives in
+//! `tft-plugin-api`; this module stores registrations and live instances.
 
-use crate::workspace::VaultState;
-use gpui::{AnyElement, AnyView, App, Bounds, FocusHandle, IntoElement, Modifiers, Pixels, Point};
+use gpui::{AnyElement, App, FocusHandle, IntoElement};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::Arc;
-
-/// A pointer over a pane's target, for the page preview.
-#[derive(Clone)]
-pub struct PaneHover {
-    pub path: String,
-    pub anchor: Bounds<Pixels>,
-    pub modifiers: Modifiers,
-}
-
-/// Where an open-path request should land.
-#[derive(Debug, Clone, Copy)]
-pub enum OpenPathMode {
-    /// Replace what the active tab shows.
-    CurrentTab,
-    /// Reuse the tab already showing the path, else open a new one.
-    ExistingOrNewTab,
-}
-
-/// What a pane tells the shell, independent of the pane's implementation.
-#[derive(Clone)]
-pub enum PaneEvent {
-    OpenPath {
-        path: String,
-        offset: Option<usize>,
-        mode: OpenPathMode,
-    },
-    Hover {
-        source: tft_app::page_preview::Source,
-        hover: Option<PaneHover>,
-    },
-    ContextMenu {
-        path: String,
-        file_row: bool,
-        position: Point<Pixels>,
-    },
-    /// "Copy search results": path and displayed name, in result order.
-    CopyResults(Vec<(String, String)>),
-    Dismiss,
-    /// Something the user should see, in the shell's status surface.
-    Report(String),
-    /// A tab-owned view's persisted URL/title changed.
-    TabState {
-        tab: u64,
-        url: String,
-        title: String,
-    },
-    /// A page asked for another browser tab.
-    OpenUrl {
-        url: String,
-        foreground: bool,
-    },
-    OpenExternal(String),
-}
 
 pub use tft_app::{PaneKind, PaneScope};
-
-/// The read-only host data a pane can see while it is borrowed from the
-/// registry. It deliberately contains no registry or whole-Workspace handle.
-pub struct PaneHost<'a> {
-    pub vault: Option<&'a Arc<VaultState>>,
-    pub requests: Option<&'a mut Vec<PaneRequest>>,
-}
-
-/// A shell action a pane asks for while handling a command. The host applies
-/// these after the pane borrow ends; a pane never calls the Workspace back.
-pub enum PaneRequest {
-    Open(PaneKind),
-    Toggle(PaneKind),
-    Close(PaneKind),
-}
-
-/// A pane's document lifecycle, when it owns a file-backed document.
-pub trait PaneDocument {
-    fn path(&self, cx: &App) -> Option<String>;
-    fn unchanged(&self, cx: &App, on_disk: &str) -> bool;
-    fn reload_document(&mut self, text: &str, cx: &mut App);
-    fn rename_document(&mut self, from: &str, to: &str, cx: &mut App);
-    fn open_document(&mut self, path: String, text: &str, cx: &mut App);
-}
-
-pub type PaneFactory = fn(&mut App) -> Option<Box<dyn PaneInstance>>;
-
-pub use tft_plugin_api::{PaneHeader, PaneLeaf, PaneSpec};
+pub use tft_plugin_api::{
+    OpenPathMode, PaneDocument, PaneEvent, PaneFactory, PaneHeader, PaneHost, PaneHover,
+    PaneInstance, PaneLeaf, PaneRequest, PaneSpec,
+};
 
 #[derive(Clone, Copy)]
 struct PaneRegistration {
     spec: PaneSpec,
     factory: Option<PaneFactory>,
-}
-
-/// One live pane instance, erased so the workspace never names its view type.
-pub trait PaneInstance: 'static {
-    fn kind(&self) -> PaneKind;
-    fn view(&self) -> AnyView;
-    fn focus(&self, cx: &App) -> FocusHandle;
-    /// The name this pane answers to while it holds the keyboard.
-    fn focus_name(&self) -> &'static str {
-        self.kind().as_str()
-    }
-    fn describe(&self, cx: &App, limit: usize) -> Value {
-        let _ = (cx, limit);
-        Value::Null
-    }
-
-    fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App);
-    fn open_path(&mut self, _path: &str, _host: &PaneHost<'_>, _cx: &mut App) {}
-    /// Handles a command id this pane owns, asking for shell actions through
-    /// the host's request queue. `false` lets the next pane or the shell try.
-    fn command(
-        &mut self,
-        _id: &str,
-        _host: &mut PaneHost<'_>,
-        _window: &mut gpui::Window,
-        _cx: &mut App,
-    ) -> bool {
-        false
-    }
-    /// Whether this pane's header control for `action` is selected.
-    fn header_selected(&self, _action: PaneHeader, _cx: &App) -> bool {
-        false
-    }
-    /// Runs a header control. The pane owns what the control does.
-    fn header_action(
-        &mut self,
-        _action: PaneHeader,
-        _window: &mut gpui::Window,
-        _cx: &mut App,
-    ) -> bool {
-        false
-    }
-    fn take_events(&mut self, _cx: &mut App) -> Vec<PaneEvent> {
-        Vec::new()
-    }
-    fn rerun(&mut self, _cx: &mut App) {}
-    /// Writes any dirty document now. The host calls this when a save is due.
-    fn flush(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}
-    /// Makes the pane show `tab` (or hide when it has none for this pane).
-    fn sync_tab(&mut self, _tab: Option<&tft_app::Tab>, _host: &PaneHost<'_>, _cx: &mut App) {}
-    /// Drops the view state belonging to a closed workspace tab.
-    fn close_tab(&mut self, _tab_id: u64, _cx: &mut App) {}
-    /// Drops every per-tab view not named in `keep`.
-    fn prune_tabs(&mut self, _keep: &std::collections::HashSet<u64>, _cx: &mut App) {}
-    /// Whether a per-tab pane is still running (a terminal's shell, say).
-    fn alive(&self, _cx: &App) -> bool {
-        true
-    }
-    /// Sends typed text to the pane's own input.
-    fn type_input(&mut self, _text: &str, _window: &mut gpui::Window, _cx: &mut App) -> bool {
-        false
-    }
-    /// Re-reads the global theme.
-    fn theme_changed(&mut self, _cx: &mut App) {}
-    fn query(&self, _cx: &App) -> String {
-        String::new()
-    }
-    fn set_query(&mut self, _query: &str, _cx: &mut App) {}
-    fn document(&mut self) -> Option<&mut dyn PaneDocument> {
-        None
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

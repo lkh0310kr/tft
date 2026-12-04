@@ -6,23 +6,19 @@
 
 use std::collections::HashMap;
 
-use gpui::{App, Context, Window};
+use gpui::App;
 use tft_app::Tab;
 use tft_formats::FileKind;
 use tft_plugin_api::PaneKind;
 
 use crate::pane::{PaneFactory, PaneRegistry, PaneScope};
-use crate::workspace::Workspace;
-
-/// A command the shell host runs.
-pub type ShellCommand = fn(&mut Workspace, &mut Window, &mut Context<Workspace>);
 
 /// The host's concrete plugin types.
-pub type Plugin = tft_plugin_api::Plugin<PaneFactory, ShellCommand>;
-pub type PluginManifest = tft_plugin_api::PluginManifest<PaneFactory, ShellCommand>;
+pub type Plugin = tft_plugin_api::Plugin<PaneFactory>;
+pub type PluginManifest = tft_plugin_api::PluginManifest<PaneFactory>;
 pub type PaneContribution = tft_plugin_api::PaneContribution<PaneFactory>;
-pub type CommandContribution = tft_plugin_api::CommandContribution<ShellCommand>;
-pub type CommandRun = tft_plugin_api::CommandRun<ShellCommand>;
+pub type CommandContribution = tft_plugin_api::CommandContribution;
+pub type CommandRun = tft_plugin_api::CommandRun;
 
 #[derive(Clone, Copy)]
 struct CommandEntry {

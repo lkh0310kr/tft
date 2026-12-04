@@ -31,6 +31,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 use tft_cache::CachedMetadata;
+use tft_plugin_api::ShellHost;
 use tft_search::{context_window, match_lines, parse, MatchLine, Query, Search, SearchFile};
 
 #[derive(Debug, Clone)]
@@ -172,12 +173,8 @@ impl SearchPaneInstance {
     }
 }
 
-fn open_search(
-    workspace: &mut crate::workspace::Workspace,
-    window: &mut Window,
-    cx: &mut Context<crate::workspace::Workspace>,
-) {
-    workspace.open_search_view(window, cx);
+fn open_search(host: &mut dyn ShellHost) {
+    host.open_pane(PaneKind::SEARCH);
 }
 
 fn create_pane(cx: &mut App) -> Option<Box<dyn PaneInstance>> {

@@ -8,7 +8,7 @@ use gpui::{
     FontWeight, KeyBinding, ScrollHandle, SharedString, Window,
 };
 use std::sync::Arc;
-use tft_formats::config::{AppConfig, AppearanceConfig};
+use tft_formats::config::AppearanceConfig;
 
 actions!(settings, [Close]);
 
@@ -104,27 +104,7 @@ appearance_choice!(
 /// Every dropdown that writes.
 const TYPED_ALL: &[Typed] = &[BASE_COLOR_SCHEME];
 
-/// A config file with one setting changed, for the workspace to write.
-///
-/// `AppConfig` dwarfs the other files, but the enum only ever travels
-/// inside `SettingsEvent::Changed(Box<SettingChange>)`, so the size is
-/// paid once on the heap rather than per event.
-#[allow(clippy::large_enum_variant)]
-#[derive(Clone, Debug, PartialEq)]
-pub enum SettingChange {
-    App(AppConfig),
-    Appearance(AppearanceConfig),
-}
-
-impl SettingChange {
-    /// The file this change is written to, for an error message.
-    pub fn file(&self) -> &'static str {
-        match self {
-            SettingChange::App(_) => "app.json",
-            SettingChange::Appearance(_) => "appearance.json",
-        }
-    }
-}
+pub use tft_app::vault_state::SettingChange;
 
 /// `theme:toggle-light-dark` swaps `dark` and `light`, preserving other
 /// keys. Under `system`, a missing key or any unrecognized value writes

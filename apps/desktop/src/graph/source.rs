@@ -10,3 +10,17 @@ pub trait GraphSource: Send + Sync {
     fn cache(&self) -> RwLockReadGuard<'_, MetadataCache>;
     fn excluded(&self) -> RwLockReadGuard<'_, ExcludeFilters>;
 }
+
+impl GraphSource for crate::workspace::VaultState {
+    fn data(&self) -> RwLockReadGuard<'_, VaultData> {
+        self.data()
+    }
+
+    fn cache(&self) -> RwLockReadGuard<'_, MetadataCache> {
+        self.cache()
+    }
+
+    fn excluded(&self) -> RwLockReadGuard<'_, ExcludeFilters> {
+        self.excluded()
+    }
+}

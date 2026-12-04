@@ -1,7 +1,7 @@
 //! Attach file, Download attachments and Open file. Names and links come from
 //! `tft_vault`/`tft_suggest`, so every entry point writes the same embed.
 
-use super::{Changes, Modal, VaultState, Workspace};
+use super::{Changes, Modal, Workspace};
 use crate::editor::{Editor, IncomingAttachments};
 use gpui::{App, AppContext, Context, Entity, Focusable, IntoElement, Subscription, Window};
 use serde_json::Value;
@@ -78,127 +78,9 @@ pub(super) fn opens_from_dialog(path: &Path) -> bool {
         .is_some_and(|e| OPEN_FILE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
 }
 
-impl VaultState {
-    /// The embed of the vault file `target` written in `note`: the path in
-    /// `newLinkFormat`, `useMarkdownLinks` choosing the shape, and no
-    /// display text -- `![](pic%20one.png)` where autocompletion's row
-    /// writes the name in the brackets (Insert attachment, 1.15.0).
-    pub(super) fn embed_link(&self, target: &str, note: &str) -> String {
-        let mut resolver = self.cache().resolver().clone();
-        resolver.insert(target);
-        let opts = tft_suggest::Options {
-            format: self.link_format(),
-            markdown_links: false,
-        };
-        att::with_alt(
-            &tft_suggest::file_link(&resolver, target, note, true, &opts),
-            "",
-        )
-    }
-
-    /// Writes `bytes` as the attachment `stem.ext` of `note`: the folder
-    /// `attachmentFolderPath` gives, created if missing, and the next free
-    /// name in it.
-    pub(super) fn add_attachment(
-        &self,
-        note: &str,
-        stem: &str,
-        ext: &str,
-        bytes: &[u8],
-    ) -> Result<(String, Changes), String> {
-        let mut folder = tft_vault::ops::attachment_folder(None, note);
-        let mut vault = self.vault.write().unwrap_or_else(|e| e.into_inner());
-        // A setting that names a file, not a folder, puts the attachment at
-        // the vault root (`Blocker.md`, 2026-10-18).
-        if !folder.is_empty() && !vault.folders().contains(&folder) && vault.exists(&folder) {
-            folder.clear();
-        }
-        let (path, files) = vault
-            .add_attachment(&folder, stem, ext, bytes)
-            .map_err(|e| e.user_message())?;
-        drop(vault);
-        Ok((path, self.absorb(files)))
-    }
-
-    /// Copies the file at `source` (anywhere on disk, the vault included)
-    /// in as an attachment of `note`, under its own name.
-    pub(super) fn import_attachment(
-        &self,
-        note: &str,
-        source: &Path,
-    ) -> Result<(String, Changes), String> {
-        let name = source
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .ok_or_else(|| format!("{} is not a file", source.display()))?;
-        let (stem, ext) = tft_paste::split_name(&name);
-        let bytes = std::fs::read(source)
-            .map_err(|e| format!("Could not read {}: {e}", source.display()))?;
-        self.add_attachment(note, &stem, &ext, &bytes)
-    }
-
-    /// Saves an image from the clipboard as `Pasted image <local
-    /// yyyyMMddHHmmss>.png` beside `note`.
-    pub(super) fn paste_image(
-        &self,
-        note: &str,
-        image: &gpui::Image,
-        at: tft_paste::Civil,
-    ) -> Result<(String, Changes), String> {
-        let (stem, ext, bytes) = match png_bytes(image) {
-            Some(png) => {
-                let (stem, ext) = tft_paste::saved_name(tft_paste::Incoming::ClipboardImage, at);
-                (stem, ext, png)
-            }
-            // What nothing here decodes (SVG, a damaged image) keeps its
-            // bytes and its own extension under the same name.
-            None => (
-                tft_paste::attachment::pasted_image_stem(at),
-                own_extension(image.format()).to_string(),
-                image.bytes().to_vec(),
-            ),
-        };
-        self.add_attachment(note, &stem, &ext, &bytes)
-    }
-}
-
 /// The clipboard image as PNG bytes: a PNG as it came, any other raster
 /// format decoded and written as PNG — Obsidian saves every clipboard
 /// image as one. `None` for what cannot be decoded.
-fn png_bytes(image: &gpui::Image) -> Option<Vec<u8>> {
-    use gpui::ImageFormat as F;
-    let format = match image.format() {
-        F::Png => return Some(image.bytes().to_vec()),
-        F::Jpeg => image::ImageFormat::Jpeg,
-        F::Webp => image::ImageFormat::WebP,
-        F::Gif => image::ImageFormat::Gif,
-        F::Bmp => image::ImageFormat::Bmp,
-        F::Tiff => image::ImageFormat::Tiff,
-        F::Ico => image::ImageFormat::Ico,
-        F::Pnm => image::ImageFormat::Pnm,
-        _ => return None,
-    };
-    let decoded = image::load_from_memory_with_format(image.bytes(), format).ok()?;
-    let mut out = std::io::Cursor::new(Vec::new());
-    decoded.write_to(&mut out, image::ImageFormat::Png).ok()?;
-    Some(out.into_inner())
-}
-
-fn own_extension(format: gpui::ImageFormat) -> &'static str {
-    use gpui::ImageFormat as F;
-    match format {
-        F::Png => "png",
-        F::Jpeg => "jpg",
-        F::Webp => "webp",
-        F::Gif => "gif",
-        F::Svg => "svg",
-        F::Bmp => "bmp",
-        F::Tiff => "tiff",
-        F::Ico => "ico",
-        F::Pnm => "pnm",
-    }
-}
-
 /// Now, as the local civil time a pasted image is named after.
 fn local_now() -> tft_paste::Civil {
     use chrono::{Datelike, Timelike};
@@ -566,6 +448,7 @@ impl Workspace {
 mod tests {
     use super::*;
     use crate::workspace::commands::RUNNABLE;
+    use crate::workspace::VaultState;
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\nprobe";
 

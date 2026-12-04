@@ -1,5 +1,4 @@
 use crate::reading;
-use crate::settings::SettingChange;
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -12,7 +11,25 @@ use tft_formats::config::{
 };
 use tft_formats::FileKind;
 use tft_search::ExcludeFilters;
+use tft_vault::attachments as att;
 use tft_vault::{FileChange, TrashOption, Vault, VaultError};
+
+/// A config file with one setting changed, for the host to write.
+#[allow(clippy::large_enum_variant)]
+#[derive(Clone, Debug, PartialEq)]
+pub enum SettingChange {
+    App(AppConfig),
+    Appearance(AppearanceConfig),
+}
+
+impl SettingChange {
+    pub fn file(&self) -> &'static str {
+        match self {
+            Self::App(_) => "app.json",
+            Self::Appearance(_) => "appearance.json",
+        }
+    }
+}
 
 /// Everything derived from the vault folder, built off the UI thread and kept current by `apply`.
 pub struct VaultState {
@@ -20,7 +37,7 @@ pub struct VaultState {
     pub(super) vault: RwLock<Vault>,
     /// The same vault as a node graph; the desktop still reads `vault`, cache
     /// and texts by path while it moves over.
-    pub(super) data: RwLock<tft_app::VaultData>,
+    pub(super) data: RwLock<crate::VaultData>,
     pub(super) cache: RwLock<MetadataCache>,
     /// Note text as indexed, for search and mentions.
     pub(super) texts: RwLock<HashMap<String, Arc<String>>>,
@@ -43,7 +60,7 @@ pub struct VaultState {
     /// Milliseconds from opening the folder to the last note indexed.
     index_ms: AtomicU64,
     /// When the folder was opened; the completion message measures from here.
-    pub(super) load_started: Instant,
+    pub load_started: Instant,
 }
 
 /// Atomically readable progress for the background note index.
@@ -80,7 +97,7 @@ pub struct Changes {
 }
 
 impl Changes {
-    pub(super) fn structural(&self) -> bool {
+    pub fn structural(&self) -> bool {
         self.files
             .iter()
             .any(|c| !matches!(c, FileChange::Modified(_)))
@@ -138,7 +155,7 @@ impl VaultState {
             vault.link_resolver(),
             std::iter::empty::<(String, CachedMetadata)>(),
         );
-        let mut data = tft_app::VaultData::new(vault.root().to_string_lossy());
+        let mut data = crate::VaultData::new(vault.root().to_string_lossy());
         vault.apply_snapshot(&mut data);
         let state = VaultState {
             root: vault.root().to_path_buf(),
@@ -168,7 +185,6 @@ impl VaultState {
     /// Opens a vault and indexes every note before returning. The Desktop
     /// window opens the shell and indexes in the background instead; tests
     /// want the finished state in one call.
-    #[cfg(test)]
     pub fn load(root: &PathBuf) -> Result<VaultState, String> {
         let state = VaultState::load_shell(root)?;
         if state.is_indexing() {
@@ -221,7 +237,7 @@ impl VaultState {
             .store(total > 0, Ordering::Release);
     }
 
-    pub(super) fn complete_index(&self, elapsed: Duration) {
+    pub fn complete_index(&self, elapsed: Duration) {
         self.index_ms
             .store(elapsed.as_millis() as u64, Ordering::Relaxed);
         self.index_progress.active.store(false, Ordering::Release);
@@ -372,11 +388,15 @@ impl VaultState {
         Ok(types.clone())
     }
 
+    pub fn vault_write(&self) -> std::sync::RwLockWriteGuard<'_, Vault> {
+        self.vault.write().unwrap_or_else(|e| e.into_inner())
+    }
+
     pub fn vault(&self) -> RwLockReadGuard<'_, Vault> {
         self.vault.read().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn data(&self) -> RwLockReadGuard<'_, tft_app::VaultData> {
+    pub fn data(&self) -> RwLockReadGuard<'_, crate::VaultData> {
         self.data.read().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -459,7 +479,7 @@ impl VaultState {
     }
 
     /// Re-reads and re-indexes the notes among `files` and re-resolves links when files came or went.
-    pub(super) fn absorb(&self, files: Vec<FileChange>) -> Changes {
+    pub fn absorb(&self, files: Vec<FileChange>) -> Changes {
         if files.iter().any(|c| !matches!(c, FileChange::Modified(_))) {
             self.sync_data();
         }
@@ -804,17 +824,121 @@ impl reading::EmbedSource for VaultState {
     }
 }
 
-impl crate::graph::GraphSource for VaultState {
-    fn data(&self) -> RwLockReadGuard<'_, tft_app::VaultData> {
-        VaultState::data(self)
+impl VaultState {
+    /// The embed of the vault file `target` written in `note`: the path in
+    /// `newLinkFormat`, `useMarkdownLinks` choosing the shape, and no
+    /// display text -- `![](pic%20one.png)` where autocompletion's row
+    /// writes the name in the brackets (Insert attachment, 1.15.0).
+    pub fn embed_link(&self, target: &str, note: &str) -> String {
+        let mut resolver = self.cache().resolver().clone();
+        resolver.insert(target);
+        let opts = tft_suggest::Options {
+            format: self.link_format(),
+            markdown_links: false,
+        };
+        att::with_alt(
+            &tft_suggest::file_link(&resolver, target, note, true, &opts),
+            "",
+        )
     }
 
-    fn cache(&self) -> RwLockReadGuard<'_, MetadataCache> {
-        VaultState::cache(self)
+    /// Writes `bytes` as the attachment `stem.ext` of `note`: the folder
+    /// `attachmentFolderPath` gives, created if missing, and the next free
+    /// name in it.
+    pub fn add_attachment(
+        &self,
+        note: &str,
+        stem: &str,
+        ext: &str,
+        bytes: &[u8],
+    ) -> Result<(String, Changes), String> {
+        let mut folder = tft_vault::ops::attachment_folder(None, note);
+        let mut vault = self.vault_write();
+        // A setting that names a file, not a folder, puts the attachment at
+        // the vault root (`Blocker.md`, 2026-10-18).
+        if !folder.is_empty() && !vault.folders().contains(&folder) && vault.exists(&folder) {
+            folder.clear();
+        }
+        let (path, files) = vault
+            .add_attachment(&folder, stem, ext, bytes)
+            .map_err(|e| e.user_message())?;
+        drop(vault);
+        Ok((path, self.absorb(files)))
     }
 
-    fn excluded(&self) -> RwLockReadGuard<'_, ExcludeFilters> {
-        VaultState::excluded(self)
+    /// Copies the file at `source` (anywhere on disk, the vault included)
+    /// in as an attachment of `note`, under its own name.
+    pub fn import_attachment(
+        &self,
+        note: &str,
+        source: &Path,
+    ) -> Result<(String, Changes), String> {
+        let name = source
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .ok_or_else(|| format!("{} is not a file", source.display()))?;
+        let (stem, ext) = tft_paste::split_name(&name);
+        let bytes = std::fs::read(source)
+            .map_err(|e| format!("Could not read {}: {e}", source.display()))?;
+        self.add_attachment(note, &stem, &ext, &bytes)
+    }
+
+    /// Saves an image from the clipboard as `Pasted image <local
+    /// yyyyMMddHHmmss>.png` beside `note`.
+    pub fn paste_image(
+        &self,
+        note: &str,
+        image: &gpui::Image,
+        at: tft_paste::Civil,
+    ) -> Result<(String, Changes), String> {
+        let (stem, ext, bytes) = match png_bytes(image) {
+            Some(png) => {
+                let (stem, ext) = tft_paste::saved_name(tft_paste::Incoming::ClipboardImage, at);
+                (stem, ext, png)
+            }
+            // What nothing here decodes (SVG, a damaged image) keeps its
+            // bytes and its own extension under the same name.
+            None => (
+                tft_paste::attachment::pasted_image_stem(at),
+                own_extension(image.format()).to_string(),
+                image.bytes().to_vec(),
+            ),
+        };
+        self.add_attachment(note, &stem, &ext, &bytes)
+    }
+}
+
+fn png_bytes(image: &gpui::Image) -> Option<Vec<u8>> {
+    use gpui::ImageFormat as F;
+    let format = match image.format() {
+        F::Png => return Some(image.bytes().to_vec()),
+        F::Jpeg => image::ImageFormat::Jpeg,
+        F::Webp => image::ImageFormat::WebP,
+        F::Gif => image::ImageFormat::Gif,
+        F::Bmp => image::ImageFormat::Bmp,
+        F::Tiff => image::ImageFormat::Tiff,
+        F::Ico => image::ImageFormat::Ico,
+        F::Pnm => image::ImageFormat::Pnm,
+        _ => return None,
+    };
+    let decoded = image::load_from_memory_with_format(image.bytes(), format).ok()?;
+    let mut out = std::io::Cursor::new(Vec::new());
+    decoded.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    Some(out.into_inner())
+}
+
+fn own_extension(format: gpui::ImageFormat) -> &'static str {
+    use gpui::ImageFormat as F;
+    match format {
+        F::Png => "png",
+        F::Jpeg => "jpg",
+        F::Webp => "webp",
+        F::Gif => "gif",
+        F::Svg => "svg",
+        F::Bmp => "bmp",
+        F::Tiff => "tiff",
+        F::Ico => "ico",
+        F::Pnm => "pnm",
     }
 }
 

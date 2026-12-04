@@ -45,35 +45,20 @@ pub(super) fn set_browser_state(tab: &mut Tab, url: &str, title: &str) {
     tab.view_state = Some(Value::Object(state));
 }
 
-fn open_browser(
-    workspace: &mut super::Workspace,
-    window: &mut gpui::Window,
-    cx: &mut gpui::Context<super::Workspace>,
-) {
-    workspace.open_browser(window, cx);
+fn open_browser(host: &mut dyn tft_plugin_api::ShellHost) {
+    host.open_pane(super::PaneKind::BROWSER);
 }
 
-fn toggle_browser(
-    workspace: &mut super::Workspace,
-    window: &mut gpui::Window,
-    cx: &mut gpui::Context<super::Workspace>,
-) {
-    workspace.toggle_browser(window, cx);
+fn toggle_browser(host: &mut dyn tft_plugin_api::ShellHost) {
+    host.toggle_pane(super::PaneKind::BROWSER);
 }
 
-fn close_browser(
-    workspace: &mut super::Workspace,
-    window: &mut gpui::Window,
-    cx: &mut gpui::Context<super::Workspace>,
-) {
-    workspace.close_browser(window, cx);
+fn close_browser(host: &mut dyn tft_plugin_api::ShellHost) {
+    host.close_pane(super::PaneKind::BROWSER);
 }
 
 #[cfg(target_os = "macos")]
-pub(super) const PLUGIN: tft_plugin_api::Plugin<
-    crate::pane::PaneFactory,
-    crate::plugin::ShellCommand,
-> = tft_plugin_api::Plugin {
+pub(super) const PLUGIN: crate::plugin::Plugin = crate::plugin::Plugin {
     id: "browser",
     manifest: crate::plugin::PluginManifest {
         panes: &[crate::plugin::PaneContribution {
@@ -161,10 +146,7 @@ pub(super) const PLUGIN: tft_plugin_api::Plugin<
 };
 
 #[cfg(not(target_os = "macos"))]
-pub(super) const PLUGIN: tft_plugin_api::Plugin<
-    crate::pane::PaneFactory,
-    crate::plugin::ShellCommand,
-> = tft_plugin_api::Plugin {
+pub(super) const PLUGIN: crate::plugin::Plugin = crate::plugin::Plugin {
     id: "browser",
     manifest: crate::plugin::PluginManifest {
         panes: &[crate::plugin::PaneContribution {

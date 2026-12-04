@@ -436,7 +436,8 @@ impl Workspace {
             }
             match route {
                 crate::plugin::CommandRun::Shell(run) => {
-                    run(self, window, cx);
+                    let mut host = self.shell(window, cx);
+                    run(&mut host);
                     return;
                 }
                 crate::plugin::CommandRun::Pane(kind) => {

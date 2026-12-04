@@ -55,6 +55,8 @@ pub mod theme;
 pub mod title_field;
 #[cfg(feature = "gpui-ui")]
 pub mod ui;
+#[cfg(feature = "gpui-ui")]
+pub mod vault_state;
 pub mod workspace;
 
 pub use document::DocumentBinding;

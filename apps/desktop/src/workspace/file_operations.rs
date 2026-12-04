@@ -1,6 +1,6 @@
 //! Desktop file operations and their prompt/UI coordination against the local VaultState.
 
-use super::vault_state::RenameOutcome;
+use super::RenameOutcome;
 use super::{basename, plural, PaneKind, VaultState, Workspace};
 use crate::canvas::CanvasView;
 use crate::files;

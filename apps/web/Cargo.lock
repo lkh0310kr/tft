@@ -167,6 +167,7 @@ dependencies = [
  "mermaid",
  "paste 0.7.0",
  "pdf",
+ "rayon",
  "search",
  "serde",
  "serde_json",
