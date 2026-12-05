@@ -12,11 +12,9 @@ publish.workspace = true
 name = "tft_pdf_plugin"
 
 [dependencies]
-app = { workspace = true, features = ["gpui-ui"] }
 plugin-api.workspace = true
 pdf-view.workspace = true
 pdf.workspace = true
-cache.workspace = true
 gpui.workspace = true
 serde_json.workspace = true
 

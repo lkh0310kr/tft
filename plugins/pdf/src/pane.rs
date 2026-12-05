@@ -2,14 +2,14 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use super::PdfCapability;
 use gpui::{App, Entity, FocusHandle, Focusable, Subscription, Window};
-use tft_app::vault_state::VaultState;
 use tft_pdf_view::selection::quote;
 use tft_pdf_view::view::{PdfEvent, PdfView};
 use tft_plugin_api::{PaneDocument, PaneEvent, PaneHost, PaneInstance, PaneKind};
 
 struct Shared {
-    vault: Option<Arc<VaultState>>,
+    vault: Option<Arc<dyn PdfCapability>>,
     path: Option<String>,
     events: Vec<PaneEvent>,
 }
@@ -43,12 +43,7 @@ impl PdfPaneInstance {
                     else {
                         return;
                     };
-                    let target = tft_cache::links::link_path(
-                        vault.cache().resolver(),
-                        &path,
-                        &path,
-                        vault.link_format(),
-                    );
+                    let target = vault.link_for_path(&path, &path);
                     let link = format!("[[{target}#{subpath}|{alias}]]");
                     let text = selected
                         .as_deref()
@@ -84,8 +79,8 @@ impl PaneInstance for PdfPaneInstance {
     }
 
     fn refresh(&mut self, host: &PaneHost<'_>, _cx: &mut App) {
-        if let Some(vault) = host.vault {
-            self.shared.borrow_mut().vault = Some(vault.clone());
+        if let Some(vault) = host.capability::<dyn PdfCapability>() {
+            self.shared.borrow_mut().vault = Some(vault.0.clone());
         }
     }
 
@@ -97,10 +92,13 @@ impl PaneInstance for PdfPaneInstance {
         host: &PaneHost<'_>,
         cx: &mut App,
     ) {
-        let Some(vault) = host.vault else {
+        let Some(vault) = host
+            .capability::<dyn PdfCapability>()
+            .map(|capability| capability.0.clone())
+        else {
             return;
         };
-        let absolute = vault.vault().absolute(path);
+        let absolute = vault.absolute_path(path);
         self.shared.borrow_mut().vault = Some(vault.clone());
         self.shared.borrow_mut().path = Some(path.to_string());
         self.view
@@ -125,7 +123,7 @@ impl PaneInstance for PdfPaneInstance {
                 .borrow()
                 .vault
                 .as_ref()
-                .map(|v| v.vault().absolute(path))
+                .map(|v| v.absolute_path(path))
             {
                 tft_pdf_view::documents(cx).invalidate(&absolute, cx);
             }
@@ -191,7 +189,7 @@ impl PaneDocument for PdfPaneInstance {
             .borrow()
             .vault
             .as_ref()
-            .map(|vault| vault.vault().absolute(&path))
+            .map(|vault| vault.absolute_path(&path))
         else {
             return;
         };

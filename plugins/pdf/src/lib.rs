@@ -1,10 +1,16 @@
 //! The PDF document view: one tab per open `.pdf`.
 
+mod capability;
 mod pane;
+pub use capability::PdfCapability;
 
 use gpui::AppContext;
 use pane::PdfPaneInstance;
-use tft_pdf_view::view::PdfView;
+
+/// The document view the plugin owns. Hosts that compose this plugin's pane
+/// use the same view; the plugin keeps its loading and selection behavior.
+pub use tft_pdf_view;
+pub use tft_pdf_view::view::PdfView;
 use tft_plugin_api::{
     PaneContribution, PaneFactory, PaneFactoryContext, PaneInstance, PaneKind, PaneScope, PaneSpec,
     Plugin, PluginManifest,
