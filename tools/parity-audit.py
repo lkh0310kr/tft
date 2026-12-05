@@ -103,6 +103,7 @@ def main() -> int:
         ("preview depth limit", "DEPTH_LIMIT"),
         ("preview placement", "page_preview::popover_left"),
         ("settings surface", "tft_app::settings_ui"),
+        ("settings interaction", "SettingsState"),
         ("settings row conversion", "settings_ui::rows_from_settings"),
         ("quick switcher candidates", "file_switcher::file_candidates"),
         ("title editing", "inline_field::TitleEditing"),

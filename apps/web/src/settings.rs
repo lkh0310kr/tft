@@ -21,7 +21,7 @@ impl WebWorkspace {
             &self.appearance,
             &self.app_config,
             &self.page_preview_config,
-            self.settings_menu,
+            self.settings_ui.open,
         )
     }
 
@@ -35,14 +35,10 @@ impl WebWorkspace {
         match event {
             SettingsEvent::OpenChoice(key) => {
                 // A click with a dropdown open is spent closing it.
-                if self.settings_menu.take().is_some() {
-                    cx.notify();
-                    return;
-                }
-                self.settings_menu = Some(key);
+                self.settings_ui.choose(key);
             }
             SettingsEvent::PickChoice(key, option) => {
-                self.settings_menu = None;
+                self.settings_ui.take();
                 if key == tft_app::settings::BASE_COLOR_SCHEME.key {
                     let mut appearance = self.appearance.clone();
                     let value = tft_app::settings::BASE_COLOR_SCHEME.value(option);
@@ -55,7 +51,7 @@ impl WebWorkspace {
                 }
             }
             SettingsEvent::Toggle(key, on) => {
-                if self.settings_menu.take().is_some() {
+                if self.settings_ui.dismiss() {
                     cx.notify();
                     return;
                 }

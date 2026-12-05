@@ -125,13 +125,6 @@ impl ToggleKey {
     }
 }
 
-/// Whether an open dropdown swallows this click, which closes it and spends
-/// the click: the one gesture does not also do what it landed on. The next
-/// click, with nothing open, goes through.
-fn popover_swallows_click(menu: &mut Option<&'static str>) -> bool {
-    menu.take().is_some()
-}
-
 /// What Escape closes, innermost first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Escape {
@@ -166,8 +159,8 @@ pub struct SettingsView {
     state: Option<Arc<VaultState>>,
     /// Where the list was scrolled to.
     items_scroll: ScrollHandle,
-    /// The dropdown whose options are showing, by the key it writes.
-    menu: Option<&'static str>,
+    /// The open settings choice.
+    settings_ui: tft_app::settings_ui::SettingsState,
     /// Which window corners the panel rounds, read off the window each
     /// render, under the frame's title row.
     corners: WindowCorners,
@@ -187,7 +180,7 @@ impl SettingsView {
             focus_handle: cx.focus_handle(),
             state: None,
             items_scroll: ScrollHandle::new(),
-            menu: None,
+            settings_ui: tft_app::settings_ui::SettingsState::default(),
             corners: WindowCorners::default(),
         }
     }
@@ -200,9 +193,9 @@ impl SettingsView {
     /// What the list has in hand, for the control socket's state dump. A
     /// dropdown and a text field are reported by the config key they write.
     fn close_action(&mut self, _: &Close, _window: &mut Window, cx: &mut Context<Self>) {
-        match escape_closes(self.menu.is_some()) {
+        match escape_closes(self.settings_ui.open.is_some()) {
             Escape::Popover => {
-                self.menu = None;
+                self.settings_ui.open = None;
                 cx.notify();
             }
             Escape::Modal => {
@@ -218,26 +211,9 @@ impl SettingsView {
     }
 
     fn dismiss_open_controls(&mut self, cx: &mut Context<Self>) {
-        if self.menu.take().is_some() {
+        if self.settings_ui.take().is_some() {
             cx.notify();
         }
-    }
-
-    /// Whether this click was spent closing an open dropdown, and so must
-    /// not also do whatever it landed on.
-    ///
-    /// Obsidian's dropdown is a native `<select>`, whose option list is the
-    /// platform's own window: the click that dismisses it never reaches the
-    /// page, so the toggle under it does not flip. TFT's popover is part
-    /// of the same window, so the rule has to be spelled out — every
-    /// clickable in the modal asks this first, the popover's own option rows
-    /// excepted, since a click there is the pick.
-    fn click_dismissed_a_popover(&mut self, cx: &mut Context<Self>) -> bool {
-        if !popover_swallows_click(&mut self.menu) {
-            return false;
-        }
-        cx.notify();
-        true
     }
 
     // ----- the shared settings list --------------------------------------
@@ -253,7 +229,7 @@ impl SettingsView {
             &state.appearance(),
             &state.app(),
             &state.page_preview(),
-            self.menu,
+            self.settings_ui.open,
         )
     }
 
@@ -268,20 +244,19 @@ impl SettingsView {
             SettingsEvent::OpenChoice(key) => {
                 // A click with a popover open is spent closing it; a second
                 // click on the same trigger closes it too.
-                if self.click_dismissed_a_popover(cx) {
-                    return;
-                }
-                self.menu = Some(key);
+                self.settings_ui.choose(key);
                 cx.notify();
             }
             SettingsEvent::PickChoice(key, option) => {
+                self.settings_ui.take();
                 let Some(typed) = TYPED_ALL.iter().find(|typed| typed.key == key).copied() else {
                     return;
                 };
                 self.pick(typed, option, window, cx);
             }
             SettingsEvent::Toggle(key, on) => {
-                if self.click_dismissed_a_popover(cx) {
+                if self.settings_ui.dismiss() {
+                    cx.notify();
                     return;
                 }
                 let Some(key) = ToggleKey::from_key(key) else {
@@ -305,14 +280,14 @@ impl SettingsView {
     /// Opens the dropdown that writes `key`, for `--menu`: clicking one is
     /// what does it in the app.
     pub fn open_menu(&mut self, key: &str, cx: &mut Context<Self>) {
-        self.menu = TYPED_ALL.iter().find(|t| t.key == key).map(|t| t.key);
+        self.settings_ui.open = TYPED_ALL.iter().find(|t| t.key == key).map(|t| t.key);
         cx.notify();
     }
 
     /// Writes the option a dropdown's row names. The value comes from the
     /// same table the control reads through, so the two cannot drift.
     fn pick(&mut self, typed: Typed, option: usize, _window: &Window, cx: &mut Context<Self>) {
-        self.menu = None;
+        self.settings_ui.open = None;
         let Some(state) = self.state.clone() else {
             return;
         };

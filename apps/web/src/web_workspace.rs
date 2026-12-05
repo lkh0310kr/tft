@@ -193,7 +193,7 @@ pub struct WebWorkspace {
     /// Stable status and transient notices, shared with Desktop.
     feedback: tft_app::notices::FeedbackState,
     settings_open: bool,
-    settings_menu: Option<&'static str>,
+    settings_ui: tft_app::settings_ui::SettingsState,
     /// Last workspace action dispatched to the root handler; Web is a good
     /// place to lose key focus, so this makes dispatch testable.
     last_web_action: String,

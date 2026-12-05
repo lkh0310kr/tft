@@ -629,7 +629,7 @@ impl Render for WebWorkspace {
                 .pt(px(90.))
                 .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                     this.settings_open = false;
-                    this.settings_menu = None;
+                    this.settings_ui.open = None;
                     cx.notify();
                 }))
                 .child(panel)

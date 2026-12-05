@@ -418,7 +418,7 @@ impl WebWorkspace {
             recent_group_order,
             feedback: tft_app::notices::FeedbackState::new(""),
             settings_open: false,
-            settings_menu: None,
+            settings_ui: tft_app::settings_ui::SettingsState::default(),
             last_web_action: String::new(),
             group_subscriptions: HashMap::new(),
             vault_name: "Vault".into(),

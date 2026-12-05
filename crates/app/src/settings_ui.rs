@@ -42,6 +42,38 @@ pub enum SettingsEvent {
 
 pub type SettingsCallback = Rc<dyn Fn(SettingsEvent, &mut Window, &mut App)>;
 
+/// Which settings choice is open, and the click behavior around it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SettingsState {
+    pub open: Option<&'static str>,
+}
+
+impl SettingsState {
+    /// A click that first dismisses an open choice is spent closing it.
+    pub fn dismiss(&mut self) -> bool {
+        self.open.take().is_some()
+    }
+
+    /// Opens `key` unless a click was spent dismissing another choice.
+    /// Answers whether it opened.
+    pub fn choose(&mut self, key: &'static str) -> bool {
+        if self.dismiss() {
+            return false;
+        }
+        self.open = Some(key);
+        true
+    }
+
+    /// Closes the open choice for a pick, returning the key.
+    pub fn take(&mut self) -> Option<&'static str> {
+        self.open.take()
+    }
+
+    pub fn closes(&mut self) -> bool {
+        self.dismiss()
+    }
+}
+
 /// The shared catalog converted to drawable rows, with the currently open
 /// choice keyed by `open`.
 pub fn rows_from_settings(
@@ -309,4 +341,20 @@ pub fn settings_choice_trigger(
                 .child(value)
                 .child(div().text_color(theme.tokens.text_muted).child("▾")),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_click_that_closes_one_choice_does_not_open_another() {
+        let mut state = SettingsState::default();
+        assert!(state.choose("theme"));
+        assert!(!state.choose("alwaysUpdateLinks"));
+        assert_eq!(state.open, None);
+        assert!(state.choose("theme"));
+        assert_eq!(state.take(), Some("theme"));
+        assert_eq!(state.open, None);
+    }
 }
