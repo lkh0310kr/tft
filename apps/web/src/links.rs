@@ -35,10 +35,10 @@ impl WebWorkspace {
             let mode = PaneKind::EDITOR;
             self.stash_group_view_state(group_id, cx);
             self.state.model.navigate_node(group_id, node, path.clone(), mode);
-            let text = document_text(&self.vault, node);
-            self.active_editor().update(cx, |editor, cx| {
-                editor.set_workspace_document(path, text, cx)
-            });
+            // The body may not have streamed from Drive yet, and the target
+            // may be a PDF/image. sync_group_document requests/loads the
+            // right view instead of mounting an empty editor.
+            self.sync_group_document(group_id, cx);
             self.focus_editor(window, cx);
         }
         if let Some(offset) = offset {

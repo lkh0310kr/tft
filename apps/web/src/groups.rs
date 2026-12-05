@@ -446,6 +446,27 @@ impl WebWorkspace {
         let Some(group_id) = self.state.model.split_with_active_tab(source, direction, true) else {
             return;
         };
+        // The copy carries the path but no node; resolve it against Web's
+        // lazy vault so the split's editor sees the note body instead of an
+        // empty placeholder.
+        if let Some(path) = self
+            .state
+            .model
+            .group(group_id)
+            .and_then(|group| group.active())
+            .and_then(|tab| tab.path.clone())
+        {
+            if let Ok(node) = self.vault.lookup(&path) {
+                if let Some(active) = self
+                    .state
+                    .model
+                    .group_mut(group_id)
+                    .and_then(|group| group.active_mut())
+                {
+                    active.bind_node(node);
+                }
+            }
+        }
         let Some(tab) = self.state.model
             .group(group_id)
             .and_then(|group| group.active())

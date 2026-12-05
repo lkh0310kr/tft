@@ -387,6 +387,16 @@ impl Tab {
         self.open_target(Some(node), path, mode, offset);
     }
 
+    /// Binds the tab and its current history entry to the node a host
+    /// resolved for its path. Splits copy the tab without a node so each host
+    /// can resolve it against its own vault.
+    pub fn bind_node(&mut self, node: NodeId) {
+        self.node = Some(node);
+        if let Some(entry) = current_history_entry_mut(&mut self.history, self.history_ix) {
+            entry.node = Some(node);
+        }
+    }
+
     fn open_target(&mut self, node: Option<NodeId>, path: String, mode: PaneKind, offset: usize) {
         if self.node == node && self.path.as_deref() == Some(path.as_str()) {
             self.mode = mode;
@@ -1826,6 +1836,25 @@ mod tests {
         assert_eq!(copy.path.as_deref(), Some("A.md"));
         assert_eq!(copy.node, None);
         assert_eq!(copy.history.len(), 1);
+    }
+
+    #[test]
+    fn a_host_can_bind_a_split_copy_to_its_resolved_node() {
+        use tft_domain::NodeId;
+        let mut model = WorkspaceModel::new(PaneKind::EDITOR);
+        let group = model.active_mut().unwrap();
+        group.tabs = vec![Tab::unloaded("A.md".into(), PaneKind::EDITOR)];
+        group.tabs[0].node = Some(NodeId(7));
+        group.active_tab = 0;
+        let new = model
+            .split_with_active_tab(1, SplitDirection::Vertical, true)
+            .unwrap();
+
+        let copy = model.group_mut(new).unwrap().active_mut().unwrap();
+        copy.bind_node(NodeId(7));
+
+        assert_eq!(copy.node, Some(NodeId(7)));
+        assert_eq!(copy.history[0].node, Some(NodeId(7)));
     }
 
     #[test]
