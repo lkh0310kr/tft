@@ -158,8 +158,7 @@ impl WebWorkspace {
         ty: tft_formats::properties::PropertyType,
         cx: &mut Context<Self>,
     ) {
-        self.property_types.seed_defaults();
-        self.property_types.types.insert(key, ty.as_str().to_owned());
+        self.property_types.set_type(&key, ty);
         let table = self.property_types.clone();
         for views in self.group_views.values() {
             views

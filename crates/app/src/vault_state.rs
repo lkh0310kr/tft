@@ -383,9 +383,7 @@ impl VaultState {
         ty: tft_formats::properties::PropertyType,
     ) -> Result<PropertyTypes, String> {
         let mut types = self.property_types.write().expect("property types lock");
-        // Obsidian seeds the built-in keys on every write, before the key being assigned.
-        types.seed_defaults();
-        types.types.insert(key.to_string(), ty.as_str().to_string());
+        types.set_type(key, ty);
         self.vault()
             .write_config("types.json", &*types)
             .map_err(|e| e.to_string())?;

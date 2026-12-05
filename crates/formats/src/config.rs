@@ -384,6 +384,13 @@ impl PropertyTypes {
         ("tags", "tags"),
     ];
 
+    /// Records a property's type, seeding the built-in keys first, as every
+    /// writer of the file does. Hosts share this key-to-value rule.
+    pub fn set_type(&mut self, key: &str, ty: crate::properties::PropertyType) {
+        self.seed_defaults();
+        self.types.insert(key.to_owned(), ty.as_str().to_owned());
+    }
+
     /// Appends the missing defaults. Every writer of the file calls this
     /// first, so a new `types.json` opens with the three and an old one
     /// gains them where 기준 앱 would put them.
