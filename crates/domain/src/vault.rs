@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
-use tft_cache::{index_markdown, LinkResolver, MetadataCache};
 use tft_formats::files::VaultFile;
 use tft_formats::{validate_file_name, FileKind};
 
@@ -86,7 +85,7 @@ pub enum InvariantError {
     IndexMismatch,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 struct Index {
     children: BTreeMap<NodeId, Vec<NodeId>>,
     by_backend: HashMap<BackendObjectId, NodeId>,
@@ -96,7 +95,10 @@ struct Index {
     conflicts: Vec<NameConflict>,
 }
 
-#[derive(Debug)]
+/// `Clone` snapshots the graph for a view that builds off the UI thread:
+/// note bodies stay shared through their `Arc`s, so the copy is the indices,
+/// not the text.
+#[derive(Debug, Clone)]
 pub struct VaultData {
     pub backend_instance: BackendInstanceId,
     pub root: NodeId,
@@ -104,7 +106,6 @@ pub struct VaultData {
     texts: HashMap<NodeId, Arc<String>>,
     next_id: u64,
     index: Index,
-    pub cache: MetadataCache,
 }
 
 impl Default for VaultData {
@@ -129,10 +130,6 @@ impl Default for VaultData {
             texts: HashMap::new(),
             next_id: 2,
             index: Index::default(),
-            cache: MetadataCache::new(
-                LinkResolver::new(Vec::<String>::new()),
-                Vec::<(String, tft_cache::CachedMetadata)>::new(),
-            ),
         };
         data.rebuild_indexes();
         data
@@ -221,6 +218,11 @@ impl VaultData {
 
     pub fn backend(&self, id: NodeId) -> Option<&BackendObjectId> {
         self.nodes.get(&id).map(|n| &n.backend)
+    }
+
+    /// Finds a node by its backend identity, even when its path is ambiguous.
+    pub fn node_for_backend(&self, backend: &BackendObjectId) -> Option<NodeId> {
+        self.index.by_backend.get(backend).copied()
     }
 
     pub fn conflicts(&self) -> &[NameConflict] {
@@ -397,7 +399,6 @@ impl VaultData {
         }
         let root = self.root;
         self.walk(root, "");
-        self.rebuild_cache();
     }
 
     fn walk(&mut self, parent: NodeId, parent_path: &str) {
@@ -504,12 +505,10 @@ impl VaultData {
     }
 
     pub fn set_text(&mut self, id: NodeId, text: String) {
-        let Some(path) = self.path(id).map(str::to_string) else {
+        if self.path(id).is_none() {
             return;
-        };
-        let meta = index_markdown(&text);
+        }
         self.texts.insert(id, Arc::new(text));
-        self.cache.insert_file(path, meta);
     }
 
     /// Forgets a text placeholder so a failed lazy read can be retried.
@@ -586,20 +585,6 @@ impl VaultData {
             }
             VaultEvent::Error { .. } => false,
         }
-    }
-
-    fn rebuild_cache(&mut self) {
-        let files = self.files();
-        let resolver = LinkResolver::new(files.iter().map(|f| f.path.as_str()));
-        let notes: Vec<_> = files
-            .iter()
-            .filter_map(|f| {
-                let id = self.lookup(&f.path).ok()?;
-                let text = self.texts.get(&id)?;
-                Some((f.path.clone(), index_markdown(text)))
-            })
-            .collect();
-        self.cache = MetadataCache::new(resolver, notes);
     }
 
     pub fn validate(&self) -> Result<(), InvariantError> {

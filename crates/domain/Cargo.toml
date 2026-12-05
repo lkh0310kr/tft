@@ -11,7 +11,6 @@ publish.workspace = true
 name = "tft_domain"
 
 [dependencies]
-cache.workspace = true
 formats.workspace = true
 serde_json.workspace = true
 
