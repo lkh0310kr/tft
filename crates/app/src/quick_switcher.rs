@@ -150,21 +150,6 @@ impl Focusable for QuickSwitcher {
     }
 }
 
-#[cfg(test)]
-mod state_tests {
-    use super::*;
-
-    #[test]
-    fn the_open_state_is_one_shared_switch() {
-        let mut state = QuickSwitcherState::default();
-        assert!(!state.is_open());
-        state.open();
-        assert!(state.is_open());
-        state.close();
-        assert!(!state.is_open());
-    }
-}
-
 impl QuickSwitcher {
     pub fn new(cx: &mut Context<Self>) -> QuickSwitcher {
         let input = cx.new(|cx| {
@@ -376,5 +361,20 @@ impl Render for QuickSwitcher {
                     )
                 },
             )
+    }
+}
+
+#[cfg(test)]
+mod state_tests {
+    use super::*;
+
+    #[test]
+    fn the_open_state_is_one_shared_switch() {
+        let mut state = QuickSwitcherState::default();
+        assert!(!state.is_open());
+        state.open();
+        assert!(state.is_open());
+        state.close();
+        assert!(!state.is_open());
     }
 }

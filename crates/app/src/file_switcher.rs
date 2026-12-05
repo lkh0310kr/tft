@@ -142,108 +142,6 @@ pub fn quick_switcher_results(
         .collect()
 }
 
-#[cfg(test)]
-mod quick_switcher_tests {
-    use super::*;
-
-    #[test]
-    fn file_candidates_keep_the_file_alias_order_and_skip_unoffered_kinds() {
-        let switcher = tft_formats::config::SwitcherConfig::default();
-        let rows = file_candidates(
-            "Folder/Note.md",
-            tft_formats::FileKind::Markdown,
-            vec!["Alias".to_owned()],
-            false,
-            &switcher,
-            true,
-        );
-        assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].label, "Note");
-        assert!(!rows[0].alias);
-        assert!(rows[0].downranked);
-        assert_eq!(rows[1].label, "Alias");
-        assert!(rows[1].alias);
-        assert_eq!(rows[1].path, "Folder/Note.md");
-
-        assert!(file_candidates(
-            "Folder/data.bin",
-            tft_formats::FileKind::Other,
-            Vec::new(),
-            false,
-            &switcher,
-            false,
-        )
-        .is_empty());
-    }
-
-    #[test]
-    fn candidate_collection_keeps_file_and_alias_order() {
-        let switcher = tft_formats::config::SwitcherConfig::default();
-        let rows = candidates(
-            [
-                (
-                    "A.md".to_owned(),
-                    tft_formats::FileKind::Markdown,
-                    vec!["Alpha".to_owned()],
-                ),
-                (
-                    "B.md".to_owned(),
-                    tft_formats::FileKind::Markdown,
-                    Vec::new(),
-                ),
-            ],
-            false,
-            &switcher,
-            |path| path == "B.md",
-        );
-        assert_eq!(rows.len(), 3);
-        assert_eq!(rows[0].label, "A");
-        assert_eq!(rows[1].label, "Alpha");
-        assert_eq!(rows[2].path, "B.md");
-        assert!(rows[2].downranked);
-    }
-
-    #[test]
-    fn quick_switcher_results_trim_queries_and_apply_the_shared_limit() {
-        let candidates = (0..60)
-            .map(|index| QuickSwitcherCandidate {
-                path: format!("Notes/Note {index:02}.md"),
-                label: format!("Note {index:02}"),
-                alias: false,
-                downranked: false,
-            })
-            .collect::<Vec<_>>();
-
-        let plain = quick_switcher_results(&candidates, &[], "Note 00");
-        let padded = quick_switcher_results(&candidates, &[], "  Note 00  ");
-        assert_eq!(
-            plain.first().map(|matched| matched.candidate_index),
-            padded.first().map(|matched| matched.candidate_index)
-        );
-        assert_eq!(
-            plain.first().map(|matched| &matched.ranges),
-            padded.first().map(|m| &m.ranges)
-        );
-
-        let all = quick_switcher_results(&candidates, &[], "Note");
-        assert_eq!(all.len(), QUICK_SWITCHER_MAX_RESULTS);
-    }
-
-    #[test]
-    fn quick_switcher_labels_and_details_share_filename_rules() {
-        assert_eq!(quick_switcher_file_label("Folder/Note.md"), "Note");
-        assert_eq!(quick_switcher_file_label("Folder/Image.png"), "Image.png");
-        assert_eq!(
-            quick_switcher_detail("Folder/Note.md", true).as_deref(),
-            Some("alias of Note")
-        );
-        assert_eq!(
-            quick_switcher_detail("Folder/Note.md", false).as_deref(),
-            Some("Folder")
-        );
-    }
-}
-
 /// Candidate rows for a list of files. Hosts supply only the backend data:
 /// path, kind and aliases (frontmatter for Desktop, search metadata for Web).
 pub fn candidates(
@@ -376,4 +274,106 @@ fn token_match(token: &str, label: &str) -> Option<(f64, Vec<Range<usize>>)> {
         return Some((50_000.0 - range.start as f64, ranges));
     }
     fuzzy_match(token, label).map(|matched| (20_000.0 + matched.score, matched.ranges))
+}
+
+#[cfg(test)]
+mod quick_switcher_tests {
+    use super::*;
+
+    #[test]
+    fn file_candidates_keep_the_file_alias_order_and_skip_unoffered_kinds() {
+        let switcher = tft_formats::config::SwitcherConfig::default();
+        let rows = file_candidates(
+            "Folder/Note.md",
+            tft_formats::FileKind::Markdown,
+            vec!["Alias".to_owned()],
+            false,
+            &switcher,
+            true,
+        );
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].label, "Note");
+        assert!(!rows[0].alias);
+        assert!(rows[0].downranked);
+        assert_eq!(rows[1].label, "Alias");
+        assert!(rows[1].alias);
+        assert_eq!(rows[1].path, "Folder/Note.md");
+
+        assert!(file_candidates(
+            "Folder/data.bin",
+            tft_formats::FileKind::Other,
+            Vec::new(),
+            false,
+            &switcher,
+            false,
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn candidate_collection_keeps_file_and_alias_order() {
+        let switcher = tft_formats::config::SwitcherConfig::default();
+        let rows = candidates(
+            [
+                (
+                    "A.md".to_owned(),
+                    tft_formats::FileKind::Markdown,
+                    vec!["Alpha".to_owned()],
+                ),
+                (
+                    "B.md".to_owned(),
+                    tft_formats::FileKind::Markdown,
+                    Vec::new(),
+                ),
+            ],
+            false,
+            &switcher,
+            |path| path == "B.md",
+        );
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].label, "A");
+        assert_eq!(rows[1].label, "Alpha");
+        assert_eq!(rows[2].path, "B.md");
+        assert!(rows[2].downranked);
+    }
+
+    #[test]
+    fn quick_switcher_results_trim_queries_and_apply_the_shared_limit() {
+        let candidates = (0..60)
+            .map(|index| QuickSwitcherCandidate {
+                path: format!("Notes/Note {index:02}.md"),
+                label: format!("Note {index:02}"),
+                alias: false,
+                downranked: false,
+            })
+            .collect::<Vec<_>>();
+
+        let plain = quick_switcher_results(&candidates, &[], "Note 00");
+        let padded = quick_switcher_results(&candidates, &[], "  Note 00  ");
+        assert_eq!(
+            plain.first().map(|matched| matched.candidate_index),
+            padded.first().map(|matched| matched.candidate_index)
+        );
+        assert_eq!(
+            plain.first().map(|matched| &matched.ranges),
+            padded.first().map(|m| &m.ranges)
+        );
+
+        let all = quick_switcher_results(&candidates, &[], "Note");
+        assert_eq!(all.len(), QUICK_SWITCHER_MAX_RESULTS);
+    }
+
+    #[test]
+    fn quick_switcher_labels_and_details_share_filename_rules() {
+        assert_eq!(quick_switcher_file_label("Folder/Note.md"), "Note");
+        assert_eq!(quick_switcher_file_label("Folder/Image.png"), "Image.png");
+        assert_eq!(
+            quick_switcher_detail("Folder/Note.md", true).as_deref(),
+            Some("alias of Note")
+        );
+        assert_eq!(
+            quick_switcher_detail("Folder/Note.md", false).as_deref(),
+            Some("Folder")
+        );
+    }
 }
