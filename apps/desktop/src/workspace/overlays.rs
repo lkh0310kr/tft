@@ -197,7 +197,7 @@ impl Workspace {
     pub(super) fn close_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.overlay.modal != Modal::None {
             self.overlay.modal = Modal::None;
-            let mode = self.active_group_state.mode();
+            let mode = self.mode();
             self.set_mode(mode, window, cx);
         }
     }

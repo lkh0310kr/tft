@@ -415,7 +415,7 @@ impl Workspace {
             // caret. In the document view Obsidian 1.15.0 neither offered it
             // nor opened anything, so a hotkey there is silent too.
             "editor:context-menu" => {
-                if self.active_group_state.mode().is_editing() && self.note_has_keys(window, cx) {
+                if self.mode().is_editing() && self.note_has_keys(window, cx) {
                     self.active_editor()
                         .update(cx, |e, cx| e.context_menu_at_caret(cx));
                 }
@@ -498,21 +498,19 @@ impl Workspace {
                 self.files.update(cx, |e, cx| e.focus_tree(window, cx));
                 cx.notify();
             }
-            "files:reveal-active-file" => {
-                match self.active_group_state.current().map(str::to_owned) {
-                    Some(current) => self.reveal_in_navigation(&current, window, cx),
-                    None => {
-                        self.leave_search_field(window, cx);
-                        self.sidebar.show();
-                        self.files.update(cx, |e, cx| e.focus_tree(window, cx));
-                        cx.notify();
-                    }
+            "files:reveal-active-file" => match self.current().map(str::to_owned) {
+                Some(current) => self.reveal_in_navigation(&current, window, cx),
+                None => {
+                    self.leave_search_field(window, cx);
+                    self.sidebar.show();
+                    self.files.update(cx, |e, cx| e.focus_tree(window, cx));
+                    cx.notify();
                 }
-            }
+            },
             "files:new-file" => {
                 // Obsidian's "Create new note" goes to a new tab unless the
                 // active one is empty.
-                if self.active_group_state.current().is_some() {
+                if self.current().is_some() {
                     self.new_tab(cx);
                 }
                 // New notes go to the vault folder.
@@ -520,15 +518,15 @@ impl Workspace {
             }
             "files:new-folder" => self.start_new_folder("", window, cx),
             "files:move-file" => {
-                if let Some(current) = self.active_group_state.current().map(str::to_owned) {
+                if let Some(current) = self.current().map(str::to_owned) {
                     self.start_move(&current, window, cx);
                 }
             }
             "workspace:edit-file-title" => self.begin_title_edit(window, cx),
             "workspace:new-tab" => self.new_tab(cx),
             // A pinned tab is unpinned by the close, not closed (observed).
-            "workspace:close" if self.active_group_state.active_tab_pinned() => self.toggle_pin(cx),
-            "workspace:close" => self.close_tab(self.active_group_state.active_tab, cx),
+            "workspace:close" if self.active_tab_pinned() => self.toggle_pin(cx),
+            "workspace:close" => self.close_tab(self.active_tab, cx),
             "workspace:close-others" => self.close_other_tabs(cx),
             "workspace:toggle-pin" => self.toggle_pin(cx),
             "workspace:move-to-new-window" => self.move_to_new_window(window, cx),
@@ -567,19 +565,15 @@ impl Workspace {
             }
             "workspace:next-tab" => self.cycle_tab(true, cx),
             "workspace:previous-tab" => self.cycle_tab(false, cx),
-            "workspace:goto-last-tab" => {
-                self.activate_tab(self.active_group_state.tabs.len().saturating_sub(1), cx)
-            }
+            "workspace:goto-last-tab" => self.activate_tab(self.tabs.len().saturating_sub(1), cx),
             "workspace:undo-close-pane" => self.undo_close_tab(cx),
             _ if id.starts_with("workspace:goto-tab-") => {
-                if let Some(index) =
-                    tft_app::workspace::goto_tab_target(id, self.active_group_state.tabs.len())
-                {
+                if let Some(index) = tft_app::workspace::goto_tab_target(id, self.tabs.len()) {
                     self.activate_tab(index, cx);
                 }
             }
             "app:delete-file" => {
-                if let Some(current) = self.active_group_state.current().map(str::to_owned) {
+                if let Some(current) = self.current().map(str::to_owned) {
                     self.start_delete(&current, window, cx);
                 }
             }
@@ -587,13 +581,13 @@ impl Workspace {
             // Open in default app, Show in system explorer. The menu is silent, but each
             // command reports what it copied.
             "workspace:copy-path" => {
-                if let Some(current) = self.active_group_state.current().map(str::to_owned) {
+                if let Some(current) = self.current().map(str::to_owned) {
                     self.copy_path(&current, cx);
                     self.report("Copied to your clipboard", cx);
                 }
             }
             "open-with-default-app:open" => {
-                if let Some(current) = self.active_group_state.current().map(str::to_owned) {
+                if let Some(current) = self.current().map(str::to_owned) {
                     self.open_in_default_app(&current, cx);
                 }
             }
@@ -624,12 +618,12 @@ impl Workspace {
         // Obsidian's table commands are check callbacks: hidden outside the Editor
         // and when the command has nothing to do.
         if let Some(cmd) = TableCommand::from_id(id) {
-            return self.active_group_state.mode().is_editing()
+            return self.mode().is_editing()
                 && self.active_editor().read(cx).table_command_applies(cmd);
         }
         // The active file's commands are check callbacks: offered only with a note or image open.
         if ACTIVE_FILE_ONLY.contains(&id) {
-            return self.active_group_state.current().is_some();
+            return self.current().is_some();
         }
         // "Focus on last note" whenever a Markdown leaf exists, in any mode or tab.
         if id == "editor:focus" {
@@ -639,7 +633,7 @@ impl Workspace {
         // heading while editing; "Add alias" is left out of document view, whose block is
         // read-only in TFT.
         if id == "editor:rename-heading" {
-            return self.active_group_state.mode().is_editing()
+            return self.mode().is_editing()
                 && self.note_has_keys(window, cx)
                 && self.active_editor().read(cx).heading_to_rename().is_some();
         }
@@ -647,20 +641,19 @@ impl Workspace {
             return can;
         }
         if EDITOR_ONLY.contains(&id) {
-            return self.active_group_state.mode().is_editing() && self.note_has_keys(window, cx);
+            return self.mode().is_editing() && self.note_has_keys(window, cx);
         }
         true
     }
 
     /// Whether any tab of any group, popouts included, is a Markdown leaf.
     fn has_markdown_leaf(&self) -> bool {
-        let live = std::iter::once(self.active_group_state.current());
+        let live = std::iter::once(self.current());
         let mine = self
-            .active_group_state
             .tabs
             .iter()
             .enumerate()
-            .filter(|(ix, _)| *ix != self.active_group_state.active_tab)
+            .filter(|(ix, _)| *ix != self.active_tab)
             .map(|(_, t)| t.path.as_deref());
         let others = self
             .groups
@@ -690,7 +683,7 @@ impl Workspace {
         if !self.note_has_keys(window, cx) {
             return false;
         }
-        if self.active_group_state.mode().is_editing() {
+        if self.mode().is_editing() {
             return true;
         }
         let name = self.command_name(id, cx);

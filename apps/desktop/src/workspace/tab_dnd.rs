@@ -358,12 +358,7 @@ impl Workspace {
                 return;
             };
             self.load_group(to_ix, cx);
-            if shown.as_ref()
-                != self
-                    .active_group_state
-                    .tabs
-                    .get(self.active_group_state.active_tab)
-            {
+            if shown.as_ref() != self.tabs.get(self.active_tab) {
                 self.load_tab(cx);
             }
             cx.notify();
@@ -405,13 +400,7 @@ impl Workspace {
         }
         let empty = transfer.source_empty && !self.keep_last_main_group(from_ix, cx);
         self.load_group(to_ix, cx);
-        if shown.is_none()
-            || self
-                .active_group_state
-                .tabs
-                .get(self.active_group_state.active_tab)
-                != shown.as_ref()
-        {
+        if shown.is_none() || self.tabs.get(self.active_tab) != shown.as_ref() {
             self.load_tab(cx);
         }
         if empty {

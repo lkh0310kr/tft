@@ -140,7 +140,7 @@ impl Workspace {
         self.panes.clear_tabs(PaneKind::CANVAS);
         self.windows.clear();
         self.closed_tab_history.clear();
-        self.active_group_state.detached = None;
+        self.detached = None;
         self.layout_persistence.clear_vault_layout();
         self.vault_session.watcher = None;
         self.vault_session.state = None;
@@ -297,7 +297,7 @@ impl Workspace {
         // desktop is dark, and `set_system_dark`, run before the vault was
         // read, had no vault to rebuild it from.
         self.reload_theme(cx);
-        if let Some(current) = self.active_group_state.current().map(str::to_owned) {
+        if let Some(current) = self.current().map(str::to_owned) {
             self.open_file(current, None, cx);
         } else {
             self.restore_layout(&state, window, cx);
@@ -363,7 +363,7 @@ impl Workspace {
             return;
         }
         self.refresh_vault_views(cx);
-        if let Some(current) = self.active_group_state.current().map(str::to_owned) {
+        if let Some(current) = self.current().map(str::to_owned) {
             // A dirty buffer is not the file: rebuilding would read the disk
             // over it (or report an external change that did not happen).
             // Its links catch up on the next save and watcher pass.
@@ -618,7 +618,7 @@ impl Workspace {
                 }
             }
         }
-        if let Some(current) = self.active_group_state.current().map(str::to_owned) {
+        if let Some(current) = self.current().map(str::to_owned) {
             let removed = changes
                 .files
                 .iter()
@@ -637,7 +637,7 @@ impl Workspace {
                     self.show_file(&current, &state, cx);
                 }
             }
-        } else if let Some(detached) = self.active_group_state.detached.clone() {
+        } else if let Some(detached) = self.detached.clone() {
             // The detached buffer's file is back: a slow external unlink-then-rewrite
             // arrives as two changes; reattach and let `show_file` keep unsaved edits.
             if changes.files.iter().any(|c| c.path() == detached.as_str())

@@ -376,7 +376,7 @@ impl Workspace {
     pub(super) fn open_in_new_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.flush_save(cx);
         self.stash_active_group(cx);
-        let tab = self.active_group_state.copy_of_active_tab();
+        let tab = self.copy_of_active_tab();
         self.open_group_in_new_window(vec![tab], 0, window, cx);
     }
 
@@ -438,7 +438,7 @@ impl Workspace {
         let Some(state) = self.vault_session.state.clone() else {
             return;
         };
-        let source = self.active_group_state.current().unwrap_or_default();
+        let source = self.current().unwrap_or_default();
         let resolved = state.cache().resolve(&body, source).map(str::to_string);
         if self.new_window(window, cx).is_none() {
             return;

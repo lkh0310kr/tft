@@ -57,12 +57,6 @@ impl GroupRegistryState {
 
 /// The active group is the shared `tft_app::TabGroup`; Desktop only adds
 /// the GPUI tab-group views around it.
-pub(super) type ActiveGroupState = tft_app::TabGroup;
-
-pub(super) fn new_active_group(mode: PaneKind) -> ActiveGroupState {
-    ActiveGroupState::new(0, mode)
-}
-
 /// One tab group owns its GPUI views. The active tab/navigation fields are live on
 /// Workspace while this group's `tft_app` model holds the stashed snapshot.
 pub(super) struct TabGroup {
@@ -96,10 +90,7 @@ impl Workspace {
     }
 
     pub(super) fn active_tab_id(&self) -> Option<u64> {
-        self.active_group_state
-            .tabs
-            .get(self.active_group_state.active_tab)
-            .map(|tab| tab.id)
+        self.tabs.get(self.active_tab).map(|tab| tab.id)
     }
 
     /// The active group's editor, exposed for the Desktop app's editor integrations.
@@ -109,23 +100,18 @@ impl Workspace {
 
     /// The view mode of the active group.
     pub fn mode(&self) -> PaneKind {
-        self.active_group_state.mode()
+        self.groups[self.active_group].state.mode()
     }
 
     /// The active group's current vault-relative document path, if any.
     pub fn current(&self) -> Option<&str> {
-        self.active_group_state.current()
+        self.groups[self.active_group].state.current()
     }
 
     /// Puts `tabs[active_tab]` on screen: its note in its mode, or the empty state.
     pub(super) fn load_tab(&mut self, cx: &mut Context<Self>) {
         self.reset_preview(cx);
-        let Some(tab) = self
-            .active_group_state
-            .tabs
-            .get(self.active_group_state.active_tab)
-            .cloned()
-        else {
+        let Some(tab) = self.tabs.get(self.active_tab).cloned() else {
             return;
         };
         if tab.mode == PaneKind::TERMINAL {
@@ -136,17 +122,13 @@ impl Workspace {
         self.ensure_browser_for_active(cx);
         match (tab.path, self.vault_session.state.clone()) {
             (Some(path), Some(state)) => {
-                self.active_group_state.set_current(None);
+                self.set_current(None);
                 self.show_file(&path, &state, cx);
             }
             (None, Some(state)) => self.show_empty(&state, cx),
-            (path, None) => self.active_group_state.set_current(path),
+            (path, None) => self.set_current(path),
         }
-        if let Some(tab) = self
-            .active_group_state
-            .tabs
-            .get(self.active_group_state.active_tab)
-        {
+        if let Some(tab) = self.tabs.get(self.active_tab) {
             let id = tab.id;
             self.ensure_document_panes(id);
         }
@@ -161,7 +143,7 @@ impl Workspace {
         self.release_buffer(cx);
         self.release_canvas(cx);
         self.release_pdf(cx);
-        self.active_group_state.set_current(None);
+        self.set_current(None);
         self.files.update(cx, |e, cx| e.clear_active(cx));
         self.feedback.clear_status_text();
     }
@@ -172,8 +154,7 @@ impl Workspace {
         self.flush_save(cx);
         self.stash_active_tab(cx);
         let mode = self.default_mode();
-        self.active_group_state.active_tab =
-            tft_app::workspace::append_empty_tab(&mut self.active_group_state.tabs, mode);
+        self.active_tab = tft_app::workspace::append_empty_tab(&mut self.tabs, mode);
         self.load_tab(cx);
     }
 
@@ -188,7 +169,7 @@ impl Workspace {
         self.flush_save(cx);
         self.stash_active_tab(cx);
         let mode = self.default_mode();
-        self.active_group_state.place_new_tab(Tab::empty(mode));
+        self.place_new_tab(Tab::empty(mode));
         self.load_tab(cx);
         self.open_file(path, subpath, cx);
     }
@@ -218,22 +199,17 @@ impl Workspace {
     pub(super) fn open_in_background_tab(&mut self, path: String, cx: &mut Context<Self>) {
         self.stash_active_tab(cx);
         let mode = self.default_mode();
-        self.active_group_state
-            .insert_new_tab(Tab::unloaded(path, mode));
+        self.insert_new_tab(Tab::unloaded(path, mode));
         cx.notify();
     }
 
     pub fn activate_tab(&mut self, ix: usize, cx: &mut Context<Self>) {
-        if ix >= self.active_group_state.tabs.len() || ix == self.active_group_state.active_tab {
+        if ix >= self.tabs.len() || ix == self.active_tab {
             return;
         }
         self.flush_save(cx);
         self.stash_active_tab(cx);
-        tft_app::workspace::activate_tab_index(
-            self.active_group_state.tabs.len(),
-            &mut self.active_group_state.active_tab,
-            ix,
-        );
+        tft_app::workspace::activate_tab_index(self.tabs.len(), &mut self.active_tab, ix);
         self.load_tab(cx);
     }
 
@@ -241,7 +217,7 @@ impl Workspace {
     /// it in the active group, as Web's `open` does. Links and the control
     /// socket still navigate the current tab through `open_file`.
     pub(super) fn activate_open_path(&mut self, path: &str, cx: &mut Context<Self>) -> bool {
-        let Some(ix) = self.active_group_state.tabs.iter().position(|tab| {
+        let Some(ix) = self.tabs.iter().position(|tab| {
             tab.path
                 .as_deref()
                 .is_some_and(|open| open.eq_ignore_ascii_case(path))
@@ -254,10 +230,8 @@ impl Workspace {
 
     /// `workspace:next-tab` and `previous-tab`: `step` tabs along, wrapping.
     pub(super) fn cycle_tab(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let n = self.active_group_state.tabs.len();
-        if let Some(index) =
-            tft_app::cycle_tab_index(self.active_group_state.active_tab, n, forward)
-        {
+        let n = self.tabs.len();
+        if let Some(index) = tft_app::cycle_tab_index(self.active_tab, n, forward) {
             self.activate_tab(index, cx);
         }
     }
@@ -275,11 +249,11 @@ impl Workspace {
     }
 
     pub(super) fn stash_active_tab(&mut self, cx: &mut Context<Self>) {
-        if self.active_group_state.mode().is_editing() {
+        if self.mode().is_editing() {
             let name = self.active_editor().read(cx).name.to_string();
-            if self.active_group_state.current() == Some(name.as_str()) && !name.is_empty() {
+            if self.current() == Some(name.as_str()) && !name.is_empty() {
                 let state = self.active_editor().read(cx).view_state();
-                if let Some(tab) = self.active_group_state.active_mut() {
+                if let Some(tab) = self.active_mut() {
                     let mut view_state = tab
                         .view_state
                         .take()
@@ -294,25 +268,24 @@ impl Workspace {
             return;
         };
         if let Some(view_state) = self.panes.document_view_state(PaneKind::CANVAS, tab_id, cx) {
-            if let Some(tab) = self.active_group_state.active_mut() {
+            if let Some(tab) = self.active_mut() {
                 tab.view_state = Some(view_state);
             }
         }
     }
 
     fn restore_editor_state(&mut self, cx: &mut Context<Self>) {
-        if !self.active_group_state.mode().is_editing() {
+        if !self.mode().is_editing() {
             return;
         }
-        let current = self.active_group_state.current();
+        let current = self.current();
         let editor = self.active_editor().read(cx);
         if editor.name.is_empty() || Some(editor.name.as_ref()) != current {
             return;
         }
         let state = self
-            .active_group_state
             .tabs
-            .get(self.active_group_state.active_tab)
+            .get(self.active_tab)
             .and_then(|tab| tab.view_state.as_ref())
             .and_then(|value| value.get("editor"))
             .cloned();
@@ -327,9 +300,9 @@ impl Workspace {
     pub fn close_tab(&mut self, ix: usize, cx: &mut Context<Self>) {
         self.flush_save(cx);
         self.stash_active_tab(cx);
-        let was_active = ix == self.active_group_state.active_tab;
-        let Some(tab) = self
-            .active_group_state
+        let was_active = ix == self.active_tab;
+        let Some(tab) = self.groups[self.active_group]
+            .state
             .close_tab(ix)
             .map(|closed| closed.tab)
         else {
@@ -345,20 +318,20 @@ impl Workspace {
         }
         self.prune_browser_tabs(cx);
         self.remember_closed(ix, tab);
-        if self.active_group_state.tabs.is_empty() {
+        if self.tabs.is_empty() {
             // A group whose last tab closes goes with it, unless it is the main area's
             // only one. A popout's goes regardless, and its window with it.
             if self.active_group_in_popout() || self.main_group_count() > 1 {
                 let mode = self.default_mode();
-                self.active_group_state.tabs.push(Tab::empty(mode));
-                self.active_group_state.active_tab = 0;
+                self.tabs.push(Tab::empty(mode));
+                self.active_tab = 0;
                 let id = self.active_group_id();
                 self.close_group(id, false, cx);
                 return;
             }
             let mode = self.default_mode();
-            self.active_group_state.tabs.push(Tab::empty(mode));
-            self.active_group_state.active_tab = 0;
+            self.tabs.push(Tab::empty(mode));
+            self.active_tab = 0;
             self.load_tab(cx);
         } else if was_active {
             self.load_tab(cx);
@@ -376,7 +349,7 @@ impl Workspace {
     /// `workspace:close-others`: every tab but the active one and the
     /// pinned ones.
     pub(super) fn close_other_tabs(&mut self, cx: &mut Context<Self>) {
-        let active = self.active_group_state.active_tab;
+        let active = self.active_tab;
         self.close_tabs_but(
             |index, tab| {
                 tft_app::tab_close_action_keeps(tft_app::TabCloseAction::Others, index, active, tab)
@@ -391,8 +364,8 @@ impl Workspace {
     /// right.
     pub(super) fn close_all_tabs(&mut self, cx: &mut Context<Self>) {
         self.stash_active_tab(cx);
-        if self.active_group_state.tabs.iter().any(|t| t.pinned) {
-            let active = self.active_group_state.active_tab;
+        if self.tabs.iter().any(|t| t.pinned) {
+            let active = self.active_tab;
             return self.close_tabs_but(
                 |index, tab| {
                     tft_app::tab_close_action_keeps(
@@ -407,11 +380,11 @@ impl Workspace {
             );
         }
         let group = self.active_group_id();
-        for ix in (0..self.active_group_state.tabs.len()).rev() {
+        for ix in (0..self.tabs.len()).rev() {
             if self.active_group_id() != group {
                 break;
             }
-            self.active_group_state.tabs[ix].pinned = false;
+            self.tabs[ix].pinned = false;
             self.close_tab(ix, cx);
         }
     }
@@ -426,14 +399,11 @@ impl Workspace {
     ) {
         self.flush_save(cx);
         self.stash_active_tab(cx);
-        let old_active = self.active_group_state.active_tab;
+        let old_active = self.active_tab;
         let mut kept = Vec::new();
         let mut closed = Vec::new();
         let (mut preferred, mut was_active) = (None, None);
-        for (i, tab) in std::mem::take(&mut self.active_group_state.tabs)
-            .into_iter()
-            .enumerate()
-        {
+        for (i, tab) in std::mem::take(&mut self.tabs).into_iter().enumerate() {
             if keep(i, &tab) {
                 if Some(i) == prefer {
                     preferred = Some(kept.len());
@@ -461,10 +431,10 @@ impl Workspace {
         if kept.is_empty() {
             kept.push(Tab::empty(self.default_mode()));
         }
-        self.active_group_state.tabs = kept;
+        self.tabs = kept;
         self.prune_browser_tabs(cx);
         let active = preferred.or(was_active).unwrap_or(0);
-        self.active_group_state.active_tab = active;
+        self.active_tab = active;
         if was_active == Some(active) {
             cx.notify();
         } else {
@@ -479,7 +449,7 @@ impl Workspace {
         };
         self.flush_save(cx);
         self.stash_active_tab(cx);
-        self.active_group_state.restore_closed(ix, tab);
+        self.restore_closed(ix, tab);
         self.load_tab(cx);
     }
 
@@ -493,20 +463,10 @@ impl Workspace {
         self.groups.iter().position(|g| g.state.id == id)
     }
 
-    /// Copies the active group's live tab/session fields into its model slot. That
-    /// model is a snapshot while active; Workspace's tab/session fields remain
-    /// authoritative until handoff. GPUI view entities remain owned by each TabGroup.
+    /// Records the active tab's view state before the live group is left.
+    /// The tab list itself is already the group's own, not a snapshot.
     pub(super) fn stash_active_group(&mut self, cx: &mut Context<Self>) {
         self.stash_active_tab(cx);
-        let ix = self.active_group;
-        let group = &mut self.groups[ix];
-        group.state.tabs = self.active_group_state.tabs.clone();
-        group.state.active_tab = self.active_group_state.active_tab;
-        group.state.detached = self
-            .active_group_state
-            .detached
-            .clone()
-            .map(|name| name.to_string());
     }
 
     /// Makes group `ix` the live one. Nothing reloads, but everything following the
@@ -514,28 +474,18 @@ impl Workspace {
     pub(super) fn load_group(&mut self, ix: usize, cx: &mut Context<Self>) {
         self.reset_preview(cx);
         self.active_group = ix;
-        let group = &self.groups[ix];
-        let id = group.state.id;
-        self.active_group_state.tabs = group.state.tabs.clone();
-        self.active_group_state.active_tab = group
-            .state
-            .active_tab
-            .min(self.active_group_state.tabs.len().saturating_sub(1));
-        self.active_group_state.detached = group.state.detached.clone();
-        let tab = self
-            .active_group_state
-            .tabs
-            .get(self.active_group_state.active_tab)
-            .cloned()
-            .unwrap_or_else(|| Tab::empty(self.default_mode()));
-        if self.active_group_state.tabs.is_empty() {
-            self.active_group_state.tabs.push(tab.clone());
-            self.active_group_state.active_tab = 0;
+        let id = self.groups[ix].state.id;
+        if self.groups[ix].state.tabs.is_empty() {
+            let mode = self.default_mode();
+            self.groups[ix].state.tabs.push(Tab::empty(mode));
+            self.groups[ix].state.active_tab = 0;
         }
+        let len = self.groups[ix].state.tabs.len();
+        self.groups[ix].state.active_tab = self.groups[ix].state.active_tab.min(len - 1);
         self.group_registry.activate(id);
         self.pending_write.cancel();
         match (
-            self.active_group_state.current().map(str::to_owned),
+            self.current().map(str::to_owned),
             self.vault_session.state.clone(),
         ) {
             (Some(path), Some(state)) => {
@@ -623,7 +573,7 @@ impl Workspace {
         self.stash_active_group(cx);
         let from = self.active_group_id();
         let tab = match path {
-            None => self.active_group_state.copy_of_active_tab(),
+            None => self.copy_of_active_tab(),
             Some(path) => self.fresh_tab(path),
         };
         let id = self.new_group(tab.mode, window, cx);
@@ -636,7 +586,7 @@ impl Workspace {
         self.load_group(ix, cx);
         // The new group's views are empty: put the note in them.
         if let (Some(path), Some(state)) = (
-            self.active_group_state.current().map(str::to_owned),
+            self.current().map(str::to_owned),
             self.vault_session.state.clone(),
         ) {
             self.show_file(&path, &state, cx);
@@ -718,7 +668,7 @@ impl Workspace {
         if in_window.is_none() && self.main_group_count() == 1 {
             self.flush_save(cx);
             self.stash_active_tab(cx);
-            let tabs = std::mem::take(&mut self.active_group_state.tabs);
+            let tabs = std::mem::take(&mut self.tabs);
             for tab in &tabs {
                 self.panes.remove_tab(PaneKind::MEDIA, tab.id);
                 self.panes.remove_tab(PaneKind::CANVAS, tab.id);
@@ -730,8 +680,8 @@ impl Workspace {
                 }
             }
             let mode = self.default_mode();
-            self.active_group_state.tabs.push(Tab::empty(mode));
-            self.active_group_state.active_tab = 0;
+            self.tabs.push(Tab::empty(mode));
+            self.active_tab = 0;
             self.load_tab(cx);
             return;
         }
@@ -804,21 +754,20 @@ impl Workspace {
     /// the other groups'. What the live one needs is done on the workspace's
     /// own fields.
     pub(super) fn stashed_tabs_mut(&mut self) -> impl Iterator<Item = &mut Tab> {
-        let active_tab = self.active_group_state.active_tab;
+        let active_tab = self.active_tab;
         let active_group = self.active_group;
-        let own = self
-            .active_group_state
-            .tabs
+        self.groups
             .iter_mut()
             .enumerate()
-            .filter(move |(ix, _)| *ix != active_tab)
-            .map(|(_, t)| t);
-        let others = self
-            .groups
-            .iter_mut()
-            .enumerate()
-            .filter(move |(gx, _)| *gx != active_group)
-            .flat_map(|(_, g)| g.state.tabs.iter_mut());
-        own.chain(others)
+            .flat_map(move |(gx, group)| {
+                group
+                    .state
+                    .tabs
+                    .iter_mut()
+                    .enumerate()
+                    .filter_map(move |(ix, tab)| {
+                        (gx != active_group || ix != active_tab).then_some(tab)
+                    })
+            })
     }
 }

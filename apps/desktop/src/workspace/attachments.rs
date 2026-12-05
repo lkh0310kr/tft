@@ -57,9 +57,8 @@ impl Workspace {
     /// The note the attachment commands act on: a Markdown file in the
     /// active tab, shown in an editing mode.
     fn attachment_note(&self) -> Option<String> {
-        let note = self.active_group_state.current().map(str::to_owned)?;
-        (self.active_group_state.mode().is_editing()
-            && FileKind::from_path(&note) == FileKind::Markdown)
+        let note = self.current().map(str::to_owned)?;
+        (self.mode().is_editing() && FileKind::from_path(&note) == FileKind::Markdown)
             .then_some(note)
     }
 
@@ -117,7 +116,7 @@ impl Workspace {
             return;
         };
         // The note the dialog was opened over, still in front.
-        if self.active_group_state.current() != Some(note) {
+        if self.current() != Some(note) {
             return;
         }
         let (path, changes) = match state.import_attachment(note, source) {
@@ -239,7 +238,7 @@ impl Workspace {
                     Some(path) => {
                         // The switcher's open: the active tab, as a
                         // link click would. The note already there stays.
-                        if ws.active_group_state.current() != Some(path.as_str()) {
+                        if ws.current() != Some(path.as_str()) {
                             ws.open_file(path, None, cx);
                         }
                     }

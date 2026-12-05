@@ -56,7 +56,7 @@ impl Workspace {
         ) {
             return Vec::new();
         }
-        let caret = if self.active_group_state.mode().is_editing() {
+        let caret = if self.mode().is_editing() {
             let editor = self.active_editor().read(cx);
             let cursor = editor.cursor();
             let cursors = match editor.cursor_count() {
@@ -81,7 +81,7 @@ impl Workspace {
         } else {
             String::new()
         };
-        Self::status_items(self.active_group_state.current(), &caret)
+        Self::status_items(self.current(), &caret)
     }
 
     /// The same items as one string, for the socket's state dump: the
@@ -127,7 +127,7 @@ impl Workspace {
     }
 
     pub(super) fn main_view(&self, cx: &App) -> PaneKind {
-        let current = self.active_group_state.current();
+        let current = self.current();
         let has_buffer = !self.active_editor().read(cx).name.is_empty();
         let canvas = current.is_some()
             && self
@@ -137,13 +137,7 @@ impl Workspace {
             && self
                 .active_tab_id()
                 .is_some_and(|id| self.panes.has_document(PaneKind::PDF, id, cx));
-        Self::main_view_for(
-            self.active_group_state.mode(),
-            current,
-            has_buffer,
-            canvas,
-            pdf,
-        )
+        Self::main_view_for(self.mode(), current, has_buffer, canvas, pdf)
     }
 
     /// The rule over what the active tab holds. A canvas, PDF, graph or media
@@ -198,13 +192,13 @@ impl Workspace {
             return GroupView {
                 id: g.state.id,
                 active: true,
-                tabs: self.active_group_state.tab_snapshots(),
-                active_tab: self.active_group_state.active_tab,
-                current: self.active_group_state.current().map(str::to_owned),
-                mode: self.active_group_state.mode(),
-                history_len: self.active_group_state.history().len(),
-                history_ix: self.active_group_state.history_ix(),
-                detached: self.active_group_state.detached.clone().map(Into::into),
+                tabs: self.tab_snapshots(),
+                active_tab: self.active_tab,
+                current: self.current().map(str::to_owned),
+                mode: self.mode(),
+                history_len: self.history().len(),
+                history_ix: self.history_ix(),
+                detached: self.detached.clone().map(Into::into),
                 editor: self.active_editor().clone(),
             };
         }
@@ -439,7 +433,7 @@ impl Workspace {
     fn group_current(&self, id: u64) -> Option<&str> {
         let ix = self.group_ix(id)?;
         if ix == self.active_group {
-            return self.active_group_state.current();
+            return self.current();
         }
         let group = &self.groups[ix];
         group

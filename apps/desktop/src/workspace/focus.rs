@@ -78,11 +78,7 @@ impl Workspace {
     /// Puts the keyboard on whatever the main area paints; a handle on an absent view reaches nothing.
     pub(super) fn focus_main(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus.refocus_main = false;
-        let tab_id = self
-            .active_group_state
-            .tabs
-            .get(self.active_group_state.active_tab)
-            .map(|tab| tab.id);
+        let tab_id = self.tabs.get(self.active_tab).map(|tab| tab.id);
         let handle = match self.main_view(cx) {
             PaneKind::EMPTY => self.focus.handle.clone(),
             PaneKind::EDITOR => self.active_editor().focus_handle(cx),
@@ -179,11 +175,7 @@ impl Workspace {
                 "canvas-editor"
             }
             "terminal" => {
-                let tab_id = self
-                    .active_group_state
-                    .tabs
-                    .get(self.active_group_state.active_tab)
-                    .map(|tab| tab.id);
+                let tab_id = self.tabs.get(self.active_tab).map(|tab| tab.id);
                 if let Some(tab_id) = tab_id {
                     self.panes
                         .type_input(PaneKind::TERMINAL, tab_id, text, window, cx);

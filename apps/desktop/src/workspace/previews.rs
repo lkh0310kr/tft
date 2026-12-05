@@ -23,11 +23,7 @@ impl Workspace {
             .position(|g| g.editor.entity_id() == view)?;
         let group = &self.groups[ix];
         let path = if ix == self.active_group {
-            self.active_group_state
-                .tabs
-                .get(self.active_group_state.active_tab)?
-                .path
-                .clone()
+            self.tabs.get(self.active_tab)?.path.clone()
         } else {
             group.state.tabs.get(group.state.active_tab)?.path.clone()
         }?;

@@ -36,7 +36,7 @@ use focus::WorkspaceFocusState;
 mod group_layout;
 use group_layout::DividerDragState;
 mod groups;
-use groups::{ActiveGroupState, GroupRegistryState, TabGroup};
+use groups::{GroupRegistryState, TabGroup};
 mod layout_docks;
 mod layout_persistence;
 use layout_persistence::WorkspacePersistenceState;
@@ -178,8 +178,6 @@ pub struct Workspace {
     panes: PaneRegistry,
     /// The feature plugins and which are on.
     plugins: Plugins,
-    /// Live tabs and navigation state for the active group, separate from its stashed snapshot.
-    active_group_state: ActiveGroupState,
     /// Tabs eligible for session-local close/restore, with the history limit enforced.
     closed_tab_history: tft_app::ClosedTabHistory,
     /// Every tab group, the active one's slot holding what it last stashed.
@@ -213,6 +211,20 @@ pub struct Workspace {
     /// Startup readiness barrier reported to control clients.
     control_api_state: control_api::ControlApiState,
     _subscriptions: Vec<Subscription>,
+}
+
+impl std::ops::Deref for Workspace {
+    type Target = tft_app::TabGroup;
+
+    fn deref(&self) -> &Self::Target {
+        &self.groups[self.active_group].state
+    }
+}
+
+impl std::ops::DerefMut for Workspace {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.groups[self.active_group].state
+    }
 }
 
 impl Focusable for Workspace {
@@ -270,7 +282,6 @@ impl Workspace {
             sidebar: SidebarState::new(cx.focus_handle()),
             panes,
             plugins,
-            active_group_state: groups::new_active_group(PaneKind::EDITOR),
             closed_tab_history: tft_app::ClosedTabHistory::default(),
             groups,
             active_group: 0,

@@ -61,7 +61,6 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if let Some(ix) = self
-            .active_group_state
             .tabs
             .iter()
             .position(|tab| tab.mode == PaneKind::SEARCH)
@@ -70,8 +69,7 @@ impl Workspace {
         } else {
             self.flush_save(cx);
             self.stash_active_tab(cx);
-            self.active_group_state
-                .place_new_tab(Tab::empty(PaneKind::SEARCH));
+            self.place_new_tab(Tab::empty(PaneKind::SEARCH));
             self.load_tab(cx);
         }
         self.panes.set_query(PaneKind::SEARCH, query, cx);

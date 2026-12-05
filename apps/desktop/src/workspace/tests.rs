@@ -1570,7 +1570,7 @@ fn a_notice_draws_in_its_own_window_until_that_closes() {
 /// tab's path, mode or history over another's.
 #[test]
 fn switching_tabs_keeps_each_tabs_own_path_mode_and_history() {
-    let mut state = groups::new_active_group(PaneKind::EDITOR);
+    let mut state = tft_app::TabGroup::new(0, PaneKind::EDITOR);
     state.set_current(Some("A.md".into()));
     state.push_history(HistoryEntry::new("A.md".into(), PaneKind::EDITOR));
     let a_id = state.tabs[0].id;
@@ -1611,7 +1611,7 @@ fn switching_tabs_keeps_each_tabs_own_path_mode_and_history() {
 /// tab happens to be active later.
 #[test]
 fn stashing_editor_state_stays_on_the_tab_it_belongs_to() {
-    let mut state = groups::new_active_group(PaneKind::EDITOR);
+    let mut state = tft_app::TabGroup::new(0, PaneKind::EDITOR);
     state.set_current(Some("A.md".into()));
     state.tabs[0].view_state = Some(serde_json::json!({"editor": {"head": 3}}));
     state

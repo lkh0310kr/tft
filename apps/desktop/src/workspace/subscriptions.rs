@@ -239,7 +239,7 @@ impl Workspace {
         match event {
             PaneEvent::OpenPath { path, offset, mode } => match mode {
                 OpenPathMode::ExistingOrNewTab => {
-                    let existing = self.active_group_state.tabs.iter().position(|tab| {
+                    let existing = self.tabs.iter().position(|tab| {
                         tab.path
                             .as_deref()
                             .is_some_and(|open| open.eq_ignore_ascii_case(path))
@@ -276,7 +276,7 @@ impl Workspace {
             }
             PaneEvent::Dismiss => {
                 if self.main_view(cx) == kind {
-                    let ix = self.active_group_state.active_tab;
+                    let ix = self.active_tab;
                     self.close_tab(ix, cx);
                 } else {
                     self.focus_main(window, cx);

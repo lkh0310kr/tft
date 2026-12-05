@@ -157,7 +157,7 @@ impl Workspace {
         match state.create_note(&path, "") {
             Ok(changes) => {
                 self.after_changes(changes, cx);
-                if self.active_group_state.current().is_some() {
+                if self.current().is_some() {
                     self.new_tab(cx);
                 }
                 self.open_file(path.clone(), None, cx);
@@ -177,7 +177,7 @@ impl Workspace {
         match state.create_note(&path, &new_graph_document()) {
             Ok(changes) => {
                 self.after_changes(changes, cx);
-                if self.active_group_state.current().is_some() {
+                if self.current().is_some() {
                     self.new_tab(cx);
                 }
                 self.open_file(path.clone(), None, cx);
@@ -270,7 +270,7 @@ impl Workspace {
                 tab.view_state = Some(view_state.clone());
             }
         };
-        apply(&mut self.active_group_state.tabs);
+        apply(&mut self.tabs);
         for group in self.groups.iter_mut() {
             apply(&mut group.state.tabs);
         }
@@ -286,7 +286,7 @@ impl Workspace {
         let Some(state) = self.vault_session.state.clone() else {
             return;
         };
-        let mut path = state.new_note_path(name, self.active_group_state.current());
+        let mut path = state.new_note_path(name, self.current());
         // A dangling link naming a canvas makes it, empty, as the embed's "Click to
         // create" offers (the click itself was not observed).
         if FileKind::from_path(name) == FileKind::Canvas {
@@ -578,9 +578,8 @@ impl Workspace {
         let Some(state) = self.vault_session.state.clone() else {
             return;
         };
-        let was_current = self.active_group_state.current() == Some(path)
+        let was_current = self.current() == Some(path)
             || self
-                .active_group_state
                 .current()
                 .is_some_and(|c| c.starts_with(&format!("{path}/")));
         if was_current {
@@ -831,7 +830,7 @@ impl Workspace {
             }
         }
         let rename = |path: &str| renamed.get(path).map(|new| (*new).to_owned());
-        tft_app::workspace::rename_tab_paths(self.active_group_state.tabs.iter_mut(), rename);
+        tft_app::workspace::rename_tab_paths(self.tabs.iter_mut(), rename);
         tft_app::workspace::rename_tab_paths(self.stashed_tabs_mut(), rename);
         // Every group's views follow the rename, the active one's included.
         for group in &self.groups {
@@ -849,9 +848,9 @@ impl Workspace {
         for (from, to) in &renamed {
             self.panes.rename_document(from, to, cx);
         }
-        if let Some(current) = self.active_group_state.current().map(str::to_owned) {
+        if let Some(current) = self.current().map(str::to_owned) {
             if let Some(new) = renamed.get(current.as_str()) {
-                self.active_group_state.set_current(Some(new.to_string()));
+                self.set_current(Some(new.to_string()));
             }
         }
         // Obsidian says nothing about the rename; it shows one Notice only when links
@@ -875,7 +874,7 @@ impl Workspace {
             )),
         };
         self.after_changes(outcome.changes, cx);
-        if let Some(current) = self.active_group_state.current().map(str::to_owned) {
+        if let Some(current) = self.current().map(str::to_owned) {
             self.files.update(cx, |e, cx| e.follow(&current, cx));
         }
         let notice = match (links, skipped) {
@@ -893,7 +892,7 @@ impl Workspace {
     /// Save then Cancel. Off an ATX heading line it opens nothing, as Obsidian's run on
     /// a setext heading did.
     pub(super) fn start_rename_heading(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = self.active_group_state.current().map(str::to_owned) else {
+        let Some(path) = self.current().map(str::to_owned) else {
             return;
         };
         let (heading, line) = {
@@ -932,8 +931,7 @@ impl Workspace {
         self.close_modal(window, cx);
         let own_text = {
             let e = self.active_editor().read(cx);
-            (e.name.as_ref() == path && self.active_group_state.current() == Some(path))
-                .then(|| e.text().to_string())
+            (e.name.as_ref() == path && self.current() == Some(path)).then(|| e.text().to_string())
         };
         let Some(own_text) = own_text else {
             return;
@@ -980,10 +978,10 @@ impl Workspace {
     /// reveals the File properties pane's aliases input. Reading view is not offered
     /// (see `can_run`).
     pub(super) fn add_alias(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.active_group_state.mode().is_editing() || !self.note_has_keys(window, cx) {
+        if !self.mode().is_editing() || !self.note_has_keys(window, cx) {
             return;
         }
-        let in_table = self.active_group_state.mode() == PaneKind::EDITOR
+        let in_table = self.mode() == PaneKind::EDITOR
             && self.active_editor().read(cx).draws_properties_table();
         let _ = in_table;
         let changed = self
@@ -998,7 +996,7 @@ impl Workspace {
 
     /// Renames the open note (same folder and extension) right away; `--rename` for smoke tests.
     pub fn rename_current(&mut self, new_name: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(from) = self.active_group_state.current().map(str::to_owned) else {
+        let Some(from) = self.current().map(str::to_owned) else {
             return;
         };
         let folder = from.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
@@ -1014,7 +1012,7 @@ impl Workspace {
 
     /// Opens a file prompt for the open note (`--prompt`): `rename`, `move`, `delete` or `folder`.
     pub fn open_file_prompt(&mut self, kind: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(current) = self.active_group_state.current().map(str::to_owned) else {
+        let Some(current) = self.current().map(str::to_owned) else {
             return;
         };
         match kind {

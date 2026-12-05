@@ -36,7 +36,7 @@ impl Workspace {
     /// written in; `None` for a dangling link.
     pub(super) fn link_path(&self, body: &str) -> Option<String> {
         let state = self.vault_session.state.as_ref()?;
-        let source = self.active_group_state.current().unwrap_or_default();
+        let source = self.current().unwrap_or_default();
         state.cache().resolve(body, source).map(str::to_string)
     }
 

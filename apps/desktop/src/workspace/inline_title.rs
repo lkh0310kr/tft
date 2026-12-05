@@ -64,7 +64,7 @@ impl Workspace {
     /// created: open the active view header's title as a field, selecting the
     /// stem, as Web's title edit does.
     pub(super) fn begin_title_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = self.active_group_state.current().map(str::to_owned) else {
+        let Some(path) = self.current().map(str::to_owned) else {
             return;
         };
         let group = self.active_group_id();
@@ -103,7 +103,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(from) = self.active_group_state.current().map(str::to_owned) else {
+        let Some(from) = self.current().map(str::to_owned) else {
             return;
         };
         match self.renamed_path(&from, value.trim()) {

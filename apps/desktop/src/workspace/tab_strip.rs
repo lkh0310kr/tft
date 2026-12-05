@@ -386,7 +386,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.activate_group(group, cx);
-        if self.active_group_id() != group || ix >= self.active_group_state.tabs.len() {
+        if self.active_group_id() != group || ix >= self.tabs.len() {
             return;
         }
         match pick {
@@ -408,7 +408,7 @@ impl Workspace {
             Pick::CloseAll => self.close_all_tabs(cx),
             Pick::TogglePin => {
                 self.stash_active_tab(cx);
-                self.active_group_state.tabs[ix].pinned = !self.active_group_state.tabs[ix].pinned;
+                self.tabs[ix].pinned = !self.tabs[ix].pinned;
                 self.stash_active_group(cx);
                 cx.notify();
             }
@@ -423,7 +423,7 @@ impl Workspace {
     /// `workspace:toggle-pin`: the active tab pinned or unpinned.
     pub(super) fn toggle_pin(&mut self, cx: &mut Context<Self>) {
         self.stash_active_tab(cx);
-        let toggled = if let Some(tab) = self.active_group_state.active_mut() {
+        let toggled = if let Some(tab) = self.active_mut() {
             tab.pinned = !tab.pinned;
             true
         } else {

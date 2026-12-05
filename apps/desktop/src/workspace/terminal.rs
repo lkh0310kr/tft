@@ -60,7 +60,7 @@ impl Workspace {
                 }
             }
         };
-        apply(&mut self.active_group_state.tabs);
+        apply(&mut self.tabs);
         for group in self.groups.iter_mut() {
             apply(&mut group.state.tabs);
         }
@@ -74,7 +74,7 @@ impl Workspace {
         self.flush_save(cx);
         self.stash_active_tab(cx);
         let tab = Tab::empty(PaneKind::TERMINAL);
-        self.active_group_state.place_new_tab(tab);
+        self.place_new_tab(tab);
         // `load_tab` starts the shell for the tab.
         self.load_tab(cx);
         self.focus_main(window, cx);
@@ -85,9 +85,8 @@ impl Workspace {
     /// is a tab, so hiding it selects another tab in the group without
     /// ending the shell; invoking it again opens a terminal tab.
     pub fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_group_state.mode() == PaneKind::TERMINAL {
+        if self.mode() == PaneKind::TERMINAL {
             if let Some(ix) = self
-                .active_group_state
                 .tabs
                 .iter()
                 .position(|tab| tab.mode != PaneKind::TERMINAL)
@@ -101,23 +100,19 @@ impl Workspace {
 
     /// `terminal:close`: ends the active terminal's shell and closes its tab.
     pub fn close_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_group_state.mode() != PaneKind::TERMINAL {
+        if self.mode() != PaneKind::TERMINAL {
             return;
         }
-        self.close_tab(self.active_group_state.active_tab, cx);
+        self.close_tab(self.active_tab, cx);
         self.focus_main(window, cx);
     }
 
     /// `terminal:rename`: asks for a name for the active terminal's tab.
     pub fn start_rename_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.active_group_state.mode() != PaneKind::TERMINAL {
+        if self.mode() != PaneKind::TERMINAL {
             return;
         }
-        let Some(tab) = self
-            .active_group_state
-            .tabs
-            .get(self.active_group_state.active_tab)
-        else {
+        let Some(tab) = self.tabs.get(self.active_tab) else {
             return;
         };
         let current = tab
@@ -144,11 +139,7 @@ impl Workspace {
     /// session takes the name; an empty name hands the tab back to the
     /// shell's title.
     pub(super) fn rename_terminal_to(&mut self, title: &str, cx: &mut Context<Self>) {
-        let Some(tab) = self
-            .active_group_state
-            .tabs
-            .get(self.active_group_state.active_tab)
-        else {
+        let Some(tab) = self.tabs.get(self.active_tab) else {
             return;
         };
         let tab_id = tab.id;
@@ -161,7 +152,7 @@ impl Workspace {
                 }
             }
         };
-        apply(&mut self.active_group_state.tabs);
+        apply(&mut self.tabs);
         for group in self.groups.iter_mut() {
             apply(&mut group.state.tabs);
         }
@@ -172,9 +163,8 @@ impl Workspace {
     /// last one exited.
     pub(super) fn ensure_terminal_for_active(&mut self, cx: &mut Context<Self>) {
         let Some(tab_id) = self
-            .active_group_state
             .tabs
-            .get(self.active_group_state.active_tab)
+            .get(self.active_tab)
             .filter(|tab| tab.mode == PaneKind::TERMINAL)
             .map(|tab| tab.id)
         else {

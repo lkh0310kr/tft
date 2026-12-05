@@ -138,19 +138,12 @@ impl Workspace {
         );
 
         let mut file = Map::new();
-        file.insert("path".into(), json!(self.active_group_state.current()));
+        file.insert("path".into(), json!(self.current()));
         file.insert(
             "detached".into(),
-            json!(self
-                .active_group_state
-                .detached
-                .as_ref()
-                .map(|n| n.to_string())),
+            json!(self.detached.as_ref().map(|n| n.to_string())),
         );
-        file.insert(
-            "mode".into(),
-            json!(self.active_group_state.mode().as_str()),
-        );
+        file.insert("mode".into(), json!(self.mode().as_str()));
         file.insert(
             "dirty".into(),
             json!(self.active_editor().read(cx).is_dirty()),
@@ -158,22 +151,15 @@ impl Workspace {
         put_capped(
             &mut file,
             "history",
-            self.active_group_state
-                .history()
-                .iter()
-                .map(|e| json!(e.path))
-                .collect(),
+            self.history().iter().map(|e| json!(e.path)).collect(),
             rows,
         );
-        file.insert(
-            "history_ix".into(),
-            json!(self.active_group_state.history_ix()),
-        );
+        file.insert("history_ix".into(), json!(self.history_ix()));
 
         let tab_json = |t: &Tab| json!({"path": t.path, "mode": t.mode.as_str(), "title": self.tab_title(t), "pinned": t.pinned});
         let tabs = json!({
-            "active": self.active_group_state.active_tab,
-            "items": self.active_group_state.tab_snapshots().iter().map(tab_json).collect::<Vec<Value>>(),
+            "active": self.active_tab,
+            "items": self.tab_snapshots().iter().map(tab_json).collect::<Vec<Value>>(),
         });
         // The tab groups and how they are split; `tabs` above is the active
         // group's, as it was before there could be more than one.
@@ -240,10 +226,7 @@ impl Workspace {
             .describe(PaneKind::GRAPH, cx, 0)
             .unwrap_or(Value::Null);
         if let Some(object) = graph.as_object_mut() {
-            object.insert(
-                "open".into(),
-                json!(matches!(self.active_group_state.mode(), PaneKind::GRAPH)),
-            );
+            object.insert("open".into(), json!(matches!(self.mode(), PaneKind::GRAPH)));
         }
         // Page preview's popovers, first to last: each one's window, the
         // note its links resolve against, the anchor's line box, the left
@@ -302,7 +285,7 @@ impl Workspace {
             "status_items": self.leaf_status_items(cx),
             // The empty tab's pills, by the text they carry, while that is
             // what the main area shows.
-            "empty_tab": (self.active_group_state.current().is_none() && self.main_view(cx) == PaneKind::EMPTY).then(|| {
+            "empty_tab": (self.current().is_none() && self.main_view(cx) == PaneKind::EMPTY).then(|| {
                 empty_tab_actions(&cx.global::<Commands>().0)
                     .iter()
                     .map(EmptyAction::text)

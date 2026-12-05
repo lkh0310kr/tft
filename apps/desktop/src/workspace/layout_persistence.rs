@@ -251,7 +251,7 @@ impl Workspace {
             object.insert("main".into(), Value::Null);
         }
         if !object.get("left").is_some_and(Value::is_object) {
-            let json = default_dock_json(self.active_group_state.current(), 0);
+            let json = default_dock_json(self.current(), 0);
             object.insert("left".into(), json);
         }
         let mut active_id = Value::Null;
@@ -346,10 +346,7 @@ impl Workspace {
                 };
                 let active = ix == self.active_group;
                 let (tabs, active_tab) = if active {
-                    (
-                        self.active_group_state.tab_snapshots(),
-                        self.active_group_state.active_tab,
-                    )
+                    (self.tab_snapshots(), self.active_tab)
                 } else {
                     (
                         self.groups[ix].state.tabs.clone(),
@@ -437,7 +434,7 @@ impl Workspace {
     /// note's unsaved edits and the layout.
     pub fn on_quit(&mut self, cx: &mut Context<Self>) {
         self.flush_save(cx);
-        if let Some(path) = self.active_group_state.current().map(str::to_owned) {
+        if let Some(path) = self.current().map(str::to_owned) {
             self.save_folds(&path, cx);
         }
         self.save_layout(cx);

@@ -54,7 +54,7 @@ impl super::Workspace {
         self.stash_active_tab(cx);
         let mut tab = Tab::empty(super::PaneKind::BROWSER);
         set_browser_url(&mut tab, &start_url());
-        self.active_group_state.place_new_tab(tab);
+        self.place_new_tab(tab);
         self.load_tab(cx);
         self.focus_main(window, cx);
         cx.notify();
@@ -65,9 +65,9 @@ impl super::Workspace {
         self.stash_active_tab(cx);
         let mut tab = Tab::empty(super::PaneKind::BROWSER);
         set_browser_url(&mut tab, url);
-        let index = self.active_group_state.insert_new_tab(tab);
+        let index = self.insert_new_tab(tab);
         if foreground {
-            self.active_group_state.active_tab = index;
+            self.active_tab = index;
             self.load_tab(cx);
         } else {
             cx.notify();
@@ -76,9 +76,8 @@ impl super::Workspace {
 
     /// `browser:toggle`: leave the browser for the previous tab, or open one.
     pub fn toggle_browser(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
-        if self.active_group_state.mode() == super::PaneKind::BROWSER {
+        if self.mode() == super::PaneKind::BROWSER {
             if let Some(index) = self
-                .active_group_state
                 .tabs
                 .iter()
                 .position(|tab| tab.mode != super::PaneKind::BROWSER)
@@ -92,10 +91,10 @@ impl super::Workspace {
 
     /// `browser:close`: close the active browser tab.
     pub fn close_browser(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
-        if self.active_group_state.mode() != super::PaneKind::BROWSER {
+        if self.mode() != super::PaneKind::BROWSER {
             return;
         }
-        let index = self.active_group_state.active_tab;
+        let index = self.active_tab;
         self.close_tab(index, cx);
         self.focus_main(window, cx);
     }
@@ -115,9 +114,8 @@ impl super::Workspace {
     }
 
     pub(super) fn ensure_browser_for_active(&mut self, cx: &mut gpui::Context<Self>) {
-        let index = self.active_group_state.active_tab;
+        let index = self.active_tab;
         let tab = self
-            .active_group_state
             .tabs
             .get(index)
             .filter(|tab| tab.mode == super::PaneKind::BROWSER)
@@ -144,12 +142,7 @@ impl super::Workspace {
         title: &str,
         cx: &mut gpui::Context<Self>,
     ) {
-        let Some(tab) = self
-            .active_group_state
-            .tabs
-            .iter_mut()
-            .find(|tab| tab.id == workspace_tab)
-        else {
+        let Some(tab) = self.tabs.iter_mut().find(|tab| tab.id == workspace_tab) else {
             return;
         };
         if tab.mode != super::PaneKind::BROWSER {
@@ -165,7 +158,6 @@ impl super::Workspace {
 
     pub(super) fn prune_browser_tabs(&mut self, cx: &mut gpui::Context<Self>) {
         let keep: std::collections::HashSet<u64> = self
-            .active_group_state
             .tabs
             .iter()
             .filter(|tab| tab.mode == super::PaneKind::BROWSER)

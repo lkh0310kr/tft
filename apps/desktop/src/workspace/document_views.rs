@@ -34,14 +34,14 @@ impl Workspace {
         state: &Arc<VaultState>,
         cx: &mut Context<Self>,
     ) {
-        let previous = self.active_group_state.current().map(str::to_owned);
-        self.active_group_state.set_current(Some(path.to_string()));
+        let previous = self.current().map(str::to_owned);
+        self.set_current(Some(path.to_string()));
         if let Some(prev) = previous.clone() {
             if prev != path {
                 self.save_folds(&prev, cx);
             }
         }
-        if let Some(gone) = self.active_group_state.detached.take() {
+        if let Some(gone) = self.detached.take() {
             // The kept detached buffer's edits exist nowhere else; name what is dropped
             // rather than dropping it silently.
             let lost = {
@@ -76,9 +76,8 @@ impl Workspace {
                     self.ensure_canvas(tab_id, cx);
                     // Where the tab last looked, when restored from the layout for this file.
                     let view_state = self
-                        .active_group_state
                         .tabs
-                        .get(self.active_group_state.active_tab)
+                        .get(self.active_tab)
                         .filter(|t| t.path.as_deref() == Some(path))
                         .and_then(|t| t.view_state.clone());
                     let host = crate::pane::pane_host(Some(state), None);
@@ -173,12 +172,7 @@ impl Workspace {
             }
             // An image, audio or video file is drawn by its tab's preview pane.
             FileKind::Image | FileKind::Audio | FileKind::Video => {
-                let Some(id) = self
-                    .active_group_state
-                    .tabs
-                    .get(self.active_group_state.active_tab)
-                    .map(|tab| tab.id)
-                else {
+                let Some(id) = self.tabs.get(self.active_tab).map(|tab| tab.id) else {
                     return;
                 };
                 self.panes.ensure_tab(
@@ -216,9 +210,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.report(format!("Could not read {path}: {err}"), cx);
-        self.active_group_state
-            .set_current(previous.filter(|p| p.as_str() != path));
-        match self.active_group_state.current().map(str::to_owned) {
+        self.set_current(previous.filter(|p| p.as_str() != path));
+        match self.current().map(str::to_owned) {
             Some(back) => {
                 self.files.update(cx, |e, cx| e.follow(&back, cx));
             }
@@ -251,7 +244,7 @@ impl Workspace {
         };
         if dirty && !name.is_empty() {
             self.pending_write.cancel();
-            self.active_group_state.detached = Some(name.to_string());
+            self.detached = Some(name.to_string());
             return;
         }
         self.clear_buffer(cx);
@@ -261,7 +254,7 @@ impl Workspace {
     /// write them through the markdown writer.
     pub(super) fn clear_buffer(&mut self, cx: &mut Context<Self>) {
         self.pending_write.cancel();
-        self.active_group_state.detached = None;
+        self.detached = None;
         self.active_editor()
             .update(cx, |e, cx| e.set_text("", String::new(), cx));
     }
@@ -277,13 +270,13 @@ impl Workspace {
         self.pending_write.cancel();
         if keep_buffer {
             let name = self.active_editor().read(cx).name.clone();
-            self.active_group_state.detached = (!name.is_empty()).then(|| name.to_string());
+            self.detached = (!name.is_empty()).then(|| name.to_string());
         } else {
             self.clear_buffer(cx);
         }
         self.release_canvas(cx);
         self.release_pdf(cx);
-        self.active_group_state.set_current(None);
+        self.set_current(None);
         // Nothing is open, so no row is the open file's; otherwise the next `set_tree`
         // would paint a path the vault no longer has.
         self.files.update(cx, |e, cx| e.clear_active(cx));
@@ -292,9 +285,9 @@ impl Workspace {
     /// Drops every row that describes the open note; panes are not refreshed on the way
     /// out, so a gone note's outline would stay clickable.
     pub(super) fn forget_history(&mut self, path: &str) {
-        let ix = self.active_group_state.history_ix();
-        let ix = prune_history(self.active_group_state.history_mut(), ix, path);
-        self.active_group_state.set_history_ix(ix);
+        let ix = self.history_ix();
+        let ix = prune_history(self.history_mut(), ix, path);
+        self.set_history_ix(ix);
         for tab in self.stashed_tabs_mut() {
             tab.history_ix = prune_history(&mut tab.history, tab.history_ix, path);
         }
@@ -355,7 +348,7 @@ impl Workspace {
         let Some(state) = self.vault_session.state.clone() else {
             return;
         };
-        let source = self.active_group_state.current().unwrap_or_default();
+        let source = self.current().unwrap_or_default();
         // Resolve with the cache guard scoped to this block: a dangling link
         // creates its note in the `None` arm below, and `create_note` takes
         // the cache write lock. A guard held through the match deadlocks the
@@ -397,7 +390,7 @@ impl Workspace {
                 // Obsidian's reference anchors to that one definition, not the note's
                 // end; reveal it the same way a heading jump does.
                 let text = self.active_editor().read(cx).file_contents();
-                let path = self.active_group_state.current().unwrap_or_default();
+                let path = self.current().unwrap_or_default();
                 let model = render::build_with(path, &text, state.as_ref(), state.build_options());
                 let at = model.footnotes.get(n.saturating_sub(1)).copied();
                 if let Some(offset) = at {
