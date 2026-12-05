@@ -13,7 +13,6 @@ use std::cell::RefCell;
 #[cfg(feature = "browser-test")]
 use std::collections::BTreeSet;
 use std::collections::{HashMap, HashSet};
-use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;

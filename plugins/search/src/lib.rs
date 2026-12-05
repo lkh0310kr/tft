@@ -24,7 +24,7 @@ use std::ops::Range;
 use std::sync::Arc;
 mod capability;
 pub use capability::{SearchCapability, SearchDocument, SearchSnapshot};
-use tft_plugin_api::tft_search::{file_matches, MatchLine, Search, SearchFile};
+use tft_plugin_api::tft_search::{file_matches, FileResult, Search, SearchFile};
 use tft_plugin_api::tft_workspace::SortOrder;
 use tft_plugin_api::{PaneContribution, Plugin, PluginManifest};
 use tft_plugin_api::{
@@ -34,27 +34,6 @@ use tft_shared_ui::component::controls::{focus_ring, menu, menu_item, toggle, to
 use tft_shared_ui::component::text_input::{InputEvent, TextInput};
 use tft_shared_ui::foundation::assets::icon;
 use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
-
-#[derive(Debug, Clone)]
-pub struct FileResult {
-    pub path: String,
-    pub name: String,
-    /// Hit ranges inside `name`, when the query matched the file name.
-    pub name_ranges: Vec<Range<usize>>,
-    pub matches: Vec<MatchLine>,
-    /// The file's times, for the four time orders.
-    pub mtime: u64,
-    pub ctime: u64,
-}
-
-impl FileResult {
-    /// What this file contributes to the result count: one per match line,
-    /// plus one for a name hit, which Obsidian counts but leaves out of the
-    /// number beside the file name.
-    fn results(&self) -> usize {
-        self.matches.len() + usize::from(!self.name_ranges.is_empty())
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Row {
@@ -1219,6 +1198,7 @@ fn line_number(text: &str, offset: usize) -> Option<usize> {
 #[allow(clippy::single_range_in_vec_init)]
 mod tests {
     use super::*;
+    use tft_plugin_api::tft_search::MatchLine;
 
     fn snapshot() -> SearchSnapshot {
         let excluded = tft_plugin_api::tft_search::ExcludeFilters::new(&["Archive/"]);

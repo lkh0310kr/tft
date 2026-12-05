@@ -8,6 +8,28 @@ use tft_workspace::SortOrder;
 use crate::matcher::{Search, SearchFile};
 use crate::snippet::{match_lines, MatchLine};
 
+/// One file's search result: the name hit ranges and the matching lines.
+#[derive(Debug, Clone)]
+pub struct FileResult {
+    pub path: String,
+    pub name: String,
+    /// Hit ranges inside `name`, when the query matched the file name.
+    pub name_ranges: Vec<Range<usize>>,
+    pub matches: Vec<MatchLine>,
+    /// The file's times, for the time orders.
+    pub mtime: u64,
+    pub ctime: u64,
+}
+
+impl FileResult {
+    /// What this file contributes to the result count: one per match line,
+    /// plus one for a name hit, which Obsidian counts but leaves out of the
+    /// number beside the file name.
+    pub fn results(&self) -> usize {
+        self.matches.len() + usize::from(!self.name_ranges.is_empty())
+    }
+}
+
 /// Everything one file contributes to the result list: its display name,
 /// the name highlights, and one line per content match.
 #[derive(Debug, Clone, PartialEq, Eq)]

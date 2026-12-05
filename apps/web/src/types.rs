@@ -3,13 +3,15 @@ use super::*;
 #[derive(Clone)]
 pub(super) struct SearchHit {
     pub(super) node: NodeId,
-    pub(super) path: String,
-    pub(super) name: String,
-    pub(super) name_ranges: Vec<Range<usize>>,
-    pub(super) snippets: Vec<tft_search::MatchLine>,
-    pub(super) match_count: usize,
-    pub(super) mtime: u64,
-    pub(super) ctime: u64,
+    pub(super) result: tft_search::FileResult,
+}
+
+impl std::ops::Deref for SearchHit {
+    type Target = tft_search::FileResult;
+
+    fn deref(&self) -> &Self::Target {
+        &self.result
+    }
 }
 
 #[derive(Clone)]

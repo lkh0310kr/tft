@@ -64,7 +64,7 @@ impl WebWorkspace {
             let collapsed =
                 self.search_collapse_all ^ self.search_toggled_paths.contains(&hit.path);
             if !collapsed {
-                rows.extend((0..hit.snippets.len()).map(|snippet| (hit_index, Some(snippet))));
+                rows.extend((0..hit.matches.len()).map(|snippet| (hit_index, Some(snippet))));
             }
         }
         rows
@@ -342,7 +342,7 @@ impl WebWorkspace {
         let selected = self.selected_search_hit;
         let selected_match = self.selected_search_match;
         let hits = self.search_hits.clone();
-        let result_count = hits.iter().map(|hit| hit.match_count).sum::<usize>();
+        let result_count = hits.iter().map(|hit| hit.result.results()).sum::<usize>();
         let sort = self.search_sort;
         let sort_menu_open = self.search_sort_menu_open;
         let collapse_all = self.search_collapse_all;
@@ -419,7 +419,7 @@ impl WebWorkspace {
                                         this.selected_search_match.and_then(|(hit, snippet)| {
                                             this.search_hits
                                                 .get(hit)?
-                                                .snippets
+                                                .matches
                                                 .get(snippet)
                                                 .map(|line| line.offset)
                                         });
@@ -435,7 +435,7 @@ impl WebWorkspace {
                                             .zip(focused_offset)
                                             .and_then(|(hit, offset)| {
                                                 this.search_hits[hit]
-                                                    .snippets
+                                                    .matches
                                                     .iter()
                                                     .position(|line| line.offset == offset)
                                                     .map(|snippet| (hit, snippet))
@@ -575,11 +575,11 @@ impl WebWorkspace {
                                     div()
                                         .text_size(px(10.))
                                         .text_color(tokens.text_faint)
-                                        .child(hit.match_count.to_string()),
+                                        .child(hit.result.results().to_string()),
                                 ),
                         )
                         .when(!collapsed, |content| {
-                            content.children(hit.snippets.into_iter().enumerate().map(
+                            content.children(hit.matches.iter().cloned().enumerate().map(
                                 |(snippet_index, line)| {
                                     let offset = line.offset;
                                     let snippet_node = node;
@@ -715,16 +715,16 @@ fn search_documents(
         let Some(matches) = tft_search::file_matches(&search, &search_file) else {
             continue;
         };
-        let match_count = matches.count();
         hits.push(SearchHit {
             node: file.node,
-            path: file.path.clone(),
-            name: matches.name,
-            name_ranges: matches.name_ranges,
-            snippets: matches.lines,
-            match_count,
-            mtime: file.mtime,
-            ctime: file.ctime,
+            result: tft_search::FileResult {
+                path: file.path.clone(),
+                name: matches.name,
+                name_ranges: matches.name_ranges,
+                matches: matches.lines,
+                mtime: file.mtime,
+                ctime: file.ctime,
+            },
         });
     }
     Ok(hits)

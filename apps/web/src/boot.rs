@@ -248,7 +248,7 @@ impl WebWorkspace {
                                     .then(|| {
                                         this.search_hits
                                             .get(hit)?
-                                            .snippets
+                                            .matches
                                             .get(snippet)
                                             .map(|line| line.offset)
                                     })
