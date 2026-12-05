@@ -10,7 +10,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tft_app::prompt::Prompt;
 use tft_app::prompt::{PromptAction, PromptButton, PromptSpec};
-use tft_app::{DocumentState, FileOperationRequest};
+use tft_app::FileOperationRequest;
+use tft_document_ui::DocumentState;
 use tft_formats::{validate_renamed_file, FileKind};
 use tft_vault::{TrashOption, VaultError, WriteStatus};
 
@@ -1025,11 +1026,10 @@ impl Workspace {
         };
         // Both guards are dropped before anything takes a write lock.
         let plan = {
-            let texts = state.texts();
             state
                 .cache()
                 .plan_heading_rename(path, &own_text, line, name, &|p| {
-                    texts.get(p).map(|t| t.to_string())
+                    state.text(p).map(|t| t.as_ref().clone())
                 })
         };
         let Some(plan) = plan else {
