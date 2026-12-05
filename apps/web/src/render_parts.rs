@@ -8,10 +8,10 @@ impl WebWorkspace {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
-        let Some(group) = self.model.group(group_id) else {
+        let Some(group) = self.state.model.group(group_id) else {
             return div().into_any_element();
         };
-        let active_group = self.model.active_group == group_id;
+        let active_group = self.state.model.active_group == group_id;
         let active_index = group.active_tab;
         let active_tab = group.active();
         let mode = active_tab.map_or(PaneKind::EDITOR, |tab| tab.mode);
@@ -70,7 +70,7 @@ impl WebWorkspace {
             .flex_col()
             .child(
                 tft_shared_ui::specific::workspace::workspace_tab_strip_shell(theme)
-                    .when(!self.model.sidebar.visible && active_group, |strip| {
+                    .when(!self.state.model.sidebar.visible && active_group, |strip| {
                         strip.child(
                             tft_shared_ui::component::controls::icon_button_with_id(
                                 SharedString::from(format!("pane-sidebar-restore-{group_id}")),
@@ -302,8 +302,8 @@ impl WebWorkspace {
                     group_id,
                 ))
                     .when(
-                        self.model.groups.len() == 1
-                            && tft_app::workspace::workspace_can_split(self.model.groups.len()),
+                        self.state.model.groups.len() == 1
+                            && tft_app::workspace::workspace_can_split(self.state.model.groups.len()),
                         |tools| {
                             tools
                                 .child(
@@ -380,10 +380,10 @@ impl WebWorkspace {
         match layout {
             Layout::Group(group_id) => {
                 let id = *group_id;
-                let Some(group) = self.model.group(*group_id) else {
+                let Some(group) = self.state.model.group(*group_id) else {
                     return div().into_any_element();
                 };
-                let active = *group_id == self.model.active_group;
+                let active = *group_id == self.state.model.active_group;
                 let content = if let Some(tab) = group.active() {
                     if let Some(node) = tab.node.filter(|node| {
                         !matches!(
@@ -539,7 +539,7 @@ impl WebWorkspace {
                     })
                     .child(content)
                     .into_any_element();
-                if self.model.groups.len() > 1 {
+                if self.state.model.groups.len() > 1 {
                     div()
                         .id(format!("web-group-pane-{group_id}"))
                         .flex()
@@ -606,8 +606,7 @@ impl WebWorkspace {
                                 };
                                 // The model owns the normalized child sizes; the
                                 // drag payload supplies only pointer geometry.
-                                if !this
-                                    .model
+                                if !this.state.model
                                     .resize_split_at(&drag.path, drag.before, relative)
                                 {
                                     return;

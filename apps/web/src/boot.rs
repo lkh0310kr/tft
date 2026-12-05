@@ -218,7 +218,7 @@ impl WebWorkspace {
                 &switcher,
                 window,
                 |this, _, event: &tft_app::quick_switcher::QuickSwitcherEvent, window, cx| {
-                    let mut state = std::mem::take(&mut this.quick_switcher);
+                    let mut state = std::mem::take(&mut this.state.switcher);
                     tft_app::quick_switcher::handle_event(
                         &mut state,
                         event,
@@ -226,7 +226,7 @@ impl WebWorkspace {
                         window,
                         cx,
                     );
-                    this.quick_switcher = state;
+                    this.state.switcher = state;
                     cx.notify();
                 },
             ),
@@ -346,6 +346,7 @@ impl WebWorkspace {
                     .filter(|group| *group != model.active_group),
             ),
         );
+        let state = tft_app::workspace_state::WorkspaceState::new(model, recent_group_order);
         let mut view = Self {
             group_views,
             embed_source,
@@ -362,7 +363,6 @@ impl WebWorkspace {
             hovered_preview_file: None,
             search_input,
             switcher,
-            quick_switcher: tft_app::quick_switcher::QuickSwitcherState::default(),
             search_hits: Vec::new(),
             selected_search_hit: None,
             selected_search_match: None,
@@ -407,15 +407,12 @@ impl WebWorkspace {
             tab_drop_boundary: None,
             tab_drop_zone: None,
             split_dragging: None,
-            model,
-            closed_tab_history: tft_app::workspace::ClosedTabHistory::default(),
+            state,
             pending_link: None,
             pending_link_source: None,
             last_link_event: String::new(),
-            recent_group_order,
             feedback: tft_app::notices::FeedbackState::new(""),
             settings_open: false,
-            settings_ui: tft_app::settings_ui::SettingsState::default(),
             last_web_action: String::new(),
             group_subscriptions: HashMap::new(),
             vault_name: "Vault".into(),
@@ -451,8 +448,7 @@ impl WebWorkspace {
         for id in other_groups {
             view.attach_group_view_subscriptions(id, window, cx);
         }
-        let active_image_nodes = view
-            .model
+        let active_image_nodes = view.state.model
             .groups
             .iter()
             .filter_map(|group| group.active().and_then(|tab| tab.node))
@@ -467,8 +463,7 @@ impl WebWorkspace {
         for node in active_image_nodes {
             view.load_image_preview(node, cx);
         }
-        let active_pdf_nodes = view
-            .model
+        let active_pdf_nodes = view.state.model
             .groups
             .iter()
             .filter_map(|group| group.active().and_then(|tab| tab.node))

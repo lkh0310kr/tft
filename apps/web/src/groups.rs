@@ -8,16 +8,16 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(group) = self.model.active() else {
+        let Some(group) = self.state.model.active() else {
             return;
         };
         if index >= group.tabs.len() || index == group.active_tab {
             return;
         }
         self.hide_file_preview(cx);
-        let group_id = self.model.active_group;
+        let group_id = self.state.model.active_group;
         self.stash_group_view_state(group_id, cx);
-        self.model.activate_tab(group_id, index);
+        self.state.model.activate_tab(group_id, index);
         self.sync_group_document(group_id, cx);
         self.focus_active_tab(window, cx);
         cx.notify();
@@ -36,7 +36,7 @@ impl WebWorkspace {
         self.tab_drop_boundary = None;
         self.activate_group(group_id, cx);
         self.stash_group_view_state(group_id, cx);
-        let Some(group) = self.model.active_mut() else {
+        let Some(group) = self.state.model.active_mut() else {
             return;
         };
         let Some(_active) = tft_app::workspace::move_tab_to_boundary(
@@ -55,8 +55,7 @@ impl WebWorkspace {
     }
 
     pub(super) fn store_group_editor_text(&mut self, group_id: u64, cx: &App) {
-        let Some((node, contents)) = self
-            .model
+        let Some((node, contents)) = self.state.model
             .group(group_id)
             .and_then(|group| group.active())
             .and_then(|tab| {
@@ -80,7 +79,7 @@ impl WebWorkspace {
     }
 
     pub(super) fn stash_group_view_state(&mut self, group_id: u64, cx: &App) {
-        let Some((node, path, mode)) = self.model.group(group_id).and_then(|group| {
+        let Some((node, path, mode)) = self.state.model.group(group_id).and_then(|group| {
             group
                 .active()
                 .map(|tab| (tab.node, tab.path.clone(), tab.mode))
@@ -100,8 +99,7 @@ impl WebWorkspace {
             }
             state
         });
-        if let Some(tab) = self
-            .model
+        if let Some(tab) = self.state.model
             .group_mut(group_id)
             .and_then(|group| group.active_mut())
         {
@@ -123,7 +121,7 @@ impl WebWorkspace {
     }
 
     pub(super) fn sync_group_document(&mut self, group_id: u64, cx: &mut Context<Self>) {
-        let Some((node, path, _mode)) = self.model.group(group_id).and_then(|group| {
+        let Some((node, path, _mode)) = self.state.model.group(group_id).and_then(|group| {
             group
                 .active()
                 .map(|tab| (tab.node, tab.path.clone(), tab.mode))
@@ -150,8 +148,7 @@ impl WebWorkspace {
             }
         }
         let contents = node.map_or_else(String::new, |node| document_text(&self.vault, node));
-        let view_state = self
-            .model
+        let view_state = self.state.model
             .group(group_id)
             .and_then(|group| group.active())
             .and_then(|tab| tab.view_state.clone());
@@ -215,7 +212,7 @@ impl WebWorkspace {
         self.tab_drop_boundary = None;
         match zone.split() {
             None => {
-                let boundary = self.model.group(target).map_or(0, |group| group.tabs.len());
+                let boundary = self.state.model.group(target).map_or(0, |group| group.tabs.len());
                 self.transfer_tab_between_groups(
                     drag.source.group_id,
                     drag.source.tab_index,
@@ -244,12 +241,12 @@ impl WebWorkspace {
         self.stash_group_view_state(source, cx);
         self.stash_group_view_state(target, cx);
         let Some((new_group, tab)) =
-            self.model
+            self.state.model
                 .split_with_tab(source, drag.source.tab_index, target, direction, after)
         else {
             return;
         };
-        if self.model.group(source).is_none() {
+        if self.state.model.group(source).is_none() {
             self.group_views.remove(&source);
             self.group_subscriptions.remove(&source);
         } else {
@@ -278,7 +275,7 @@ impl WebWorkspace {
         self.stash_group_view_state(source_group, cx);
         self.stash_group_view_state(target_group, cx);
         let Some(outcome) =
-            self.model
+            self.state.model
                 .transfer_tab(source_group, source_index, target_group, boundary)
         else {
             return;
@@ -297,10 +294,9 @@ impl WebWorkspace {
     }
 
     pub(super) fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let group_id = self.model.active_group;
+        let group_id = self.state.model.active_group;
         self.stash_group_view_state(group_id, cx);
-        let Some(tab) = self
-            .model
+        let Some(tab) = self.state.model
             .group(group_id)
             .and_then(|group| group.tabs.get(index))
             .cloned()
@@ -311,30 +307,29 @@ impl WebWorkspace {
             &tab,
             plugins::spec(tab.mode).is_some_and(|spec| spec.tool),
         );
-        let remaining = self
-            .model
+        let remaining = self.state.model
             .group(group_id)
             .map_or(0, |group| group.tabs.len().saturating_sub(1));
         let decision = tft_app::tab_lifecycle::close_tab_decision(
             remaining,
-            self.model.groups.len(),
+            self.state.model.groups.len(),
             false,
         );
-        let Some(closed) = self.model.close_tab(group_id, index) else {
+        let Some(closed) = self.state.model.close_tab(group_id, index) else {
             return;
         };
-        self.closed_tab_history
+        self.state.closed_tabs
             .remember(closed.index, closed.tab, restorable);
         match decision {
             tft_app::tab_lifecycle::CloseTabDecision::Reload => {}
             tft_app::tab_lifecycle::CloseTabDecision::KeepEmpty => {
-                if let Some(group) = self.model.group_mut(group_id) {
+                if let Some(group) = self.state.model.group_mut(group_id) {
                     group.tabs.push(Tab::empty(PaneKind::EDITOR));
                     group.active_tab = 0;
                 }
             }
             tft_app::tab_lifecycle::CloseTabDecision::CloseGroup => {
-                if let Some(group) = self.model.group_mut(group_id) {
+                if let Some(group) = self.state.model.group_mut(group_id) {
                     group.tabs.push(Tab::empty(PaneKind::EDITOR));
                     group.active_tab = 0;
                 }
@@ -350,9 +345,8 @@ impl WebWorkspace {
     }
 
     pub(super) fn toggle_tab_pin(&mut self, index: usize, cx: &mut Context<Self>) {
-        if self
-            .model
-            .toggle_tab_pin(self.model.active_group, index)
+        if self.state.model
+            .toggle_tab_pin(self.state.model.active_group, index)
             .is_some()
         {
             cx.notify();
@@ -367,10 +361,9 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let group_id = self.model.active_group;
+        let group_id = self.state.model.active_group;
         self.stash_group_view_state(group_id, cx);
-        let Some(outcome) = self
-            .model
+        let Some(outcome) = self.state.model
             .group_mut(group_id)
             .map(|group| group.close_tabs_keeping(keep, None))
         else {
@@ -381,9 +374,9 @@ impl WebWorkspace {
         }
         for tft_app::ClosedTab { index, tab } in outcome.closed.into_iter().rev() {
             let tool = plugins::spec(tab.mode).is_some_and(|spec| spec.tool);
-            self.closed_tab_history.remember_tab(index, tab, tool);
+            self.state.closed_tabs.remember_tab(index, tab, tool);
         }
-        if let Some(tab) = self.model.active().and_then(|group| group.active()) {
+        if let Some(tab) = self.state.model.active().and_then(|group| group.active()) {
             let path = tab.path.clone().unwrap_or_default();
             let text = tab
                 .node
@@ -399,9 +392,9 @@ impl WebWorkspace {
     }
 
     pub(super) fn new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let group_id = self.model.active_group;
+        let group_id = self.state.model.active_group;
         self.stash_group_view_state(group_id, cx);
-        if self.model.new_tab(PaneKind::EDITOR).is_none() {
+        if self.state.model.new_tab(PaneKind::EDITOR).is_none() {
             return;
         }
         self.sync_group_document(group_id, cx);
@@ -421,13 +414,13 @@ impl WebWorkspace {
         cx: &mut Context<Self>,
     ) {
         self.split_active_group(SplitDirection::Vertical, window, cx);
-        let group_id = self.model.active_group;
+        let group_id = self.state.model.active_group;
         let is_markdown = self.is_markdown_node(Some(node));
         let mode =
             tft_app::workspace::plan_document_open(is_markdown, false, false, false, None, &path)
                 .mode;
         let tab = tft_app::workspace::fresh_tab(path, mode, Some(node));
-        let Some(group) = self.model.group_mut(group_id) else {
+        let Some(group) = self.state.model.group_mut(group_id) else {
             return;
         };
         group.tabs = vec![tab];
@@ -445,23 +438,22 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let source = self.model.active_group;
-        let Some(_) = self.model.active().and_then(|group| group.active()) else {
+        let source = self.state.model.active_group;
+        let Some(_) = self.state.model.active().and_then(|group| group.active()) else {
             return;
         };
         self.stash_group_view_state(source, cx);
-        let Some(group_id) = self.model.split_with_active_tab(source, direction, true) else {
+        let Some(group_id) = self.state.model.split_with_active_tab(source, direction, true) else {
             return;
         };
-        let Some(tab) = self
-            .model
+        let Some(tab) = self.state.model
             .group(group_id)
             .and_then(|group| group.active())
             .cloned()
         else {
             return;
         };
-        self.recent_group_order.activate(group_id);
+        self.state.recent_groups.activate(group_id);
         self.create_split_group_views(group_id, tab, window, cx);
     }
 
@@ -502,14 +494,14 @@ impl WebWorkspace {
     }
 
     pub(super) fn activate_group(&mut self, group_id: u64, cx: &mut Context<Self>) {
-        if self.model.active_group == group_id {
+        if self.state.model.active_group == group_id {
             return;
         }
-        self.stash_group_view_state(self.model.active_group, cx);
-        if !self.model.activate_group(group_id) {
+        self.stash_group_view_state(self.state.model.active_group, cx);
+        if !self.state.model.activate_group(group_id) {
             return;
         }
-        self.recent_group_order.activate(group_id);
+        self.state.recent_groups.activate(group_id);
         self.emit_workspace_state(cx);
         self.publish_test_state();
         cx.notify();
@@ -525,10 +517,9 @@ impl WebWorkspace {
         match command {
             TabCommand::NewTab => self.new_tab(window, cx),
             TabCommand::Close => {
-                let index = self.model.active().map(|group| group.active_tab);
+                let index = self.state.model.active().map(|group| group.active_tab);
                 if let Some(index) = index {
-                    let pinned = self
-                        .model
+                    let pinned = self.state.model
                         .active()
                         .and_then(|group| group.tabs.get(index))
                         .is_some_and(|tab| tab.pinned);
@@ -540,7 +531,7 @@ impl WebWorkspace {
                 }
             }
             TabCommand::CloseOthers => {
-                let active_index = self.model.active().map(|group| group.active_tab);
+                let active_index = self.state.model.active().map(|group| group.active_tab);
                 self.close_tabs_except(
                     |index, tab| Some(index) == active_index || tab.pinned,
                     window,
@@ -550,14 +541,14 @@ impl WebWorkspace {
             TabCommand::CloseGroup => self.close_active_group(window, cx),
             TabCommand::UndoClose => self.undo_close_tab(window, cx),
             TabCommand::TogglePin => {
-                let index = self.model.active().map(|group| group.active_tab);
+                let index = self.state.model.active().map(|group| group.active_tab);
                 if let Some(index) = index {
                     self.toggle_tab_pin(index, cx);
                 }
             }
             TabCommand::Next | TabCommand::Previous => {
                 let forward = command == TabCommand::Next;
-                let next = self.model.active().and_then(|group| {
+                let next = self.state.model.active().and_then(|group| {
                     tft_app::cycle_tab_index(group.active_tab, group.tabs.len(), forward)
                 });
                 if let Some(index) = next {
@@ -575,7 +566,7 @@ impl WebWorkspace {
     }
 
     pub(super) fn close_active_group(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let group_id = self.model.active_group;
+        let group_id = self.state.model.active_group;
         self.close_group(group_id, true, window, cx);
     }
 
@@ -587,18 +578,18 @@ impl WebWorkspace {
         cx: &mut Context<Self>,
     ) {
         self.stash_group_view_state(group_id, cx);
-        let last_group = self.model.groups.len() <= 1;
-        let was_active = self.model.active_group == group_id;
+        let last_group = self.state.model.groups.len() <= 1;
+        let was_active = self.state.model.active_group == group_id;
         let closed = if last_group {
-            let Some(group) = self.model.group_mut(group_id) else {
+            let Some(group) = self.state.model.group_mut(group_id) else {
                 return;
             };
             group.drain_tabs()
         } else {
-            let Some(closed) = self.model.take_group(group_id) else {
+            let Some(closed) = self.state.model.take_group(group_id) else {
                 return;
             };
-            self.recent_group_order.remove(group_id);
+            self.state.recent_groups.remove(group_id);
             self.group_views.remove(&group_id);
             self.group_subscriptions.remove(&group_id);
             closed
@@ -606,11 +597,11 @@ impl WebWorkspace {
         if remember {
             for tft_app::ClosedTab { index, tab } in closed.into_iter().rev() {
                 let tool = plugins::spec(tab.mode).is_some_and(|spec| spec.tool);
-                self.closed_tab_history.remember_tab(index, tab, tool);
+                self.state.closed_tabs.remember_tab(index, tab, tool);
             }
         }
         if last_group {
-            if let Some(group) = self.model.group_mut(group_id) {
+            if let Some(group) = self.state.model.group_mut(group_id) {
                 group.tabs.push(Tab::empty(PaneKind::EDITOR));
                 group.active_tab = 0;
             }
@@ -618,15 +609,15 @@ impl WebWorkspace {
             // Desktop hands the keyboard to the most recently used surviving
             // group, not the first one the layout walks to.
             let next = tft_app::tab_lifecycle::next_active_group(
-                &self.recent_group_order,
-                |id| self.model.group(id).is_some(),
+                &self.state.recent_groups,
+                |id| self.state.model.group(id).is_some(),
             );
             if let Some(next) = next {
-                self.model.activate_group(next);
-                self.recent_group_order.activate(next);
+                self.state.model.activate_group(next);
+                self.state.recent_groups.activate(next);
             }
         }
-        let active_group = self.model.active_group;
+        let active_group = self.state.model.active_group;
         self.sync_group_document(active_group, cx);
         self.focus_active_tab(window, cx);
         cx.notify();
@@ -637,12 +628,12 @@ impl WebWorkspace {
     /// `workspace:undo-close-pane`: the most recently closed tab, at its old
     /// index in the active group, as Desktop restores it.
     pub(super) fn undo_close_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((index, tab)) = self.closed_tab_history.take_last() else {
+        let Some((index, tab)) = self.state.closed_tabs.take_last() else {
             return;
         };
-        let group_id = self.model.active_group;
+        let group_id = self.state.model.active_group;
         self.stash_group_view_state(group_id, cx);
-        if self.model.restore_closed(group_id, index, tab).is_none() {
+        if self.state.model.restore_closed(group_id, index, tab).is_none() {
             return;
         }
         self.sync_group_document(group_id, cx);

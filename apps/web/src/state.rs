@@ -3,7 +3,7 @@ use super::*;
 impl WebWorkspace {
     pub(super) fn publish_web_debug(&self, cx: &App) {
         use wasm_bindgen::JsValue;
-        let active = self.model.active().and_then(|group| group.active());
+        let active = self.state.model.active().and_then(|group| group.active());
         let node = active.and_then(|tab| tab.node);
         let node_ix = node.map_or(-1, |node| node.0 as i32);
         let vault_text = node
@@ -54,10 +54,10 @@ impl WebWorkspace {
                 JsValue::from_f64(self.vault.folders().len() as f64),
             ),
             ("files", JsValue::from_f64(self.vault.files().len() as f64)),
-            ("groups", JsValue::from_f64(self.model.groups.len() as f64)),
+            ("groups", JsValue::from_f64(self.state.model.groups.len() as f64)),
             (
                 "dockVisible",
-                JsValue::from_bool(self.model.sidebar.visible),
+                JsValue::from_bool(self.state.model.sidebar.visible),
             ),
             (
                 "lastAction",
@@ -93,12 +93,12 @@ impl WebWorkspace {
             for hit in &self.search_hits {
                 search_results.push(&JsValue::from_str(&hit.path));
             }
-            if let Some(group) = self.model.active() {
+            if let Some(group) = self.state.model.active() {
                 for tab in &group.tabs {
                     tabs.push(&JsValue::from_str(tab.path.as_deref().unwrap_or("")));
                 }
             }
-            let active = self.model.active().and_then(|group| group.active());
+            let active = self.state.model.active().and_then(|group| group.active());
             let path = active.and_then(|tab| tab.path.as_deref()).unwrap_or("");
             let node = active
                 .and_then(|tab| tab.node)
@@ -130,7 +130,7 @@ impl WebWorkspace {
             let _ = js_sys::Reflect::set(
                 &state,
                 &JsValue::from_str("leftVisible"),
-                &JsValue::from_bool(self.model.sidebar.visible),
+                &JsValue::from_bool(self.state.model.sidebar.visible),
             );
             let _ = js_sys::Reflect::set(
                 &state,
@@ -170,11 +170,10 @@ impl WebWorkspace {
 
 impl WebWorkspace {
     pub(super) fn emit_workspace_state(&self, cx: &mut Context<Self>) {
-        let Some(group) = self.model.active() else {
+        let Some(group) = self.state.model.active() else {
             return;
         };
-        let editor_offsets = self
-            .model
+        let editor_offsets = self.state.model
             .groups
             .iter()
             .filter_map(|group| {
@@ -200,15 +199,15 @@ impl WebWorkspace {
             "version": 2,
             "tabs": tabs_value(group),
             "activeTab": group.active_tab,
-            "activeGroup": self.model.active_group,
-            "groups": self.model.groups.iter().map(|group| serde_json::json!({
+            "activeGroup": self.state.model.active_group,
+            "groups": self.state.model.groups.iter().map(|group| serde_json::json!({
                 "id": group.id,
                 "activeTab": group.active_tab,
                 "tabs": tabs_value(group),
             })).collect::<Vec<_>>(),
-            "layout": web_layout_value(&self.model.layout),
-            "leftVisible": self.model.sidebar.visible,
-            "dockWidth": self.model.sidebar.width,
+            "layout": web_layout_value(&self.state.model.layout),
+            "leftVisible": self.state.model.sidebar.visible,
+            "dockWidth": self.state.model.sidebar.width,
             "sortOrder": self.tree.sort().as_str(),
             "recentFiles": self.recent_files,
             "expandedFolders": self.tree.expanded_folders(),

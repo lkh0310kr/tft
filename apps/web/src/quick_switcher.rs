@@ -6,7 +6,7 @@ impl WebWorkspace {
         let recent = self.recent_files.clone();
         tft_app::quick_switcher::open(
             &self.switcher,
-            &mut self.quick_switcher,
+            &mut self.state.switcher,
             candidates,
             recent,
             "",

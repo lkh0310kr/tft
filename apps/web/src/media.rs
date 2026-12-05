@@ -70,8 +70,7 @@ impl WebWorkspace {
         let cache_key = PathBuf::from(format!("/tft-drive/{}.pdf", node.0));
         if self.pdf_loaded.contains(&node) {
             for (group_id, views) in &self.group_views {
-                if self
-                    .model
+                if self.state.model
                     .group(*group_id)
                     .and_then(|group| group.active())
                     .is_some_and(|tab| tab.node == Some(node))
@@ -103,8 +102,7 @@ impl WebWorkspace {
                         this.pdf_errors.remove(&node);
                         let path = this.vault.path(node).unwrap_or_default().to_owned();
                         let cache_key = PathBuf::from(format!("/tft-drive/{}.pdf", node.0));
-                        let views = this
-                            .model
+                        let views = this.state.model
                             .groups
                             .iter()
                             .filter(|group| {

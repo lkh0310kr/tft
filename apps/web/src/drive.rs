@@ -146,8 +146,7 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
-        let Some((node, active_path)) = self
-            .model
+        let Some((node, active_path)) = self.state.model
             .active()
             .and_then(|group| group.active())
             .and_then(|tab| Some((tab.node?, tab.path.as_deref()?)))
@@ -185,13 +184,12 @@ impl WebWorkspace {
             self.upsert_search_document(*changed_node, changed_path.clone(), contents.clone());
         }
 
-        let active_group = self.model.active_group;
+        let active_group = self.state.model.active_group;
         let changed_nodes = changed
             .iter()
             .map(|(node, _, _)| *node)
             .collect::<HashSet<_>>();
-        let groups = self
-            .model
+        let groups = self.state.model
             .groups
             .iter()
             .filter(|group| {
@@ -288,7 +286,7 @@ impl WebWorkspace {
         }
         let renames = HashMap::from([(from.to_owned(), to.to_owned())]);
         tft_app::workspace::rename_tab_paths(
-            self.model
+            self.state.model
                 .groups
                 .iter_mut()
                 .flat_map(|group| group.tabs.iter_mut()),
@@ -308,7 +306,7 @@ impl WebWorkspace {
             })
             .collect::<HashMap<_, _>>();
         for (group_id, views) in &self.group_views {
-            let Some(tab) = self.model.group(*group_id).and_then(|group| group.active()) else {
+            let Some(tab) = self.state.model.group(*group_id).and_then(|group| group.active()) else {
                 continue;
             };
             if let Some(path) = tab.path.as_deref() {
@@ -427,8 +425,7 @@ impl WebWorkspace {
                 // A new file created while a document is open gets its own tab, as
         // Desktop's new-file commands do; a new note still replaces the
         // active document.
-        let has_open_document = self
-            .model
+        let has_open_document = self.state.model
             .active()
             .and_then(|group| group.active())
             .is_some_and(|tab| tab.path.is_some());
@@ -523,16 +520,14 @@ impl WebWorkspace {
         let removed_prefix = format!("{path}/");
         let removed_path =
             |candidate: &str| candidate == path || candidate.starts_with(&removed_prefix);
-        self.store_group_editor_text(self.model.active_group, cx);
-        let groups = self
-            .model
+        self.store_group_editor_text(self.state.model.active_group, cx);
+        let groups = self.state.model
             .groups
             .iter()
             .map(|group| group.id)
             .collect::<Vec<_>>();
         for group_id in &groups {
-            let remove = self
-                .model
+            let remove = self.state.model
                 .group(*group_id)
                 .map(|group| {
                     group
@@ -548,9 +543,9 @@ impl WebWorkspace {
                 })
                 .unwrap_or_default();
             for index in remove.into_iter().rev() {
-                self.model.close(*group_id, index);
+                self.state.model.close(*group_id, index);
             }
-            if let Some(group) = self.model.group_mut(*group_id) {
+            if let Some(group) = self.state.model.group_mut(*group_id) {
                 for tab in &mut group.tabs {
                     let current = tab.history.get(tab.history_ix.saturating_sub(1)).cloned();
                     tab.history.retain(|entry| !removed_path(&entry.path));

@@ -21,11 +21,11 @@ impl Render for WebWorkspace {
         }
         let theme = cx.global::<Theme>().clone();
         let tokens = &theme.tokens;
-        let active_tab = self.model.active().and_then(|group| group.active());
+        let active_tab = self.state.model.active().and_then(|group| group.active());
         let active_node = active_tab.and_then(|tab| tab.node);
-        let active_index = self.model.active().map_or(0, |group| group.active_tab);
-        let tab_count = self.model.active().map_or(0, |group| group.tabs.len());
-        let active_group_id = self.model.active_group;
+        let active_index = self.state.model.active().map_or(0, |group| group.active_tab);
+        let tab_count = self.state.model.active().map_or(0, |group| group.tabs.len());
+        let active_group_id = self.state.model.active_group;
         let tab_drop_boundary = self.tab_drop_boundary;
         let can_back = active_tab.is_some_and(|tab| tab.history_ix > 1);
         let can_forward = active_tab.is_some_and(|tab| tab.history_ix < tab.history.len());
@@ -48,8 +48,7 @@ impl Render for WebWorkspace {
                 )
             })
             .collect::<Vec<_>>();
-        let tabs = self
-            .model
+        let tabs = self.state.model
             .active()
             .into_iter()
             .flat_map(|group| group.tabs.iter())
@@ -74,7 +73,7 @@ impl Render for WebWorkspace {
         let active_document_is_markdown =
             self.is_markdown_node(active_tab.and_then(|tab| tab.node));
         let main_content = self.render_layout_content(
-            &self.model.layout.clone(),
+            &self.state.model.layout.clone(),
             &mut Vec::new(),
             &theme,
             cx,
@@ -370,7 +369,7 @@ impl Render for WebWorkspace {
                 let available = row.enabled
                     && match action {
                         tft_app::file_tree_menu::FileTreeMenuAction::OpenToRight => {
-                            tft_app::workspace::workspace_can_split(self.model.groups.len())
+                            tft_app::workspace::workspace_can_split(self.state.model.groups.len())
                         }
                         tft_app::file_tree_menu::FileTreeMenuAction::OpenInNewWindow => false,
                         tft_app::file_tree_menu::FileTreeMenuAction::CopyAbsolutePath => false,
@@ -554,8 +553,7 @@ impl Render for WebWorkspace {
             menu.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         });
 
-        let quick_switcher_overlay = self
-            .quick_switcher
+        let quick_switcher_overlay = self.state.switcher
             .is_open()
             .then(|| tft_app::quick_switcher::overlay(self.switcher.clone()));
 
@@ -615,14 +613,14 @@ impl Render for WebWorkspace {
                 .pt(px(90.))
                 .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                     this.settings_open = false;
-                    this.settings_ui.open = None;
+                    this.state.settings.open = None;
                     cx.notify();
                 }))
                 .child(panel)
         });
 
         let tab_context_menu = self.tab_context_menu.clone().and_then(|target| {
-            let group = self.model.group(target.group)?;
+            let group = self.state.model.group(target.group)?;
             let tab = group.tabs.get(target.index)?;
             let group_id = target.group;
             let index = target.index;
@@ -636,7 +634,7 @@ impl Render for WebWorkspace {
             let is_markdown = node
                 .and_then(|node| self.vault.node(node))
                 .is_some_and(|node| matches!(&node.kind, NodeKind::File(meta) if meta.kind == tft_formats::FileKind::Markdown));
-            let is_active = group_id == self.model.active_group && group.active_tab == index;
+            let is_active = group_id == self.state.model.active_group && group.active_tab == index;
             let viewport = window.bounds().size;
             let rows = tft_app::tab_menu::tab_menu_items(
                 tft_app::tab_menu::TabMenuContext {
@@ -649,7 +647,7 @@ impl Render for WebWorkspace {
                     is_markdown,
                 },
                 tft_app::tab_menu::TabMenuSupport {
-                    split: tft_app::workspace::workspace_can_split(self.model.groups.len()),
+                    split: tft_app::workspace::workspace_can_split(self.state.model.groups.len()),
                     ..tft_app::tab_menu::TabMenuSupport::WEB
                 },
 
@@ -970,10 +968,10 @@ impl Render for WebWorkspace {
         let viewport_width = f32::from(window.bounds().size.width);
         let sidebar_width =
             tft_shared_ui::specific::workspace::workspace_sidebar_width_for_viewport(
-                self.model.sidebar.width,
+                self.state.model.sidebar.width,
                 viewport_width,
             );
-        let dock_visible = self.model.sidebar.visible && sidebar_width.is_some();
+        let dock_visible = self.state.model.sidebar.visible && sidebar_width.is_some();
         let sidebar_width = sidebar_width.unwrap_or(0.);
         div()
             .size_full()
@@ -991,7 +989,7 @@ impl Render for WebWorkspace {
                 }) {
                     return;
                 }
-                let tab_count = this.model.active().map_or(0, |group| group.tabs.len());
+                let tab_count = this.state.model.active().map_or(0, |group| group.tabs.len());
                 if let Some(command) =
                     tft_app::workspace::tab_command(&action.id, tab_count)
                 {
@@ -1024,8 +1022,7 @@ impl Render for WebWorkspace {
                     "editor:focus" => {
                         // Desktop's "Focus on last note" only takes the
                         // keyboard when the editor is the view on screen.
-                        if this
-                            .model
+                        if this.state.model
                             .active()
                             .and_then(|group| group.active())
                             .is_some_and(|tab| tab.mode == PaneKind::EDITOR)
@@ -1114,7 +1111,7 @@ impl Render for WebWorkspace {
                     .relative()
                                         .flex()
                     .on_drag_move(cx.listener(|this, event: &DragMoveEvent<SidebarResizeDrag>, _, cx| {
-                        this.model.sidebar.width = tft_shared_ui::specific::workspace::workspace_sidebar_width_at(
+                        this.state.model.sidebar.width = tft_shared_ui::specific::workspace::workspace_sidebar_width_at(
                             f32::from(event.event.position.x),
                             f32::from(event.bounds.origin.x),
                             f32::from(event.bounds.size.width),
@@ -1146,10 +1143,10 @@ impl Render for WebWorkspace {
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .when(self.model.groups.len() == 1, |area| area.child(
+                            .when(self.state.model.groups.len() == 1, |area| area.child(
                                 tft_shared_ui::specific::workspace::workspace_tab_strip_shell(&theme)
                                     .flex_shrink_0()
-                                    .when(!self.model.sidebar.visible, |strip| {
+                                    .when(!self.state.model.sidebar.visible, |strip| {
                                         strip.child(
                                             div()
                                                 .h_full()
@@ -1373,7 +1370,7 @@ impl Render for WebWorkspace {
                                             None,
                                     )),
                             ))
-                            .when(self.model.groups.len() == 1, |area| area.child(
+                            .when(self.state.model.groups.len() == 1, |area| area.child(
                                 tft_shared_ui::specific::workspace::workspace_document_header(
                                     tft_shared_ui::specific::workspace::workspace_view_header_title()
                                             .text_ellipsis()

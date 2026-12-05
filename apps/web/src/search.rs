@@ -142,8 +142,7 @@ impl WebWorkspace {
     }
 
     pub(super) fn run_search(&mut self, cx: &mut Context<Self>) {
-        let active_node = self
-            .model
+        let active_node = self.state.model
             .active()
             .and_then(|group| group.active())
             .and_then(|tab| tab.node);
@@ -184,7 +183,7 @@ impl WebWorkspace {
     }
 
     pub(super) fn show_search(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let existing = self.model.active().and_then(|group| {
+        let existing = self.state.model.active().and_then(|group| {
             group
                 .tabs
                 .iter()
@@ -193,15 +192,14 @@ impl WebWorkspace {
         if let Some(index) = existing {
             self.activate_tab(index, window, cx);
         } else {
-            let active_node = self
-                .model
+            let active_node = self.state.model
                 .active()
                 .and_then(|group| group.active())
                 .and_then(|tab| tab.node);
             self.store_editor_text(active_node, cx);
-            let group_id = self.model.active_group;
+            let group_id = self.state.model.active_group;
             self.stash_group_view_state(group_id, cx);
-            let Some(group) = self.model.group_mut(group_id) else {
+            let Some(group) = self.state.model.group_mut(group_id) else {
                 return;
             };
             group.place_new_tab(Tab::empty(PaneKind::SEARCH));

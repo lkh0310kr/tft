@@ -60,12 +60,11 @@ impl WebWorkspace {
             self.load_pdf(node, cx);
         }
         if !new_tab {
-            let existing = self
-                .model
+            let existing = self.state.model
                 .active()
                 .and_then(|group| group.tabs.iter().position(|tab| tab.node == Some(node)));
             if let Some(index) = existing {
-                let active_index = self.model.active().map(|group| group.active_tab);
+                let active_index = self.state.model.active().map(|group| group.active_tab);
                 if active_index != Some(index) {
                     self.activate_tab(index, window, cx);
                 }
@@ -75,7 +74,7 @@ impl WebWorkspace {
                 return;
             }
         }
-        let active = self.model.active().and_then(|group| group.active());
+        let active = self.state.model.active().and_then(|group| group.active());
         let active_node = active.and_then(|tab| tab.node);
         let active_path = active.and_then(|tab| tab.path.as_deref());
         let plan = tft_app::workspace::plan_document_open(
@@ -88,17 +87,17 @@ impl WebWorkspace {
         );
         let mode = plan.mode;
         if plan.new_tab || active_node != Some(node) {
-            self.stash_group_view_state(self.model.active_group, cx);
+            self.stash_group_view_state(self.state.model.active_group, cx);
             if plan.new_tab {
-                self.model
-                    .open_node_in_new_tab(self.model.active_group, node, path.clone(), mode);
+                self.state.model
+                    .open_node_in_new_tab(self.state.model.active_group, node, path.clone(), mode);
             } else {
                 // A plain tree click is navigation in the current tab, as in
                 // Desktop; Cmd/Ctrl-click is the one that opens another tab.
-                self.model
-                    .navigate_node(self.model.active_group, node, path.clone(), mode);
+                self.state.model
+                    .navigate_node(self.state.model.active_group, node, path.clone(), mode);
             }
-            self.sync_group_document(self.model.active_group, cx);
+            self.sync_group_document(self.state.model.active_group, cx);
             self.focus_active_tab(window, cx);
             cx.notify();
             self.publish_test_state();

@@ -23,8 +23,7 @@ impl WebWorkspace {
                     match &target {
                         document_render::LinkTarget::External(url) => cx.open_url(url),
                         _ => {
-                            let source = self
-                                .model
+                            let source = self.state.model
                                 .group(menu.group_id)
                                 .and_then(|group| group.active())
                                 .and_then(|tab| tab.path.clone());
@@ -117,7 +116,7 @@ impl WebWorkspace {
                 tft_app::editor_menu::EditorMenuSupport {
                     editor: menu.editor,
                     open_in_new_window: false,
-                    split: tft_app::workspace::workspace_can_split(self.model.groups.len()),
+                    split: tft_app::workspace::workspace_can_split(self.state.model.groups.len()),
                     paste_plain: false,
                 },
             )

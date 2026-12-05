@@ -3,7 +3,7 @@ use super::*;
 impl WebWorkspace {
     pub(super) fn active_views(&self) -> &GroupViews {
         self.group_views
-            .get(&self.model.active_group)
+            .get(&self.state.model.active_group)
             .expect("every workspace group has its own views")
     }
 
@@ -27,8 +27,7 @@ impl WebWorkspace {
         cx: &mut Context<Self>,
     ) {
         let source_id = source.entity_id();
-        let mut peers = self
-            .model
+        let mut peers = self.state.model
             .groups
             .iter()
             .filter_map(|group| {
@@ -92,8 +91,7 @@ impl WebWorkspace {
             &editor,
             move |this, _, event: &tft_document_ui::editor::EditorEvent, cx| {
                 if let tft_document_ui::editor::EditorEvent::Hover(hover) = event {
-                    let path = this
-                        .model
+                    let path = this.state.model
                         .group(group_id)
                         .and_then(|group| group.active())
                         .and_then(|tab| tab.path.clone())
@@ -114,9 +112,8 @@ impl WebWorkspace {
                     link,
                 } = event
                 {
-                    if this.model.group(group_id).is_some() {
-                        let source_path = this
-                            .model
+                    if this.state.model.group(group_id).is_some() {
+                        let source_path = this.state.model
                             .group(group_id)
                             .and_then(|group| group.active())
                             .and_then(|tab| tab.path.as_deref());
@@ -162,8 +159,7 @@ impl WebWorkspace {
                     return;
                 }
                 if matches!(event, tft_document_ui::editor::EditorEvent::Edited) {
-                    let Some(node) = this
-                        .model
+                    let Some(node) = this.state.model
                         .group(group_id)
                         .and_then(|group| group.active())
                         .and_then(|tab| tab.node)

@@ -2,7 +2,7 @@ use super::*;
 
 impl WebWorkspace {
     pub fn current_document(&self, cx: &App) -> Option<(NodeId, String)> {
-        let tab = self.model.active()?.active()?;
+        let tab = self.state.model.active()?.active()?;
         let node = tab.node?;
         // The editor is deliberately empty while a lazy read is in flight;
         // that placeholder must never be written back to Drive.
@@ -12,7 +12,7 @@ impl WebWorkspace {
     }
 
     pub fn current_path(&self) -> Option<&str> {
-        self.model
+        self.state.model
             .active()
             .and_then(|group| group.active())
             .and_then(|tab| tab.path.as_deref())
@@ -103,8 +103,7 @@ impl WebWorkspace {
             return;
         }
         self.vault.set_text(node, contents.clone());
-        let editors = self
-            .model
+        let editors = self.state.model
             .groups
             .iter()
             .filter(|group| group.active().and_then(|tab| tab.node) == Some(node))
@@ -141,7 +140,7 @@ impl WebWorkspace {
         contents: String,
         cx: &mut Context<Self>,
     ) {
-        let dirty = self.model.groups.iter().any(|group| {
+        let dirty = self.state.model.groups.iter().any(|group| {
             group.active().and_then(|tab| tab.node) == Some(node)
                 && self
                     .group_views
@@ -170,13 +169,13 @@ impl WebWorkspace {
         // The same note can be open in several split groups; deliver the body
         // to every group showing it, not only the active one.
         let targets =
-            self.model
+            self.state.model
                 .groups
                 .iter()
                 .filter_map(|group| {
                     let tab = group.active()?;
                     (tab.node == Some(node) && tab.path.as_deref() == Some(path.as_str()))
-                        .then_some((group.id, tab.mode, group.id == self.model.active_group))
+                        .then_some((group.id, tab.mode, group.id == self.state.model.active_group))
                 })
                 .collect::<Vec<_>>();
         for (group_id, _mode, is_active) in targets {
@@ -288,7 +287,7 @@ impl WebWorkspace {
     /// The active note's text, when a restored tab references a note whose
     /// body has not streamed in yet.
     pub fn active_missing_text(&self) -> Option<(NodeId, String)> {
-        let tab = self.model.active()?.active()?;
+        let tab = self.state.model.active()?.active()?;
         let node = tab.node?;
         let path = tab.path.clone()?;
         let is_markdown = matches!(
@@ -301,7 +300,7 @@ impl WebWorkspace {
     /// The Drive object id behind the active tab, for the actions that hand
     /// the document to Google Drive (open in Drive, open with the default app).
     pub(super) fn active_drive_id(&self) -> Option<String> {
-        let node = self.model.active()?.active()?.node?;
+        let node = self.state.model.active()?.active()?.node?;
         match self.vault.backend(node)? {
             BackendObjectId::Drive(id) => Some(id.clone()),
             BackendObjectId::Local(_) => None,

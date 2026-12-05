@@ -7,11 +7,11 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.stash_group_view_state(self.model.active_group, cx);
+        self.stash_group_view_state(self.state.model.active_group, cx);
         let entry = if forward {
-            self.model.forward(self.model.active_group)
+            self.state.model.forward(self.state.model.active_group)
         } else {
-            self.model.back(self.model.active_group)
+            self.state.model.back(self.state.model.active_group)
         };
         let Some(entry) = entry else {
             return;
@@ -19,7 +19,7 @@ impl WebWorkspace {
         let Some(_node) = entry.node else {
             return;
         };
-        let group_id = self.model.active_group;
+        let group_id = self.state.model.active_group;
         self.sync_group_document(group_id, cx);
         self.active_editor()
             .update(cx, |editor, cx| editor.reveal_offset(entry.offset, cx));

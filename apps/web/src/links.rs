@@ -11,9 +11,8 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let group_id = self.model.active_group;
-        let active_tab = self
-            .model
+        let group_id = self.state.model.active_group;
+        let active_tab = self.state.model
             .group(group_id)
             .and_then(|group| group.active())
             .map(|tab| (tab.mode, tab.pinned, tab.path.clone(), tab.node));
@@ -35,7 +34,7 @@ impl WebWorkspace {
         } else {
             let mode = PaneKind::EDITOR;
             self.stash_group_view_state(group_id, cx);
-            self.model.navigate_node(group_id, node, path.clone(), mode);
+            self.state.model.navigate_node(group_id, node, path.clone(), mode);
             let text = document_text(&self.vault, node);
             self.active_editor().update(cx, |editor, cx| {
                 editor.set_workspace_document(path, text, cx)

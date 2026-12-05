@@ -9,7 +9,7 @@ impl WebWorkspace {
     /// Puts the keyboard on the view the active tab paints, not on the editor
     /// hidden behind a PDF or search tab.
     pub(super) fn focus_active_tab(&self, window: &mut Window, cx: &mut App) {
-        let Some(tab) = self.model.active().and_then(|group| group.active()) else {
+        let Some(tab) = self.state.model.active().and_then(|group| group.active()) else {
             return;
         };
         match tft_app::workspace::tab_focus(tab) {
@@ -21,7 +21,7 @@ impl WebWorkspace {
             tft_app::TabFocus::View(PaneKind::PDF) => {
                 let view = self
                     .group_views
-                    .get(&self.model.active_group)
+                    .get(&self.state.model.active_group)
                     .map(|views| views.pdf.clone());
                 if let Some(view) = view {
                     let focus = view.read(cx).focus_handle(cx);

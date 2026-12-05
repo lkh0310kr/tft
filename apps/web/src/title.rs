@@ -101,7 +101,7 @@ impl WebWorkspace {
     }
 
     pub(crate) fn edit_active_title(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((group, path, node)) = self.model.active().and_then(|group| {
+        let Some((group, path, node)) = self.state.model.active().and_then(|group| {
             group
                 .active()
                 .and_then(|tab| Some((group.id, tab.path.clone()?, tab.node?)))

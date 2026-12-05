@@ -129,7 +129,6 @@ pub struct WebWorkspace {
     hovered_preview_file: Option<(WebFilePreview, bool)>,
     search_input: Entity<TextInput>,
     switcher: Entity<tft_app::quick_switcher::QuickSwitcher>,
-    quick_switcher: tft_app::quick_switcher::QuickSwitcherState,
     search_hits: Vec<SearchHit>,
     selected_search_hit: Option<usize>,
     selected_search_match: Option<(usize, usize)>,
@@ -179,19 +178,16 @@ pub struct WebWorkspace {
     tab_drop_boundary: Option<usize>,
     tab_drop_zone: Option<(u64, tft_shared_ui::specific::workspace::WorkspaceDropZone)>,
     split_dragging: Option<(Vec<usize>, usize)>,
-    model: WorkspaceModel,
-    closed_tab_history: tft_app::workspace::ClosedTabHistory,
+    state: tft_app::workspace_state::WorkspaceState,
     vault_name: String,
     drive_controls: bool,
     pending_link: Option<(document_render::LinkTarget, bool)>,
     pending_link_source: Option<String>,
     #[cfg_attr(not(feature = "browser-test"), allow(dead_code))]
     last_link_event: String,
-    recent_group_order: RecentGroupOrder,
     /// Stable status and transient notices, shared with Desktop.
     feedback: tft_app::notices::FeedbackState,
     settings_open: bool,
-    settings_ui: tft_app::settings_ui::SettingsState,
     /// Last workspace action dispatched to the root handler; Web is a good
     /// place to lose key focus, so this makes dispatch testable.
     last_web_action: String,

@@ -28,7 +28,7 @@ impl WebWorkspace {
     /// keyboard, as Desktop's `editing_or_report` requires. The workspace-wide
     /// bindings would otherwise let Mod+B edit a note from the Files tree.
     pub(super) fn can_edit_active_markdown(&self, window: &Window, cx: &App) -> bool {
-        self.model
+        self.state.model
             .active()
             .and_then(|group| group.active())
             .is_some_and(|tab| tab.mode.is_editing() && self.is_markdown_node(tab.node))
@@ -125,15 +125,14 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let candidates = self
-            .model
+        let candidates = self.state.model
             .layout
-            .neighbors(self.model.active_group, direction, forward);
-        let group_id = self.recent_group_order.first_among(&candidates);
+            .neighbors(self.state.model.active_group, direction, forward);
+        let group_id = self.state.recent_groups.first_among(&candidates);
         let Some(group_id) = group_id else {
             return;
         };
-        self.stash_group_view_state(self.model.active_group, cx);
+        self.stash_group_view_state(self.state.model.active_group, cx);
         self.activate_group(group_id, cx);
         self.focus_editor(window, cx);
     }
@@ -230,9 +229,8 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let group_id = self.model.active_group;
-        let Some(tab) = self
-            .model
+        let group_id = self.state.model.active_group;
+        let Some(tab) = self.state.model
             .group_mut(group_id)
             .and_then(|group| group.active_mut())
         else {
@@ -252,8 +250,7 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((node, mode)) = self
-            .model
+        let Some((node, mode)) = self.state.model
             .active()
             .and_then(|group| group.active())
             .and_then(|tab| tab.node.map(|node| (node, tab.mode)))

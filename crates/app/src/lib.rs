@@ -32,6 +32,8 @@ pub mod tree_keys;
 #[cfg(feature = "gpui-ui")]
 pub mod vault_state;
 pub mod workspace;
+#[cfg(feature = "gpui-ui")]
+pub mod workspace_state;
 
 pub use effect::VaultEffect;
 pub use link::{
