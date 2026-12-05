@@ -4,8 +4,8 @@
 use gpui::{deferred, div, prelude::*, px, AnyElement, App, SharedString, Stateful, Window};
 use std::rc::Rc;
 
-use crate::component::controls;
-use crate::foundation::theme::Theme;
+use tft_shared_ui::component::controls;
+use tft_shared_ui::foundation::theme::Theme;
 
 #[derive(Debug, Clone)]
 pub struct SettingsChoice {

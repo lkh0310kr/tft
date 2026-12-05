@@ -597,7 +597,7 @@ impl Render for WebWorkspace {
         let settings_overlay = self.settings_open.then(|| {
             let rows = self.settings_rows();
             let view = cx.entity().downgrade();
-            let on: tft_shared_ui::component::settings::SettingsCallback =
+            let on: tft_app::settings_ui::SettingsCallback =
                 std::rc::Rc::new(move |event, window, cx| {
                     view.update(cx, |this, cx| this.handle_settings_event(event, window, cx))
                         .ok();
@@ -617,7 +617,7 @@ impl Render for WebWorkspace {
                         .id("web-settings-list")
                         .max_h(px(520.))
                         .overflow_y_scroll()
-                        .children(tft_shared_ui::component::settings::settings_rows(
+                        .children(tft_app::settings_ui::settings_rows(
                             rows, on, &theme,
                         )),
                 );

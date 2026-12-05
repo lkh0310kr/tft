@@ -16,8 +16,8 @@ impl WebWorkspace {
         cx.notify();
     }
 
-    pub(super) fn settings_rows(&self) -> Vec<tft_shared_ui::component::settings::SettingsRow> {
-        use tft_shared_ui::component::settings::{
+    pub(super) fn settings_rows(&self) -> Vec<tft_app::settings_ui::SettingsRow> {
+        use tft_app::settings_ui::{
             SettingsChoice, SettingsRow, SettingsToggle,
         };
         let mut rows = vec![SettingsRow::Heading("Appearance".into())];
@@ -58,11 +58,11 @@ impl WebWorkspace {
 
     pub(super) fn handle_settings_event(
         &mut self,
-        event: tft_shared_ui::component::settings::SettingsEvent,
+        event: tft_app::settings_ui::SettingsEvent,
         _window: &Window,
         cx: &mut Context<Self>,
     ) {
-        use tft_shared_ui::component::settings::SettingsEvent;
+        use tft_app::settings_ui::SettingsEvent;
         match event {
             SettingsEvent::OpenChoice(key) => {
                 // A click with a dropdown open is spent closing it.

@@ -243,8 +243,8 @@ impl SettingsView {
     // ----- the shared settings list --------------------------------------
 
     /// Every setting, in one list: Appearance heading, then the shared rows.
-    fn settings_rows(&self) -> Vec<tft_shared_ui::component::settings::SettingsRow> {
-        use tft_shared_ui::component::settings::{SettingsChoice, SettingsRow, SettingsToggle};
+    fn settings_rows(&self) -> Vec<tft_app::settings_ui::SettingsRow> {
+        use tft_app::settings_ui::{SettingsChoice, SettingsRow, SettingsToggle};
         let Some(state) = self.state.as_ref() else {
             return vec![SettingsRow::Heading("No vault is open".into())];
         };
@@ -282,11 +282,11 @@ impl SettingsView {
 
     fn handle_settings_event(
         &mut self,
-        event: tft_shared_ui::component::settings::SettingsEvent,
+        event: tft_app::settings_ui::SettingsEvent,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        use tft_shared_ui::component::settings::SettingsEvent;
+        use tft_app::settings_ui::SettingsEvent;
         match event {
             SettingsEvent::OpenChoice(key) => {
                 // A click with a popover open is spent closing it; a second
@@ -357,19 +357,16 @@ impl Render for SettingsView {
         self.corners = WindowCorners::of(window);
         let rows = self.settings_rows();
         let view = cx.entity().downgrade();
-        let on: tft_shared_ui::component::settings::SettingsCallback =
-            Rc::new(move |event, window, cx| {
-                view.update(cx, |this, cx| this.handle_settings_event(event, window, cx))
-                    .ok();
-            });
+        let on: tft_app::settings_ui::SettingsCallback = Rc::new(move |event, window, cx| {
+            view.update(cx, |this, cx| this.handle_settings_event(event, window, cx))
+                .ok();
+        });
         let body = div()
             .id("settings-items")
             .overflow_y_scroll()
             .track_scroll(&self.items_scroll)
             .size_full()
-            .children(tft_shared_ui::component::settings::settings_rows(
-                rows, on, &theme,
-            ))
+            .children(tft_app::settings_ui::settings_rows(rows, on, &theme))
             .into_any_element();
         // The title row sits over the content column alone, as the vault
         // manager's does over its splash: the nav runs the full height and
