@@ -2,7 +2,6 @@
 
 use super::{ChooserPurpose, PendingOp, Workspace};
 use gpui::{div, prelude::*, px, Context, Pixels, SharedString, Window};
-use tft_app::notices::NOTICE_LIFETIME;
 use tft_app::prompt::PromptSpec;
 use tft_shared_ui::foundation::theme::Theme;
 
@@ -53,15 +52,9 @@ impl Workspace {
     pub(super) fn report(&mut self, message: impl Into<SharedString>, cx: &mut Context<Self>) {
         let home = self.window_of_group(self.active_group_id());
         let id = self.feedback.notices.push(message.into(), home);
-        cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(NOTICE_LIFETIME).await;
-            this.update(cx, |ws, cx| {
-                ws.feedback.notices.expire(id);
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
+        tft_app::notices::schedule_expiry(cx, move |ws, _| {
+            ws.feedback.notices.expire(id);
+        });
         cx.notify();
     }
 

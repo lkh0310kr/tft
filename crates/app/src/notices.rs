@@ -117,3 +117,20 @@ impl Notices {
             .collect()
     }
 }
+
+/// Expires a notice after [`NOTICE_LIFETIME`] and repaints. Both hosts run
+/// the same timer; only the notice stack they expire differs.
+pub fn schedule_expiry<T: 'static>(
+    cx: &mut gpui::Context<T>,
+    expire: impl Fn(&mut T, &mut gpui::Context<T>) + 'static,
+) {
+    cx.spawn(async move |this, cx| {
+        cx.background_executor().timer(NOTICE_LIFETIME).await;
+        this.update(cx, |this, cx| {
+            expire(this, cx);
+            cx.notify();
+        })
+        .ok();
+    })
+    .detach();
+}

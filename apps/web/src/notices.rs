@@ -5,17 +5,9 @@ impl WebWorkspace {
     /// The same message renews the one already up, as Desktop's notices do.
     pub(super) fn report(&mut self, message: impl Into<SharedString>, cx: &mut Context<Self>) {
         let id = self.feedback.notices.push(message.into(), None);
-        cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(tft_app::notices::NOTICE_LIFETIME)
-                .await;
-            this.update(cx, |this, cx| {
-                this.feedback.notices.expire(id);
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
+        tft_app::notices::schedule_expiry(cx, move |this, _| {
+            this.feedback.notices.expire(id);
+        });
         cx.notify();
     }
 }
