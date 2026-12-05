@@ -98,7 +98,7 @@ pub(super) struct WebPreviewEditor {
 }
 
 /// One preview view is enough: links inside a preview do not open another one.
-pub(super) const WEB_PREVIEW_POOL_SIZE: usize = 1;
+pub(super) const WEB_PREVIEW_POOL_SIZE: usize = tft_app::page_preview::DEPTH_LIMIT;
 
 pub(super) fn place_web_preview_caret(
     editor: gpui::WeakEntity<Editor>,

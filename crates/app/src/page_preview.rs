@@ -95,6 +95,9 @@ pub fn popover_left(anchor_left: f32, viewport_width: f32) -> f32 {
         .max(0.)
 }
 
+/// How many nested page-preview layers both hosts allow.
+pub const DEPTH_LIMIT: usize = 8;
+
 /// Delay before showing a page-preview popover after hovering its source.
 pub const SHOW_DELAY: Duration = Duration::from_millis(300);
 /// Delay before hiding page-preview popovers after leaving their source and popover.

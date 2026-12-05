@@ -96,6 +96,7 @@ def main() -> int:
         ("editor_settings", "tft_app::editor_settings::apply"),
         ("empty tab actions", "EMPTY_TAB_CORE_ACTIONS"),
         ("preview schedule", "PreviewSchedule"),
+        ("preview depth limit", "DEPTH_LIMIT"),
         ("preview placement", "page_preview::popover_left"),
         ("settings surface", "tft_app::settings_ui"),
         ("settings row conversion", "settings_ui::rows_from_settings"),

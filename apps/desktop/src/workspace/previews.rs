@@ -173,7 +173,7 @@ impl Workspace {
         let Some(pending) = &self.preview_state.model.pending else {
             return;
         };
-        let policy = tft_app::page_preview::PreviewPolicy::new(usize::MAX);
+        let policy = tft_app::page_preview::PreviewPolicy::new(tft_app::page_preview::DEPTH_LIMIT);
         if !policy.gesture_allows(
             pending.source,
             tft_app::page_preview::requires_mod(pending.source, &state.page_preview()),
