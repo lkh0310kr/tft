@@ -8,6 +8,7 @@ pub(super) fn restore_web_tabs(vault: &VaultData, items: &[serde_json::Value]) -
                 .get("mode")
                 .and_then(serde_json::Value::as_str)
                 .and_then(PaneKind::parse)
+                .filter(|mode| is_web_pane(*mode))
                 .unwrap_or(PaneKind::EDITOR);
             let mut history = item
                 .get("history")
@@ -29,6 +30,7 @@ pub(super) fn restore_web_tabs(vault: &VaultData, items: &[serde_json::Value]) -
                         .get("mode")
                         .and_then(serde_json::Value::as_str)
                         .and_then(PaneKind::parse)
+                        .filter(|mode| is_web_pane(*mode))
                         .unwrap_or(mode);
                     let offset = entry
                         .get("offset")
@@ -83,6 +85,12 @@ pub(super) fn restore_web_tabs(vault: &VaultData, items: &[serde_json::Value]) -
             Some(tab)
         })
         .collect()
+}
+
+/// Tabs the Web host can paint. Terminal and Browser exist only in Desktop,
+/// so a restored layout that names them falls back to the editor.
+pub(super) fn is_web_pane(mode: PaneKind) -> bool {
+    matches!(mode, PaneKind::EDITOR | PaneKind::SEARCH | PaneKind::PDF)
 }
 
 pub(super) fn is_web_openable_file(kind: tft_formats::FileKind) -> bool {

@@ -445,35 +445,8 @@ impl WebWorkspace {
                                 .capture_action(cx.listener(Self::capture_search_right))
                                 .into_any_element()
                             }
-                            PaneKind::TERMINAL => {
-                                tft_shared_ui::specific::workspace::workspace_notice(
-                                    "Terminal is available in Desktop",
-                                    "Open a note in this pane to continue working on Web.",
-                                    tft_shared_ui::specific::workspace::workspace_empty_action(
-                                        format!("web-terminal-open-note-{group_id}"),
-                                        "Go to file",
-                                        Some(SharedString::from(format!("{mod_key} + P"))),
-                                        theme,
-                                    )
-                                    .on_click(cx.listener(
-                                        move |this, _, window, cx| {
-                                            this.activate_group(id, cx);
-                                            if let Some(tab) = this
-                                                .model
-                                                .group_mut(id)
-                                                .and_then(|g| g.active_mut())
-                                            {
-                                                tab.mode = PaneKind::EDITOR;
-                                            }
-                                            this.open_quick_switcher(window, cx);
-                                        },
-                                    )),
-                                    theme,
-                                )
-                                .into_any_element()
-                            }
                             _ if tab.path.is_none()
-                                && !matches!(tab.mode, PaneKind::SEARCH | PaneKind::TERMINAL) =>
+                                && !matches!(tab.mode, PaneKind::SEARCH) =>
                             {
                                 let actions = vec![
                                     tft_shared_ui::specific::workspace::workspace_empty_action(
