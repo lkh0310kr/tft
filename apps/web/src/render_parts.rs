@@ -374,7 +374,6 @@ impl WebWorkspace {
         &self,
         layout: &Layout,
         path: &mut Vec<usize>,
-        mod_key: &str,
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
@@ -448,34 +447,42 @@ impl WebWorkspace {
                             _ if tab.path.is_none()
                                 && !matches!(tab.mode, PaneKind::SEARCH) =>
                             {
-                                let actions = vec![
-                                    tft_shared_ui::specific::workspace::workspace_empty_action(
-                                        format!("web-empty-new-note-{group_id}"),
-                                        "New note",
-                                        Some(SharedString::from(format!("{mod_key} + N"))),
-                                        theme,
-                                    )
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.activate_group(id, cx);
-                                        cx.emit(WebWorkspaceEvent::FileOperationRequested(
-                                            FileOperationRequest::CreateNote {
-                                                parent: String::new(),
+                                let hotkeys = tft_commands::default_hotkeys();
+                                let actions = tft_app::workspace::EMPTY_TAB_CORE_ACTIONS
+                                    .iter()
+                                    .map(|action| {
+                                        let hotkey = hotkeys
+                                            .get(action.command)
+                                            .and_then(|hotkeys| hotkeys.first())
+                                            .map(tft_commands::hotkey_label);
+                                        let command = action.command;
+                                        tft_shared_ui::specific::workspace::workspace_empty_action(
+                                            format!("web-{}-{group_id}", action.id),
+                                            action.label,
+                                            hotkey.map(SharedString::from),
+                                            theme,
+                                        )
+                                        .on_click(cx.listener(
+                                            move |this, _, window, cx| {
+                                                this.activate_group(id, cx);
+                                                match command {
+                                                    "files:new-file" => cx.emit(
+                                                        WebWorkspaceEvent::FileOperationRequested(
+                                                            FileOperationRequest::CreateNote {
+                                                                parent: String::new(),
+                                                            },
+                                                        ),
+                                                    ),
+                                                    "switcher:open" => {
+                                                        this.open_quick_switcher(window, cx)
+                                                    }
+                                                    _ => {}
+                                                }
                                             },
-                                        ));
-                                    }))
-                                    .into_any_element(),
-                                    tft_shared_ui::specific::workspace::workspace_empty_action(
-                                        format!("web-empty-go-to-file-{group_id}"),
-                                        "Go to file",
-                                        Some(SharedString::from(format!("{mod_key} + P"))),
-                                        theme,
-                                    )
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.activate_group(id, cx);
-                                        this.open_quick_switcher(window, cx);
-                                    }))
-                                    .into_any_element(),
-                                ];
+                                        ))
+                                        .into_any_element()
+                                    })
+                                    .collect::<Vec<_>>();
                                 tft_shared_ui::specific::workspace::workspace_empty_tab(theme)
                                     .child(tft_shared_ui::specific::workspace::workspace_empty_action_list(actions))
                                     .into_any_element()
@@ -616,7 +623,7 @@ impl WebWorkspace {
                         }));
                 for (index, child) in children.iter().enumerate() {
                     path.push(index);
-                    let content = self.render_layout_content(child, path, mod_key, theme, cx);
+                    let content = self.render_layout_content(child, path, theme, cx);
                     path.pop();
                     let grow = saved_dimensions
                         .as_ref()

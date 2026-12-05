@@ -5,10 +5,8 @@ use gpui::{prelude::*, Context, SharedString};
 use tft_commands::{hotkey_label, CommandRegistry};
 use tft_shared_ui::foundation::theme::Theme;
 
-/// What an empty tab offers, top to bottom: element id, pill label and command.
-/// What must match is the text and that each pill runs the command it names.
-pub(super) const EMPTY_TAB_ACTIONS: [(&str, &str, &str); 3] = [
-    ("empty-new-note", "New note", "files:new-file"),
+/// Plugin actions appended after the shared core actions.
+pub(super) const PLUGIN_TAB_ACTIONS: [(&str, &str, &str); 2] = [
     ("empty-new-terminal", "New terminal", "terminal:new"),
     ("empty-new-browser", "New browser", "browser:open"),
 ];
@@ -36,8 +34,10 @@ impl EmptyAction {
 /// The pills an empty tab draws; a command the registry does not have is left out
 /// rather than drawn dead.
 pub(super) fn empty_tab_actions(registry: &CommandRegistry) -> Vec<EmptyAction> {
-    EMPTY_TAB_ACTIONS
+    tft_app::workspace::EMPTY_TAB_CORE_ACTIONS
         .iter()
+        .map(|action| (action.id, action.label, action.command))
+        .chain(PLUGIN_TAB_ACTIONS)
         .filter_map(|(id, label, command)| {
             let known = registry.get(command)?;
             Some(EmptyAction {

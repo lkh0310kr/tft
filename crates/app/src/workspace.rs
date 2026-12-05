@@ -508,6 +508,26 @@ pub enum TabCommand {
     SplitHorizontal,
 }
 
+/// One action an empty tab offers. Plugin actions are appended by the host.
+pub struct EmptyTabAction {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub command: &'static str,
+}
+
+pub const EMPTY_TAB_CORE_ACTIONS: &[EmptyTabAction] = &[
+    EmptyTabAction {
+        id: "empty-new-note",
+        label: "New note",
+        command: "files:new-file",
+    },
+    EmptyTabAction {
+        id: "empty-go-to-file",
+        label: "Go to file",
+        command: "switcher:open",
+    },
+];
+
 /// A core editor/workspace command both hosts run. The host owns the
 /// platform effect (a file prompt, a clipboard, a history step).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

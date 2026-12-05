@@ -28,7 +28,6 @@ impl Render for WebWorkspace {
         }
         let theme = cx.global::<Theme>().clone();
         let tokens = &theme.tokens;
-        let mod_key = tft_drive_web::modifier_key_label();
         let active_tab = self.model.active().and_then(|group| group.active());
         let active_node = active_tab.and_then(|tab| tab.node);
         let active_index = self.model.active().map_or(0, |group| group.active_tab);
@@ -84,7 +83,6 @@ impl Render for WebWorkspace {
         let main_content = self.render_layout_content(
             &self.model.layout.clone(),
             &mut Vec::new(),
-            &mod_key,
             &theme,
             cx,
         );
