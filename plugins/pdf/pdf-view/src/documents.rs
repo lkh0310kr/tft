@@ -92,11 +92,11 @@ pub fn theming(cx: &App) -> Option<Theming> {
     if !adapt_to_theme(cx) {
         return None;
     }
-    let theme = cx.try_global::<tft_app::theme::Theme>()?;
+    let theme = cx.try_global::<tft_shared_ui::theme::Theme>()?;
     if !theme.dark {
         return None;
     }
-    let rgb = theme.tokens.pdf_background.to_rgb();
+    let rgb = theme.tokens.background_primary.to_rgb();
     let byte = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
     Some(Theming {
         background: [byte(rgb.r), byte(rgb.g), byte(rgb.b)],

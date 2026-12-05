@@ -12,7 +12,7 @@ publish.workspace = true
 name = "tft_pdf_view"
 
 [dependencies]
-app = { workspace = true, features = ["gpui-ui"] }
+shared-ui = { workspace = true }
 pdf.workspace = true
 gpui.workspace = true
 image.workspace = true

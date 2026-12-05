@@ -35,13 +35,13 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-use tft_app::assets::icon;
-use tft_app::keymap;
-use tft_app::text_input::{InputEvent, TextInput};
-use tft_app::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
-use tft_app::ui::tooltip;
-use tft_app::ui::{menu, menu_item};
 use tft_pdf::{OutlineItem, PageSize, Selection, TextItem, Theming};
+use tft_shared_ui::assets::icon;
+use tft_shared_ui::keymap;
+use tft_shared_ui::text_input::{InputEvent, TextInput};
+use tft_shared_ui::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
+use tft_shared_ui::ui::tooltip;
+use tft_shared_ui::ui::{menu, menu_item};
 
 // ---- pdf.js's constants ---------------------------------------------------------
 
@@ -1565,7 +1565,7 @@ impl PdfView {
         on_click: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        tft_app::ui::toolbar_button(
+        tft_shared_ui::ui::toolbar_button(
             id,
             name,
             tip,
@@ -2043,9 +2043,9 @@ impl PdfView {
                                 "case-sensitive",
                                 ICON_SIZE,
                                 if case_sensitive {
-                                    theme.tokens.icon_color_active
+                                    theme.tokens.interactive_accent
                                 } else {
-                                    theme.tokens.icon_color
+                                    theme.tokens.text_muted
                                 },
                             )),
                     ),
@@ -2112,9 +2112,9 @@ impl PdfView {
             .flex_shrink_0()
             .overflow_y_scroll()
             .track_scroll(&self.sidebar_scroll)
-            .bg(theme.tokens.pdf_sidebar_background)
+            .bg(theme.tokens.background_primary)
             .border_r_1()
-            .border_color(theme.tokens.divider_color)
+            .border_color(theme.tokens.background_modifier_border)
             .text_size(px(FONT_UI_SMALL))
             .text_color(theme.tokens.text_normal)
             .on_mouse_down(
@@ -2190,7 +2190,7 @@ impl PdfView {
         // `.thumbnail.selected` and `:hover` colour the 8 px border with the
         // hover wash; the image is framed by `--pdf-thumbnail-shadow`.
         let selected: Hsla = theme.tokens.background_modifier_hover;
-        let frame = tft_app::theme::box_shadows(&theme.tokens.pdf_thumbnail_shadow);
+        let frame = tft_shared_ui::theme::box_shadows(&theme.tokens.pdf_thumbnail_shadow);
         let mut column = div()
             .flex()
             .flex_col()
@@ -2276,9 +2276,9 @@ impl PdfView {
                 .py(px(4.))
                 .rounded(px(4.))
                 .text_color(if on_page {
-                    theme.tokens.nav_item_color_active
+                    theme.tokens.text_normal
                 } else {
-                    theme.tokens.nav_item_color
+                    theme.tokens.text_muted
                 })
                 .child(
                     div()
@@ -2304,7 +2304,7 @@ impl PdfView {
                                         "chevron-right"
                                     },
                                     12.,
-                                    theme.tokens.collapse_icon_color,
+                                    theme.tokens.text_faint,
                                 ))
                         }),
                 )
@@ -2327,7 +2327,7 @@ impl PdfView {
             if let Some(page) = page {
                 row = row
                     .cursor_pointer()
-                    .hover(|s| s.bg(theme.tokens.nav_item_background_hover))
+                    .hover(|s| s.bg(theme.tokens.background_modifier_hover))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         cx.stop_propagation();
                         this.go_to_page(page, true, cx);
@@ -2358,7 +2358,7 @@ impl PdfView {
             .min_w_0()
             .h_full()
             .overflow_hidden()
-            .bg(theme.tokens.pdf_background)
+            .bg(theme.tokens.background_primary)
             .on_scroll_wheel(cx.listener(|this, event, window, cx| this.wheel(event, window, cx)))
             .child(
                 canvas(
@@ -2402,9 +2402,9 @@ impl PdfView {
         let cache = documents(cx);
         let themed = theming(cx);
         let ground = themed.map_or(gpui::white(), theming_colour);
-        let shadow = tft_app::theme::box_shadows(&theme.tokens.pdf_shadow);
+        let shadow = tft_shared_ui::theme::box_shadows(&theme.tokens.pdf_shadow);
         let selection = self.ordered_selection();
-        let mut accent = theme.tokens.color_accent;
+        let mut accent = theme.tokens.interactive_accent;
         accent.a *= TEXT_LAYER_OPACITY;
         let mut mark: Hsla = gpui::rgb(FOLLOW_MARK).into();
         mark.a *= TEXT_LAYER_OPACITY;
@@ -2556,7 +2556,7 @@ impl PdfView {
             .child(if wrong {
                 div()
                     .text_size(px(FONT_UI_SMALL))
-                    .text_color(theme.tokens.text_warning)
+                    .text_color(theme.tokens.color_orange)
                     .child("Invalid password")
             } else {
                 div()
