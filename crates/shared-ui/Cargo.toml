@@ -1,0 +1,22 @@
+[package]
+name = "shared-ui"
+description = "TFT shared GPUI design system and controls"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+[lib]
+name = "tft_shared_ui"
+
+[dependencies]
+gpui.workspace = true
+anyhow.workspace = true
+formats.workspace = true
+markdown.workspace = true
+mermaid.workspace = true
+workspace-model.workspace = true
+
+[lints]
+workspace = true

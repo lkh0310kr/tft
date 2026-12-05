@@ -1,10 +1,10 @@
 //! Colours, metrics and component measurements shared by every TFT UI.
 
-pub mod color;
+pub use tft_formats::color;
 pub mod file_tree;
 pub mod tokens;
 
-pub use color::parse_color;
+pub use tft_formats::color::parse_color;
 pub use tokens::{dark, light, Color, ShadowLayer, Tokens};
 
 pub const FONT_UI_SMALLER: f32 = 12.;
@@ -62,15 +62,15 @@ pub struct CanvasColors<C = Color> {
 impl<C: Copy> CanvasColors<C> {
     pub fn from_tokens(dark: bool, t: &Tokens<C>, on_color: C) -> Self {
         CanvasColors {
-            background: t.canvas_background,
+            background: t.background_primary,
             card_border: t.canvas_color,
-            dot: t.canvas_dot_pattern,
-            label: t.canvas_card_label_color,
+            dot: t.background_modifier_border,
+            label: t.text_faint,
             border_alpha: 0.7,
             tint_alpha: 0.07,
             wash_alpha: 0.1,
             on_color,
-            control_group: t.interactive_normal,
+            control_group: t.dropdown_background,
             control_border: t.background_modifier_border,
             control_bg: t.background_primary,
             control_fg: t.text_muted,
@@ -82,12 +82,12 @@ impl<C: Copy> CanvasColors<C> {
                 t.background_primary
             },
             presets: [
-                t.canvas_color_1,
-                t.canvas_color_2,
-                t.canvas_color_3,
-                t.canvas_color_4,
-                t.canvas_color_5,
-                t.canvas_color_6,
+                t.background_modifier_error,
+                t.color_orange,
+                t.color_yellow,
+                t.color_green,
+                t.color_cyan,
+                t.color_purple,
             ],
         }
     }
