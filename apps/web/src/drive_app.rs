@@ -30,6 +30,7 @@ struct PendingVault {
     switcher_config: SwitcherConfig,
     page_preview_config: PagePreviewConfig,
     hotkeys: Hotkeys,
+    property_types: tft_formats::config::PropertyTypes,
     workspace_state: Option<String>,
 }
 
@@ -1878,6 +1879,7 @@ async fn load_vault(id: String, name: String) -> Result<PendingVault, String> {
         switcher_config,
         page_preview_config,
         hotkeys,
+        property_types,
         drive_workspace_result,
     ) = futures::join!(
         drive::index_vault(&id),
@@ -1886,6 +1888,7 @@ async fn load_vault(id: String, name: String) -> Result<PendingVault, String> {
         drive::read_switcher_config(&id),
         drive::read_page_preview_config(&id),
         drive::read_hotkeys_config(&id),
+        drive::read_property_types(&id),
         drive::read_web_workspace_state(&id),
     );
     let index: VaultIndex = index?;
@@ -1894,6 +1897,7 @@ async fn load_vault(id: String, name: String) -> Result<PendingVault, String> {
     let switcher_config = switcher_config.unwrap_or_default();
     let page_preview_config = page_preview_config.unwrap_or_default();
     let hotkeys = hotkeys.unwrap_or_default();
+    let property_types = property_types.unwrap_or_default();
     let local_workspace_state = drive::local_workspace_state(&id);
     let workspace_state = match (local_workspace_state, drive_workspace_result) {
         (Some(local_state), drive_result) => {
@@ -1938,6 +1942,7 @@ async fn load_vault(id: String, name: String) -> Result<PendingVault, String> {
         switcher_config,
         page_preview_config,
         hotkeys,
+        property_types,
         workspace_state,
     })
 }
@@ -1981,6 +1986,7 @@ impl Render for DriveApp {
                 let switcher_config = vault.switcher_config;
                 let page_preview_config = vault.page_preview_config;
                 let hotkeys = vault.hotkeys;
+                let property_types = vault.property_types;
                 let workspace = cx.new(|cx| {
                     let mut workspace = WebWorkspace::from_vault_with_state(
                         vault.data,
@@ -1991,6 +1997,7 @@ impl Render for DriveApp {
                         switcher_config,
                         page_preview_config,
                         hotkeys,
+                        property_types,
                         window,
                         cx,
                     );
@@ -2019,6 +2026,13 @@ impl Render for DriveApp {
                         ) => this.create_folder(parent, window, cx),
                         WebWorkspaceEvent::PagePreviewConfigChanged(config) => {
                             this.save_page_preview_config(config.clone(), cx)
+                        }
+                        WebWorkspaceEvent::PropertyTypesChanged(types) => {
+                            this.save_config_value(
+                                "types.json",
+                                serde_json::to_value(types).unwrap_or_default(),
+                                cx,
+                            )
                         }
                         WebWorkspaceEvent::AppearanceConfigChanged(config) => {
                             this.save_appearance_config(config.clone(), cx)

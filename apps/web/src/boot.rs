@@ -14,6 +14,7 @@ impl WebWorkspace {
         switcher_config: tft_formats::config::SwitcherConfig,
         page_preview_config: tft_formats::config::PagePreviewConfig,
         hotkeys: tft_formats::config::Hotkeys,
+        property_types: tft_formats::config::PropertyTypes,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -168,6 +169,7 @@ impl WebWorkspace {
                 document_render::BuildOptions::default(),
                 cx,
             );
+            editor.set_property_types(property_types.clone());
         });
         let pdf = cx.new(PdfView::new);
         let group_id = model.active_group;
@@ -180,6 +182,7 @@ impl WebWorkspace {
                     document_render::BuildOptions::default(),
                     cx,
                 );
+                editor.set_property_types(property_types.clone());
             });
             let pdf = cx.new(PdfView::new);
                 if let Some(tab) = group.active() {
@@ -391,6 +394,7 @@ impl WebWorkspace {
             appearance,
             app_config,
             page_preview_config,
+            property_types,
             hotkeys,
             media_previews: HashMap::new(),
             media_preview_loading: HashSet::new(),
@@ -427,8 +431,7 @@ impl WebWorkspace {
         };
         let mut custom_bindings = Vec::new();
         for (id, hotkeys) in &view.hotkeys {
-            if !tft_commands::WEB_COMMANDS.contains(&id.as_str()) || id == "app:toggle-left-sidebar"
-            {
+            if !tft_commands::WEB_COMMANDS.contains(&id.as_str()) {
                 continue;
             }
             for hotkey in hotkeys {
@@ -507,6 +510,7 @@ impl WebWorkspace {
             tft_formats::config::SwitcherConfig::default(),
             tft_formats::config::PagePreviewConfig::default(),
             tft_formats::config::Hotkeys::new(),
+            tft_formats::config::PropertyTypes::default(),
             window,
             cx,
         )

@@ -1231,18 +1231,16 @@ impl Render for WebWorkspace {
                     "markdown:add-metadata-property"
                     | "markdown:add-alias"
                     | "editor:toggle-fold-properties" => {
-                        this.run_metadata_command(&action.id, window, cx)
+                        if this.editor_has_keys(window, cx) {
+                            this.run_metadata_command(&action.id, window, cx)
+                        }
                     }
                     id if tft_text::table::TableCommand::from_id(id).is_some() => {
                         this.run_table_command(id, window, cx)
                     }
                     "editor:save-file" => cx.emit(WebWorkspaceEvent::SaveRequested),
-                    "editor:open-search" => this
-                        .active_editor()
-                        .update(cx, |editor, cx| editor.open_find("", false, window, cx)),
-                    "editor:open-search-replace" => this
-                        .active_editor()
-                        .update(cx, |editor, cx| editor.open_find("", true, window, cx)),
+                    "editor:open-search" => this.open_find(false, window, cx),
+                    "editor:open-search-replace" => this.open_find(true, window, cx),
                     id if Self::is_markdown_editor_command(id) => {
                         this.run_markdown_editor_command(id, window, cx)
                     }

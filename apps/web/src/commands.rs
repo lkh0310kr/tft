@@ -15,6 +15,13 @@ impl WebWorkspace {
         })
     }
 
+    pub(super) fn editor_has_keys(&self, window: &Window, cx: &App) -> bool {
+        self.active_editor()
+            .read(cx)
+            .focus_handle_ref()
+            .is_focused(window)
+    }
+
     /// An editor command runs only while the active Markdown editor owns the
     /// keyboard, as Desktop's `editing_or_report` requires. The workspace-wide
     /// bindings would otherwise let Mod+B edit a note from the Files tree.
@@ -23,11 +30,7 @@ impl WebWorkspace {
             .active()
             .and_then(|group| group.active())
             .is_some_and(|tab| tab.mode.is_editing() && self.is_markdown_node(tab.node))
-            && self
-                .active_editor()
-                .read(cx)
-                .focus_handle_ref()
-                .is_focused(window)
+            && self.editor_has_keys(window, cx)
     }
 
     pub(super) fn is_markdown_node(&self, node: Option<NodeId>) -> bool {
@@ -145,6 +148,55 @@ impl WebWorkspace {
         self.active_editor().update(cx, |editor, cx| {
             editor.run_markdown_command(id, window, cx);
         });
+    }
+
+    /// Records a property type chosen in an editor's type menu, updates every
+    /// editor, and asks the Drive host to write `types.json`, as Desktop does.
+    pub(super) fn assign_property_type(
+        &mut self,
+        key: String,
+        ty: tft_formats::properties::PropertyType,
+        cx: &mut Context<Self>,
+    ) {
+        self.property_types.seed_defaults();
+        self.property_types.types.insert(key, ty.as_str().to_owned());
+        let table = self.property_types.clone();
+        for views in self.group_views.values() {
+            views
+                .editor
+                .update(cx, |editor, _| editor.set_property_types(table.clone()));
+        }
+        for editing in self.preview_editors.values() {
+            editing
+                .editor
+                .update(cx, |editor, _| editor.set_property_types(table.clone()));
+        }
+        cx.emit(WebWorkspaceEvent::PropertyTypesChanged(table));
+        cx.notify();
+    }
+
+    /// Opens the editor's find panel, switching a Search or other tool tab
+    /// back to the editor first, as Desktop's `open_find` does.
+    pub(super) fn open_find(
+        &mut self,
+        replace: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let group_id = self.model.active_group;
+        let Some(tab) = self
+            .model
+            .group_mut(group_id)
+            .and_then(|group| group.active_mut())
+        else {
+            return;
+        };
+        if !tab.mode.is_editing() {
+            tab.mode = PaneKind::EDITOR;
+            self.sync_group_document(group_id, cx);
+        }
+        self.active_editor()
+            .update(cx, |editor, cx| editor.open_find("", replace, window, cx));
     }
 
     pub(super) fn run_metadata_command(
@@ -411,10 +463,7 @@ pub(super) fn browser_keystrokes(hotkey: &tft_formats::config::Hotkey) -> Vec<St
 pub fn bind_keys(cx: &mut App) {
     let mut bindings = Vec::new();
     for (id, hotkeys) in tft_commands::default_hotkeys() {
-        if !WEB_COMMANDS.contains(&id) || id == "app:toggle-left-sidebar" {
-            // The dock toggle is handled by the root capture listener so it
-            // works from an editor as well as the tree; binding it here would
-            // toggle twice.
+        if !WEB_COMMANDS.contains(&id) {
             continue;
         }
         for hotkey in hotkeys {
@@ -436,22 +485,6 @@ pub fn bind_keys(cx: &mut App) {
     // owns the keyboard.
     cx.bind_keys([
         KeyBinding::new(
-            "cmd-\\",
-            RunWebCommand {
-                id: "web:toggle-sidebar".into(),
-                binding: None,
-            },
-            Some("Workspace"),
-        ),
-        KeyBinding::new(
-            "ctrl-\\",
-            RunWebCommand {
-                id: "web:toggle-sidebar".into(),
-                binding: None,
-            },
-            Some("Workspace"),
-        ),
-        KeyBinding::new(
             "cmd-shift-r",
             RunWebCommand {
                 id: "web:reload".into(),
@@ -466,22 +499,6 @@ pub fn bind_keys(cx: &mut App) {
                 binding: None,
             },
             Some("Workspace"),
-        ),
-        KeyBinding::new(
-            "cmd-\\",
-            RunWebCommand {
-                id: "web:toggle-sidebar".into(),
-                binding: None,
-            },
-            Some("DocumentView"),
-        ),
-        KeyBinding::new(
-            "ctrl-\\",
-            RunWebCommand {
-                id: "web:toggle-sidebar".into(),
-                binding: None,
-            },
-            Some("DocumentView"),
         ),
     ]);
 }

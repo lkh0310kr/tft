@@ -159,9 +159,11 @@ impl WebWorkspace {
         let text = document_text(&self.vault, preview.node);
         let editor = cx.new(|cx| Editor::new(window, cx));
         self.install_embed_source(&editor, cx);
+        let property_types = self.property_types.clone();
         editor.update(cx, |editor, cx| {
             editor.set_readable_line_length(false);
             editor.set_show_inline_title(false);
+            editor.set_property_types(property_types);
             editor.set_text(preview.path.clone(), text, cx);
         });
         let subscription = cx.subscribe(
@@ -195,6 +197,9 @@ impl WebWorkspace {
         let path = preview.path.clone();
         let node = preview.node;
         match event {
+            tft_document_ui::editor::EditorEvent::PropertyTypeAssigned { key, ty } => {
+                self.assign_property_type(key.clone(), *ty, cx)
+            }
             tft_document_ui::editor::EditorEvent::Edited => {
                 let contents = editor.read(cx).file_contents();
                 self.vault.set_text(node, contents.clone());

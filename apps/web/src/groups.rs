@@ -504,8 +504,10 @@ impl WebWorkspace {
         let text = tab
             .node
             .map_or_else(String::new, |node| document_text(&self.vault, node));
+        let property_types = self.property_types.clone();
         editor.update(cx, |editor, cx| {
-            editor.set_workspace_document(path.clone(), text.clone(), cx)
+            editor.set_workspace_document(path.clone(), text.clone(), cx);
+            editor.set_property_types(property_types);
         });
         self.register_group_views(group_id, editor.clone(), pdf, window, cx);
         if let Some(node) = tab.node {

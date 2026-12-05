@@ -429,6 +429,14 @@ pub async fn read_page_preview_config(
     read_config(root_id, "page-preview.json").await
 }
 
+/// Reads `.tft/types.json`, the property-name types the editor's property
+/// rows use.
+pub async fn read_property_types(
+    root_id: &str,
+) -> Result<tft_formats::config::PropertyTypes, String> {
+    read_config(root_id, "types.json").await
+}
+
 pub async fn read_hotkeys_config(root_id: &str) -> Result<tft_formats::config::Hotkeys, String> {
     read_config(root_id, "hotkeys.json").await
 }

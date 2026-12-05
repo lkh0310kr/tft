@@ -155,6 +155,12 @@ impl WebWorkspace {
                     }
                     return;
                 }
+                if let tft_document_ui::editor::EditorEvent::PropertyTypeAssigned { key, ty } =
+                    event
+                {
+                    this.assign_property_type(key.clone(), *ty, cx);
+                    return;
+                }
                 if matches!(event, tft_document_ui::editor::EditorEvent::Edited) {
                     let Some(node) = this
                         .model

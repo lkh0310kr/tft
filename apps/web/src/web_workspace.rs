@@ -164,6 +164,7 @@ pub struct WebWorkspace {
     appearance: tft_formats::config::AppearanceConfig,
     app_config: tft_formats::config::AppConfig,
     page_preview_config: tft_formats::config::PagePreviewConfig,
+    property_types: tft_formats::config::PropertyTypes,
     hotkeys: tft_formats::config::Hotkeys,
     media_previews: HashMap<NodeId, String>,
     media_preview_loading: HashSet<NodeId>,
@@ -211,6 +212,7 @@ pub enum WebWorkspaceEvent {
     WorkspaceStateChanged(String),
     FileOperationRequested(FileOperationRequest),
     PagePreviewConfigChanged(tft_formats::config::PagePreviewConfig),
+    PropertyTypesChanged(tft_formats::config::PropertyTypes),
     AppearanceConfigChanged(tft_formats::config::AppearanceConfig),
     AppConfigChanged(tft_formats::config::AppConfig),
     CreateLinkPathRequested {
