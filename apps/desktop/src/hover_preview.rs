@@ -208,11 +208,8 @@ pub fn editable_note(
     from: &str,
 ) -> Option<(String, String)> {
     let path = vault.resolve(target, from)?;
-    if !FileKind::from_path(&path).is_markdown() {
-        return None;
-    }
-    let subpath = target.find('#').map(|i| &target[i..]).unwrap_or("");
-    Some((path, subpath.to_string()))
+    let preview = tft_app::page_preview::note_preview(path, target)?;
+    Some((preview.path, preview.subpath))
 }
 
 /// One of a popover's handlers, told `T`.

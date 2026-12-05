@@ -4,6 +4,35 @@ use std::time::Duration;
 
 pub use tft_plugin_api::PagePreviewSource as Source;
 
+/// Whether a vault path can appear in a page preview. Only Markdown notes
+/// preview as notes; other file kinds use their own views.
+pub fn is_previewable(path: &str) -> bool {
+    tft_formats::FileKind::from_path(path) == tft_formats::FileKind::Markdown
+}
+
+/// A resolved preview target: the note path and its `#subpath` (empty when
+/// the link names the whole note).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotePreview {
+    pub path: String,
+    pub subpath: String,
+}
+
+/// Splits a resolved path and its link body into the preview target, or
+/// answers `None` for a kind that does not preview as a note.
+pub fn note_preview(path: String, target: &str) -> Option<NotePreview> {
+    if !is_previewable(&path) {
+        return None;
+    }
+    Some(NotePreview {
+        path,
+        subpath: target
+            .find('#')
+            .map(|at| target[at..].to_owned())
+            .unwrap_or_default(),
+    })
+}
+
 /// The popover box inside its border, the space between it and the
 /// hovered element, and the margin kept from the window edge.
 pub const POPOVER_WIDTH: f32 = 450.;
@@ -91,6 +120,17 @@ pub fn kept_layers(layers: &[PreviewLayer], pending_depth: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_markdown_notes_preview_as_notes() {
+        assert!(is_previewable("Folder/Note.md"));
+        assert!(!is_previewable("Board.canvas"));
+        assert!(!is_previewable("Paper.pdf"));
+        let preview = note_preview("Folder/Note.md".into(), "Note#Heading").unwrap();
+        assert_eq!(preview.path, "Folder/Note.md");
+        assert_eq!(preview.subpath, "#Heading");
+        assert!(note_preview("Paper.pdf".into(), "Paper").is_none());
+    }
 
     #[test]
     fn a_popover_keeps_its_anchor_x_and_stays_inside_the_window() {

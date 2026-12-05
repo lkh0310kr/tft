@@ -18,11 +18,8 @@ impl WebWorkspace {
         let requires_mod = tft_app::page_preview::requires_mod(source, &self.page_preview_config);
         if over {
             let Some(node) = node.filter(|node| {
-                matches!(
-                    self.vault.node(*node).map(|node| &node.kind),
-                    Some(NodeKind::File(meta))
-                        if meta.kind == tft_formats::FileKind::Markdown
-                )
+                self.vault.node(*node).is_some()
+                    && tft_app::page_preview::is_previewable(&path)
             }) else {
                 return;
             };
@@ -100,10 +97,7 @@ impl WebWorkspace {
             self.arm_file_preview_hide(cx);
             return;
         };
-        if !matches!(
-            self.vault.node(node).map(|entry| &entry.kind),
-            Some(NodeKind::File(meta)) if meta.kind == tft_formats::FileKind::Markdown
-        ) {
+        if !tft_app::page_preview::is_previewable(&path) {
             self.arm_file_preview_hide(cx);
             return;
         }
