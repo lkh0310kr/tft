@@ -1,6 +1,6 @@
 [package]
 name = "app"
-description = "TFT application state and framework-independent use cases shared by all app targets"
+description = "TFT application state and use cases shared by app targets"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,15 +14,18 @@ name = "tft_app"
 domain.workspace = true
 serde_json.workspace = true
 gpui = { workspace = true, optional = true }
-rayon.workspace = true
+shared-ui = { workspace = true, optional = true }
+file-tree.workspace = true
+workspace-model.workspace = true
+reading-model.workspace = true
+document-ui = { workspace = true, optional = true }
+rayon = { workspace = true, optional = true }
 anyhow = { workspace = true, optional = true }
 markdown.workspace = true
 formats.workspace = true
 cache.workspace = true
 search.workspace = true
-text.workspace = true
 suggest.workspace = true
-commands.workspace = true
 highlight.workspace = true
 paste.workspace = true
 math = { workspace = true, optional = true }
@@ -37,8 +40,8 @@ web-time = { workspace = true, optional = true }
 default = []
 math = ["dep:math"]
 mermaid = ["dep:mermaid"]
-browser-test = []
-gpui-ui = ["dep:gpui", "dep:anyhow", "dep:mermaid", "dep:math", "dep:vault", "dep:image", "dep:serde", "dep:lyon", "dep:web-time", "dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:web-sys"]
+browser-test = ["document-ui/browser-test"]
+gpui-ui = ["dep:gpui", "dep:shared-ui", "dep:document-ui", "dep:rayon", "dep:anyhow", "dep:mermaid", "dep:math", "dep:vault", "dep:image", "dep:serde", "dep:lyon", "dep:web-time", "dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:web-sys"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = { version = "0.3", optional = true }
