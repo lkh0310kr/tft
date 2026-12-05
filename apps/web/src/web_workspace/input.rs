@@ -1,7 +1,7 @@
 use super::*;
 
-impl tft_app::inline_field::Host for WebWorkspace {
-    fn editing(&mut self) -> Option<&mut tft_app::inline_field::Editing> {
+impl tft_document_ui::inline_field::Host for WebWorkspace {
+    fn editing(&mut self) -> Option<&mut tft_document_ui::inline_field::Editing> {
         self.title_editing
             .editing
             .as_mut()
@@ -25,7 +25,7 @@ impl EntityInputHandler for WebWorkspace {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<String> {
-        tft_app::inline_field::text_for_range(
+        tft_document_ui::inline_field::text_for_range(
             &self.title_editing.editing.as_ref()?.editing,
             range_utf16,
             adjusted_range,
@@ -38,7 +38,7 @@ impl EntityInputHandler for WebWorkspace {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<UTF16Selection> {
-        Some(tft_app::inline_field::selected_text_range(
+        Some(tft_document_ui::inline_field::selected_text_range(
             &self.title_editing.editing.as_ref()?.editing,
         ))
     }
@@ -48,7 +48,9 @@ impl EntityInputHandler for WebWorkspace {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Range<usize>> {
-        tft_app::inline_field::marked_text_range(&self.title_editing.editing.as_ref()?.editing)
+        tft_document_ui::inline_field::marked_text_range(
+            &self.title_editing.editing.as_ref()?.editing,
+        )
     }
 
     fn unmark_text(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
@@ -67,7 +69,11 @@ impl EntityInputHandler for WebWorkspace {
         let Some(edit) = self.title_editing.editing.as_mut() else {
             return;
         };
-        tft_app::inline_field::replace_text_in_range(&mut edit.editing, range_utf16, new_text);
+        tft_document_ui::inline_field::replace_text_in_range(
+            &mut edit.editing,
+            range_utf16,
+            new_text,
+        );
         cx.notify();
     }
 
@@ -82,7 +88,7 @@ impl EntityInputHandler for WebWorkspace {
         let Some(edit) = self.title_editing.editing.as_mut() else {
             return;
         };
-        tft_app::inline_field::replace_and_mark_text_in_range(
+        tft_document_ui::inline_field::replace_and_mark_text_in_range(
             &mut edit.editing,
             range_utf16,
             new_text,
@@ -100,7 +106,7 @@ impl EntityInputHandler for WebWorkspace {
     ) -> Option<Bounds<Pixels>> {
         let edit = self.title_editing.editing.as_ref()?;
         let layout = self.title_editing.layouts.get(&edit.group)?;
-        Some(tft_app::inline_field::bounds_for_range(
+        Some(tft_document_ui::inline_field::bounds_for_range(
             &edit.editing,
             layout,
             range_utf16,

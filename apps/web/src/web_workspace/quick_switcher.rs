@@ -22,16 +22,15 @@ impl WebWorkspace {
         for (node, file) in self.vault.file_ids() {
             if !tft_app::file_switcher::offers(
                 file.kind,
-                tft_app::fixed::SHOW_UNSUPPORTED_FILES,
+                tft_document_ui::fixed::SHOW_UNSUPPORTED_FILES,
                 &self.switcher_config,
             ) {
                 continue;
             }
             let downranked = self.excluded.is_excluded(&file.path);
-            let name = tft_app::file_tree::display_name(
-                file.path.rsplit('/').next().unwrap_or(&file.path),
-            )
-            .to_owned();
+            let name =
+                tft_file_tree::display_name(file.path.rsplit('/').next().unwrap_or(&file.path))
+                    .to_owned();
             rows.push((node, file.path.clone(), name, false, downranked));
             if !query.is_empty() {
                 if let Some(document) = documents.get(&node) {

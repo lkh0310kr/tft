@@ -162,7 +162,7 @@ impl WebWorkspace {
         });
         let subscription = cx.subscribe(
             &editor,
-            move |this, editor, event: &tft_app::editor::EditorEvent, cx| {
+            move |this, editor, event: &tft_document_ui::editor::EditorEvent, cx| {
                 this.preview_editor_event(depth, &editor, event, cx)
             },
         );
@@ -182,7 +182,7 @@ impl WebWorkspace {
         &mut self,
         depth: usize,
         editor: &Entity<Editor>,
-        event: &tft_app::editor::EditorEvent,
+        event: &tft_document_ui::editor::EditorEvent,
         cx: &mut Context<Self>,
     ) {
         let Some(preview) = self.file_previews.get(depth).and_then(Option::as_ref) else {
@@ -191,7 +191,7 @@ impl WebWorkspace {
         let path = preview.path.clone();
         let node = preview.node;
         match event {
-            tft_app::editor::EditorEvent::Edited => {
+            tft_document_ui::editor::EditorEvent::Edited => {
                 let contents = editor.read(cx).file_contents();
                 self.vault.set_text(node, contents.clone());
                 self.sync_document_editors(editor, node, &path, &contents, cx);
@@ -201,16 +201,19 @@ impl WebWorkspace {
                 self.publish_test_state();
                 cx.notify();
             }
-            tft_app::editor::EditorEvent::Hover(hover) => self.link_preview_hover(
+            tft_document_ui::editor::EditorEvent::Hover(hover) => self.link_preview_hover(
                 hover.clone(),
                 path,
                 tft_app::page_preview::Source::Editor,
                 depth + 1,
                 cx,
             ),
-            tft_app::editor::EditorEvent::OpenLink(target)
-            | tft_app::editor::EditorEvent::OpenLinkInNewTab(target) => {
-                let new_tab = matches!(event, tft_app::editor::EditorEvent::OpenLinkInNewTab(_));
+            tft_document_ui::editor::EditorEvent::OpenLink(target)
+            | tft_document_ui::editor::EditorEvent::OpenLinkInNewTab(target) => {
+                let new_tab = matches!(
+                    event,
+                    tft_document_ui::editor::EditorEvent::OpenLinkInNewTab(_)
+                );
                 match target {
                     reading::LinkTarget::External(url) => cx.open_url(url),
                     _ => {

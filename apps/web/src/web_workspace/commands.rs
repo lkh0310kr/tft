@@ -6,7 +6,7 @@ impl WebWorkspace {
             .hotkeys
             .get(id)
             .cloned()
-            .or_else(|| tft_app::commands::default_hotkeys().remove(id));
+            .or_else(|| tft_commands::default_hotkeys().remove(id));
         configured.is_some_and(|hotkeys| {
             hotkeys
                 .iter()
@@ -183,23 +183,19 @@ impl WebWorkspace {
             "editor:toggle-comments" => editor.toggle_wrap("%%", window, cx),
             "editor:toggle-checklist-status" => editor.toggle_checklist(window, cx),
             "editor:delete-paragraph" => editor.delete_paragraph(window, cx),
-            "editor:insert-link" => {
-                editor.insert_link(tft_app::text::LinkSyntax::Markdown, window, cx)
-            }
+            "editor:insert-link" => editor.insert_link(tft_text::LinkSyntax::Markdown, window, cx),
             "editor:insert-wikilink" => {
-                editor.insert_link(tft_app::text::LinkSyntax::Wikilink, window, cx)
+                editor.insert_link(tft_text::LinkSyntax::Wikilink, window, cx)
             }
-            "editor:insert-embed" => {
-                editor.insert_link(tft_app::text::LinkSyntax::Embed, window, cx)
-            }
+            "editor:insert-embed" => editor.insert_link(tft_text::LinkSyntax::Embed, window, cx),
             "editor:toggle-bullet-list" => {
-                editor.toggle_line_prefix(tft_app::text::LinePrefix::Bullet, window, cx)
+                editor.toggle_line_prefix(tft_text::LinePrefix::Bullet, window, cx)
             }
             "editor:toggle-numbered-list" => {
-                editor.toggle_line_prefix(tft_app::text::LinePrefix::Ordered, window, cx)
+                editor.toggle_line_prefix(tft_text::LinePrefix::Ordered, window, cx)
             }
             "editor:toggle-blockquote" => {
-                editor.toggle_line_prefix(tft_app::text::LinePrefix::Quote, window, cx)
+                editor.toggle_line_prefix(tft_text::LinePrefix::Quote, window, cx)
             }
             "editor:add-cursor-above" => editor.add_cursor(true, window, cx),
             "editor:add-cursor-below" => editor.add_cursor(false, window, cx),
@@ -211,7 +207,7 @@ impl WebWorkspace {
             | "editor:insert-horizontal-rule"
             | "editor:insert-tag"
             | "editor:insert-footnote" => {
-                if let Some(kind) = tft_app::text::BlockInsert::from_id(id) {
+                if let Some(kind) = tft_text::BlockInsert::from_id(id) {
                     editor.insert_block(kind, window, cx);
                 }
             }
@@ -307,7 +303,7 @@ impl WebWorkspace {
         if !self.can_edit_active_markdown() {
             return;
         }
-        let Some(command) = tft_app::text::table::TableCommand::from_id(id) else {
+        let Some(command) = tft_text::table::TableCommand::from_id(id) else {
             return;
         };
         self.active_editor()
@@ -498,7 +494,7 @@ pub(super) const WEB_COMMANDS: &[&str] = &[
     "workspace:previous-tab",
 ];
 
-pub(super) fn browser_keystrokes(hotkey: &tft_app::formats::config::Hotkey) -> Vec<String> {
+pub(super) fn browser_keystrokes(hotkey: &tft_formats::config::Hotkey) -> Vec<String> {
     let has_mod = hotkey.modifiers.iter().any(|modifier| modifier == "Mod");
     let variants = if has_mod {
         ["Meta", "Ctrl"]
@@ -518,13 +514,13 @@ pub(super) fn browser_keystrokes(hotkey: &tft_app::formats::config::Hotkey) -> V
     };
     variants
         .iter()
-        .filter_map(tft_app::commands::keystroke)
+        .filter_map(tft_commands::keystroke)
         .collect()
 }
 
 pub fn bind_keys(cx: &mut App) {
     let mut bindings = Vec::new();
-    for (id, hotkeys) in tft_app::commands::default_hotkeys() {
+    for (id, hotkeys) in tft_commands::default_hotkeys() {
         if !WEB_COMMANDS.contains(&id) || id == "app:toggle-left-sidebar" {
             // The dock toggle is handled by the root capture listener so it
             // works from an editor as well as the tree; binding it here would
