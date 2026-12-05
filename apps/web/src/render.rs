@@ -690,39 +690,21 @@ impl Render for WebWorkspace {
                             tft_app::tab_menu::TabMenuAction::Close => {
                                 this.close_tab(index, window, cx)
                             }
-                            tft_app::tab_menu::TabMenuAction::CloseOthers => this.close_tabs_except(
-                                |ix, tab| {
-                                    tft_app::tab_close_action_keeps(
-                                        tft_app::TabCloseAction::Others,
-                                        ix,
-                                        index,
-                                        tab,
-                                    )
-                                },
+                            tft_app::tab_menu::TabMenuAction::CloseOthers => this.close_tabs(
+                                tft_app::TabCloseAction::Others,
+                                index,
                                 window,
                                 cx,
                             ),
-                            tft_app::tab_menu::TabMenuAction::CloseAfter => this.close_tabs_except(
-                                |ix, tab| {
-                                    tft_app::tab_close_action_keeps(
-                                        tft_app::TabCloseAction::After,
-                                        ix,
-                                        index,
-                                        tab,
-                                    )
-                                },
+                            tft_app::tab_menu::TabMenuAction::CloseAfter => this.close_tabs(
+                                tft_app::TabCloseAction::After,
+                                index,
                                 window,
                                 cx,
                             ),
-                            tft_app::tab_menu::TabMenuAction::CloseAll => this.close_tabs_except(
-                                |ix, tab| {
-                                    tft_app::tab_close_action_keeps(
-                                        tft_app::TabCloseAction::All,
-                                        ix,
-                                        index,
-                                        tab,
-                                    )
-                                },
+                            tft_app::tab_menu::TabMenuAction::CloseAll => this.close_tabs(
+                                tft_app::TabCloseAction::All,
+                                index,
                                 window,
                                 cx,
                             ),

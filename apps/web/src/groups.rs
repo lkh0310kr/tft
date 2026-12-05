@@ -299,42 +299,37 @@ impl WebWorkspace {
         let Some(tab) = self.state.model
             .group(group_id)
             .and_then(|group| group.tabs.get(index))
-            .cloned()
         else {
             return;
         };
-        let restorable = tft_app::tab_close_restorable(
-            &tab,
-            plugins::spec(tab.mode).is_some_and(|spec| spec.tool),
-        );
-        let remaining = self.state.model
-            .group(group_id)
-            .map_or(0, |group| group.tabs.len().saturating_sub(1));
-        let decision = tft_app::tab_lifecycle::close_tab_decision(
-            remaining,
-            self.state.model.groups.len(),
-            false,
-        );
-        let Some(closed) = self.state.model.close_tab(group_id, index) else {
-            return;
+        let tool = plugins::spec(tab.mode).is_some_and(|spec| spec.tool);
+        let facts = tft_app::tab_lifecycle::CloseTabFacts {
+            group_count: self.state.model.groups.len(),
+            popout: false,
+            default_mode: PaneKind::EDITOR,
         };
-        self.state.closed_tabs
-            .remember(closed.index, closed.tab, restorable);
-        match decision {
-            tft_app::tab_lifecycle::CloseTabDecision::Reload => {}
-            tft_app::tab_lifecycle::CloseTabDecision::KeepEmpty => {
-                if let Some(group) = self.state.model.group_mut(group_id) {
-                    group.tabs.push(Tab::empty(PaneKind::EDITOR));
-                    group.active_tab = 0;
-                }
-            }
-            tft_app::tab_lifecycle::CloseTabDecision::CloseGroup => {
-                if let Some(group) = self.state.model.group_mut(group_id) {
-                    group.tabs.push(Tab::empty(PaneKind::EDITOR));
-                    group.active_tab = 0;
-                }
-                self.close_group(group_id, false, window, cx);
+        let outcome = {
+            let state = &mut self.state;
+            let Some(group) = state.model.group_mut(group_id) else {
                 return;
+            };
+            tft_app::tab_lifecycle::close_tab(
+                group,
+                &mut state.closed_tabs,
+                index,
+                tft_app::tab_lifecycle::CloseTabRequest::Close,
+                tool,
+                facts,
+            )
+        };
+        match outcome {
+            tft_app::tab_lifecycle::CloseTabOutcome::Ignored => return,
+            tft_app::tab_lifecycle::CloseTabOutcome::PinToggled { .. } => return,
+            tft_app::tab_lifecycle::CloseTabOutcome::Closed { decision, .. } => {
+                if decision == tft_app::tab_lifecycle::CloseTabDecision::CloseGroup {
+                    self.close_group(group_id, false, window, cx);
+                    return;
+                }
             }
         }
         self.sync_group_document(group_id, cx);
@@ -355,37 +350,43 @@ impl WebWorkspace {
         }
     }
 
-    pub(super) fn close_tabs_except(
+    pub(super) fn close_tabs(
         &mut self,
-        keep: impl Fn(usize, &Tab) -> bool,
+        action: tft_app::TabCloseAction,
+        selected: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let group_id = self.state.model.active_group;
         self.stash_group_view_state(group_id, cx);
-        let Some(outcome) = self.state.model
-            .group_mut(group_id)
-            .map(|group| group.close_tabs_keeping(keep, None))
-        else {
-            return;
+        let facts = tft_app::tab_lifecycle::CloseTabFacts {
+            group_count: self.state.model.groups.len(),
+            popout: false,
+            default_mode: PaneKind::EDITOR,
+        };
+        let outcome = {
+            let state = &mut self.state;
+            let Some(group) = state.model.group_mut(group_id) else {
+                return;
+            };
+            tft_app::tab_lifecycle::close_tabs(
+                group,
+                &mut state.closed_tabs,
+                action,
+                selected,
+                |tab| plugins::spec(tab.mode).is_some_and(|spec| spec.tool),
+                facts,
+            )
         };
         if outcome.closed.is_empty() {
             return;
         }
-        for tft_app::ClosedTab { index, tab } in outcome.closed.into_iter().rev() {
-            let tool = plugins::spec(tab.mode).is_some_and(|spec| spec.tool);
-            self.state.closed_tabs.remember_tab(index, tab, tool);
+        if outcome.decision == Some(tft_app::tab_lifecycle::CloseTabDecision::CloseGroup) {
+            self.close_group(group_id, false, window, cx);
+            return;
         }
-        if let Some(tab) = self.state.model.active().and_then(|group| group.active()) {
-            let path = tab.path.clone().unwrap_or_default();
-            let text = tab
-                .node
-                .map_or_else(String::new, |node| document_text(&self.vault, node));
-            self.active_editor().update(cx, |editor, cx| {
-                editor.set_workspace_document(path, text, cx)
-            });
-            self.focus_editor(window, cx);
-        }
+        self.sync_group_document(group_id, cx);
+        self.focus_active_tab(window, cx);
         cx.notify();
         self.publish_test_state();
         self.emit_workspace_state(cx);
@@ -595,11 +596,14 @@ impl WebWorkspace {
             }
             TabCommand::CloseOthers => {
                 let active_index = self.state.model.active().map(|group| group.active_tab);
-                self.close_tabs_except(
-                    |index, tab| Some(index) == active_index || tab.pinned,
-                    window,
-                    cx,
-                );
+                if let Some(selected) = active_index {
+                    self.close_tabs(
+                        tft_app::TabCloseAction::Others,
+                        selected,
+                        window,
+                        cx,
+                    );
+                }
             }
             TabCommand::CloseGroup => self.close_active_group(window, cx),
             TabCommand::UndoClose => self.undo_close_tab(window, cx),
@@ -696,12 +700,16 @@ impl WebWorkspace {
     /// `workspace:undo-close-pane`: the most recently closed tab, at its old
     /// index in the active group, as Desktop restores it.
     pub(super) fn undo_close_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((index, tab)) = self.state.closed_tabs.take_last() else {
-            return;
-        };
         let group_id = self.state.model.active_group;
         self.stash_group_view_state(group_id, cx);
-        if self.state.model.restore_closed(group_id, index, tab).is_none() {
+        let restored = {
+            let state = &mut self.state;
+            let Some(group) = state.model.group_mut(group_id) else {
+                return;
+            };
+            tft_app::tab_lifecycle::undo_close(group, &mut state.closed_tabs)
+        };
+        if restored.is_none() {
             return;
         }
         self.sync_group_document(group_id, cx);

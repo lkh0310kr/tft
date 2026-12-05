@@ -301,13 +301,30 @@ impl Workspace {
         self.flush_save(cx);
         self.stash_active_tab(cx);
         let was_active = ix == self.active_tab;
-        let Some(tab) = self.groups[self.active_group]
-            .state
-            .close_tab(ix)
-            .map(|closed| closed.tab)
-        else {
+        let tool = self
+            .tabs
+            .get(ix)
+            .is_some_and(|tab| self.panes.spec(tab.mode).is_some_and(|spec| spec.tool));
+        let facts = tft_app::tab_lifecycle::CloseTabFacts {
+            group_count: self.main_group_count(),
+            popout: self.active_group_in_popout(),
+            default_mode: self.default_mode(),
+        };
+        let outcome = {
+            let group = &mut self.groups[self.active_group].state;
+            tft_app::tab_lifecycle::close_tab(
+                group,
+                &mut self.closed_tab_history,
+                ix,
+                tft_app::tab_lifecycle::CloseTabRequest::Close,
+                tool,
+                facts,
+            )
+        };
+        let tft_app::tab_lifecycle::CloseTabOutcome::Closed { closed, decision } = outcome else {
             return;
         };
+        let tab = closed.tab;
         self.panes.remove_tab(PaneKind::MEDIA, tab.id);
         self.panes.remove_tab(PaneKind::CANVAS, tab.id);
         if tab.mode == PaneKind::TERMINAL {
@@ -317,12 +334,7 @@ impl Workspace {
             self.close_browser_for_tab(tab.id, cx);
         }
         self.prune_browser_tabs(cx);
-        self.remember_closed(ix, tab);
-        match tft_app::tab_lifecycle::close_tab_decision(
-            self.tabs.len(),
-            self.main_group_count(),
-            self.active_group_in_popout(),
-        ) {
+        match decision {
             tft_app::tab_lifecycle::CloseTabDecision::Reload => {
                 if was_active {
                     self.load_tab(cx);
@@ -331,16 +343,10 @@ impl Workspace {
                 }
             }
             tft_app::tab_lifecycle::CloseTabDecision::CloseGroup => {
-                let mode = self.default_mode();
-                self.tabs.push(Tab::empty(mode));
-                self.active_tab = 0;
                 let id = self.active_group_id();
                 self.close_group(id, false, cx);
             }
             tft_app::tab_lifecycle::CloseTabDecision::KeepEmpty => {
-                let mode = self.default_mode();
-                self.tabs.push(Tab::empty(mode));
-                self.active_tab = 0;
                 self.load_tab(cx);
             }
         }
@@ -355,56 +361,42 @@ impl Workspace {
     /// pinned ones.
     pub(super) fn close_other_tabs(&mut self, cx: &mut Context<Self>) {
         let active = self.active_tab;
-        self.close_tabs_but(
-            |index, tab| {
-                tft_app::tab_close_action_keeps(tft_app::TabCloseAction::Others, index, active, tab)
-            },
-            Some(active),
-            cx,
-        );
+        self.close_tabs(tft_app::TabCloseAction::Others, active, cx);
     }
 
-    /// The tab header's "Close all": every tab but the pinned ones, the
-    /// first of which stays active. With none pinned, tabs close from the
-    /// right.
+    /// The tab header's "Close all": pinned tabs stay; with none pinned the
+    /// tabs close from the right, which closes the group when it is a split.
     pub(super) fn close_all_tabs(&mut self, cx: &mut Context<Self>) {
-        self.stash_active_tab(cx);
-        if self.tabs.iter().any(|t| t.pinned) {
-            let active = self.active_tab;
-            return self.close_tabs_but(
-                |index, tab| {
-                    tft_app::tab_close_action_keeps(
-                        tft_app::TabCloseAction::All,
-                        index,
-                        active,
-                        tab,
-                    )
-                },
-                None,
-                cx,
-            );
-        }
-        let group = self.active_group_id();
-        for ix in (0..self.tabs.len()).rev() {
-            if self.active_group_id() != group {
-                break;
-            }
-            self.tabs[ix].pinned = false;
-            self.close_tab(ix, cx);
-        }
+        let active = self.active_tab;
+        self.close_tabs(tft_app::TabCloseAction::All, active, cx);
     }
 
-    /// Closes every tab of the active group `keep` turns down, keeping one. `prefer` is
-    /// the tab to leave active when it is kept.
-    pub(super) fn close_tabs_but(
+    /// Closes every tab the tab menu's action rejects. `selected` is the tab
+    /// the menu was opened on; it stays active for Close others/after.
+    pub(super) fn close_tabs(
         &mut self,
-        keep: impl Fn(usize, &Tab) -> bool,
-        prefer: Option<usize>,
+        action: tft_app::TabCloseAction,
+        selected: usize,
         cx: &mut Context<Self>,
     ) {
         self.flush_save(cx);
         self.stash_active_tab(cx);
-        let outcome = self.close_tabs_keeping(keep, prefer);
+        let facts = tft_app::tab_lifecycle::CloseTabFacts {
+            group_count: self.main_group_count(),
+            popout: self.active_group_in_popout(),
+            default_mode: self.default_mode(),
+        };
+        let outcome = {
+            let group = &mut self.groups[self.active_group].state;
+            tft_app::tab_lifecycle::close_tabs(
+                group,
+                &mut self.closed_tab_history,
+                action,
+                selected,
+                |tab| self.panes.spec(tab.mode).is_some_and(|spec| spec.tool),
+                facts,
+            )
+        };
         self.close_terminal_tabs(outcome.closed.iter().map(|closed| &closed.tab));
         for closed in &outcome.closed {
             self.panes.remove_tab(PaneKind::MEDIA, closed.tab.id);
@@ -413,26 +405,28 @@ impl Workspace {
                 self.close_browser_for_tab(closed.tab.id, cx);
             }
         }
-        for closed in outcome.closed.into_iter().rev() {
-            self.remember_closed(closed.index, closed.tab);
-        }
         self.prune_browser_tabs(cx);
-        if outcome.kept_active {
-            cx.notify();
-        } else {
-            self.load_tab(cx);
+        match outcome.decision {
+            Some(tft_app::tab_lifecycle::CloseTabDecision::CloseGroup) => {
+                let id = self.active_group_id();
+                self.close_group(id, false, cx);
+            }
+            _ if outcome.kept_active => cx.notify(),
+            _ => self.load_tab(cx),
         }
     }
 
     /// `workspace:undo-close-pane`: the most recently closed tab, back where it was.
     pub(super) fn undo_close_tab(&mut self, cx: &mut Context<Self>) {
-        let Some((ix, tab)) = self.closed_tab_history.take_last() else {
-            return;
-        };
         self.flush_save(cx);
         self.stash_active_tab(cx);
-        self.restore_closed(ix, tab);
-        self.load_tab(cx);
+        let restored = {
+            let group = &mut self.groups[self.active_group].state;
+            tft_app::tab_lifecycle::undo_close(group, &mut self.closed_tab_history)
+        };
+        if restored.is_some() {
+            self.load_tab(cx);
+        }
     }
 
     // ----- tab groups --------------------------------------------------------------

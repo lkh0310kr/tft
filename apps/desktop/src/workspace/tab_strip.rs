@@ -391,20 +391,8 @@ impl Workspace {
         }
         match pick {
             Pick::CloseTab => self.close_tab(ix, cx),
-            Pick::CloseOthers => self.close_tabs_but(
-                |i, tab| {
-                    tft_app::tab_close_action_keeps(tft_app::TabCloseAction::Others, i, ix, tab)
-                },
-                Some(ix),
-                cx,
-            ),
-            Pick::CloseAfter => self.close_tabs_but(
-                |i, tab| {
-                    tft_app::tab_close_action_keeps(tft_app::TabCloseAction::After, i, ix, tab)
-                },
-                Some(ix),
-                cx,
-            ),
+            Pick::CloseOthers => self.close_tabs(tft_app::TabCloseAction::Others, ix, cx),
+            Pick::CloseAfter => self.close_tabs(tft_app::TabCloseAction::After, ix, cx),
             Pick::CloseAll => self.close_all_tabs(cx),
             Pick::TogglePin => {
                 self.stash_active_tab(cx);
