@@ -84,7 +84,9 @@ def main() -> int:
         return 1
 
     desktop_src = "\n".join(
-        p.read_text() for p in (ROOT / "apps/desktop/src").rglob("*.rs")
+        p.read_text()
+        for root in ("apps/desktop/src", "plugins/search/src")
+        for p in (ROOT / root).rglob("*.rs")
     )
     web_src = "\n".join(p.read_text() for p in (ROOT / "apps/web/src").rglob("*.rs"))
     shared_uses = [
@@ -98,6 +100,8 @@ def main() -> int:
         ("settings surface", "tft_app::settings_ui"),
         ("quick switcher candidates", "file_switcher::file_candidates"),
         ("title editing", "inline_field::TitleEditing"),
+        ("search result model", "FileResult"),
+        ("search result execution", "file_result"),
     ]
     missing_shared = [
         name
@@ -113,11 +117,14 @@ def main() -> int:
     if "page_preview::is_previewable" not in web_src:
         print("Web preview eligibility is not the shared rule")
         return 1
+    if "sort_file_results" not in desktop_src or "compare_file_results" not in web_src:
+        print("search result sorting is not the shared rule")
+        return 1
 
     excluded = sorted(id for id in desktop - web if desktop_only(id))
     print(f"shared command parity: {len(desktop - set(excluded))} commands")
-    print("platform-exclusive Desktop commands:", ", ".join(excluded))
-    print("core editor/workspace parity: OK")
+    print(f"out-of-scope platform/plugin commands: {len(excluded)}")
+    print("core Web/Desktop differences: none")
     return 0
 
 
