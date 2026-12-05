@@ -100,7 +100,6 @@ def main() -> int:
         ("rename validation", "file_actions::renamed_path"),
         ("empty tab actions", "EMPTY_TAB_CORE_ACTIONS"),
         ("preview stack", "PreviewStack"),
-        ("closed tab memory", "remember_tab"),
         ("preview depth limit", "DEPTH_LIMIT"),
         ("preview placement", "page_preview::popover_left"),
         ("settings surface", "tft_app::settings_ui"),

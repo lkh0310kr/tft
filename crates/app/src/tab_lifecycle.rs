@@ -3,7 +3,7 @@
 use crate::workspace::{
     tab_close_action_keeps, ClosedTab, ClosedTabHistory, Tab, TabCloseAction, TabGroup,
 };
-use crate::{PaneKind, RecentGroupOrder};
+use crate::{PaneKind, RecentGroupOrder, WorkspaceModel};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CloseTabDecision {
@@ -187,6 +187,59 @@ pub fn undo_close(group: &mut TabGroup, history: &mut ClosedTabHistory) -> Optio
     let (index, tab) = history.take_last()?;
     let index = group.restore_closed(index, tab.clone());
     Some(RestoredTab { index, tab })
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CloseGroupOutcome {
+    pub closed: Vec<ClosedTab>,
+    /// The group the host should show now.
+    pub active_group: u64,
+    /// False when this was the last group and it kept an empty tab.
+    pub removed: bool,
+}
+
+/// Closes a group: the last group drains to one empty tab, and a split's
+/// tabs are closed and the most recently used survivor takes the keyboard.
+pub fn close_group(
+    model: &mut WorkspaceModel,
+    history: &mut ClosedTabHistory,
+    recent: &mut RecentGroupOrder,
+    group: u64,
+    remember: bool,
+    default_mode: PaneKind,
+    tool: impl Fn(&Tab) -> bool,
+) -> Option<CloseGroupOutcome> {
+    let was_active = model.active_group == group;
+    if model.groups.len() <= 1 {
+        let group_state = model.group_mut(group)?;
+        let closed = group_state.drain_tabs();
+        if remember {
+            remember_closed(history, &closed, &tool);
+        }
+        group_state.tabs.push(Tab::empty(default_mode));
+        group_state.active_tab = 0;
+        return Some(CloseGroupOutcome {
+            closed,
+            active_group: group,
+            removed: false,
+        });
+    }
+    let closed = model.take_group(group)?;
+    if remember {
+        remember_closed(history, &closed, &tool);
+    }
+    recent.remove(group);
+    if was_active {
+        if let Some(active) = next_active_group(recent, |id| model.group(id).is_some()) {
+            model.activate_group(active);
+            recent.activate(active);
+        }
+    }
+    Some(CloseGroupOutcome {
+        closed,
+        active_group: model.active_group,
+        removed: true,
+    })
 }
 
 /// The most recently used group among the ones that still exist.
@@ -375,5 +428,65 @@ mod tests {
         assert_eq!(group.tabs.len(), 2);
         assert_eq!(group.tabs[0].path.as_deref(), Some("A.md"));
         assert_eq!(group.active_tab, 0);
+    }
+
+    #[test]
+    fn closing_the_last_group_keeps_one_empty_tab() {
+        let mut model = WorkspaceModel::new(PaneKind::EDITOR);
+        model.group_mut(1).unwrap().tabs = strip(&["A.md", "B.md"]).tabs;
+        let mut history = ClosedTabHistory::default();
+        let mut recent = RecentGroupOrder::new([1]);
+
+        let outcome = close_group(
+            &mut model,
+            &mut history,
+            &mut recent,
+            1,
+            true,
+            PaneKind::EDITOR,
+            |_| false,
+        )
+        .unwrap();
+
+        assert!(!outcome.removed);
+        assert_eq!(outcome.active_group, 1);
+        assert_eq!(outcome.closed.len(), 2);
+        assert_eq!(model.group(1).unwrap().tabs.len(), 1);
+        assert_eq!(model.group(1).unwrap().tabs[0].path, None);
+        assert_eq!(history.take_last().map(|(index, _)| index), Some(0));
+    }
+
+    #[test]
+    fn closing_a_split_group_returns_to_the_most_recent_survivor() {
+        let mut model = WorkspaceModel::new(PaneKind::EDITOR);
+        let first = model.active_group;
+        let second = model
+            .split(first, crate::SplitDirection::Vertical, true)
+            .unwrap();
+        model.group_mut(first).unwrap().tabs = strip(&["A.md"]).tabs;
+        model.group_mut(second).unwrap().tabs = strip(&["B.md"]).tabs;
+        let mut history = ClosedTabHistory::default();
+        let mut recent = RecentGroupOrder::new([second, first]);
+
+        let outcome = close_group(
+            &mut model,
+            &mut history,
+            &mut recent,
+            second,
+            true,
+            PaneKind::EDITOR,
+            |_| false,
+        )
+        .unwrap();
+
+        assert!(outcome.removed);
+        assert_eq!(outcome.active_group, first);
+        assert_eq!(model.active_group, first);
+        assert_eq!(outcome.closed.len(), 1);
+        assert_eq!(model.group(second), None);
+        assert_eq!(
+            history.take_last().map(|(_, tab)| tab.path),
+            Some(Some("B.md".into()))
+        );
     }
 }

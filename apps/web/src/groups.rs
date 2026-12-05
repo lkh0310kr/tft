@@ -659,46 +659,26 @@ impl WebWorkspace {
         cx: &mut Context<Self>,
     ) {
         self.stash_group_view_state(group_id, cx);
-        let last_group = self.state.model.groups.len() <= 1;
-        let was_active = self.state.model.active_group == group_id;
-        let closed = if last_group {
-            let Some(group) = self.state.model.group_mut(group_id) else {
-                return;
-            };
-            group.drain_tabs()
-        } else {
-            let Some(closed) = self.state.model.take_group(group_id) else {
-                return;
-            };
-            self.state.recent_groups.remove(group_id);
+        let outcome = {
+            let state = &mut self.state;
+            tft_app::tab_lifecycle::close_group(
+                &mut state.model,
+                &mut state.closed_tabs,
+                &mut state.recent_groups,
+                group_id,
+                remember,
+                PaneKind::EDITOR,
+                |tab| plugins::spec(tab.mode).is_some_and(|spec| spec.tool),
+            )
+        };
+        let Some(outcome) = outcome else {
+            return;
+        };
+        if outcome.removed {
             self.group_views.remove(&group_id);
             self.group_subscriptions.remove(&group_id);
-            closed
-        };
-        if remember {
-            for tft_app::ClosedTab { index, tab } in closed.into_iter().rev() {
-                let tool = plugins::spec(tab.mode).is_some_and(|spec| spec.tool);
-                self.state.closed_tabs.remember_tab(index, tab, tool);
-            }
         }
-        if last_group {
-            if let Some(group) = self.state.model.group_mut(group_id) {
-                group.tabs.push(Tab::empty(PaneKind::EDITOR));
-                group.active_tab = 0;
-            }
-        } else if was_active {
-            // Desktop hands the keyboard to the most recently used surviving
-            // group, not the first one the layout walks to.
-            let next = tft_app::tab_lifecycle::next_active_group(
-                &self.state.recent_groups,
-                |id| self.state.model.group(id).is_some(),
-            );
-            if let Some(next) = next {
-                self.state.model.activate_group(next);
-                self.state.recent_groups.activate(next);
-            }
-        }
-        let active_group = self.state.model.active_group;
+        let active_group = outcome.active_group;
         self.sync_group_document(active_group, cx);
         self.focus_active_tab(window, cx);
         cx.notify();
