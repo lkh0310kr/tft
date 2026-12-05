@@ -429,15 +429,7 @@ impl WebWorkspace {
         let mode =
             tft_app::workspace::plan_document_open(is_markdown, false, false, false, None, &path)
                 .mode;
-        let mut tab = Tab::unloaded(path.clone(), mode);
-        tab.node = Some(node);
-        tab.history = vec![tft_app::workspace::HistoryEntry::with_node(
-            node,
-            path,
-            mode,
-            0,
-        )];
-        tab.history_ix = 1;
+        let tab = tft_app::workspace::fresh_tab(path, mode, Some(node));
         let Some(group) = self.model.group_mut(group_id) else {
             return;
         };

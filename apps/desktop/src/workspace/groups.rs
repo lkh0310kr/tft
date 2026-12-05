@@ -581,17 +581,7 @@ impl Workspace {
     /// A fresh tab on `path`, no history or view state, in the default mode: what
     /// "Open to the right" and a row's "Open in new window" show.
     pub(super) fn fresh_tab(&self, path: String) -> Tab {
-        Tab {
-            id: tft_app::workspace::next_tab_id(),
-            node: None,
-            path: Some(path),
-            mode: self.default_mode(),
-            history: Vec::new(),
-            history_ix: 0,
-            leaf: None,
-            view_state: None,
-            pinned: false,
-        }
+        tft_app::workspace::fresh_tab(path, self.default_mode(), None)
     }
 
     /// Puts group `new` beside `from` along `direction`, halving the `dimension` when

@@ -428,6 +428,23 @@ impl Tab {
     }
 }
 
+/// A fresh tab on `path`: no history or view state, so back/forward start
+/// empty on both hosts. `node` is the already-resolved document when the
+/// host has one.
+pub fn fresh_tab(path: String, mode: PaneKind, node: Option<NodeId>) -> Tab {
+    Tab {
+        id: next_tab_id(),
+        node,
+        path: Some(path),
+        mode,
+        history: Vec::new(),
+        history_ix: 0,
+        leaf: None,
+        view_state: None,
+        pinned: false,
+    }
+}
+
 /// Puts `tab` after the active one and returns its index.
 pub fn place_new_tab(tabs: &mut Vec<Tab>, active: usize, tab: Tab) -> usize {
     let at = (active + 1).min(tabs.len());
@@ -1746,6 +1763,15 @@ mod tests {
         assert_eq!(tab_command("workspace:goto-tab-4", 3), None);
         assert_eq!(tab_command("workspace:goto-last-tab", 0), None);
         assert_eq!(tab_command("workspace:copy-path", 3), None);
+    }
+
+    #[test]
+    fn a_fresh_tab_starts_with_no_history_on_both_hosts() {
+        let tab = fresh_tab("A.md".into(), PaneKind::EDITOR, Some(tft_domain::NodeId(7)));
+        assert_eq!(tab.path.as_deref(), Some("A.md"));
+        assert_eq!(tab.node, Some(tft_domain::NodeId(7)));
+        assert!(tab.history.is_empty());
+        assert_eq!(tab.history_ix, 0);
     }
 
     #[test]
