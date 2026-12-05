@@ -603,19 +603,19 @@ impl Render for WebWorkspace {
                 (scheme.label(1), selected == 1),
                 (scheme.label(2), selected == 2),
                 (
-                    "Always update links",
+                    tft_app::settings::ALWAYS_UPDATE_LINKS.name,
                     self.app_config.always_update_links.unwrap_or(false),
                 ),
                 (
-                    "Editor previews",
+                    tft_app::settings::PAGE_PREVIEW_EDITOR.name,
                     self.page_preview_config.editor.unwrap_or(true),
                 ),
                 (
-                    "Files previews",
+                    tft_app::settings::PAGE_PREVIEW_FILES.name,
                     self.page_preview_config.files.unwrap_or(true),
                 ),
                 (
-                    "Tab header previews",
+                    tft_app::settings::PAGE_PREVIEW_TAB_HEADER.name,
                     self.page_preview_config.tab_header.unwrap_or(true),
                 ),
             ];
@@ -736,7 +736,7 @@ impl Render for WebWorkspace {
                 tft_app::tab_menu::TabMenuSupport {
                     split: tft_app::workspace::workspace_can_split(self.model.groups.len()),
                     open_in_new_window: false,
-                    duplicate: true,
+                    duplicate: false,
                     move_to_window: false,
                     find_replace: true,
                     add_property: true,
@@ -823,9 +823,6 @@ impl Render for WebWorkspace {
                             ),
                             tft_app::tab_menu::TabMenuAction::TogglePin => {
                                 this.toggle_tab_pin(index, cx)
-                            }
-                            tft_app::tab_menu::TabMenuAction::Duplicate => {
-                                this.duplicate_tab(index, window, cx)
                             }
                             tft_app::tab_menu::TabMenuAction::SplitRight => {
                                 this.activate_tab(index, window, cx);
@@ -1139,7 +1136,18 @@ impl Render for WebWorkspace {
                                 .update(cx, |editor, cx| editor.context_menu_at_caret(cx));
                         }
                     }
-                    "editor:focus" => this.focus_editor(window, cx),
+                    "editor:focus" => {
+                        // Desktop's "Focus on last note" only takes the
+                        // keyboard when the editor is the view on screen.
+                        if this
+                            .model
+                            .active()
+                            .and_then(|group| group.active())
+                            .is_some_and(|tab| tab.mode == PaneKind::EDITOR)
+                        {
+                            this.focus_editor(window, cx);
+                        }
+                    }
                     "open-with-default-app:open" | "open-with-default-app:show" => {
                         if let Some(id) = this.active_drive_id() {
                             tft_drive_web::open_drive_file(&id);
@@ -1190,6 +1198,23 @@ impl Render for WebWorkspace {
                     }
                     "app:go-back" => this.navigate_history(false, window, cx),
                     "app:go-forward" => this.navigate_history(true, window, cx),
+                    "theme:toggle-light-dark" => {
+                        let appearance = this.appearance.clone();
+                        let next = tft_app::settings::toggle_light_dark(&appearance)
+                            .unwrap_or_else(|| {
+                                let mut next = appearance;
+                                next.theme = Some(
+                                    if cx.global::<Theme>().dark {
+                                        "light"
+                                    } else {
+                                        "dark"
+                                    }
+                                    .to_owned(),
+                                );
+                                next
+                            });
+                        this.set_appearance(next, cx);
+                    }
                     "workspace:edit-file-title" => this.edit_active_title(window, cx),
                     "editor:rename-heading" => this.request_rename_heading(cx),
                     "editor:focus-left" => {

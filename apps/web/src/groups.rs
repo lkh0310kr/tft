@@ -345,45 +345,6 @@ impl WebWorkspace {
         self.emit_workspace_state(cx);
     }
 
-    pub(super) fn duplicate_tab(
-        &mut self,
-        index: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let group_id = self.model.active_group;
-        let active_node = self
-            .model
-            .active()
-            .and_then(|group| group.active())
-            .and_then(|tab| tab.node);
-        self.store_editor_text(active_node, cx);
-        let Some(group) = self.model.group_mut(group_id) else {
-            return;
-        };
-        let Some(tab) = group.tabs.get(index).cloned() else {
-            return;
-        };
-        let duplicate_index = index + 1;
-        group.tabs.insert(duplicate_index, tab);
-        group.active_tab = duplicate_index;
-        self.sync_group_document(group_id, cx);
-        if self
-            .model
-            .group(group_id)
-            .and_then(|group| group.active())
-            .is_some_and(|tab| tab.mode.is_editing())
-        {
-            if let Some(views) = self.group_views.get(&group_id) {
-                let focus = views.editor.read(cx).focus_handle_ref().clone();
-                window.focus(&focus, cx);
-            }
-        }
-        cx.notify();
-        self.publish_test_state();
-        self.emit_workspace_state(cx);
-    }
-
     pub(super) fn toggle_tab_pin(&mut self, index: usize, cx: &mut Context<Self>) {
         if self
             .model

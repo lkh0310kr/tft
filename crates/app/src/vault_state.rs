@@ -20,6 +20,7 @@ use tft_vault::{FileChange, TrashOption, Vault, VaultError};
 pub enum SettingChange {
     App(AppConfig),
     Appearance(AppearanceConfig),
+    PagePreview(PagePreviewConfig),
 }
 
 impl SettingChange {
@@ -27,6 +28,7 @@ impl SettingChange {
         match self {
             Self::App(_) => "app.json",
             Self::Appearance(_) => "appearance.json",
+            Self::PagePreview(_) => "page-preview.json",
         }
     }
 }
@@ -359,6 +361,10 @@ impl VaultState {
             SettingChange::Appearance(config) => {
                 self.write_config("appearance.json", config)?;
                 *self.appearance.write().unwrap_or_else(|e| e.into_inner()) = config.clone();
+            }
+            SettingChange::PagePreview(config) => {
+                self.write_config("page-preview.json", config)?;
+                *self.page_preview.write().unwrap_or_else(|e| e.into_inner()) = config.clone();
             }
         }
         Ok(())

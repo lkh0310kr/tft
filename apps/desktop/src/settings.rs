@@ -7,7 +7,6 @@ use gpui::{
     FontWeight, KeyBinding, ScrollHandle, SharedString, Window,
 };
 use std::sync::Arc;
-use tft_formats::config::AppearanceConfig;
 use tft_shared_ui::foundation::theme::Theme;
 
 actions!(settings, [Close]);
@@ -89,25 +88,80 @@ const TYPED_ALL: &[Typed] = &[BASE_COLOR_SCHEME];
 
 pub use tft_app::vault_state::SettingChange;
 
-/// `theme:toggle-light-dark` swaps `dark` and `light`, preserving other
-/// keys. Under `system`, a missing key or any unrecognized value writes
-/// nothing and answers `None`; the caller flips the session's scheme.
-pub fn toggle_light_dark(appearance: &AppearanceConfig) -> Option<AppearanceConfig> {
-    let swapped = match appearance.theme.as_deref() {
-        Some("dark") => "light",
-        Some("light") => "dark",
-        _ => return None,
-    };
-    let mut next = appearance.clone();
-    next.theme = Some(swapped.to_string());
-    Some(next)
-}
+pub use tft_app::settings::toggle_light_dark;
 
 /// What a control draws.
 #[derive(Debug, Clone, PartialEq)]
 enum Control {
     None,
     Dropdown(SharedString),
+    Toggle { key: ToggleKey, on: bool },
+}
+
+/// The on/off settings the shared catalog names. Values read through the
+/// same key they write, so a row cannot show one setting and change another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ToggleKey {
+    AlwaysUpdateLinks,
+    PreviewEditor,
+    PreviewFiles,
+    PreviewTabHeader,
+}
+
+impl ToggleKey {
+    const ALL: [ToggleKey; 4] = [
+        ToggleKey::AlwaysUpdateLinks,
+        ToggleKey::PreviewEditor,
+        ToggleKey::PreviewFiles,
+        ToggleKey::PreviewTabHeader,
+    ];
+
+    fn shared(self) -> tft_app::settings::Toggle {
+        match self {
+            Self::AlwaysUpdateLinks => tft_app::settings::ALWAYS_UPDATE_LINKS,
+            Self::PreviewEditor => tft_app::settings::PAGE_PREVIEW_EDITOR,
+            Self::PreviewFiles => tft_app::settings::PAGE_PREVIEW_FILES,
+            Self::PreviewTabHeader => tft_app::settings::PAGE_PREVIEW_TAB_HEADER,
+        }
+    }
+
+    fn index(self) -> usize {
+        Self::ALL.iter().position(|key| *key == self).unwrap_or(0)
+    }
+
+    fn read(self, state: &VaultState) -> bool {
+        match self {
+            Self::AlwaysUpdateLinks => state.app().always_update_links.unwrap_or(false),
+            Self::PreviewEditor => state.page_preview().editor.unwrap_or(true),
+            Self::PreviewFiles => state.page_preview().files.unwrap_or(true),
+            Self::PreviewTabHeader => state.page_preview().tab_header.unwrap_or(true),
+        }
+    }
+
+    fn write(self, state: &VaultState, on: bool) -> SettingChange {
+        match self {
+            Self::AlwaysUpdateLinks => {
+                let mut app = state.app().clone();
+                app.always_update_links = Some(on);
+                SettingChange::App(app)
+            }
+            Self::PreviewEditor => {
+                let mut preview = state.page_preview().clone();
+                preview.editor = Some(on);
+                SettingChange::PagePreview(preview)
+            }
+            Self::PreviewFiles => {
+                let mut preview = state.page_preview().clone();
+                preview.files = Some(on);
+                SettingChange::PagePreview(preview)
+            }
+            Self::PreviewTabHeader => {
+                let mut preview = state.page_preview().clone();
+                preview.tab_header = Some(on);
+                SettingChange::PagePreview(preview)
+            }
+        }
+    }
 }
 
 /// Whether an open dropdown swallows this click, which closes it and spends
@@ -155,6 +209,21 @@ fn heading(name: &str) -> Item {
         desc: "".into(),
         control: Control::None,
         typed: None,
+    }
+}
+
+fn toggle(state: &VaultState, key: ToggleKey) -> Item {
+    let shared = key.shared();
+    Item {
+        typed: None,
+        ..item(
+            shared.name,
+            shared.desc,
+            Control::Toggle {
+                key,
+                on: key.read(state),
+            },
+        )
     }
 }
 
@@ -286,12 +355,14 @@ impl SettingsView {
     /// dark, or the system's own, with no theme, snippet, accent or font
     /// customization.
     fn appearance_items(state: &VaultState) -> Vec<Item> {
-        vec![choice(
+        let mut items = vec![choice(
             tft_app::settings::BASE_COLOR_SCHEME.name,
             tft_app::settings::BASE_COLOR_SCHEME.desc,
             state,
             BASE_COLOR_SCHEME,
-        )]
+        )];
+        items.extend(ToggleKey::ALL.into_iter().map(|key| toggle(state, key)));
+        items
     }
 
     fn render_control(
@@ -390,7 +461,31 @@ impl SettingsView {
                     })
                     .into_any_element()
             }
+            Control::Toggle { key, on } => {
+                let key = *key;
+                let on = *on;
+                tft_shared_ui::component::controls::toggle(
+                    ("settings-toggle", key.index()),
+                    on,
+                    theme,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.pick_toggle(key, window, cx)
+                }))
+                .into_any_element()
+            }
         }
+    }
+
+    /// Flips one on/off setting through the same key its row reads.
+    fn pick_toggle(&mut self, key: ToggleKey, _window: &Window, cx: &mut Context<Self>) {
+        let Some(state) = self.state.clone() else {
+            return;
+        };
+        let change = key.write(&state, !key.read(&state));
+        cx.emit(SettingsEvent::Changed(Box::new(change)));
+        cx.notify();
     }
 
     /// Opens the dropdown that writes `key`, for `--menu`: clicking one is

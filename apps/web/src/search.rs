@@ -203,9 +203,12 @@ impl WebWorkspace {
                 .and_then(|group| group.active())
                 .and_then(|tab| tab.node);
             self.store_editor_text(active_node, cx);
-            if self.model.new_tab(PaneKind::SEARCH).is_none() {
+            let group_id = self.model.active_group;
+            self.stash_group_view_state(group_id, cx);
+            let Some(group) = self.model.group_mut(group_id) else {
                 return;
-            }
+            };
+            group.place_new_tab(Tab::empty(PaneKind::SEARCH));
             self.active_editor().update(cx, |editor, cx| {
                 editor.set_text(String::new(), String::new(), cx)
             });

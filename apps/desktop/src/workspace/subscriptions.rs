@@ -33,8 +33,12 @@ pub(super) fn workspace_subscriptions(
             window,
             |this, _, event: &FilesEvent, window, cx| match event {
                 FilesEvent::Open(path) => {
+                    // A file already open in this group comes forward instead
+                    // of being shown twice, as Web does.
+                    if !this.activate_open_path(path, cx) {
+                        this.open_file(path.clone(), None, cx);
+                    }
                     // A row's click or Enter hands the keyboard to the note it opened.
-                    this.open_file(path.clone(), None, cx);
                     this.focus_main(window, cx);
                 }
                 FilesEvent::OpenInNewTab(path) => this.open_link_in_new_tab(path.clone(), None, cx),
@@ -108,7 +112,9 @@ pub(super) fn workspace_subscriptions(
             |this, _, event: &QuickSwitcherEvent, window, cx| match event {
                 QuickSwitcherEvent::Open(path) => {
                     this.close_modal(window, cx);
-                    this.open_file(path.clone(), None, cx);
+                    if !this.activate_open_path(path, cx) {
+                        this.open_file(path.clone(), None, cx);
+                    }
                     // The switcher can open a file inside a folded folder with
                     // the sidebar hidden. Show it there too: the row is
                     // selected and scrolled into view, while the keyboard

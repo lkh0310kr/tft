@@ -257,6 +257,21 @@ impl Workspace {
         self.load_tab(cx);
     }
 
+    /// A Files or switcher open of `path` goes to the tab that already shows
+    /// it in the active group, as Web's `open` does. Links and the control
+    /// socket still navigate the current tab through `open_file`.
+    pub(super) fn activate_open_path(&mut self, path: &str, cx: &mut Context<Self>) -> bool {
+        let Some(ix) = self.active_group_state.tabs.iter().position(|tab| {
+            tab.path
+                .as_deref()
+                .is_some_and(|open| open.eq_ignore_ascii_case(path))
+        }) else {
+            return false;
+        };
+        self.activate_tab(ix, cx);
+        true
+    }
+
     /// `workspace:next-tab` and `previous-tab`: `step` tabs along, wrapping.
     pub(super) fn cycle_tab(&mut self, forward: bool, cx: &mut Context<Self>) {
         let n = self.active_group_state.tabs.len();

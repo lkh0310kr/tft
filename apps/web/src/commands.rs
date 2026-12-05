@@ -219,10 +219,9 @@ impl WebWorkspace {
         cx.notify();
     }
 
-    pub(super) fn request_new_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.current_path().is_some() {
-            self.new_tab(window, cx);
-        }
+    pub(super) fn request_new_note(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        // A new note replaces the active document, as Desktop's does; only a
+        // canvas or graph gets a tab of its own.
         cx.emit(WebWorkspaceEvent::FileOperationRequested(
             FileOperationRequest::CreateNote {
                 parent: String::new(),

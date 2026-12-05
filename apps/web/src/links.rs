@@ -29,6 +29,9 @@ impl WebWorkspace {
         );
         if open_in_new_tab {
             self.open(node, path, true, window, cx);
+        } else if self.current_path() == Some(path.as_str()) {
+            // A heading link inside the note it points at scrolls, as Desktop
+            // does, instead of writing the same note into history again.
         } else {
             let mode = PaneKind::EDITOR;
             self.stash_group_view_state(group_id, cx);
