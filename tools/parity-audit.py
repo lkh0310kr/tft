@@ -126,9 +126,38 @@ def main() -> int:
         print("search result sorting is not the shared rule")
         return 1
 
+    def code_lines(root: Path) -> list[str]:
+        lines = []
+        for file in root.rglob("*.rs"):
+            lines.extend(
+                line.strip()
+                for line in file.read_text().splitlines()
+                if line.strip() and not line.strip().startswith("//")
+            )
+        return lines
+
+    def duplicated_blocks(window: int = 10) -> list[str]:
+        desk_lines = code_lines(ROOT / "apps/desktop/src")
+        web_lines = code_lines(ROOT / "apps/web/src")
+        seen = {}
+        for index in range(len(desk_lines) - window + 1):
+            seen.setdefault(tuple(desk_lines[index : index + window]), index + 1)
+        hits = []
+        for index in range(len(web_lines) - window + 1):
+            key = tuple(web_lines[index : index + window])
+            if key in seen:
+                hits.append(" / ".join(key[:2]))
+        return sorted(set(hits))
+
+    duplicates = duplicated_blocks()
+    if duplicates:
+        print("duplicated Web/Desktop code blocks:", "; ".join(duplicates))
+        return 1
+
     excluded = sorted(id for id in desktop - web if desktop_only(id))
     print(f"shared command parity: {len(desktop - set(excluded))} commands")
     print(f"out-of-scope platform/plugin commands: {len(excluded)}")
+    print("duplicated code blocks (10+ lines): 0")
     print("core Web/Desktop differences: none")
     return 0
 
