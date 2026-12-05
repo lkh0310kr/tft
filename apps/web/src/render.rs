@@ -826,7 +826,7 @@ impl Render for WebWorkspace {
         let editor_context_menu = self.render_editor_context_menu(&theme, window, cx);
 
         let preview_overlays =
-            self.file_previews
+            self.preview_stack.shown
                 .iter()
                 .enumerate()
                 .filter_map(|(depth, preview)| {

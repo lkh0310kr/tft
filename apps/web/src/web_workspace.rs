@@ -114,10 +114,11 @@ pub struct WebWorkspace {
     embed_source: Arc<WebEmbedSource>,
     title_editing: WebTitleEditing,
     file_preview_views: Vec<Entity<DocumentView>>,
-    file_preview_pending: Option<WebFilePreview>,
-    file_previews: Vec<Option<WebFilePreview>>,
+    preview_stack: tft_app::page_preview::PreviewStack<
+        WebFilePreview,
+        Option<WebFilePreview>,
+    >,
     preview_editors: HashMap<usize, WebPreviewEditor>,
-    preview_schedule: tft_app::page_preview::PreviewSchedule,
     file_preview_pointer_over: Vec<bool>,
     hovered_preview_link: Option<(
         document_render::LinkHover,

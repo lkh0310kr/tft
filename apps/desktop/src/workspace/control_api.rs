@@ -232,8 +232,7 @@ impl Workspace {
         // note its links resolve against, the anchor's line box, the left
         // edge the box is drawn at, what it shows, and whether it edits.
         let viewport_width = window.viewport_size().width.as_f32();
-        let popovers: Vec<Value> = self.preview_state.model
-            .shown
+        let popovers: Vec<Value> = self.preview_state.model.stack.shown
             .iter()
             .map(|s| {
                 json!({
@@ -307,7 +306,7 @@ impl Workspace {
             // (its window, the note its links resolve against, the anchor's
             // line box and the left edge the box is drawn at).
             "hover_preview": {
-                "pending": self.preview_state.model.pending.as_ref().map(|p| json!({
+                "pending": self.preview_state.model.stack.pending.as_ref().map(|p| json!({
                     "target": p.target,
                     "from": p.from,
                     "window": p.window,
@@ -315,7 +314,7 @@ impl Workspace {
                 })),
                 "shown": popovers.first().cloned(),
                 "popovers": popovers,
-                "over_popover": self.preview_state.model.shown.iter().any(|s| s.over),
+                "over_popover": self.preview_state.model.stack.shown.iter().any(|s| s.over),
             },
             "focus": {
                 "name": self.focus_name(window, cx),

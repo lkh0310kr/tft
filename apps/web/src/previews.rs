@@ -43,12 +43,10 @@ impl WebWorkspace {
         self.hovered_preview_file = None;
         self.cancel_pending_file_preview();
 
-        let matches_current = self
-            .file_preview_pending
+        let matches_current = self.preview_stack.pending
             .as_ref()
             .is_some_and(|item| item.path == path)
-            || self
-                .file_previews
+            || self.preview_stack.shown
                 .iter()
                 .flatten()
                 .any(|item| item.path == path);
@@ -142,8 +140,7 @@ impl WebWorkspace {
         if self.preview_editors.contains_key(&depth) {
             return;
         }
-        let Some(preview) = self
-            .file_previews
+        let Some(preview) = self.preview_stack.shown
             .get(depth)
             .and_then(Option::as_ref)
             .cloned()
@@ -185,7 +182,7 @@ impl WebWorkspace {
         event: &tft_document_ui::editor::EditorEvent,
         cx: &mut Context<Self>,
     ) {
-        let Some(preview) = self.file_previews.get(depth).and_then(Option::as_ref) else {
+        let Some(preview) = self.preview_stack.shown.get(depth).and_then(Option::as_ref) else {
             return;
         };
         let path = preview.path.clone();
@@ -236,7 +233,7 @@ impl WebWorkspace {
             .iter()
             .filter(|(preview_depth, _)| **preview_depth >= depth)
             .filter_map(|(preview_depth, editing)| {
-                let preview = self.file_previews.get(*preview_depth)?.as_ref()?;
+                let preview = self.preview_stack.shown.get(*preview_depth)?.as_ref()?;
                 let editor = editing.editor.clone();
                 editor.read(cx).is_dirty().then(|| {
                     (
@@ -263,7 +260,7 @@ impl WebWorkspace {
         pending: WebFilePreview,
         cx: &mut Context<Self>,
     ) {
-        self.preview_schedule.cancel();
+        self.preview_stack.schedule.cancel();
         self.file_preview_pointer_over.truncate(pending.depth + 1);
         while self.file_preview_pointer_over.len() < WEB_PREVIEW_POOL_SIZE {
             self.file_preview_pointer_over.push(false);
@@ -276,18 +273,18 @@ impl WebWorkspace {
             *pointer_over = false;
         }
         self.flush_preview_editors_from(pending.depth, cx);
-        for preview in self.file_previews.iter_mut().skip(pending.depth) {
+        for preview in self.preview_stack.shown.iter_mut().skip(pending.depth) {
             *preview = None;
         }
-        let generation = self.preview_schedule.show_generation();
-        self.file_preview_pending = Some(pending.clone());
+        let generation = self.preview_stack.schedule.show_generation();
+        self.preview_stack.pending = Some(pending.clone());
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(tft_app::page_preview::SHOW_DELAY)
                 .await;
             this.update(cx, |this, cx| {
-                if !this.preview_schedule.show_is(generation)
-                    || this.file_preview_pending.as_ref().is_none_or(|item| {
+                if !this.preview_stack.schedule.show_is(generation)
+                    || this.preview_stack.pending.as_ref().is_none_or(|item| {
                         item.node != pending.node
                             || item.path != pending.path
                             || item.depth != pending.depth
@@ -312,7 +309,7 @@ impl WebWorkspace {
                         reader.scroll_to_offset(offset, cx);
                     }
                 });
-                if let Some(preview) = this.file_previews.get_mut(pending.depth) {
+                if let Some(preview) = this.preview_stack.shown.get_mut(pending.depth) {
                     *preview = Some(pending.clone());
                 }
                 cx.notify();
@@ -332,17 +329,17 @@ impl WebWorkspace {
             *pointer_over = over;
         }
         if over {
-            self.preview_schedule.begin_hide();
+            self.preview_stack.schedule.begin_hide();
         } else {
             self.arm_file_preview_hide(cx);
         }
     }
 
     pub(super) fn hide_file_preview(&mut self, cx: &mut Context<Self>) {
-        self.preview_schedule.cancel();
+        self.preview_stack.schedule.cancel();
         self.flush_preview_editors_from(0, cx);
-        self.file_preview_pending = None;
-        self.file_previews.fill(None);
+        self.preview_stack.pending = None;
+        self.preview_stack.shown.fill(None);
         self.hovered_preview_link = None;
         self.hovered_preview_file = None;
         self.file_preview_pointer_over.fill(false);
@@ -351,19 +348,18 @@ impl WebWorkspace {
 
     pub(super) fn close_file_preview_from(&mut self, depth: usize, cx: &mut Context<Self>) {
         self.flush_preview_editors_from(depth, cx);
-        for preview in self.file_previews.iter_mut().skip(depth) {
+        for preview in self.preview_stack.shown.iter_mut().skip(depth) {
             *preview = None;
         }
         for pointer_over in self.file_preview_pointer_over.iter_mut().skip(depth) {
             *pointer_over = false;
         }
-        if self
-            .file_preview_pending
+        if self.preview_stack.pending
             .as_ref()
             .is_some_and(|pending| pending.depth >= depth)
         {
-            self.preview_schedule.invalidate_show();
-            self.file_preview_pending = None;
+            self.preview_stack.schedule.invalidate_show();
+            self.preview_stack.pending = None;
         }
         cx.notify();
     }
@@ -371,24 +367,23 @@ impl WebWorkspace {
     /// A hover that has already left must not let its show timer fire. The
     /// pending slot and generation are the show timer's guard.
     pub(super) fn cancel_pending_file_preview(&mut self) {
-        if self.file_preview_pending.is_some() {
-            self.preview_schedule.invalidate_show();
-            self.file_preview_pending = None;
+        if self.preview_stack.pending.is_some() {
+            self.preview_stack.schedule.invalidate_show();
+            self.preview_stack.pending = None;
         }
     }
 
     pub(super) fn arm_file_preview_hide(&mut self, cx: &mut Context<Self>) {
-        let generation = self.preview_schedule.begin_hide();
+        let generation = self.preview_stack.schedule.begin_hide();
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(tft_app::page_preview::HIDE_DELAY)
                 .await;
             this.update(cx, |this, cx| {
-                if !this.preview_schedule.hide_is(generation) {
+                if !this.preview_stack.schedule.hide_is(generation) {
                     return;
                 }
-                let pending_depth = this
-                    .file_preview_pending
+                let pending_depth = this.preview_stack.pending
                     .as_ref()
                     .map_or(0, |pending| pending.depth);
                 let layers = (0..WEB_PREVIEW_POOL_SIZE)
@@ -399,20 +394,19 @@ impl WebWorkspace {
                             .copied()
                             .unwrap_or(false),
                         editing: this.preview_editors.contains_key(&depth),
-                        pending: this
-                            .file_preview_pending
+                        pending: this.preview_stack.pending
                             .as_ref()
                             .is_some_and(|pending| pending.depth == depth),
                     })
                     .collect::<Vec<_>>();
                 let keep = tft_app::page_preview::kept_layers(&layers, pending_depth);
                 if keep == 0 {
-                    this.preview_schedule.invalidate_show();
-                    this.file_preview_pending = None;
-                    this.file_previews.fill(None);
+                    this.preview_stack.schedule.invalidate_show();
+                    this.preview_stack.pending = None;
+                    this.preview_stack.shown.fill(None);
                 } else {
                     this.flush_preview_editors_from(keep, cx);
-                    for preview in this.file_previews.iter_mut().skip(keep) {
+                    for preview in this.preview_stack.shown.iter_mut().skip(keep) {
                         *preview = None;
                     }
                     for over in this.file_preview_pointer_over.iter_mut().skip(keep) {

@@ -59,13 +59,14 @@ impl Workspace {
             && self
                 .preview_state
                 .model
+                .stack
                 .pending
                 .as_ref()
                 .is_some_and(|p| p.depth != 0)
         {
             return;
         }
-        self.preview_state.model.schedule.cancel();
+        self.preview_state.model.stack.schedule.cancel();
         let pending = hover.and_then(|h| {
             self.preview_state.model.modifiers = h.modifiers;
             let LinkTarget::Internal(target) = h.target else {
@@ -88,8 +89,8 @@ impl Workspace {
         pending: Option<crate::hover_preview::Pending>,
         cx: &mut Context<Self>,
     ) {
-        self.preview_state.model.pending = pending;
-        if self.preview_state.model.pending.is_some() {
+        self.preview_state.model.stack.pending = pending;
+        if self.preview_state.model.stack.pending.is_some() {
             self.arm_preview_show(cx);
         }
         // Either way something may have been left: a link for nothing, or
@@ -112,15 +113,18 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if !over {
-            let ours =
-                self.preview_state.model.pending.as_ref().is_some_and(|p| {
-                    p.source == source && p.anchor == anchor && p.target == target
-                });
+            let ours = self
+                .preview_state
+                .model
+                .stack
+                .pending
+                .as_ref()
+                .is_some_and(|p| p.source == source && p.anchor == anchor && p.target == target);
             if !ours {
                 return;
             }
         }
-        self.preview_state.model.schedule.cancel();
+        self.preview_state.model.stack.schedule.cancel();
         self.preview_state.model.modifiers = modifiers;
         let pending = over.then_some(crate::hover_preview::Pending {
             window,
@@ -142,11 +146,12 @@ impl Workspace {
         if self
             .preview_state
             .model
+            .stack
             .pending
             .as_ref()
             .is_some_and(|p| p.source == source && p.depth == 0)
         {
-            self.preview_state.model.schedule.cancel();
+            self.preview_state.model.stack.schedule.cancel();
             self.set_preview_pending(None, cx);
         }
     }
@@ -157,9 +162,9 @@ impl Workspace {
         self.preview_state.model.modifiers = modifiers;
         if !was
             && crate::hover_preview::mod_held(&modifiers)
-            && self.preview_state.model.pending.is_some()
+            && self.preview_state.model.stack.pending.is_some()
         {
-            self.preview_state.model.schedule.cancel();
+            self.preview_state.model.stack.schedule.cancel();
             self.arm_preview_show(cx);
         }
     }
@@ -170,7 +175,7 @@ impl Workspace {
         let Some(state) = self.vault_session.state.clone() else {
             return;
         };
-        let Some(pending) = &self.preview_state.model.pending else {
+        let Some(pending) = &self.preview_state.model.stack.pending else {
             return;
         };
         let policy = tft_app::page_preview::PreviewPolicy::new(tft_app::page_preview::DEPTH_LIMIT);
@@ -181,13 +186,13 @@ impl Workspace {
         ) {
             return;
         }
-        let generation = self.preview_state.model.schedule.show_generation();
+        let generation = self.preview_state.model.stack.schedule.show_generation();
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(tft_app::page_preview::SHOW_DELAY)
                 .await;
             this.update(cx, |this, cx| {
-                if this.preview_state.model.schedule.show_is(generation) {
+                if this.preview_state.model.stack.schedule.show_is(generation) {
                     this.show_preview(cx);
                 }
             })
@@ -199,16 +204,16 @@ impl Workspace {
     /// Starts a hide timer, if a popover is up; [`HoverPreview::kept`] reads where the
     /// pointer is when it fires, so no generation is needed.
     pub(super) fn arm_preview_hide(&mut self, cx: &mut Context<Self>) {
-        if self.preview_state.model.shown.is_empty() {
+        if self.preview_state.model.stack.shown.is_empty() {
             return;
         }
-        let generation = self.preview_state.model.schedule.begin_hide();
+        let generation = self.preview_state.model.stack.schedule.begin_hide();
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(tft_app::page_preview::HIDE_DELAY)
                 .await;
             this.update(cx, |this, cx| {
-                if !this.preview_state.model.schedule.hide_is(generation) {
+                if !this.preview_state.model.stack.schedule.hide_is(generation) {
                     return;
                 }
                 let kept = this.preview_state.model.kept();
@@ -222,7 +227,7 @@ impl Workspace {
     pub(super) fn show_preview(&mut self, cx: &mut Context<Self>) {
         let (Some(state), Some(pending)) = (
             self.vault_session.state.clone(),
-            self.preview_state.model.pending.clone(),
+            self.preview_state.model.stack.pending.clone(),
         ) else {
             return;
         };
@@ -236,6 +241,7 @@ impl Workspace {
         if self
             .preview_state
             .model
+            .stack
             .shown
             .iter()
             .skip(pending.depth)
@@ -250,6 +256,7 @@ impl Workspace {
         // The properties block starts folded, as Obsidian's popover had it.
         self.preview_state
             .model
+            .stack
             .shown
             .push(crate::hover_preview::Shown::new(
                 pending.window,
@@ -267,20 +274,21 @@ impl Workspace {
 
     /// Keeps the first `keep` popovers and takes down the rest, writing an editing one's edits first.
     pub(super) fn truncate_previews(&mut self, keep: usize, cx: &mut Context<Self>) {
-        if self.preview_state.model.shown.len() <= keep {
+        if self.preview_state.model.stack.shown.len() <= keep {
             return;
         }
         self.flush_preview_save(cx);
-        self.preview_state.model.shown.truncate(keep);
+        self.preview_state.model.stack.shown.truncate(keep);
         // A view that is gone never reports the pointer leaving its link.
         if self
             .preview_state
             .model
+            .stack
             .pending
             .as_ref()
             .is_some_and(|p| p.depth > keep)
         {
-            self.preview_state.model.pending = None;
+            self.preview_state.model.stack.pending = None;
         }
         cx.notify();
     }
@@ -293,12 +301,13 @@ impl Workspace {
     /// view forget its link: called when the screen changes under the pointer.
     pub(super) fn reset_preview(&mut self, cx: &mut Context<Self>) {
         let hp = &mut self.preview_state.model;
-        if hp.pending.is_none() && hp.shown.is_empty() {
+        if hp.stack.pending.is_none() && hp.stack.shown.is_empty() {
             return;
         }
-        hp.schedule.cancel();
-        hp.pending = None;
+        hp.stack.schedule.cancel();
+        hp.stack.pending = None;
         let kept = hp
+            .stack
             .shown
             .iter()
             .rposition(|s| s.editing.is_some())
@@ -311,12 +320,12 @@ impl Workspace {
 
     /// The pointer came onto the `ix`th popover or left it.
     pub(super) fn popover_hover(&mut self, ix: usize, over: bool, cx: &mut Context<Self>) {
-        let Some(shown) = self.preview_state.model.shown.get_mut(ix) else {
+        let Some(shown) = self.preview_state.model.stack.shown.get_mut(ix) else {
             return;
         };
         shown.over = over;
         if !over {
-            self.preview_state.model.schedule.cancel();
+            self.preview_state.model.stack.schedule.cancel();
             self.arm_preview_hide(cx);
         }
     }
@@ -332,6 +341,7 @@ impl Workspace {
         let from = self
             .preview_state
             .model
+            .stack
             .shown
             .get(ix)
             .map(|s| s.from.clone());
@@ -366,7 +376,7 @@ impl Workspace {
         // "Click to create": the note is made, empty, and opens in the
         // active tab in its editing mode with the keyboard in it; the
         // popover goes (observed, `s11` `missingClick`).
-        if let Some(shown) = self.preview_state.model.shown.get(ix) {
+        if let Some(shown) = self.preview_state.model.stack.shown.get(ix) {
             if matches!(shown.content, crate::hover_preview::Content::Missing(_)) {
                 let name = tft_markdown::parse_linktext(&shown.target).path.to_string();
                 self.hide_preview(cx);
@@ -378,6 +388,7 @@ impl Workspace {
         let Some((path, subpath)) = self
             .preview_state
             .model
+            .stack
             .shown
             .get(ix)
             .filter(|s| s.editing.is_none())
@@ -403,7 +414,7 @@ impl Workspace {
         let subscription = cx.subscribe(&editor, |this, editor, event: &EditorEvent, cx| {
             this.preview_editor_event(&editor, event, cx)
         });
-        if let Some(shown) = self.preview_state.model.shown.get_mut(ix) {
+        if let Some(shown) = self.preview_state.model.stack.shown.get_mut(ix) {
             shown.editing = Some(editor.clone());
             shown.editing_subscription = Some(subscription);
             shown.hover_current.set(None);
@@ -456,7 +467,7 @@ impl Workspace {
         event: &EditorEvent,
         cx: &mut Context<Self>,
     ) {
-        let Some(ix) = self.preview_state.model.shown.iter().position(|s| {
+        let Some(ix) = self.preview_state.model.stack.shown.iter().position(|s| {
             s.editing
                 .as_ref()
                 .is_some_and(|e| e.entity_id() == editor.entity_id())
@@ -494,6 +505,7 @@ impl Workspace {
         let editors: Vec<Entity<Editor>> = self
             .preview_state
             .model
+            .stack
             .shown
             .iter()
             .filter_map(|s| s.editing.clone())
@@ -517,11 +529,12 @@ impl Workspace {
         if self
             .preview_state
             .model
+            .stack
             .shown
             .get(ix)
             .is_some_and(|s| s.editing.is_some())
         {
-            self.preview_state.model.schedule.cancel();
+            self.preview_state.model.stack.schedule.cancel();
             self.truncate_previews(ix, cx);
             // The ones under it go too, unless the pointer is over them.
             self.arm_preview_hide(cx);
@@ -545,7 +558,7 @@ impl Workspace {
         let properties = PropertiesInDocument::default();
         let types = state.property_types().clone();
         let mut out = Vec::new();
-        for (ix, shown) in self.preview_state.model.shown.iter().enumerate() {
+        for (ix, shown) in self.preview_state.model.stack.shown.iter().enumerate() {
             if shown.window != here {
                 continue;
             }

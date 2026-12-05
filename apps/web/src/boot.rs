@@ -272,8 +272,7 @@ impl WebWorkspace {
                 preview_view,
                 window,
                 move |this, _, event: &DocumentEvent, window, cx| {
-                    let Some(source_path) = this
-                        .file_previews
+                    let Some(source_path) = this.preview_stack.shown
                         .get(depth)
                         .and_then(Option::as_ref)
                         .map(|item| item.path.clone())
@@ -353,10 +352,12 @@ impl WebWorkspace {
             embed_source,
             title_editing: WebTitleEditing::new(title_focus),
             file_preview_views,
-            file_preview_pending: None,
-            file_previews: vec![None; WEB_PREVIEW_POOL_SIZE],
+            preview_stack: tft_app::page_preview::PreviewStack {
+                pending: None,
+                shown: vec![None; WEB_PREVIEW_POOL_SIZE],
+                schedule: Default::default(),
+            },
             preview_editors: HashMap::new(),
-            preview_schedule: tft_app::page_preview::PreviewSchedule::default(),
             file_preview_pointer_over: vec![false; WEB_PREVIEW_POOL_SIZE],
             hovered_preview_link: None,
             hovered_preview_file: None,

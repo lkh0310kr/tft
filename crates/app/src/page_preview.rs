@@ -33,6 +33,73 @@ pub fn note_preview(path: String, target: &str) -> Option<NotePreview> {
     })
 }
 
+/// Pending and shown preview entries plus their timer guards. Hosts keep
+/// the preview content, views and editors; this owns the stack transitions.
+pub struct PreviewStack<P, S> {
+    pub pending: Option<P>,
+    pub shown: Vec<S>,
+    pub schedule: PreviewSchedule,
+}
+
+impl<P, S> Default for PreviewStack<P, S> {
+    fn default() -> Self {
+        Self {
+            pending: None,
+            shown: Vec::new(),
+            schedule: PreviewSchedule::default(),
+        }
+    }
+}
+
+impl<P, S> PreviewStack<P, S> {
+    pub fn is_empty(&self) -> bool {
+        self.pending.is_none() && self.shown.is_empty()
+    }
+
+    /// Queues `pending` and invalidates every older show and hide timer.
+    pub fn begin_show(&mut self, pending: P) -> u64 {
+        self.pending = Some(pending);
+        self.schedule.begin_show()
+    }
+
+    pub fn begin_hide(&mut self) -> u64 {
+        self.schedule.begin_hide()
+    }
+
+    pub fn show_is(&self, generation: u64) -> bool {
+        self.schedule.show_is(generation)
+    }
+
+    pub fn hide_is(&self, generation: u64) -> bool {
+        self.schedule.hide_is(generation)
+    }
+
+    pub fn cancel(&mut self) {
+        self.schedule.cancel();
+        self.pending = None;
+    }
+
+    pub fn invalidate_show(&mut self) {
+        self.schedule.invalidate_show();
+    }
+
+    pub fn truncate(&mut self, keep: usize) {
+        if self.shown.len() <= keep {
+            return;
+        }
+        self.shown.truncate(keep);
+        if self.pending.as_ref().is_some_and(|_| keep == 0) {
+            self.pending = None;
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.pending = None;
+        self.shown.clear();
+        self.schedule.cancel();
+    }
+}
+
 /// Timer guards for one page-preview source. A show invalidates older show
 /// and hide timers; a hide invalidates only older hide timers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

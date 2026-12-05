@@ -41,7 +41,7 @@ impl WebWorkspace {
             })
             .collect::<Vec<_>>();
         peers.extend(self.preview_editors.iter().filter_map(|(depth, editing)| {
-            self.file_previews
+            self.preview_stack.shown
                 .get(*depth)
                 .and_then(Option::as_ref)
                 .filter(|preview| preview.node == node)

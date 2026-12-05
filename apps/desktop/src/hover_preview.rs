@@ -165,13 +165,7 @@ impl Shown {
 /// The workspace's page-preview state.
 #[derive(Default)]
 pub struct HoverPreview {
-    pub pending: Option<Pending>,
-    /// The popover raised from a view or pane. Links inside it navigate but
-    /// do not open another preview.
-    pub shown: Vec<Shown>,
-    /// Timer guards shared with Web: a show invalidates both timers, a hide
-    /// only older hides.
-    pub schedule: tft_app::page_preview::PreviewSchedule,
+    pub stack: tft_app::page_preview::PreviewStack<Pending, Shown>,
     /// The modifiers last seen, from a move or a modifiers-changed event.
     pub modifiers: Modifiers,
 }
@@ -182,8 +176,9 @@ impl HoverPreview {
     /// popover above it, and while it edits; the popover a link sits in
     /// stays while the pointer is over it or editing; otherwise it closes.
     pub fn kept(&self) -> usize {
-        let pending = self.pending.as_ref();
+        let pending = self.stack.pending.as_ref();
         let layers = self
+            .stack
             .shown
             .iter()
             .enumerate()
