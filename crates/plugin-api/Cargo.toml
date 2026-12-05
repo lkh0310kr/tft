@@ -11,8 +11,17 @@ publish.workspace = true
 name = "tft_plugin_api"
 
 [dependencies]
-app = { workspace = true, features = ["gpui-ui"] }
+cache.workspace = true
+domain.workspace = true
+file-tree.workspace = true
+formats.workspace = true
+markdown.workspace = true
+reading-model.workspace = true
+search.workspace = true
+suggest.workspace = true
+vault.workspace = true
 gpui.workspace = true
+workspace-model.workspace = true
 serde_json.workspace = true
 
 [lints]

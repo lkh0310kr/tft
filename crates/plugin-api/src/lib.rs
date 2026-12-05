@@ -3,7 +3,19 @@
 //! The host defines its pane factory and shell-command types; this crate
 //! carries the plugin's manifest without naming either.
 
-pub use tft_app::{PaneKind, PaneScope};
+mod services;
+pub use services::{Capability, PaneServices};
+pub use tft_cache;
+pub use tft_domain;
+pub use tft_file_tree;
+pub use tft_formats;
+pub use tft_markdown;
+pub use tft_reading;
+pub use tft_search;
+pub use tft_suggest;
+pub use tft_vault;
+pub use tft_workspace;
+pub use tft_workspace::{PagePreviewSource, PaneKind, PaneScope};
 
 /// The host-only facts a pane declares when it registers.
 #[derive(Clone, Copy)]
@@ -44,12 +56,9 @@ impl PaneSpec {
     }
 }
 
-use std::path::PathBuf;
-use std::sync::Arc;
-
 use gpui::{AnyView, App, Bounds, FocusHandle, Modifiers, Pixels, Point};
 use serde_json::Value;
-use tft_app::vault_state::VaultState;
+use std::path::PathBuf;
 
 /// One pane a plugin contributes. `F` is the host's pane factory type, so a
 /// plugin never names the host's concrete view types.
@@ -83,6 +92,14 @@ pub struct PaneHover {
     pub modifiers: Modifiers,
 }
 
+/// The tab fields a per-tab pane needs, without exposing the workspace model.
+#[derive(Clone)]
+pub struct PaneTab {
+    pub id: u64,
+    pub mode: PaneKind,
+    pub view_state: Option<Value>,
+}
+
 /// Where an open-path request should land.
 #[derive(Debug, Clone, Copy)]
 pub enum OpenPathMode {
@@ -101,7 +118,7 @@ pub enum PaneEvent {
         mode: OpenPathMode,
     },
     Hover {
-        source: tft_app::page_preview::Source,
+        source: PagePreviewSource,
         hover: Option<PaneHover>,
     },
     ContextMenu {
@@ -140,7 +157,7 @@ pub enum PaneEvent {
     Edited,
     /// A link in a document view.
     FollowLink {
-        target: tft_app::reading::LinkTarget,
+        target: tft_reading::LinkTarget,
         new_tab: bool,
     },
     /// A document view's persisted viewport/state changed.
@@ -159,8 +176,50 @@ pub enum PaneEvent {
 /// The read-only host data a pane can see while it is borrowed from the
 /// registry. It deliberately contains no registry or whole-Workspace handle.
 pub struct PaneHost<'a> {
-    pub vault: Option<&'a Arc<VaultState>>,
+    services: PaneServices,
     pub requests: Option<&'a mut Vec<PaneRequest>>,
+}
+
+impl PaneHost<'_> {
+    pub fn new(requests: Option<&mut Vec<PaneRequest>>) -> PaneHost<'_> {
+        PaneHost {
+            services: PaneServices::default(),
+            requests,
+        }
+    }
+
+    /// Registers a service under its type for one pane kind.
+    pub fn provide<T: ?Sized + Send + Sync + 'static>(
+        &mut self,
+        kind: PaneKind,
+        service: std::sync::Arc<T>,
+    ) {
+        self.services.provide(kind, service);
+    }
+
+    /// Retrieves the calling plugin's service by its own contract type.
+    pub fn capability<T: ?Sized + Send + Sync + 'static>(
+        &self,
+    ) -> Option<std::sync::Arc<Capability<T>>> {
+        self.services.get()
+    }
+
+    /// Builds a host view containing only services assigned to `kind`.
+    pub fn for_pane(&self, kind: PaneKind) -> PaneHost<'_> {
+        PaneHost {
+            services: self.services.for_pane(kind),
+            requests: None,
+        }
+    }
+
+    /// Like [`Self::for_pane`], while reborrowing the shell request queue for
+    /// command handlers.
+    pub fn for_pane_with_requests(&mut self, kind: PaneKind) -> PaneHost<'_> {
+        PaneHost {
+            services: self.services.for_pane(kind),
+            requests: self.requests.as_deref_mut(),
+        }
+    }
 }
 
 /// A shell action a pane asks for while handling a command. The host applies
@@ -256,7 +315,7 @@ pub trait PaneInstance: 'static {
     /// Writes any dirty document now. The host calls this when a save is due.
     fn flush(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}
     /// Makes the pane show `tab` (or hide when it has none for this pane).
-    fn sync_tab(&mut self, _tab: Option<&tft_app::Tab>, _host: &PaneHost<'_>, _cx: &mut App) {}
+    fn sync_tab(&mut self, _tab: Option<&PaneTab>, _host: &PaneHost<'_>, _cx: &mut App) {}
     /// Drops the view state belonging to a closed workspace tab.
     fn close_tab(&mut self, _tab_id: u64, _cx: &mut App) {}
     /// Drops every per-tab view not named in `keep`.
