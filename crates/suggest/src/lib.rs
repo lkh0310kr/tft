@@ -32,6 +32,10 @@ pub struct SuggestionInsertion {
 pub trait SuggestionSource: Send + Sync {
     fn suggestions(&self, trigger: &Triggered<'_>, source: &str) -> Vec<Suggestion>;
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the accepted row carries the trigger, item, vault context and editor bytes"
+    )]
     fn insert(
         &self,
         trigger: &Triggered<'_>,
