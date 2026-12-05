@@ -380,11 +380,8 @@ impl WebWorkspace {
             return;
         }
         for tft_app::ClosedTab { index, tab } in outcome.closed.into_iter().rev() {
-            let restorable = tft_app::tab_close_restorable(
-                &tab,
-                plugins::spec(tab.mode).is_some_and(|spec| spec.tool),
-            );
-            self.closed_tab_history.remember(index, tab, restorable);
+            let tool = plugins::spec(tab.mode).is_some_and(|spec| spec.tool);
+            self.closed_tab_history.remember_tab(index, tab, tool);
         }
         if let Some(tab) = self.model.active().and_then(|group| group.active()) {
             let path = tab.path.clone().unwrap_or_default();
@@ -608,11 +605,8 @@ impl WebWorkspace {
         };
         if remember {
             for tft_app::ClosedTab { index, tab } in closed.into_iter().rev() {
-                let restorable = tft_app::tab_close_restorable(
-                    &tab,
-                    plugins::spec(tab.mode).is_some_and(|spec| spec.tool),
-                );
-                self.closed_tab_history.remember(index, tab, restorable);
+                let tool = plugins::spec(tab.mode).is_some_and(|spec| spec.tool);
+                self.closed_tab_history.remember_tab(index, tab, tool);
             }
         }
         if last_group {

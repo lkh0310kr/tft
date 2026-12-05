@@ -99,6 +99,7 @@ def main() -> int:
         ("empty tab actions", "EMPTY_TAB_CORE_ACTIONS"),
         ("preview stack", "PreviewStack"),
         ("tab close decision", "tab_lifecycle::close_tab_decision"),
+        ("closed tab memory", "remember_tab"),
         ("preview depth limit", "DEPTH_LIMIT"),
         ("preview placement", "page_preview::popover_left"),
         ("settings surface", "tft_app::settings_ui"),

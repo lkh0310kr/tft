@@ -348,8 +348,7 @@ impl Workspace {
 
     pub(super) fn remember_closed(&mut self, ix: usize, tab: Tab) {
         let tool = self.panes.spec(tab.mode).is_some_and(|spec| spec.tool);
-        let restorable = tft_app::tab_close_restorable(&tab, tool);
-        self.closed_tab_history.remember(ix, tab, restorable);
+        self.closed_tab_history.remember_tab(ix, tab, tool);
     }
 
     /// `workspace:close-others`: every tab but the active one and the

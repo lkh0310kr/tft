@@ -294,6 +294,13 @@ impl ClosedTabHistory {
         }
     }
 
+    /// Remembers a closed tab using the shared restorable rule; `tool`
+    /// says whether its pane kind is a tool surface.
+    pub fn remember_tab(&mut self, index: usize, tab: Tab, tool: bool) {
+        let restorable = tab_close_restorable(&tab, tool);
+        self.remember(index, tab, restorable);
+    }
+
     pub fn take_last(&mut self) -> Option<(usize, Tab)> {
         self.tabs.pop()
     }
