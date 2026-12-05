@@ -1,5 +1,5 @@
-use tft_app::PaneKind;
 use super::*;
+use tft_app::PaneKind;
 
 impl WebWorkspace {
     pub(super) fn show_radial_tree(
@@ -26,12 +26,11 @@ impl WebWorkspace {
         self.activate_group(group_id, cx);
         if !self.radial_trees.contains_key(&group_id) {
             RADIAL_TREE_FONTS_REGISTERED.get_or_init(|| {
-                radial_tree_explorer::register_fonts(window.text_system());
+                tft_radial_tree_plugin::register_fonts(window.text_system());
             });
             let folders = self.vault.folders();
             let files = self.vault.files();
-            let (data, paths) =
-                tft_app::file_tree::radial_tree_data(&self.vault_name, &folders, &files);
+            let (data, paths) = tft_file_tree::radial_tree_data(&self.vault_name, &folders, &files);
             let focus = cx.focus_handle();
             let tree = cx
                 .new(|_| RadialTree::new(data, window, focus.clone(), TreeViewOptions::default()));

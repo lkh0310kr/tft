@@ -1,5 +1,5 @@
-use tft_app::PaneKind;
 use super::*;
+use tft_app::PaneKind;
 
 impl WebWorkspace {
     pub fn current_document(&self, cx: &App) -> Option<(NodeId, String)> {

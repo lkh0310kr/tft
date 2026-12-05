@@ -1,4 +1,5 @@
 use super::*;
+use std::sync::Mutex;
 
 pub(super) struct VaultEmbedSource<'a> {
     vault: &'a VaultData,

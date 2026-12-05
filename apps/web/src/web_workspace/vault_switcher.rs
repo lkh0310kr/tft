@@ -9,7 +9,7 @@ impl WebWorkspace {
         if !self.vault_menu_open {
             return None;
         }
-        let current = tft_app::ui::menu_item_with_enabled(
+        let current = tft_shared_ui::ui::menu_item_with_enabled(
             "web-vault-current",
             0,
             None,
@@ -22,7 +22,7 @@ impl WebWorkspace {
             this.vault_menu_open = false;
             cx.notify();
         }));
-        let choose = tft_app::ui::menu_item(
+        let choose = tft_shared_ui::ui::menu_item(
             "web-vault-choose-folder",
             1,
             Some("folder-plus"),
@@ -34,12 +34,12 @@ impl WebWorkspace {
             this.vault_menu_open = false;
             cx.emit(WebWorkspaceEvent::ChooseVaultRequested);
         }));
-        Some(tft_app::ui::workspace_vault_popover(
+        Some(tft_shared_ui::ui::workspace_vault_popover(
             "web-vault-popover",
             theme,
             vec![
                 current.into_any_element(),
-                tft_app::ui::menu_separator(theme).into_any_element(),
+                tft_shared_ui::ui::menu_separator(theme).into_any_element(),
                 choose.into_any_element(),
             ],
         ))

@@ -45,7 +45,7 @@ impl WebWorkspace {
                     .get(&group_id)
                     .map(|layout| layout.scroll_x)
                     .unwrap_or(px(0.));
-                tft_app::inline_field::shape(
+                tft_document_ui::inline_field::shape(
                     text,
                     edit.map(|edit| &edit.editing),
                     color,
@@ -63,7 +63,7 @@ impl WebWorkspace {
                         cx,
                     );
                 }
-                let layout = tft_app::inline_field::paint(
+                let layout = tft_document_ui::inline_field::paint(
                     prepaint,
                     bounds,
                     selection_color,
@@ -81,7 +81,7 @@ impl WebWorkspace {
             .id(SharedString::from(format!("web-pane-title-{group_id}")))
             .flex_1()
             .min_w_0()
-            .h(px(tft_app::theme::HEADER_HEIGHT))
+            .h(px(tft_shared_ui::theme::HEADER_HEIGHT))
             .flex()
             .items_center()
             .overflow_hidden()
@@ -102,7 +102,7 @@ impl WebWorkspace {
         let host = host
             .track_focus(&self.title_editing.focus)
             .key_context("TextInput");
-        tft_app::inline_field::bind_keys(host, cx).into_any_element()
+        tft_document_ui::inline_field::bind_keys(host, cx).into_any_element()
     }
 
     pub(super) fn title_clicked(
@@ -126,14 +126,13 @@ impl WebWorkspace {
             return;
         }
         self.activate_group(group_id, cx);
-        let name =
-            tft_app::workspace::workspace_leaf_title(Some(&path), PaneKind::EDITOR);
+        let name = tft_app::workspace::workspace_leaf_title(Some(&path), PaneKind::EDITOR);
         let mut edit = match self.title_editing.editing.take() {
             Some(edit) if edit.group == group_id && edit.path == path => edit,
             _ => WebTitleEdit {
                 group: group_id,
                 path,
-                editing: tft_app::inline_field::Editing::new(name),
+                editing: tft_document_ui::inline_field::Editing::new(name),
             },
         };
         let Some(offset) = layout.offset_for(event.position, edit.editing.field.text()) else {
@@ -212,12 +211,11 @@ impl WebWorkspace {
         ) {
             return;
         }
-        let name =
-            tft_app::workspace::workspace_leaf_title(Some(&path), PaneKind::EDITOR);
+        let name = tft_app::workspace::workspace_leaf_title(Some(&path), PaneKind::EDITOR);
         self.title_editing.editing = Some(WebTitleEdit {
             group,
             path,
-            editing: tft_app::inline_field::Editing::selected(name),
+            editing: tft_document_ui::inline_field::Editing::selected(name),
         });
         let focus = self.title_editing.focus.clone();
         window.focus(&focus, cx);

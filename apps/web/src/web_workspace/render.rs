@@ -1,5 +1,5 @@
-use tft_app::PaneKind;
 use super::*;
+use tft_app::PaneKind;
 
 impl Render for WebWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -128,13 +128,13 @@ impl Render for WebWorkspace {
         let breadcrumbs = tft_app::workspace::workspace_breadcrumbs(
             active_tab.and_then(|tab| tab.path.as_deref()),
         );
-        let breadcrumb = tft_app::ui::workspace_breadcrumb_trail(
+        let breadcrumb = tft_shared_ui::ui::workspace_breadcrumb_trail(
             breadcrumbs
                 .iter()
                 .cloned()
                 .enumerate()
                 .map(|(index, (label, path))| {
-                    tft_app::ui::workspace_breadcrumb_item(
+                    tft_shared_ui::ui::workspace_breadcrumb_item(
                         ("web-document-folder-crumb", index),
                         label,
                         &theme,
@@ -196,8 +196,8 @@ impl Render for WebWorkspace {
                         let menu_node = node;
                         let hover_path = path.clone();
                         let hover_workspace = preview_workspace.clone();
-                        let row_element = tft_app::ui::hover_row(
-                            tft_app::ui::file_tree_row(
+                        let row_element = tft_shared_ui::ui::hover_row(
+                            tft_shared_ui::ui::file_tree_row(
                                 SharedString::from(format!("file-{key}")),
                                 depth,
                                 active,
@@ -269,10 +269,14 @@ impl Render for WebWorkspace {
                                     cx.notify();
                                 }),
                             )
-                            .children(tft_app::ui::file_tree_indent_guides(depth, &theme))
-                            .child(tft_app::ui::file_tree_row_marker(folder, collapsed, &theme))
-                            .child(tft_app::ui::file_tree_row_label().child(name))
-                            .children(tag.map(|tag| tft_app::ui::file_tree_row_tag(tag, &theme))),
+                            .children(tft_shared_ui::ui::file_tree_indent_guides(depth, &theme))
+                            .child(tft_shared_ui::ui::file_tree_row_marker(
+                                folder, collapsed, &theme,
+                            ))
+                            .child(tft_shared_ui::ui::file_tree_row_label().child(name))
+                            .children(
+                                tag.map(|tag| tft_shared_ui::ui::file_tree_row_tag(tag, &theme)),
+                            ),
                             move |over, anchor, modifiers, _window, app| {
                                 hover_workspace
                                     .update(app, |this, cx| {
@@ -350,7 +354,7 @@ impl Render for WebWorkspace {
                     .map(|(parent, _)| parent.to_owned())
                     .unwrap_or_default()
             };
-            let mut menu = tft_app::ui::menu("web-file-tree-context-menu", &theme)
+            let mut menu = tft_shared_ui::ui::menu("web-file-tree-context-menu", &theme)
                 .absolute()
                 .left(
                     target
@@ -385,7 +389,7 @@ impl Render for WebWorkspace {
                 for _ in 0..tft_app::file_tree_menu::separators_above(previous_section, row.section)
                     .min(1)
                 {
-                    children.push(tft_app::ui::menu_separator(&theme).into_any_element());
+                    children.push(tft_shared_ui::ui::menu_separator(&theme).into_any_element());
                 }
                 previous_section = Some(row.section);
                 let action = row.action;
@@ -443,7 +447,7 @@ impl Render for WebWorkspace {
                     } else {
                         row.label
                     };
-                let mut item = tft_app::ui::menu_item_with_enabled(
+                let mut item = tft_shared_ui::ui::menu_item_with_enabled(
                     "web-file-tree-menu-row",
                     index,
                     Some(icon_name),
@@ -601,9 +605,9 @@ impl Render for WebWorkspace {
                 } else {
                     "Collapse folder"
                 };
-                children.push(tft_app::ui::menu_separator(&theme).into_any_element());
+                children.push(tft_shared_ui::ui::menu_separator(&theme).into_any_element());
                 children.push(
-                    tft_app::ui::menu_item(
+                    tft_shared_ui::ui::menu_item(
                         "web-file-tree-menu-toggle-folder",
                         0,
                         Some(if collapsed { "folder-open" } else { "folder" }),
@@ -627,16 +631,16 @@ impl Render for WebWorkspace {
 
         let quick_switcher_overlay = self.quick_switcher_open.then(|| {
             let count = quick_switcher_results.len();
-            let panel = tft_app::ui::palette_panel("web-quick-switcher", 620., &theme)
+            let panel = tft_shared_ui::ui::palette_panel("web-quick-switcher", 620., &theme)
                 .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                     this.quick_switcher_open = false;
                     this.pending_quick_switcher_focus_restore = true;
                     cx.notify();
                 }))
-                .child(tft_app::ui::palette_search_slot(&theme).child(quick_switcher_input))
+                .child(tft_shared_ui::ui::palette_search_slot(&theme).child(quick_switcher_input))
                 .when(count > 0, |panel| {
                     panel.child(
-                        tft_app::ui::palette_results_slot()
+                        tft_shared_ui::ui::palette_results_slot()
                             .id("web-quick-switcher-results")
                             .max_h(px(468.))
                             .overflow_y_scroll()
@@ -676,7 +680,7 @@ impl Render for WebWorkspace {
                                     } else {
                                         path.rsplit_once('/').map(|(parent, _)| parent.to_owned())
                                     };
-                                    tft_app::ui::palette_result_row(
+                                    tft_shared_ui::ui::palette_result_row(
                                         SharedString::from(format!("web-quick-switcher-{index}")),
                                         index == self.quick_switcher_selected,
                                         &theme,
@@ -688,7 +692,7 @@ impl Render for WebWorkspace {
                                         this.quick_switcher_open = false;
                                         cx.notify();
                                     }))
-                                    .child(tft_app::assets::icon(
+                                    .child(tft_shared_ui::assets::icon(
                                         icon_name,
                                         16.,
                                         theme.tokens.text_muted,
@@ -726,7 +730,7 @@ impl Render for WebWorkspace {
                 })
                 .when(count == 0, |panel| {
                     panel.child(
-                        tft_app::ui::palette_results_slot().child(
+                        tft_shared_ui::ui::palette_results_slot().child(
                             div()
                                 .h(px(38.))
                                 .px(px(10.))
@@ -767,7 +771,7 @@ impl Render for WebWorkspace {
                 .is_some_and(|node| matches!(&node.kind, NodeKind::File(meta) if meta.kind == tft_formats::FileKind::Markdown));
             let is_active = group_id == self.model.active_group && group.active_tab == index;
             let viewport = window.bounds().size;
-            let mut menu = tft_app::ui::menu("web-tab-context-menu", &theme)
+            let mut menu = tft_shared_ui::ui::menu("web-tab-context-menu", &theme)
                 .absolute()
                 .left(
                     target
@@ -782,7 +786,7 @@ impl Render for WebWorkspace {
                         .min((viewport.height - px(330.)).max(px(0.))),
                 )
                 .child(
-                    tft_app::ui::menu_item("web-tab-close", 0, Some("x"), "Close", false, &theme)
+                    tft_shared_ui::ui::menu_item("web-tab-close", 0, Some("x"), "Close", false, &theme)
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.tab_context_menu = None;
                             this.activate_group(group_id, cx);
@@ -794,8 +798,8 @@ impl Render for WebWorkspace {
                 total,
                 index,
             ) {
-                menu = menu.child(tft_app::ui::menu_separator(&theme)).child(
-                    tft_app::ui::menu_item(
+                menu = menu.child(tft_shared_ui::ui::menu_separator(&theme)).child(
+                    tft_shared_ui::ui::menu_item(
                         "web-tab-close-others",
                         1,
                         Some("x"),
@@ -826,7 +830,7 @@ impl Render for WebWorkspace {
                     index,
                 ) {
                     menu = menu.child(
-                        tft_app::ui::menu_item(
+                        tft_shared_ui::ui::menu_item(
                             "web-tab-close-after",
                             2,
                             Some("x"),
@@ -855,7 +859,7 @@ impl Render for WebWorkspace {
                     );
                 }
                 menu = menu.child(
-                    tft_app::ui::menu_item(
+                    tft_shared_ui::ui::menu_item(
                         "web-tab-close-all",
                         3,
                         Some("x"),
@@ -882,9 +886,9 @@ impl Render for WebWorkspace {
                 );
             }
             menu = menu
-                .child(tft_app::ui::menu_separator(&theme))
+                .child(tft_shared_ui::ui::menu_separator(&theme))
                 .child(
-                    tft_app::ui::menu_item(
+                    tft_shared_ui::ui::menu_item(
                         "web-tab-toggle-pin",
                         4,
                         Some("pin"),
@@ -898,9 +902,9 @@ impl Render for WebWorkspace {
                         this.toggle_tab_pin(index, cx);
                     })),
                 )
-                .child(tft_app::ui::menu_separator(&theme))
+                .child(tft_shared_ui::ui::menu_separator(&theme))
                 .child(
-                    tft_app::ui::menu_item(
+                    tft_shared_ui::ui::menu_item(
                         "web-tab-duplicate",
                         5,
                         Some("copy"),
@@ -918,9 +922,9 @@ impl Render for WebWorkspace {
                 && tft_app::workspace::workspace_can_split(self.model.groups.len())
             {
                 menu = menu
-                    .child(tft_app::ui::menu_separator(&theme))
+                    .child(tft_shared_ui::ui::menu_separator(&theme))
                     .child(
-                        tft_app::ui::menu_item(
+                        tft_shared_ui::ui::menu_item(
                             "web-tab-split-right",
                             6,
                             Some("separator-vertical"),
@@ -936,7 +940,7 @@ impl Render for WebWorkspace {
                         })),
                     )
                     .child(
-                        tft_app::ui::menu_item(
+                        tft_shared_ui::ui::menu_item(
                             "web-tab-split-down",
                             7,
                             Some("separator-horizontal"),
@@ -953,8 +957,8 @@ impl Render for WebWorkspace {
                     );
             }
             if is_active && is_file {
-                menu = menu.child(tft_app::ui::menu_separator(&theme)).child(
-                    tft_app::ui::menu_item(
+                menu = menu.child(tft_shared_ui::ui::menu_separator(&theme)).child(
+                    tft_shared_ui::ui::menu_item(
                         "web-tab-rename",
                         11,
                         Some("pen-line"),
@@ -971,7 +975,7 @@ impl Render for WebWorkspace {
                 );
                 let move_path = path.clone().unwrap_or_default();
                 menu = menu.child(
-                    tft_app::ui::menu_item(
+                    tft_shared_ui::ui::menu_item(
                         "web-tab-move-file",
                         15,
                         Some("folder-tree"),
@@ -991,7 +995,7 @@ impl Render for WebWorkspace {
                 if is_markdown && mode.is_editing() {
                     menu = menu
                         .child(
-                            tft_app::ui::menu_item(
+                            tft_shared_ui::ui::menu_item(
                                 "web-tab-find",
                                 12,
                                 Some("search"),
@@ -1009,7 +1013,7 @@ impl Render for WebWorkspace {
                             })),
                         )
                         .child(
-                            tft_app::ui::menu_item(
+                            tft_shared_ui::ui::menu_item(
                                 "web-tab-replace",
                                 13,
                                 Some("search"),
@@ -1027,7 +1031,7 @@ impl Render for WebWorkspace {
                             })),
                         )
                         .child(
-                            tft_app::ui::menu_item(
+                            tft_shared_ui::ui::menu_item(
                                 "web-tab-add-property",
                                 14,
                                 Some("circle-plus"),
@@ -1051,7 +1055,7 @@ impl Render for WebWorkspace {
             if let Some(path) = path {
                 let reveal_path = path.clone();
                 menu = menu.child(
-                    tft_app::ui::menu_item(
+                    tft_shared_ui::ui::menu_item(
                         "web-tab-reveal",
                         9,
                         Some("folder-open"),
@@ -1073,7 +1077,7 @@ impl Render for WebWorkspace {
                 );
                 if let Some(node) = node {
                     menu = menu.child(
-                        tft_app::ui::menu_item(
+                        tft_shared_ui::ui::menu_item(
                             "web-tab-open-drive",
                             8,
                             Some("arrow-up-right"),
@@ -1092,7 +1096,7 @@ impl Render for WebWorkspace {
                 }
                 let delete_path = path.clone();
                 menu = menu.child(
-                    tft_app::ui::menu_item(
+                    tft_shared_ui::ui::menu_item(
                         "web-tab-copy-path",
                         10,
                         Some("clipboard"),
@@ -1108,7 +1112,7 @@ impl Render for WebWorkspace {
                     })),
                 );
                 menu = menu.child(
-                    tft_app::ui::menu_item(
+                    tft_shared_ui::ui::menu_item(
                         "web-tab-delete-file",
                         16,
                         Some("trash-2"),
@@ -1236,12 +1240,12 @@ impl Render for WebWorkspace {
 
         let narrow_viewport = f32::from(window.bounds().size.width) < 510.;
         self.narrow_viewport = narrow_viewport;
-        let sidebar_header = tft_app::ui::workspace_sidebar_header(&theme)
+        let sidebar_header = tft_shared_ui::ui::workspace_sidebar_header(&theme)
             .gap(px(3.))
             .px_2()
             .child(div().flex_1())
             .child(
-                tft_app::ui::icon_button("web-sidebar-toggle", "panel-left", &theme)
+                tft_shared_ui::ui::icon_button("web-sidebar-toggle", "panel-left", &theme)
                     .opacity(0.72)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if narrow_viewport {
@@ -1252,8 +1256,8 @@ impl Render for WebWorkspace {
             );
         let dock_panel = div().flex().flex_col().size_full().child(files_content);
         let vault_popover = self.render_vault_popover(&theme, cx);
-        let sidebar_footer = tft_app::ui::workspace_sidebar_footer(&theme).child(
-            tft_app::ui::workspace_sidebar_profile_button(
+        let sidebar_footer = tft_shared_ui::ui::workspace_sidebar_footer(&theme).child(
+            tft_shared_ui::ui::workspace_sidebar_profile_button(
                 "web-vault-switcher",
                 self.vault_name.clone(),
                 &theme,
@@ -1275,7 +1279,7 @@ impl Render for WebWorkspace {
                     .children(vault_popover),
             ),
         );
-        let sidebar_resize_handle = tft_app::ui::workspace_sidebar_resize_handle(
+        let sidebar_resize_handle = tft_shared_ui::ui::workspace_sidebar_resize_handle(
             "web-left-sidebar-resize",
             true,
             self.dock_dragging,
@@ -1286,8 +1290,10 @@ impl Render for WebWorkspace {
         });
 
         let viewport_width = f32::from(window.bounds().size.width);
-        let sidebar_width =
-            tft_app::ui::workspace_sidebar_width_for_viewport(self.sidebar_width, viewport_width);
+        let sidebar_width = tft_shared_ui::ui::workspace_sidebar_width_for_viewport(
+            self.sidebar_width,
+            viewport_width,
+        );
         let dock_visible = self.model.sidebar.visible
             && (sidebar_width.is_some() || (narrow_viewport && self.narrow_sidebar_open));
         let sidebar_width = if narrow_viewport {
@@ -1446,7 +1452,7 @@ impl Render for WebWorkspace {
                     | "editor:toggle-fold-properties" => {
                         this.run_metadata_command(&action.id, window, cx)
                     }
-                    id if tft_app::text::table::TableCommand::from_id(id).is_some() => {
+                    id if tft_text::table::TableCommand::from_id(id).is_some() => {
                         this.run_table_command(id, window, cx)
                     }
                     "graph:open" => this.open_graph_document(window, cx),
@@ -1515,7 +1521,7 @@ impl Render for WebWorkspace {
                     .relative()
                                         .flex()
                     .on_drag_move(cx.listener(|this, event: &DragMoveEvent<SidebarResizeDrag>, _, cx| {
-                        this.sidebar_width = tft_app::ui::workspace_sidebar_width_at(
+                        this.sidebar_width = tft_shared_ui::ui::workspace_sidebar_width_at(
                             f32::from(event.event.position.x),
                             f32::from(event.bounds.origin.x),
                             f32::from(event.bounds.size.width),
@@ -1529,7 +1535,7 @@ impl Render for WebWorkspace {
                         cx.notify();
                     }))
                     .when(dock_visible, |layout| {
-                        let sidebar = tft_app::ui::workspace_sidebar_shell(
+                        let sidebar = tft_shared_ui::ui::workspace_sidebar_shell(
                             px(sidebar_width),
                             sidebar_header,
                             dock_panel,
@@ -1538,7 +1544,7 @@ impl Render for WebWorkspace {
                             &theme,
                         )
                         .border_r_1()
-                        .border_color(tokens.tab_outline_color);
+                        .border_color(tokens.background_modifier_border);
                         if narrow_viewport {
                             // A phone-width viewport has no room for a dock
                             // beside the editor: the dock becomes a drawer
@@ -1583,7 +1589,7 @@ impl Render for WebWorkspace {
                             .flex()
                             .flex_col()
                             .when(self.model.groups.len() == 1, |area| area.child(
-                                tft_app::ui::workspace_tab_strip_shell(&theme)
+                                tft_shared_ui::ui::workspace_tab_strip_shell(&theme)
                                     .flex_shrink_0()
                                     .when(!dock_visible, |strip| {
                                         strip.child(
@@ -1592,7 +1598,7 @@ impl Render for WebWorkspace {
                                                 .flex()
                                                 .items_center()
                                                 .child(
-                                                    tft_app::ui::icon_button(
+                                                    tft_shared_ui::ui::icon_button(
                                                         "web-sidebar-restore",
                                                         "panel-left",
                                                         &theme,
@@ -1608,8 +1614,8 @@ impl Render for WebWorkspace {
                                                 ),
                                         )
                                     })
-                                    .child(tft_app::ui::workspace_tab_strip_navigation(
-                                        tft_app::ui::icon_button(
+                                    .child(tft_shared_ui::ui::workspace_tab_strip_navigation(
+                                        tft_shared_ui::ui::icon_button(
                                             "web-tab-back",
                                             "arrow-left",
                                             &theme,
@@ -1620,7 +1626,7 @@ impl Render for WebWorkspace {
                                                 this.navigate_history(false, window, cx)
                                             }),
                                         ),
-                                        tft_app::ui::icon_button(
+                                        tft_shared_ui::ui::icon_button(
                                             "web-tab-forward",
                                             "arrow-right",
                                             &theme,
@@ -1633,13 +1639,13 @@ impl Render for WebWorkspace {
                                         ),
                                         &theme,
                                     ))
-                                    .child(tft_app::ui::workspace_tab_strip_tabs(
+                                    .child(tft_shared_ui::ui::workspace_tab_strip_tabs(
                                             "web-tab-strip-scroll",
                                             tabs.into_iter().map(
                                             |(index, path, title, pinned, active, divider)| {
                                                 let preview_workspace = cx.weak_entity();
                                                 let preview_path = path.clone();
-                                                let tab = tft_app::ui::workspace_tab(
+                                                let tab = tft_shared_ui::ui::workspace_tab(
                                                     SharedString::from(format!(
                                                         "tab-{index}-{path}"
                                                     )),
@@ -1647,7 +1653,7 @@ impl Render for WebWorkspace {
                                                     true,
                                                     &theme,
                                                 );
-                                                tft_app::ui::hover_row(tab, move |over, anchor, modifiers, _, app| {
+                                                tft_shared_ui::ui::hover_row(tab, move |over, anchor, modifiers, _, app| {
                                                     let Some(workspace) = preview_workspace.upgrade() else {
                                                         return;
                                                     };
@@ -1669,12 +1675,12 @@ impl Render for WebWorkspace {
                                                 .flex()
                                                 .when(divider, |tab| {
                                                     tab.child(gpui::deferred(
-                                                        tft_app::ui::workspace_tab_divider(&theme),
+                                                        tft_shared_ui::ui::workspace_tab_divider(&theme),
                                                     ))
                                                 })
                                                 .when(tab_drop_boundary == Some(index), |tab| {
                                                     tab.child(gpui::deferred(
-                                                        tft_app::ui::workspace_tab_drop_indicator(
+                                                        tft_shared_ui::ui::workspace_tab_drop_indicator(
                                                             false, &theme,
                                                         ),
                                                     ))
@@ -1684,7 +1690,7 @@ impl Render for WebWorkspace {
                                                         && index + 1 == tab_count,
                                                     |tab| {
                                                         tab.child(gpui::deferred(
-                                                            tft_app::ui::workspace_tab_drop_indicator(
+                                                            tft_shared_ui::ui::workspace_tab_drop_indicator(
                                                                 true, &theme,
                                                             ),
                                                         ))
@@ -1782,9 +1788,9 @@ impl Render for WebWorkspace {
                                                         cx.notify();
                                                     }),
                                                 )
-                                                .child(tft_app::ui::workspace_tab_content(
+                                                .child(tft_shared_ui::ui::workspace_tab_content(
                                                     title,
-                                                        tft_app::ui::workspace_tab_close_button(
+                                                        tft_shared_ui::ui::workspace_tab_close_button(
                                                             format!("close-tab-{index}"),
                                                             active,
                                                             pinned,
@@ -1807,7 +1813,7 @@ impl Render for WebWorkspace {
                                                 .into_any_element()
                                             },
                                             ),
-                                            tft_app::ui::workspace_new_tab_button("web-new-tab", &theme)
+                                            tft_shared_ui::ui::workspace_new_tab_button("web-new-tab", &theme)
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     this.new_tab(cx);
                                                 })),
@@ -1815,24 +1821,24 @@ impl Render for WebWorkspace {
                                     )),
                             ))
                             .when(self.model.groups.len() == 1, |area| area.child(
-                                tft_app::ui::workspace_document_header(
-                                    tft_app::ui::workspace_view_header_title()
+                                tft_shared_ui::ui::workspace_document_header(
+                                    tft_shared_ui::ui::workspace_view_header_title()
                                             .text_ellipsis()
                                             .when(!breadcrumbs.is_empty(), |header| {
                                                 header.child(breadcrumb).child(
-                                                    tft_app::ui::workspace_breadcrumb_separator(
+                                                    tft_shared_ui::ui::workspace_breadcrumb_separator(
                                                         &theme,
                                                     ),
                                                 )
                                             })
                                             .child(active_title),
-                                    tft_app::ui::workspace_view_header_tools(
+                                    tft_shared_ui::ui::workspace_view_header_tools(
                                             "web-document-header-tools",
                                         )
                                         .when(active_mode != PaneKind::TERMINAL, |tools| {
                                             tools
                                                 .child(
-                                                    tft_app::ui::workspace_graph_engine_button(
+                                                    tft_shared_ui::ui::workspace_graph_engine_button(
                                                         "web-radial-tree",
                                                         "web-radial-tree",
                                                         true,
@@ -1853,7 +1859,7 @@ impl Render for WebWorkspace {
                                         })
                                         .when(drive_controls && active_document_is_markdown, |tools| {
                                             tools.child(
-                                            tft_app::ui::header_button(
+                                            tft_shared_ui::ui::header_button(
                                                 "web-save-drive",
                                                 "check",
                                                 "Save to Drive",

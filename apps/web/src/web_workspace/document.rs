@@ -1,5 +1,5 @@
-use tft_app::PaneKind;
 use super::*;
+use tft_app::PaneKind;
 
 impl WebWorkspace {
     pub(super) fn open(
@@ -30,17 +30,6 @@ impl WebWorkspace {
         );
         if is_markdown && !self.has_text(node) {
             self.request_note_text(node, &path, cx);
-        }
-        // A graph document carries the view's settings; opening it applies
-        // them before the pane paints.
-        if is_graph {
-            if let Some(text) = self.vault.text(node) {
-                if let Ok(document) = tft_graph::GraphDocument::parse(text) {
-                    self.graph_config = document.config;
-                    self.graph_scope = tft_graph::GraphDocument::root_of(&path).map(str::to_owned);
-                    self.rebuild_graph_data();
-                }
-            }
         }
         if !is_markdown
             && matches!(
@@ -122,6 +111,9 @@ impl WebWorkspace {
                     let focus = self.active_reading().read(cx).focus_handle(cx);
                     window.focus(&focus, cx);
                 }
+            }
+            if is_graph {
+                self.sync_graph_view(self.model.active_group, cx);
             }
             cx.notify();
             self.publish_test_state();
