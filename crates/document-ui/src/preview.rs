@@ -270,7 +270,7 @@ impl DisplayLine {
 
 /// Obsidian's heading sizes relative to the body (`--h1-size` and so on).
 pub fn heading_scale(level: u8) -> f32 {
-    crate::theme::heading_style(level).0
+    tft_shared_ui::theme::heading_style(level).0
 }
 
 /// Offset inside an ATX heading's text where its closing `#` sequence

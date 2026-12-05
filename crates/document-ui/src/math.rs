@@ -219,7 +219,7 @@ fn paint_fallback(
     color: Hsla,
 ) {
     let font = Font {
-        family: crate::assets::FONT_FAMILY.into(),
+        family: tft_shared_ui::assets::FONT_FAMILY.into(),
         style: if face.italic {
             gpui::FontStyle::Italic
         } else {

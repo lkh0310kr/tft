@@ -23,7 +23,7 @@ use gpui::{
 use gpui::{AvailableSpace, StrikethroughStyle};
 use tft_mermaid::{Anchor, Diagram, LineCap, LineJoin, Rgba, Segment, Shape};
 
-use crate::theme::Theme;
+use tft_shared_ui::theme::Theme;
 
 /// The bottom gap an inline `<svg>` leaves under itself in its line box:
 /// a diagram block measured 6 px taller than its drawing, every case.
@@ -42,13 +42,13 @@ pub fn colors(t: &Theme) -> tft_mermaid::Theme {
         surface_alt: rgba(k.background_primary_alt),
         border: rgba(k.background_modifier_border_hover),
         accent: rgba(k.interactive_accent),
-        critical: rgba(k.color_red),
-        error: rgba(k.text_error),
+        critical: rgba(k.background_modifier_error),
+        error: rgba(k.background_modifier_error),
         series: [
             rgba(k.color_blue),
             rgba(k.color_orange),
             rgba(k.color_green),
-            rgba(k.color_red),
+            rgba(k.background_modifier_error),
             rgba(k.color_cyan),
             rgba(k.color_yellow),
             rgba(k.color_purple),
@@ -105,7 +105,7 @@ fn error(message: &str, t: &Theme) -> AnyElement {
         .font_family(t.mono_font.clone())
         .text_size(px(size))
         .line_height(px(size * 1.5))
-        .text_color(t.tokens.text_error)
+        .text_color(t.tokens.background_modifier_error)
         .children(
             message
                 .split('\n')
