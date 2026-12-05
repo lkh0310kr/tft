@@ -2,10 +2,11 @@
 //!
 //! `view` owns the element — viewport, painting of edges and card frames,
 //! selection, dragging, resizing, drawing edges, saving through
-//! `tft_formats::canvas` — over the model in the `canvas` crate.
+//! `tft_plugin_api::tft_formats::canvas` — over the model in the `canvas` crate.
 //! `cards` builds what is drawn inside a card: a text card's Markdown, a file
 //! card's note or image, a link card, a group's label.
 
+mod capability;
 mod cards;
 mod menu;
 mod view;
@@ -16,8 +17,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+pub use capability::CanvasCapability;
 use gpui::{AnyView, App, AppContext, FocusHandle, Focusable, Window};
-use tft_app::vault_state::VaultState;
+pub use tft_canvas;
 use tft_plugin_api::{
     PaneContribution, PaneEvent, PaneFactory, PaneHost, PaneInstance, PaneKind, PaneScope,
     PaneSpec, Plugin, PluginManifest,
@@ -86,8 +88,9 @@ impl CanvasPaneInstance {
         }
     }
 
-    fn vault<'a>(host: &'a PaneHost<'_>) -> Option<&'a Arc<VaultState>> {
-        host.vault
+    fn vault(host: &PaneHost<'_>) -> Option<Arc<dyn CanvasCapability>> {
+        host.capability::<dyn CanvasCapability>()
+            .map(|capability| capability.0.clone())
     }
 
     fn emit(&self, event: PaneEvent) {
@@ -126,7 +129,7 @@ impl PaneInstance for CanvasPaneInstance {
         host: &PaneHost<'_>,
         cx: &mut App,
     ) {
-        let Some(state) = Self::vault(host).cloned() else {
+        let Some(state) = Self::vault(host) else {
             return;
         };
         let (same, matches, dirty) = {
@@ -183,7 +186,7 @@ impl PaneInstance for CanvasPaneInstance {
     }
 
     fn flush_document(&mut self, host: &PaneHost<'_>, cx: &mut App) {
-        let Some(state) = Self::vault(host).cloned() else {
+        let Some(state) = Self::vault(host) else {
             return;
         };
         let (path, dirty, text) = {
@@ -200,23 +203,23 @@ impl PaneInstance for CanvasPaneInstance {
         if !dirty {
             return;
         }
-        let result = state.vault().write_if_unchanged_by(
+        let result = state.write_if_unchanged_by(
             &path,
-            |on_disk| self.view.read(cx).matches_file(on_disk),
+            &|on_disk| self.view.read(cx).matches_file(on_disk),
             text.as_bytes(),
         );
         match result {
-            Ok(tft_vault::WriteStatus::Written) => {
+            Ok(tft_plugin_api::tft_vault::WriteStatus::Written) => {
                 self.view
                     .update(cx, |view, _| view.mark_saved(text.clone()));
                 self.emit(PaneEvent::Report(format!("{path} saved")));
             }
-            Ok(tft_vault::WriteStatus::ChangedOnDisk) => {
+            Ok(tft_plugin_api::tft_vault::WriteStatus::ChangedOnDisk) => {
                 self.emit(PaneEvent::Report(format!(
                     "{path} changed on disk; not overwritten, your canvas edits are still here"
                 )));
             }
-            Ok(tft_vault::WriteStatus::Missing) => {
+            Ok(tft_plugin_api::tft_vault::WriteStatus::Missing) => {
                 self.emit(PaneEvent::Report(format!(
                     "{path} is no longer on disk; your canvas edits are kept but not saved"
                 )));

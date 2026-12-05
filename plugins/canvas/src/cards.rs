@@ -2,6 +2,7 @@
 //! Text is rendered by the same parser and block renderer as the reading view,
 //! with every size scaled by the canvas zoom.
 
+use crate::CanvasCapability;
 use gpui::{
     div, img, prelude::*, px, AnyElement, App, Bounds, Div, DivFrameState, Element, ElementId,
     FontWeight, GlobalElementId, Hitbox, InspectorElementId, LayoutId, ObjectFit, Pixels,
@@ -12,18 +13,38 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use tft_app::assets::icon;
-use tft_app::file_tree::display_name;
-use tft_app::reading::model::{build_section, build_with, EmbedKind, Model, RBlock, Segment};
-use tft_app::reading::view::{LinkHandler, ReadingHost, Renderer, ToggleHandler};
-use tft_app::reading::{EmbedSource, LinkTarget, TaskMarker};
-use tft_app::theme::Theme;
-use tft_app::vault_state::VaultState;
 use tft_canvas::ZOOM_THRESHOLD;
-use tft_formats::canvas::{BackgroundStyle, Node, NodeType};
-use tft_formats::properties::PropertiesInDocument;
-use tft_formats::FileKind;
-use tft_markdown::{parse, parse_linktext, plain_text, Block, BlockKind, Inline, InlineKind};
+use tft_document_ui::reading::model::{
+    build_section, build_with, EmbedKind, Model, RBlock, Segment,
+};
+use tft_document_ui::reading::view::{LinkHandler, ReadingHost, Renderer, ToggleHandler};
+use tft_document_ui::reading::{EmbedSource, LinkTarget, TaskMarker};
+use tft_plugin_api::tft_file_tree::display_name;
+use tft_plugin_api::tft_formats::canvas::{BackgroundStyle, Node, NodeType};
+use tft_plugin_api::tft_formats::properties::PropertiesInDocument;
+use tft_plugin_api::tft_formats::FileKind;
+use tft_plugin_api::tft_markdown::{
+    parse, parse_linktext, plain_text, Block, BlockKind, Inline, InlineKind,
+};
+use tft_shared_ui::assets::icon;
+use tft_shared_ui::theme::Theme;
+
+/// Adapts the Canvas feature capability to the shared reading model interface.
+pub(crate) struct CanvasEmbedSource(pub Arc<dyn CanvasCapability>);
+
+impl EmbedSource for CanvasEmbedSource {
+    fn resolve(&self, linktext: &str, source_path: &str) -> Option<String> {
+        self.0.resolve(linktext, source_path)
+    }
+
+    fn read(&self, path: &str) -> Option<String> {
+        self.0.read_text(path)
+    }
+
+    fn absolute(&self, path: &str) -> PathBuf {
+        self.0.absolute_path(path)
+    }
+}
 
 /// Space between a card's frame and its Markdown, in canvas units; Obsidian
 /// pads its text and file cards by this much at zoom 1.
@@ -226,7 +247,7 @@ impl Cards {
         node: &Node,
         size: Size<Pixels>,
         scale: f32,
-        state: &Arc<VaultState>,
+        state: &Arc<dyn CanvasCapability>,
         theme: &Theme,
         window: &mut Window,
         _cx: &mut App,
@@ -376,13 +397,13 @@ impl Cards {
 
     /// Builds a node's content, its zoomed-out title and the vault files
     /// it depends on.
-    fn build(&self, node: &Node, state: &Arc<VaultState>) -> (Content, String, Vec<Dep>) {
-        let vault: &dyn EmbedSource = state.as_ref();
+    fn build(&self, node: &Node, state: &Arc<dyn CanvasCapability>) -> (Content, String, Vec<Dep>) {
+        let vault = CanvasEmbedSource(state.clone());
         match node.kind {
             NodeType::Text => {
                 let text = node.text.clone().unwrap_or_default();
                 let source = self.canvas_path.clone().unwrap_or_default();
-                let model = build_with(&source, &text, vault, state.build_options());
+                let model = build_with(&source, &text, &vault, state.build_options());
                 let mut deps = Vec::new();
                 collect_deps(&model.blocks, &mut deps);
                 let title = first_line_title(&text);
@@ -400,7 +421,7 @@ impl Cards {
                 let path = node.file.clone().unwrap_or_default();
                 let name = display_name(path.rsplit('/').next().unwrap_or(&path)).to_string();
                 let mut deps = vec![Dep::path(&path)];
-                let Some((path, kind)) = locate(state, &path) else {
+                let Some((path, kind)) = locate(state.as_ref(), &path) else {
                     return (
                         Content::Missing {
                             name: path,
@@ -424,10 +445,10 @@ impl Cards {
                         };
                         let opts = state.build_options();
                         let model = match node.subpath.as_deref().map(subpath_linktext) {
-                            None => Some(build_with(&path, &text, vault, opts)),
+                            None => Some(build_with(&path, &text, &vault, opts)),
                             Some(linktext) => match parse_linktext(&linktext).subpath {
-                                Some(sub) => build_section(&path, &text, &sub, vault, opts),
-                                None => Some(build_with(&path, &text, vault, opts)),
+                                Some(sub) => build_section(&path, &text, &sub, &vault, opts),
+                                None => Some(build_with(&path, &text, &vault, opts)),
                             },
                         };
                         match model {
@@ -467,7 +488,7 @@ impl Cards {
                     return (Content::Empty, String::new(), Vec::new());
                 };
                 let deps = vec![Dep::path(background)];
-                let content = match locate(state, background) {
+                let content = match locate(state.as_ref(), background) {
                     Some((path, _)) => Content::Background {
                         path: vault.absolute(&path),
                         // Unset means `cover`: Obsidian writes the key only
@@ -492,7 +513,7 @@ impl Cards {
         toggled: &Rc<RefCell<HashSet<usize>>>,
         size: Size<Pixels>,
         scale: f32,
-        state: &Arc<VaultState>,
+        state: &Arc<dyn CanvasCapability>,
         theme: &Theme,
         window: &mut Window,
     ) -> AnyElement {
@@ -764,7 +785,7 @@ fn first_text(blocks: &[Block<'_>]) -> Option<String> {
             }
             BlockKind::Callout {
                 title, children, ..
-            } => tft_markdown::inline_runs(title)
+            } => tft_plugin_api::tft_markdown::inline_runs(title)
                 .first()
                 .and_then(|run| first_inline_line(run))
                 .or_else(|| first_text(children)),
@@ -910,20 +931,8 @@ impl Element for Scaled {
 
 /// Finds `path` in the vault, case-insensitively, giving back the path as
 /// the vault spells it and the file's kind.
-fn locate(state: &VaultState, path: &str) -> Option<(String, FileKind)> {
-    let vault = state.vault();
-    if let Some(file) = vault
-        .files()
-        .iter()
-        .find(|f| f.path.eq_ignore_ascii_case(path))
-    {
-        return Some((file.path.clone(), file.kind));
-    }
-    if vault.exists(path) {
-        let ext = path.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
-        return Some((path.to_string(), FileKind::from_extension(ext)));
-    }
-    None
+fn locate(state: &dyn CanvasCapability, path: &str) -> Option<(String, FileKind)> {
+    state.file_path(path)
 }
 
 /// A node's `subpath` as the subpath part of a link body.
@@ -938,7 +947,7 @@ fn subpath_linktext(subpath: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tft_app::reading::BuildOptions;
+    use tft_document_ui::reading::BuildOptions;
 
     /// A vault of in-memory notes for building sections without a disk.
     struct Stub(Vec<(&'static str, &'static str)>);
@@ -1026,7 +1035,7 @@ mod tests {
         assert_eq!(subpath_linktext("One"), "#One");
         assert!(matches!(
             parse_linktext(&subpath_linktext("^abc")).subpath,
-            Some(tft_markdown::Subpath::Block("abc"))
+            Some(tft_plugin_api::tft_markdown::Subpath::Block("abc"))
         ));
     }
 

@@ -2,8 +2,9 @@
 //! cards/selection, and route input. Model and edits live in `tft_canvas`;
 //! the workspace owns the save timer and write.
 
-use crate::cards::{Cards, TaskOrigin};
+use crate::cards::{CanvasEmbedSource, Cards, TaskOrigin};
 use crate::menu::{self, IconItem, ListItem};
+use crate::CanvasCapability;
 use gpui::{
     actions, canvas, div, fill, point, prelude::*, px, size, AnyElement, App, AvailableSpace,
     Bounds, ClipboardItem, Context, Corners, CursorStyle, DispatchPhase, Edges, Entity,
@@ -13,20 +14,20 @@ use gpui::{
 };
 use serde_json::{json, Value};
 use std::sync::Arc;
-use tft_app::assets::icon;
-use tft_app::editor::{Editor, EditorEvent};
-use tft_app::keymap;
-use tft_app::reading::TaskMarker;
-use tft_app::theme::Theme;
-use tft_app::vault_state::VaultState;
-use tft_app::{DocumentBinding, DocumentState};
 use tft_canvas::{
     anchor, arrow_head, edge_ends, edge_path_points, edge_stub, facing_side, hit_edge, hit_handle,
     hit_node, nodes_in, side_normal, snap, visible_nodes, Color, Handle, Point as CPoint, Rect,
     Scene, Selection, Viewport, ARROW, BORDER_WIDTH, CARD_RADIUS, EDGE_HIT, EDGE_TOLERANCE,
     EDGE_WIDTH, HANDLE, MIN_NODE, NUDGE, NUDGE_LARGE, WHEEL_ZOOM, ZOOM_MAX, ZOOM_MIN,
 };
-use tft_formats::canvas::{Canvas, Edge, Node, NodeType, Side};
+use tft_document_ui::editor::{Editor, EditorEvent};
+use tft_document_ui::reading::TaskMarker;
+use tft_document_ui::DocumentState;
+use tft_plugin_api::tft_formats::canvas::{Canvas, Edge, Node, NodeType, Side};
+use tft_plugin_api::tft_workspace::DocumentBinding;
+use tft_shared_ui::assets::icon;
+use tft_shared_ui::keymap;
+use tft_shared_ui::theme::Theme;
 
 // ---- constants ----------------------------------------------------------------
 // Labels and edges scale with the square root of the zoom: they are drawn in
@@ -141,7 +142,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-down", NudgeDownFar, ctx),
         KeyBinding::new("enter", EditSelected, ctx),
     ]);
-    // Mod: Cmd on macOS, Ctrl elsewhere (see `tft_app::keymap`).
+    // Mod: Cmd on macOS, Ctrl elsewhere (see `tft_shared_ui::keymap`).
     keymap::bind_mod(cx, ctx, "a", SelectAll);
     keymap::bind_mod(cx, ctx, "z", Undo);
     keymap::bind_mod(cx, ctx, "shift-z", Redo);
@@ -165,9 +166,9 @@ pub enum CanvasEvent {
     Edited,
     /// A link inside a card was clicked; the workspace follows it the way
     /// it follows one in the reading view.
-    OpenLink(tft_app::reading::LinkTarget),
+    OpenLink(tft_document_ui::reading::LinkTarget),
     /// A link inside an embedded editor was opened with the new-tab modifier.
-    OpenLinkInNewTab(tft_app::reading::LinkTarget),
+    OpenLinkInNewTab(tft_document_ui::reading::LinkTarget),
     /// The view moved or zoomed: the tab records this `viewState` for
     /// `workspace.json`.
     Viewport(Value),
@@ -251,7 +252,7 @@ pub struct CanvasView {
     framed: bool,
     bounds: Bounds<Pixels>,
     focus_handle: FocusHandle,
-    state: Option<Arc<VaultState>>,
+    state: Option<Arc<dyn CanvasCapability>>,
     /// The card under the pointer, which shows its connector dots.
     hovered: Option<String>,
     drag: Option<Drag>,
@@ -502,13 +503,12 @@ impl CanvasView {
         let name: SharedString = self.path().unwrap_or_default().into();
         let editor = cx.new(|cx| Editor::new(window, cx));
         if let Some(state) = self.state.clone() {
-            let embed_source: Arc<dyn tft_app::reading::EmbedSource + Send + Sync> = state.clone();
+            let embed_source: Arc<dyn tft_document_ui::reading::EmbedSource + Send + Sync> =
+                Arc::new(CanvasEmbedSource(state.clone()));
             let build_options = state.build_options();
             editor.update(cx, |e, cx| {
                 e.set_vault(Some(embed_source), build_options, cx);
-                e.set_suggestion_source(Some(Arc::new(
-                    tft_app::suggestion_source::DesktopSuggestionSource::new(state.clone()),
-                )));
+                e.set_suggestion_source(Some(state.suggestion_source()));
             });
         }
         editor.update(cx, |e, cx| {
@@ -1758,7 +1758,8 @@ impl CanvasView {
             // (Obsidian shows the page's title there, which it fetched).
             let label = match node.kind {
                 NodeType::File => node.file.as_deref().map(|f| {
-                    tft_app::file_tree::display_name(f.rsplit('/').next().unwrap_or(f)).to_string()
+                    tft_plugin_api::tft_file_tree::display_name(f.rsplit('/').next().unwrap_or(f))
+                        .to_string()
                 }),
                 NodeType::Link => node.url.clone(),
                 _ => None,
@@ -1806,8 +1807,8 @@ impl CanvasView {
             );
             // `.canvas-node.is-selected`: `--color-accent`, or the card's own
             // colour when it has one.
-            let color =
-                Self::color_of(node.color.as_deref(), theme).unwrap_or(theme.tokens.color_accent);
+            let color = Self::color_of(node.color.as_deref(), theme)
+                .unwrap_or(theme.tokens.interactive_accent);
             let mut quad = fill(outline, gpui::transparent_black());
             quad.corner_radii = Corners::all(px((CARD_RADIUS * scale) as f32) + ring);
             quad.border_widths = Edges::all(ring);
@@ -1845,7 +1846,7 @@ impl CanvasView {
             let r = self.screen_rect(&Rect::between(*start, *end));
             // `.canvas-selection`: `--color-accent` at 10 percent inside a
             // 2 px frame of it.
-            let mut wash = theme.tokens.color_accent;
+            let mut wash = theme.tokens.interactive_accent;
             wash.a = theme.canvas.wash_alpha;
             let mut quad = fill(
                 Bounds::new(
@@ -1858,7 +1859,7 @@ impl CanvasView {
                 wash,
             );
             quad.border_widths = Edges::all(px(2.0));
-            quad.border_color = theme.tokens.color_accent;
+            quad.border_color = theme.tokens.interactive_accent;
             window.paint_quad(quad);
         }
     }
@@ -1901,7 +1902,7 @@ impl CanvasView {
                         d.cursor_pointer()
                             .hover(|s| s.bg(theme.canvas.control_bg_hover))
                     })
-                    .tooltip(tft_app::ui::tooltip(control_label(id)))
+                    .tooltip(tft_shared_ui::ui::tooltip(control_label(id)))
                     .on_click(
                         cx.listener(move |this, _, window, cx| this.control_pick(id, window, cx)),
                     )
@@ -1990,7 +1991,7 @@ impl CanvasView {
                 .justify_center()
                 .group(SharedString::from(format!("canvas-card-menu-{ix}")))
                 .when(enabled, |d| d.cursor_pointer())
-                .tooltip(tft_app::ui::tooltip(label))
+                .tooltip(tft_shared_ui::ui::tooltip(label))
                 .on_click(cx.listener(move |this, _, _, cx| match ix {
                     0 => this.add_card_at_center(cx),
                     1 => cx.emit(CanvasEvent::PickFile(FilePick::Note)),
@@ -2010,7 +2011,7 @@ impl CanvasView {
                     )
                     .when(enabled, |s| {
                         s.group_hover(SharedString::from(format!("canvas-card-menu-{ix}")), |s| {
-                            s.text_color(theme.tokens.color_accent)
+                            s.text_color(theme.tokens.interactive_accent)
                         })
                     }),
                 )
@@ -2120,7 +2121,8 @@ impl CanvasView {
             }
             if node.kind == NodeType::File
                 && node.file.as_deref().is_some_and(|f| {
-                    tft_formats::FileKind::from_path(f) == tft_formats::FileKind::Markdown
+                    tft_plugin_api::tft_formats::FileKind::from_path(f)
+                        == tft_plugin_api::tft_formats::FileKind::Markdown
                 })
             {
                 items.push(EDIT);
@@ -2314,7 +2316,7 @@ impl CanvasView {
         path: &str,
         text: &str,
         view_state: Option<Viewport>,
-        state: Arc<VaultState>,
+        state: Arc<dyn CanvasCapability>,
         cx: &mut Context<Self>,
     ) {
         if self.path() != Some(path) {
