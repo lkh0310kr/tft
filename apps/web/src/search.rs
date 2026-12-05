@@ -85,7 +85,8 @@ impl WebWorkspace {
                 .map(|(_, snippet)| snippet);
             self.search_row_index(hit, snippet)
         });
-        let next = tft_app::selection_step(current, rows.len(), delta, false);
+        let next =
+            tft_shared_ui::component::selection::selection_step(current, rows.len(), delta, false);
         if let Some(row) = next.and_then(|index| rows.get(index).copied()) {
             self.selected_search_hit = Some(row.0);
             self.selected_search_match = row.1.map(|snippet| (row.0, snippet));
@@ -152,13 +153,7 @@ impl WebWorkspace {
             .and_then(|tab| tab.node);
         self.store_editor_text(active_node, cx);
         let query = self.search_input.read(cx).text().trim().to_owned();
-        let query_tree = tft_search::parse(&query);
-        let query_tree = if self.search_matching_case {
-            tft_search::Query::CaseSensitive(Box::new(query_tree))
-        } else {
-            query_tree
-        };
-        let search = match tft_search::Search::from_query(query_tree) {
+        let search = match tft_search::Search::compile(&query, self.search_matching_case) {
             Ok(search) => search,
             Err(error) => {
                 self.search_error = Some(error.to_string());
@@ -187,29 +182,16 @@ impl WebWorkspace {
                 tags: &tags,
                 frontmatter: file.metadata.frontmatter.as_ref(),
             };
-            let Some(matches) = search.matches(&search_file) else {
+            let Some(matches) = tft_search::file_matches(&search, &search_file) else {
                 continue;
             };
-            let name = file
-                .path
-                .rsplit('/')
-                .next()
-                .unwrap_or(&file.path)
-                .trim_end_matches(".md")
-                .to_owned();
-            let name_ranges = matches
-                .name
-                .into_iter()
-                .filter(|range| range.start <= range.end && range.end <= name.len())
-                .collect::<Vec<_>>();
-            let snippets = tft_search::match_lines(contents, &matches.content);
-            let match_count = snippets.len() + usize::from(!name_ranges.is_empty());
+            let match_count = matches.count();
             self.search_hits.push(SearchHit {
                 node: file.node,
                 path: file.path.clone(),
-                name,
-                name_ranges,
-                snippets,
+                name: matches.name,
+                name_ranges: matches.name_ranges,
+                snippets: matches.lines,
                 match_count,
                 mtime: file.mtime,
                 ctime: file.ctime,

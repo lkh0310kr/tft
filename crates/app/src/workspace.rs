@@ -1,7 +1,7 @@
 //! Workspace application state shared by Desktop and Web. No UI or I/O.
 
 use crate::NodeId;
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 /// A platform-neutral request from the Workspace UI to its host. The parent
 /// is a Vault-relative path (`""` means the Vault root); filesystem paths and
@@ -597,36 +597,6 @@ pub fn split_dimensions_at(dimensions: &[f64], before: usize, position: f64) -> 
     resized[before] = first;
     resized[before + 1] = pair - first;
     Some(resized)
-}
-
-/// Advances a selected list index. Desktop search uses a clamped cursor that
-/// clears when moving above the first row; palette-style lists wrap around.
-pub fn selection_step(
-    selected: Option<usize>,
-    item_count: usize,
-    delta: isize,
-    wrap: bool,
-) -> Option<usize> {
-    if item_count == 0 || delta == 0 {
-        return None;
-    }
-    if wrap {
-        let current = selected
-            .map(|index| index % item_count)
-            .unwrap_or(if delta > 0 { item_count - 1 } else { 0 });
-        return Some(if delta > 0 {
-            (current + 1) % item_count
-        } else {
-            current.checked_sub(1).unwrap_or(item_count - 1)
-        });
-    }
-    match selected {
-        None if delta > 0 => Some(0),
-        None => None,
-        Some(index) if delta < 0 && index == 0 => None,
-        Some(index) if delta < 0 => Some(index - 1),
-        Some(index) => Some((index + 1).min(item_count - 1)),
-    }
 }
 
 /// Returns the adjacent tab index, wrapping at either end of a tab strip.

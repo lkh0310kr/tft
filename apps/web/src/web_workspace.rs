@@ -37,35 +37,65 @@ use tft_radial_tree_plugin::{RadialTree, RadialTreeEvent, TreeViewOptions};
 use tft_shared_ui::component::text_input::{InputEvent, TextInput};
 use tft_shared_ui::foundation::theme::Theme;
 
+#[path = "boot.rs"]
 mod boot;
+#[path = "canvas.rs"]
 mod canvas;
+#[path = "commands.rs"]
 mod commands;
+#[path = "document.rs"]
 mod document;
+#[path = "document_views.rs"]
 mod document_views;
+#[path = "drive.rs"]
 mod drive;
+#[path = "embed_source.rs"]
 mod embed_source;
+#[path = "focus.rs"]
 mod focus;
+#[path = "graph.rs"]
 mod graph;
+#[path = "groups.rs"]
 mod groups;
+#[path = "input.rs"]
 mod input;
+#[path = "layout.rs"]
 mod layout;
+#[path = "links.rs"]
 mod links;
+#[path = "media.rs"]
 mod media;
+#[path = "menus.rs"]
 mod menus;
+#[path = "plugins.rs"]
 mod plugins;
+#[path = "previews.rs"]
 mod previews;
+#[path = "quick_switcher.rs"]
 mod quick_switcher;
+#[path = "render.rs"]
 mod render;
+#[path = "render_parts.rs"]
 mod render_parts;
+#[path = "search.rs"]
 mod search;
+#[path = "search_index.rs"]
 mod search_index;
+#[path = "sidebar.rs"]
 mod sidebar;
+#[path = "state.rs"]
 mod state;
+#[path = "sync.rs"]
 mod sync;
+#[path = "title.rs"]
 mod title;
+#[path = "types.rs"]
 mod types;
+#[path = "vault.rs"]
 mod vault;
+#[path = "vault_switcher.rs"]
 mod vault_switcher;
+#[path = "view.rs"]
 mod view;
 
 pub use commands::bind_keys;

@@ -4,10 +4,10 @@
 use crate::foundation::keymap;
 use crate::foundation::theme::Theme;
 use gpui::{
-    App, Bounds, ClipboardItem, Context, DispatchPhase, ElementInputHandler, EntityInputHandler,
-    EventEmitter, FocusHandle, Focusable, Hsla, KeyBinding, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, ShapedLine, SharedString, TextAlign, UTF16Selection,
-    Window, actions, canvas, div, fill, point, prelude::*, px, size,
+    actions, canvas, div, fill, point, prelude::*, px, size, App, Bounds, ClipboardItem, Context,
+    DispatchPhase, ElementInputHandler, EntityInputHandler, EventEmitter, FocusHandle, Focusable,
+    Hsla, KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
+    ShapedLine, SharedString, TextAlign, UTF16Selection, Window,
 };
 use std::ops::Range;
 
@@ -164,7 +164,11 @@ impl Content {
     fn step(&mut self, forward: bool, extend: bool) {
         let to = if !extend && self.has_selection() {
             let sel = self.selection();
-            if forward { sel.end } else { sel.start }
+            if forward {
+                sel.end
+            } else {
+                sel.start
+            }
         } else if forward {
             self.next_boundary(self.cursor)
         } else {

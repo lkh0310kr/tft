@@ -2,8 +2,6 @@
 //! suggestions, error, buttons. Enter submits, Escape cancels, Up/Down walk
 //! suggestions. `PromptSpec::buttons` can override the default row.
 
-use tft_shared_ui::component::text_input::{InputEvent, TextInput};
-use tft_shared_ui::foundation::theme::Theme;
 use gpui::{
     actions, div, prelude::*, px, uniform_list, App, Context, Entity, EventEmitter, FocusHandle,
     Focusable, FontWeight, HighlightStyle, KeyBinding, ScrollStrategy, SharedString, StyledText,
@@ -12,6 +10,8 @@ use gpui::{
 use serde_json::{json, Value};
 use std::ops::Range;
 use tft_search::fuzzy_match;
+use tft_shared_ui::component::text_input::{InputEvent, TextInput};
+use tft_shared_ui::foundation::theme::Theme;
 
 actions!(prompt, [Confirm, Dismiss]);
 

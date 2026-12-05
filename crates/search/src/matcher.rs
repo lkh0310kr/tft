@@ -99,6 +99,18 @@ impl Search {
         Search::from_query(crate::query::parse(input))
     }
 
+    /// Compiles `input` for a Search field whose Match case setting is
+    /// `matching_case`: the whole query is made case-sensitive when it is on.
+    pub fn compile(input: &str, matching_case: bool) -> Result<Search, SearchError> {
+        let query = crate::query::parse(input);
+        let query = if matching_case {
+            Query::CaseSensitive(Box::new(query))
+        } else {
+            query
+        };
+        Search::from_query(query)
+    }
+
     pub fn from_query(query: Query) -> Result<Search, SearchError> {
         let node = compile(&query)?;
         Ok(Search { query, node })
@@ -611,6 +623,20 @@ mod tests {
     fn names(q: &str) -> Option<Vec<String>> {
         let name = "Fox Note.md";
         hits(q).map(|m| m.name.iter().map(|r| name[r.clone()].to_string()).collect())
+    }
+
+    #[test]
+    fn compiling_for_the_search_field_applies_match_case() {
+        let f = fixture();
+        let file = file(&f.tags, &f.fm);
+        let matches = |matching_case| {
+            Search::compile("QUICK", matching_case)
+                .unwrap()
+                .matches(&file)
+                .is_some()
+        };
+        assert!(!matches(true));
+        assert!(matches(false));
     }
 
     #[test]

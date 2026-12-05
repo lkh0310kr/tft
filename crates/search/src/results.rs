@@ -6,7 +6,7 @@ use std::ops::Range;
 use tft_workspace::SortOrder;
 
 use crate::matcher::{Search, SearchFile};
-use crate::snippet::{MatchLine, match_lines};
+use crate::snippet::{match_lines, MatchLine};
 
 /// Everything one file contributes to the result list: its display name,
 /// the name highlights, and one line per content match.

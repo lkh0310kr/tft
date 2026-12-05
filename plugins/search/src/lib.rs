@@ -13,27 +13,27 @@
 //! Search state remains in this session and is not restored from workspace layout.
 
 use gpui::{
-    Anchor, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, HighlightStyle,
-    ListAlignment, ListState, MouseButton, MouseDownEvent, Pixels, Point, SharedString, StyledText,
-    Subscription, Window, anchored, deferred, div, list, prelude::*, px, relative,
+    anchored, deferred, div, list, prelude::*, px, relative, Anchor, App, ClickEvent, Context,
+    Entity, EventEmitter, FocusHandle, Focusable, HighlightStyle, ListAlignment, ListState,
+    MouseButton, MouseDownEvent, Pixels, Point, SharedString, StyledText, Subscription, Window,
 };
 use rayon::prelude::*;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::Arc;
 mod capability;
 pub use capability::{SearchCapability, SearchDocument, SearchSnapshot};
-use tft_plugin_api::tft_search::{MatchLine, Query, Search, SearchFile, match_lines, parse};
+use tft_plugin_api::tft_search::{file_matches, MatchLine, Search, SearchFile};
 use tft_plugin_api::tft_workspace::SortOrder;
 use tft_plugin_api::{PaneContribution, Plugin, PluginManifest};
 use tft_plugin_api::{
     PaneEvent, PaneFactory, PaneHost, PaneInstance, PaneKind, PaneScope, PaneSpec,
 };
-use tft_shared_ui::foundation::assets::icon;
-use tft_shared_ui::component::text_input::{InputEvent, TextInput};
-use tft_shared_ui::foundation::theme::{FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE, Theme};
 use tft_shared_ui::component::controls::{focus_ring, menu, menu_item, toggle, tooltip};
+use tft_shared_ui::component::text_input::{InputEvent, TextInput};
+use tft_shared_ui::foundation::assets::icon;
+use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
 
 #[derive(Debug, Clone)]
 pub struct FileResult {
@@ -99,34 +99,6 @@ const MATCH_LINE_HEIGHT: f32 = 1.3;
 /// The accent at a third: Obsidian's match-row hover wash.
 /// The accent at a tenth: the wash behind an active header button.
 const ACTIVE_ALPHA: f32 = 0.1;
-
-fn selection_step(
-    selected: Option<usize>,
-    item_count: usize,
-    delta: isize,
-    wrap: bool,
-) -> Option<usize> {
-    if item_count == 0 || delta == 0 {
-        return None;
-    }
-    if wrap {
-        let current = selected
-            .map(|index| index % item_count)
-            .unwrap_or(if delta > 0 { item_count - 1 } else { 0 });
-        return Some(if delta > 0 {
-            (current + 1) % item_count
-        } else {
-            current.checked_sub(1).unwrap_or(item_count - 1)
-        });
-    }
-    match selected {
-        None if delta > 0 => Some(0),
-        None => None,
-        Some(0) if delta < 0 => None,
-        Some(index) if delta < 0 => Some(index - 1),
-        Some(index) => Some((index + 1).min(item_count - 1)),
-    }
-}
 
 pub struct SearchPane {
     input: Entity<TextInput>,
@@ -420,13 +392,7 @@ impl SearchPane {
             return;
         }
         self.has_run = true;
-        let tree = parse(&query);
-        let tree = if self.matching_case {
-            Query::CaseSensitive(Box::new(tree))
-        } else {
-            tree
-        };
-        let search = match Search::from_query(tree) {
+        let search = match Search::compile(&query, self.matching_case) {
             Ok(s) => s,
             Err(e) => {
                 self.error = Some(e.to_string().into());
@@ -538,7 +504,12 @@ impl SearchPane {
     }
 
     fn focus_step(&mut self, delta: isize, cx: &mut Context<Self>) {
-        let next = selection_step(self.focused, self.rows.len(), delta, false);
+        let next = tft_shared_ui::component::selection::selection_step(
+            self.focused,
+            self.rows.len(),
+            delta,
+            false,
+        );
         self.focused = next;
         if let Some(ix) = next {
             self.list.scroll_to_reveal_item(ix);
@@ -1046,11 +1017,9 @@ impl SearchPane {
                 this.sort_menu_open = !this.sort_menu_open;
                 cx.notify();
             }))
-            .child(
-                div()
-                    .whitespace_nowrap()
-                    .child(tft_shared_ui::specific::workspace::sort_order_label(self.sort)),
-            )
+            .child(div().whitespace_nowrap().child(
+                tft_shared_ui::specific::workspace::sort_order_label(self.sort),
+            ))
             .child(icon("chevrons-up-down", 12., theme.tokens.text_muted));
         div()
             .flex_shrink_0()
@@ -1165,18 +1134,13 @@ pub fn run_search(search: &Search, snapshot: &SearchSnapshot) -> Vec<FileResult>
                 tags: &tags,
                 frontmatter: file.metadata.frontmatter.as_ref(),
             };
-            let hits = search.matches(&search_file)?;
-            let name = path
-                .rsplit('/')
-                .next()
-                .unwrap_or(path)
-                .trim_end_matches(".md");
+            let hits = file_matches(search, &search_file)?;
             let (mtime, ctime) = (file.mtime, file.ctime);
             Some(FileResult {
                 path: path.to_string(),
-                name: name.to_string(),
-                name_ranges: clamp(&hits.name, name.len()),
-                matches: match_lines(text, &hits.content),
+                name: hits.name,
+                name_ranges: hits.name_ranges,
+                matches: hits.lines,
                 mtime,
                 ctime,
             })
@@ -1215,17 +1179,6 @@ pub fn sort_results(results: &mut [FileResult], order: SortOrder) {
             order,
         )
     });
-}
-
-/// The matcher reports name hits against the base name with its extension;
-/// the row shows the name without it, so a hit reaching into `.md` is cut
-/// there and one that lies entirely inside it is dropped.
-fn clamp(ranges: &[Range<usize>], len: usize) -> Vec<Range<usize>> {
-    ranges
-        .iter()
-        .filter(|r| r.start < len)
-        .map(|r| r.start..r.end.min(len))
-        .collect()
 }
 
 /// Obsidian's `search-result-file-matched-text`: the highlight behind the
@@ -1379,14 +1332,9 @@ mod tests {
     }
 
     #[test]
-    fn name_hits_are_cut_at_the_extension_and_counted_once() {
-        // Ranges are against "Needle.md", the row shows "Needle".
-        assert_eq!(clamp(&[0..6], 6), vec![0..6]);
-        assert_eq!(clamp(&[4..9], 6), vec![4..6], "a hit over `.md` is cut");
-        assert!(
-            clamp(&[6..9], 6).is_empty(),
-            "a hit inside `.md` is dropped"
-        );
+    fn name_hits_are_counted_once() {
+        // Ranges are against "Needle.md", the row shows "Needle"; the
+        // matcher's clipping is covered in the search crate.
         let mut file = result("Needle.md");
         assert_eq!(file.results(), 0);
         file.name_ranges = vec![0..6];

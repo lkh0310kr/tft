@@ -265,26 +265,28 @@ impl WebWorkspace {
                     InputEvent::Down => {
                         let count = this.quick_switcher_results(cx).len();
                         if count > 0 {
-                            this.quick_switcher_selected = tft_app::selection_step(
-                                Some(this.quick_switcher_selected),
-                                count,
-                                1,
-                                true,
-                            )
-                            .unwrap_or(0);
+                            this.quick_switcher_selected =
+                                tft_shared_ui::component::selection::selection_step(
+                                    Some(this.quick_switcher_selected),
+                                    count,
+                                    1,
+                                    true,
+                                )
+                                .unwrap_or(0);
                             cx.notify();
                         }
                     }
                     InputEvent::Up => {
                         let count = this.quick_switcher_results(cx).len();
                         if count > 0 {
-                            this.quick_switcher_selected = tft_app::selection_step(
-                                Some(this.quick_switcher_selected),
-                                count,
-                                -1,
-                                true,
-                            )
-                            .unwrap_or(0);
+                            this.quick_switcher_selected =
+                                tft_shared_ui::component::selection::selection_step(
+                                    Some(this.quick_switcher_selected),
+                                    count,
+                                    -1,
+                                    true,
+                                )
+                                .unwrap_or(0);
                             cx.notify();
                         }
                     }

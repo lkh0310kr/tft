@@ -2,5 +2,6 @@
 
 pub mod controls;
 pub mod inline_field;
+pub mod selection;
 pub mod text_input;
 pub mod title_field;
