@@ -22,19 +22,21 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
-use tft_app::assets::icon;
-use tft_app::file_tree::SortOrder;
-use tft_app::search_copy::CopyEntry;
-use tft_app::text_input::{InputEvent, TextInput};
-use tft_app::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
-use tft_app::ui::{focus_ring, menu, menu_item, toggle, tooltip};
-use tft_app::vault_state::VaultState;
-use tft_cache::CachedMetadata;
+mod capability;
+pub use capability::{SearchCapability, SearchDocument, SearchSnapshot};
+use tft_plugin_api::tft_search::copy_results::CopyEntry;
+use tft_plugin_api::tft_search::{
+    context_window, match_lines, parse, MatchLine, Query, Search, SearchFile,
+};
+use tft_plugin_api::tft_workspace::SortOrder;
 use tft_plugin_api::{PaneContribution, Plugin, PluginManifest};
 use tft_plugin_api::{
     PaneEvent, PaneFactory, PaneHost, PaneInstance, PaneKind, PaneScope, PaneSpec,
 };
-use tft_search::{context_window, match_lines, parse, MatchLine, Query, Search, SearchFile};
+use tft_shared_ui::assets::icon;
+use tft_shared_ui::text_input::{InputEvent, TextInput};
+use tft_shared_ui::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
+use tft_shared_ui::ui::{focus_ring, menu, menu_item, toggle, tooltip};
 
 #[derive(Debug, Clone)]
 pub struct FileResult {
@@ -108,9 +110,37 @@ const MATCH_CHEVRON_PAD_Y: f32 = 1.;
 /// The accent at a tenth: the wash behind an active header button.
 const ACTIVE_ALPHA: f32 = 0.1;
 
+fn selection_step(
+    selected: Option<usize>,
+    item_count: usize,
+    delta: isize,
+    wrap: bool,
+) -> Option<usize> {
+    if item_count == 0 || delta == 0 {
+        return None;
+    }
+    if wrap {
+        let current = selected
+            .map(|index| index % item_count)
+            .unwrap_or(if delta > 0 { item_count - 1 } else { 0 });
+        return Some(if delta > 0 {
+            (current + 1) % item_count
+        } else {
+            current.checked_sub(1).unwrap_or(item_count - 1)
+        });
+    }
+    match selected {
+        None if delta > 0 => Some(0),
+        None => None,
+        Some(0) if delta < 0 => None,
+        Some(index) if delta < 0 => Some(index - 1),
+        Some(index) => Some((index + 1).min(item_count - 1)),
+    }
+}
+
 pub struct SearchPane {
     input: Entity<TextInput>,
-    state: Option<Arc<VaultState>>,
+    state: Option<Arc<dyn SearchCapability>>,
     results: Vec<FileResult>,
     /// `matchingCase`: the Match case decorator in the field.
     matching_case: bool,
@@ -210,7 +240,10 @@ impl PaneInstance for SearchPaneInstance {
     }
 
     fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App) {
-        if let Some(state) = host.vault {
+        if let Some(state) = host
+            .capability::<dyn SearchCapability>()
+            .map(|capability| capability.0.clone())
+        {
             self.view
                 .update(cx, |search, cx| search.set_state(state.clone(), cx));
         }
@@ -298,7 +331,7 @@ impl SearchPane {
         }
     }
 
-    pub fn set_state(&mut self, state: Arc<VaultState>, cx: &mut Context<Self>) {
+    pub fn set_state(&mut self, state: Arc<dyn SearchCapability>, cx: &mut Context<Self>) {
         self.state = Some(state);
         self.run(cx);
     }
@@ -331,13 +364,15 @@ impl SearchPane {
         let total: usize = self.results.iter().map(FileResult::results).sum();
         // The note text turns a match's byte offset into a line number; it is
         // absent for a file the vault dropped since the search ran.
-        let texts = self.state.as_ref().map(|state| state.texts());
         let results: Vec<Value> = self
             .results
             .iter()
             .take(rows)
             .map(|file| {
-                let text = texts.as_ref().and_then(|t| t.get(&file.path));
+                let text = self
+                    .state
+                    .as_ref()
+                    .and_then(|state| state.read_text(&file.path));
                 let hits = file.matches.len();
                 let matches: Vec<Value> = file
                     .matches
@@ -345,7 +380,7 @@ impl SearchPane {
                     .take(rows)
                     .map(|m| {
                         json!({
-                            "line": text.and_then(|t| line_number(t.as_str(), m.offset)),
+                            "line": text.as_deref().and_then(|t| line_number(t, m.offset)),
                             "text": m.snippet,
                         })
                     })
@@ -438,7 +473,8 @@ impl SearchPane {
             let results = cx
                 .background_executor()
                 .spawn(async move {
-                    let mut results = run_search(&search, &state);
+                    let snapshot = state.snapshot();
+                    let mut results = run_search(&search, &snapshot);
                     sort_results(&mut results, order);
                     results
                 })
@@ -524,7 +560,7 @@ impl SearchPane {
     }
 
     fn focus_step(&mut self, delta: isize, cx: &mut Context<Self>) {
-        let next = tft_app::selection_step(self.focused, self.rows.len(), delta, false);
+        let next = selection_step(self.focused, self.rows.len(), delta, false);
         self.focused = next;
         if let Some(ix) = next {
             self.list.scroll_to_reveal_item(ix);
@@ -617,7 +653,7 @@ impl SearchPane {
     /// this takes the field's own actions in the capture phase.
     fn capture_left(
         &mut self,
-        _: &tft_app::text_input::Left,
+        _: &tft_shared_ui::text_input::Left,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -628,7 +664,7 @@ impl SearchPane {
 
     fn capture_right(
         &mut self,
-        _: &tft_app::text_input::Right,
+        _: &tft_shared_ui::text_input::Right,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -677,13 +713,13 @@ impl SearchPane {
         if before == 0 && after == 0 {
             return m.clone();
         }
-        let Some(texts) = self.state.as_ref().map(|s| s.texts()) else {
+        let Some(state) = self.state.as_ref() else {
             return m.clone();
         };
-        let Some(text) = texts.get(&file.path) else {
+        let Some(text) = state.read_text(&file.path) else {
             return m.clone();
         };
-        context_window(text, m.offset, before, after, &file.hits)
+        context_window(&text, m.offset, before, after, &file.hits)
     }
 
     // ----- rendering ----------------------------------------------------------
@@ -733,7 +769,7 @@ impl SearchPane {
             .items_center()
             .rounded(px(FILE_ROW_RADIUS))
             .cursor_pointer()
-            .hover(|s| s.bg(theme.tokens.nav_item_background_hover))
+            .hover(|s| s.bg(theme.tokens.background_modifier_hover))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.focused = Some(row_ix);
                 this.toggle(path.clone(), cx)
@@ -768,7 +804,7 @@ impl SearchPane {
                             "chevron-down"
                         },
                         FILE_ROW_CHEVRON_SIZE,
-                        theme.tokens.collapse_icon_color,
+                        theme.tokens.text_faint,
                     )),
             )
             // `.search-result-file-title`: `--nav-item-color-active`, its
@@ -778,7 +814,7 @@ impl SearchPane {
                     .flex_1()
                     .min_w_0()
                     .text_size(px(FONT_UI_SMALL))
-                    .text_color(theme.tokens.nav_item_color_active)
+                    .text_color(theme.tokens.text_normal)
                     .whitespace_nowrap()
                     .overflow_hidden()
                     .text_ellipsis()
@@ -823,9 +859,8 @@ impl SearchPane {
         // Whether the note goes on above and below this line, which is
         // when a chevron has something to show.
         let (has_above, has_below) = {
-            let texts = self.state.as_ref().map(|s| s.texts());
-            let text = texts.as_ref().and_then(|t| t.get(&file.path));
-            match text {
+            let text = self.state.as_ref().and_then(|s| s.read_text(&file.path));
+            match text.as_deref() {
                 Some(t) => {
                     let end = t[offset.min(t.len())..]
                         .find('\n')
@@ -879,7 +914,7 @@ impl SearchPane {
             .w_full()
             // `.search-result-file-matches`: `--search-result-background`,
             // the rows parted by `--background-modifier-border`.
-            .bg(theme.tokens.search_result_background)
+            .bg(theme.tokens.background_primary)
             .when(first, |d| d.mt(px(MATCH_TOP)).rounded_t(px(MATCH_RADIUS)))
             .when(last, |d| d.mb(px(MATCH_BOTTOM)).rounded_b(px(MATCH_RADIUS)))
             // The light theme rings the card with a hairline; the dark one
@@ -967,7 +1002,7 @@ impl SearchPane {
                 if matching {
                     theme.tokens.interactive_accent
                 } else {
-                    theme.tokens.icon_color
+                    theme.tokens.text_muted
                 },
             ));
         let clear = has_text.then(|| {
@@ -990,7 +1025,7 @@ impl SearchPane {
                     div()
                         .size(px(14.))
                         .rounded_full()
-                        .bg(theme.tokens.search_clear_button_color)
+                        .bg(theme.tokens.text_muted)
                         .flex()
                         .items_center()
                         .justify_center()
@@ -1021,7 +1056,7 @@ impl SearchPane {
                 if settings_open {
                     theme.tokens.interactive_accent
                 } else {
-                    theme.tokens.icon_color
+                    theme.tokens.text_muted
                 },
             ));
         div()
@@ -1049,7 +1084,7 @@ impl SearchPane {
                             .h(px(30.))
                             .flex()
                             .items_center()
-                            .child(icon("search", ICON_SIZE, theme.tokens.search_icon_color)),
+                            .child(icon("search", ICON_SIZE, theme.tokens.text_muted)),
                     )
                     .child(
                         div()
@@ -1140,7 +1175,7 @@ impl SearchPane {
                             div()
                                 .min_w_0()
                                 .text_size(px(FONT_UI_SMALL))
-                                .text_color(theme.tokens.setting_item_name_color)
+                                .text_color(theme.tokens.text_normal)
                                 .whitespace_nowrap()
                                 .overflow_hidden()
                                 .text_ellipsis()
@@ -1366,43 +1401,31 @@ impl Render for SearchPane {
 }
 
 /// Runs `search` over every note; results in file name order.
-pub fn run_search(search: &Search, state: &VaultState) -> Vec<FileResult> {
-    let cache = state.cache();
-    let texts = state.texts();
-    let times: HashMap<String, (u64, u64)> = state
-        .vault()
-        .files()
-        .iter()
-        .map(|f| (f.path.clone(), (f.mtime, f.ctime)))
-        .collect();
-    // Excluded files are not searched at all, an explicit `path:` included
-    // (Obsidian 1.15.1, observed 2026-11-16, `excluded-files.mjs` step s02).
-    let excluded = state.excluded();
-    let files: Vec<(&str, &CachedMetadata)> = cache
-        .files()
-        .filter(|(path, _)| !excluded.is_excluded(path))
-        .collect();
+pub fn run_search(search: &Search, snapshot: &SearchSnapshot) -> Vec<FileResult> {
+    let files = &snapshot.documents;
     let mut results: Vec<FileResult> = files
         .par_iter()
-        .filter_map(|(path, meta)| {
-            let text = texts.get(*path)?;
-            let inputs = tft_search::inputs(meta, text);
-            let file = SearchFile {
+        .filter(|file| !snapshot.excluded.is_excluded(&file.path))
+        .filter_map(|file| {
+            let path = file.path.as_str();
+            let text = &file.text;
+            let inputs = tft_plugin_api::tft_search::inputs(&file.metadata, text);
+            let search_file = SearchFile {
                 path,
                 content: text,
                 tags: &inputs.tags,
-                frontmatter: meta.frontmatter.as_ref(),
+                frontmatter: file.metadata.frontmatter.as_ref(),
                 blocks: &inputs.blocks,
                 sections: &inputs.sections,
                 tasks: &inputs.tasks,
             };
-            let hits = search.matches(&file)?;
+            let hits = search.matches(&search_file)?;
             let name = path
                 .rsplit('/')
                 .next()
                 .unwrap_or(path)
                 .trim_end_matches(".md");
-            let (mtime, ctime) = times.get(*path).copied().unwrap_or((0, 0));
+            let (mtime, ctime) = (file.mtime, file.ctime);
             Some(FileResult {
                 path: path.to_string(),
                 name: name.to_string(),
@@ -1431,14 +1454,14 @@ pub fn run_search(search: &Search, state: &VaultState) -> Vec<FileResult> {
 /// switched.
 pub fn sort_results(results: &mut [FileResult], order: SortOrder) {
     results.sort_by(|a, b| {
-        tft_app::search_results::compare_search_results(
-            tft_app::search_results::SearchSortKey {
+        tft_plugin_api::tft_search::compare_search_results(
+            tft_plugin_api::tft_search::SearchSortKey {
                 name: &a.name,
                 path: &a.path,
                 modified: a.mtime,
                 created: a.ctime,
             },
-            tft_app::search_results::SearchSortKey {
+            tft_plugin_api::tft_search::SearchSortKey {
                 name: &b.name,
                 path: &b.path,
                 modified: b.mtime,
@@ -1498,31 +1521,33 @@ fn line_number(text: &str, offset: usize) -> Option<usize> {
 #[allow(clippy::single_range_in_vec_init)]
 mod tests {
     use super::*;
-    use tft_app::search_copy::{copy_text, LinkStyle, ListPrefix};
+    use tft_plugin_api::tft_search::copy_results::{copy_text, LinkStyle, ListPrefix};
 
-    /// A vault in a tempdir with `app.json` excluding `Archive/`.
-    fn excluding_vault() -> (tempfile::TempDir, VaultState) {
-        let dir = tempfile::tempdir().unwrap();
-        let r = dir.path();
-        std::fs::create_dir_all(r.join(".tft")).unwrap();
-        std::fs::create_dir_all(r.join("Archive")).unwrap();
-        std::fs::write(
-            r.join(".tft/app.json"),
-            r#"{"userIgnoreFilters":["Archive/"]}"#,
-        )
-        .unwrap();
-        std::fs::write(r.join("Keep.md"), "zebra keep").unwrap();
-        std::fs::write(r.join("Archived note.md"), "zebra archived").unwrap();
-        std::fs::write(r.join("Archive/Old.md"), "zebra old").unwrap();
-        let state = VaultState::load(&r.to_path_buf()).unwrap();
-        (dir, state)
+    fn snapshot() -> SearchSnapshot {
+        let excluded = tft_plugin_api::tft_search::ExcludeFilters::new(&["Archive/"]);
+        SearchSnapshot {
+            documents: [
+                ("Keep.md", "zebra keep"),
+                ("Archived note.md", "zebra archived"),
+                ("Archive/Old.md", "zebra old"),
+            ]
+            .into_iter()
+            .map(|(path, text)| SearchDocument {
+                path: path.to_string(),
+                metadata: tft_plugin_api::tft_cache::index_markdown(text),
+                text: text.to_string(),
+                mtime: 0,
+                ctime: 0,
+            })
+            .collect(),
+            excluded,
+        }
     }
 
     #[test]
     fn excluded_files_are_not_searched_even_by_path() {
-        let (_dir, state) = excluding_vault();
         let paths = |q: &str| -> Vec<String> {
-            run_search(&Search::new(q).unwrap(), &state)
+            run_search(&Search::new(q).unwrap(), &snapshot())
                 .into_iter()
                 .map(|r| r.path)
                 .collect()
