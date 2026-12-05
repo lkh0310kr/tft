@@ -31,6 +31,11 @@ impl WorkspacePersistenceState {
         self.last_open_files.clear();
     }
 
+    /// The persisted recent files, newest first, for the quick switcher.
+    pub(super) fn recent_files(&self) -> &[String] {
+        &self.last_open_files
+    }
+
     pub(super) fn load_last_open_files(&mut self, layout: &Value) {
         self.last_open_files = layout
             .get("lastOpenFiles")

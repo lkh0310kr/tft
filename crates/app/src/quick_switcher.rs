@@ -23,6 +23,7 @@ struct Item {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct QuickSwitcherState {
     open: bool,
+    restore_focus: bool,
 }
 
 impl QuickSwitcherState {
@@ -32,10 +33,17 @@ impl QuickSwitcherState {
 
     pub fn open(&mut self) {
         self.open = true;
+        self.restore_focus = false;
     }
 
     pub fn close(&mut self) {
         self.open = false;
+        self.restore_focus = true;
+    }
+
+    /// A close was requested; the host should return the keyboard once.
+    pub fn take_restore_focus(&mut self) -> bool {
+        std::mem::take(&mut self.restore_focus)
     }
 }
 
@@ -76,6 +84,10 @@ mod state_tests {
         assert!(state.is_open());
         state.close();
         assert!(!state.is_open());
+        assert!(state.take_restore_focus());
+        assert!(!state.take_restore_focus());
+        state.open();
+        assert!(!state.take_restore_focus());
     }
 }
 

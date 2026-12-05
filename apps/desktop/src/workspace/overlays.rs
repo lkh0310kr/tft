@@ -192,6 +192,7 @@ impl Workspace {
     pub(super) fn close_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let had_switcher = self.switcher_state.is_open();
         self.switcher_state.close();
+        self.switcher_state.take_restore_focus();
         if self.overlay.modal != Modal::None || had_switcher {
             self.overlay.modal = Modal::None;
             let mode = self.mode();

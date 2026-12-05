@@ -226,7 +226,7 @@ impl WebWorkspace {
                     }
                     tft_app::quick_switcher::QuickSwitcherEvent::Close => {
                         this.quick_switcher.close();
-                        this.pending_quick_switcher_focus_restore = true;
+                        
                         cx.notify();
                     }
                 },
@@ -364,7 +364,6 @@ impl WebWorkspace {
             search_input,
             switcher,
             quick_switcher: tft_app::quick_switcher::QuickSwitcherState::default(),
-            pending_quick_switcher_focus_restore: false,
             pending_quick_switcher_open: None,
             search_hits: Vec::new(),
             selected_search_hit: None,

@@ -5,8 +5,7 @@ impl Render for WebWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(debug_assertions)]
         self.publish_web_debug(cx);
-        if self.pending_quick_switcher_focus_restore {
-            self.pending_quick_switcher_focus_restore = false;
+        if self.quick_switcher.take_restore_focus() {
             self.focus_editor(window, cx);
         }
         if let Some((node, path)) = self.pending_quick_switcher_open.take() {
