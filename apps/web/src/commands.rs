@@ -379,23 +379,13 @@ impl WebWorkspace {
             })
             .or_else(|| self.tree.row(0).map(|row| row.key.clone()));
         let key = event.keystroke.key.as_str();
-        let mut handled = true;
-        match tft_app::tree_keys::parse(key) {
-            Some(tft_app::tree_keys::TreeKey::Down | tft_app::tree_keys::TreeKey::SelectDown)
-            | Some(tft_app::tree_keys::TreeKey::Up | tft_app::tree_keys::TreeKey::SelectUp) => {
-                let down = matches!(
-                    tft_app::tree_keys::parse(key),
-                    Some(
-                        tft_app::tree_keys::TreeKey::Down | tft_app::tree_keys::TreeKey::SelectDown
-                    )
-                );
-                let extend = matches!(
-                    tft_app::tree_keys::parse(key),
-                    Some(
-                        tft_app::tree_keys::TreeKey::SelectDown
-                            | tft_app::tree_keys::TreeKey::SelectUp
-                    )
-                );
+        let Some(parsed) = tft_app::tree_keys::parse(key) else {
+            return;
+        };
+        let intent =
+            tft_app::tree_keys::intent(parsed, event.keystroke.modifiers.secondary());
+        match intent {
+            tft_app::tree_keys::TreeIntent::MoveVertical { down, extend } => {
                 if let Some(next) = self.tree.focus_vertical_key(
                     self.tree_focused_key.as_deref(),
                     self.current_path(),
@@ -410,19 +400,25 @@ impl WebWorkspace {
                     cx.notify();
                 }
             }
-            Some(tft_app::tree_keys::TreeKey::Right | tft_app::tree_keys::TreeKey::Left) => {
+            tft_app::tree_keys::TreeIntent::MoveHorizontal { right } => {
                 if let Some(current) = current_key.as_deref() {
-                    let right = matches!(
-                        tft_app::tree_keys::parse(key),
-                        Some(tft_app::tree_keys::TreeKey::Right)
-                    );
                     if let Some(next) = self.tree.focus_horizontal_key(current, right) {
                         self.tree_focused_key = Some(next);
                         cx.notify();
                     }
                 }
             }
-            Some(tft_app::tree_keys::TreeKey::Enter | tft_app::tree_keys::TreeKey::Space) => {
+            tft_app::tree_keys::TreeIntent::Rename => {
+                if let Some(path) = current_key
+                    .as_deref()
+                    .and_then(|key| self.tree.rows().find(|row| row.key == key))
+                    .map(|row| row.path.clone())
+                {
+                    cx.emit(WebWorkspaceEvent::RenameFilePromptRequested { path });
+                }
+            }
+            tft_app::tree_keys::TreeIntent::Open
+            | tft_app::tree_keys::TreeIntent::ToggleFolder => {
                 if let Some(row) = current_key
                     .as_deref()
                     .and_then(|key| self.tree.rows().find(|row| row.key == key).cloned())
@@ -443,20 +439,14 @@ impl WebWorkspace {
                         self.tree_focused_key = Some(row.key);
                         cx.notify();
                         self.emit_workspace_state(cx);
-                    } else if matches!(
-                        tft_app::tree_keys::parse(key),
-                        Some(tft_app::tree_keys::TreeKey::Enter)
-                    ) {
+                    } else if matches!(intent, tft_app::tree_keys::TreeIntent::Open) {
                         if let Some(node) = row.node {
                             self.open(node, row.path, false, window, cx);
                         }
                     }
                 }
             }
-            Some(tft_app::tree_keys::TreeKey::Escape | tft_app::tree_keys::TreeKey::Tab) => {
-                self.focus_editor(window, cx)
-            }
-            Some(tft_app::tree_keys::TreeKey::Delete) => {
+            tft_app::tree_keys::TreeIntent::Delete => {
                 let target = self
                     .tree_focused_key
                     .as_deref()
@@ -468,11 +458,9 @@ impl WebWorkspace {
                     cx.emit(WebWorkspaceEvent::DeleteFileRequested { path });
                 }
             }
-            _ => handled = false,
+            tft_app::tree_keys::TreeIntent::Leave => self.focus_editor(window, cx),
         }
-        if handled {
-            cx.stop_propagation();
-        }
+        cx.stop_propagation();
     }
 }
 
