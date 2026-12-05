@@ -17,7 +17,8 @@ gpui = { workspace = true, optional = true }
 shared-ui = { workspace = true, optional = true }
 file-tree.workspace = true
 workspace-model.workspace = true
-reading-model.workspace = true
+plugin-api.workspace = true
+render-model.workspace = true
 document-ui = { workspace = true, optional = true }
 rayon = { workspace = true, optional = true }
 anyhow = { workspace = true, optional = true }

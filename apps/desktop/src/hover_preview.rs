@@ -1,12 +1,13 @@
 //! The page-preview popover: delays, measurements, content and drawing.
 //! The workspace owns its state and timers.
 
-use crate::reading::model::{each_embed, EmbedKind, RBlock};
-use crate::reading::view::{
-    HoverHandler, HoverHost, LinkHandler, ReadingHost, Renderer, ToggleHandler, LINE_HEIGHT,
+use crate::render::model::{each_embed, EmbedKind, RBlock};
+use crate::render::view::{
+    DocumentHost, DocumentRenderer, HoverHandler, HoverHost, LinkHandler, ToggleHandler,
+    LINE_HEIGHT,
 };
-use crate::reading::{build_with, BuildOptions, EmbedSource};
-use crate::theme::Theme;
+use crate::render::{build_with, BuildOptions, EmbedSource};
+use tft_shared_ui::foundation::theme::Theme;
 use gpui::{
     anchored, canvas, deferred, div, point, prelude::*, px, AnyElement, App, Bounds, Div,
     Modifiers, Pixels, Point, ScrollHandle, SharedString, Stateful, Window,
@@ -31,7 +32,7 @@ pub const HEIGHT: f32 = 400.;
 pub const GAP: f32 = 10.;
 /// How far inside the window's right edge a pushed-in popover stops.
 pub const EDGE: f32 = 10.;
-/// The reading view's padding inside the popover.
+/// The document view's padding inside the popover.
 pub const PADDING: f32 = 32.;
 
 pub use tft_app::page_preview::Source;
@@ -67,7 +68,7 @@ pub fn hover_row(
     el: Stateful<Div>,
     report: impl Fn(bool, Bounds<Pixels>, Modifiers, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    tft_shared_ui::ui::hover_row(el, report)
+    tft_shared_ui::component::controls::hover_row(el, report)
 }
 
 /// [`hover_row`] for a row with a border of its own (`border` px wide): an
@@ -78,7 +79,7 @@ pub fn hover_row_bordered(
     border: f32,
     report: impl Fn(bool, Bounds<Pixels>, Modifiers, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    tft_shared_ui::ui::hover_row_bordered(el, border, report)
+    tft_shared_ui::component::controls::hover_row_bordered(el, border, report)
 }
 
 /// The link under the pointer, whether or not a popover is up for it.
@@ -128,7 +129,7 @@ pub struct Shown {
     pub toggled: Rc<RefCell<HashSet<usize>>>,
     pub scroll: ScrollHandle,
     /// Which of its rendered links the pointer is on, as a view's
-    /// [`crate::reading::view::HoverHost`] keeps it.
+    /// [`crate::render::view::HoverHost`] keeps it.
     pub hover_current: Rc<Cell<Option<(usize, usize)>>>,
     /// Pressed rendered link kept across paint frames for fast clicks.
     pub link_pressed: Rc<Cell<Option<(usize, usize)>>>,
@@ -137,7 +138,7 @@ pub struct Shown {
     /// Its height inside the border as last painted: the editor a click
     /// makes takes the same box.
     pub height: Rc<Cell<f32>>,
-    /// The Live Preview editor a click on its text made (`is-editing`):
+    /// The Editor editor a click on its text made (`is-editing`):
     /// it stays when the pointer leaves, until Escape or a click outside.
     pub editing: Option<gpui::Entity<crate::editor::Editor>>,
     /// The workspace's subscription to that editor's events.
@@ -244,10 +245,10 @@ pub struct Handlers {
 
 /// What hovering `target`, written in `from`, shows.
 ///
-/// A note's whole text is built as the reading view builds it. A link with a subpath, or to anything
+/// A note's whole text is built as the document view builds it. A link with a subpath, or to anything
 /// that is not a note, is built as the embed `![[path#subpath]]` would be,
 /// which is what selects a section or a block (Obsidian shows that part
-/// alone) and draws an image, a base or a PDF the way the reading view's
+/// alone) and draws an image, a base or a PDF the way the document view's
 /// embed does; a section that is not there falls back to the whole note.
 pub fn content(
     vault: &dyn EmbedSource,
@@ -338,9 +339,9 @@ pub fn render(
                 }
             });
             // Read-only: no task toggles, no pill removal and no menu. Its
-            // links raise popovers of their own, on the reading view's
+            // links raise popovers of their own, on the document view's
             // rules, without Mod.
-            let host = ReadingHost {
+            let host = DocumentHost {
                 properties,
                 copied: None,
                 on_copy: Rc::new(|_, _| {}),
@@ -354,7 +355,7 @@ pub fn render(
                     current: shown.hover_current.clone(),
                 }),
             };
-            let renderer = Renderer::new(
+            let renderer = DocumentRenderer::new(
                 theme,
                 window.text_system().clone(),
                 WIDTH - 2. * PADDING,
@@ -365,7 +366,7 @@ pub fn render(
                 handlers.on_link.clone(),
                 on_toggle,
             )
-            .with_reading_host(&host);
+            .with_document_host(&host);
             blocks.iter().map(|b| renderer.block(b, false)).collect()
         }
     };
@@ -377,7 +378,7 @@ pub fn render(
     // never flips it sideways.
     let position = point(px(x), shown.anchor.top() - px(GAP));
     let offset = point(px(0.), shown.anchor.size.height + px(2. * GAP));
-    let frame = crate::theme::box_shadows(&t.shadow_s);
+    let frame = tft_shared_ui::foundation::theme::box_shadows(&t.shadow_s);
     // The render's height inside the border, measured while it is a render
     // and frozen once it is an editor, which takes that box.
     let height = shown.height.clone();

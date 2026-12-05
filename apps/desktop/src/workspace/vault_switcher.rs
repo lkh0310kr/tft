@@ -1,8 +1,8 @@
 //! Desktop vault switcher UI and its window/file-picker actions.
 
 use super::Workspace;
-use crate::assets::icon;
-use crate::theme::{Theme, FONT_UI_SMALL};
+use tft_shared_ui::foundation::assets::icon;
+use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALL};
 use gpui::{anchored, deferred, div, point, prelude::*, px, Context, Window};
 use std::path::{Path, PathBuf};
 use tft_vault::VaultRegistry;
@@ -118,9 +118,9 @@ impl Workspace {
     ) -> gpui::Div {
         let menu = self.render_vault_menu(theme, window, cx);
         let theme_menu = self.render_theme_menu(theme, cx);
-        crate::ui::workspace_sidebar_footer(theme)
+        tft_shared_ui::specific::workspace::workspace_sidebar_footer(theme)
             .child(
-                crate::ui::workspace_sidebar_profile_button(
+                tft_shared_ui::specific::workspace::workspace_sidebar_profile_button(
                     "vault-switcher",
                     self.vault_session.name.clone(),
                     theme,
@@ -137,8 +137,8 @@ impl Workspace {
                 .child(div().absolute().top_0().left_0().size_0().children(menu)),
             )
             .child(
-                crate::ui::icon_button("vault-settings", "settings", theme)
-                    .tooltip(crate::ui::tooltip("Color scheme"))
+                tft_shared_ui::component::controls::icon_button("vault-settings", "settings", theme)
+                    .tooltip(tft_shared_ui::component::controls::tooltip("Color scheme"))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_theme_menu(cx)))
                     .child(
                         div()
@@ -315,7 +315,7 @@ impl Workspace {
         }
         for (ix, (id, name, path)) in known.into_iter().enumerate() {
             let showing = current.as_deref() == Some(path.as_path());
-            let tooltip = crate::ui::tooltip(path.display().to_string());
+            let tooltip = tft_shared_ui::component::controls::tooltip(path.display().to_string());
             let forget_id = id.clone();
             list = list.child(
                 item(("vault-menu-item", ix).into(), theme)
@@ -355,7 +355,7 @@ impl Workspace {
                                 s.bg(theme.tokens.background_modifier_hover)
                                     .text_color(theme.canvas.presets[0])
                             })
-                            .tooltip(crate::ui::tooltip("Remove from list"))
+                            .tooltip(tft_shared_ui::component::controls::tooltip("Remove from list"))
                             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
                                 cx.stop_propagation();
                             })

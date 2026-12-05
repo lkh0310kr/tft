@@ -12,7 +12,7 @@ use crate::view::CanvasView;
 use gpui::{
     anchored, deferred, div, prelude::*, px, AnyElement, Context, Div, Pixels, Point, SharedString,
 };
-use tft_shared_ui::theme::Theme;
+use tft_shared_ui::foundation::theme::Theme;
 
 /// A button in an icon row: the id the pick reports, its Lucide icon, and
 /// the tooltip.
@@ -74,7 +74,7 @@ pub fn icon_row(
         let id = item.id;
         let group: SharedString = format!("{prefix}-{ix}").into();
         row = row.child(
-            tft_shared_ui::ui::canvas_icon_button(
+            tft_shared_ui::component::controls::canvas_icon_button(
                 (prefix, ix),
                 group,
                 item.icon,
@@ -95,7 +95,7 @@ pub fn context_menu(
     theme: &Theme,
     cx: &mut Context<CanvasView>,
 ) -> AnyElement {
-    let mut list = tft_shared_ui::ui::menu_panel("canvas-context-menu", theme)
+    let mut list = tft_shared_ui::component::controls::menu_panel("canvas-context-menu", theme)
         .min_w(px(200.))
         .py_1()
         .occlude()
@@ -103,11 +103,11 @@ pub fn context_menu(
     for (ix, item) in items.iter().enumerate() {
         let id = item.id;
         if item.label == SEPARATOR {
-            list = list.child(tft_shared_ui::ui::menu_separator(theme));
+            list = list.child(tft_shared_ui::component::controls::menu_separator(theme));
             continue;
         }
         list = list.child(
-            tft_shared_ui::ui::menu_row(("canvas-context-item", ix), theme)
+            tft_shared_ui::component::controls::menu_row(("canvas-context-item", ix), theme)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.close_context_menu(cx);
                     this.menu_pick(id, window, cx);

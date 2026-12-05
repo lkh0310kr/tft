@@ -68,8 +68,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::thread;
-use tft_shared_ui::text_input::{InputEvent, TextInput};
-use tft_shared_ui::theme::Theme;
+use tft_shared_ui::component::text_input::{InputEvent, TextInput};
+use tft_shared_ui::foundation::theme::Theme;
 
 /// Configuration for terminal creation and runtime updates.
 ///

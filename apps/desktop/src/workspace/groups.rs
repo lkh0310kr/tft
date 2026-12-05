@@ -4,7 +4,7 @@ use super::layout_write::desktop_split_node;
 use super::subscriptions::view_subscriptions;
 use super::{leaf_id, set_dimension, Layout, PaneKind, SplitDirection, VaultState, Workspace};
 use crate::editor::Editor;
-use crate::reading::ReadingView;
+use crate::render::DocumentView;
 use gpui::{AppContext, Context, Entity, SharedString, Window};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -180,14 +180,14 @@ impl ActiveGroupState {
 pub(super) struct TabGroup {
     pub(super) state: tft_app::TabGroup,
     pub(super) editor: Entity<Editor>,
-    pub(super) reading: Entity<ReadingView>,
+    pub(super) document_view: Entity<DocumentView>,
 }
 
 impl TabGroup {
     pub(super) fn new(
         id: u64,
         editor: Entity<Editor>,
-        reading: Entity<ReadingView>,
+        document_view: Entity<DocumentView>,
         mode: PaneKind,
     ) -> TabGroup {
         let mut state = tft_app::TabGroup::new(id, mode);
@@ -196,7 +196,7 @@ impl TabGroup {
         TabGroup {
             state,
             editor,
-            reading,
+            document_view,
         }
     }
 
@@ -217,8 +217,8 @@ impl Workspace {
         &self.groups[self.active_group].editor
     }
 
-    pub(super) fn active_reading(&self) -> &Entity<ReadingView> {
-        &self.groups[self.active_group].reading
+    pub(super) fn active_document_view(&self) -> &Entity<DocumentView> {
+        &self.groups[self.active_group].document_view
     }
 
     pub(super) fn active_tab_id(&self) -> Option<u64> {
@@ -287,7 +287,8 @@ impl Workspace {
         self.release_buffer(cx);
         self.release_canvas(cx);
         self.release_pdf(cx);
-        self.active_reading().update(cx, |r, cx| r.clear_note(cx));
+        self.active_document_view()
+            .update(cx, |r, cx| r.clear_note(cx));
         self.active_group_state.set_current(None);
         self.files.update(cx, |e, cx| e.clear_active(cx));
         self.feedback.clear_status_text();
@@ -326,7 +327,7 @@ impl Workspace {
 
     /// Whether a tab opened from a link goes to the reader; "Always focus new tabs" is fixed on.
     pub(super) fn focus_new_tabs(&self) -> bool {
-        crate::fixed::FOCUS_NEW_TABS
+        tft_formats::defaults::FOCUS_NEW_TABS
     }
 
     /// A link, row, bookmark or "Open in new tab": a tab after the active one, made
@@ -462,7 +463,7 @@ impl Workspace {
         ) else {
             return;
         };
-        self.panes.remove_tab(PaneKind::PREVIEW, tab.id);
+        self.panes.remove_tab(PaneKind::MEDIA, tab.id);
         self.panes.remove_tab(PaneKind::CANVAS, tab.id);
         if tab.mode == PaneKind::TERMINAL {
             self.close_terminal_tabs(std::iter::once(&tab));
@@ -577,7 +578,7 @@ impl Workspace {
         }
         self.close_terminal_tabs(closed.iter().map(|(_, tab)| tab));
         for (_, tab) in &closed {
-            self.panes.remove_tab(PaneKind::PREVIEW, tab.id);
+            self.panes.remove_tab(PaneKind::MEDIA, tab.id);
             self.panes.remove_tab(PaneKind::CANVAS, tab.id);
             if tab.mode == PaneKind::BROWSER {
                 self.close_browser_for_tab(tab.id, cx);
@@ -664,7 +665,7 @@ impl Workspace {
             self.active_group_state.active_tab = 0;
         }
         self.group_registry.activate(id);
-        self.document_save.cancel();
+        self.pending_write.cancel();
         match (
             self.active_group_state.current().map(str::to_owned),
             self.vault_session.state.clone(),
@@ -698,7 +699,7 @@ impl Workspace {
         self.load_group(ix, cx);
     }
 
-    /// A group of its own, with an editor and reading view like the others', not yet in the layout.
+    /// A group of its own, with an editor and document view like the others', not yet in the layout.
     pub(super) fn new_group(
         &mut self,
         mode: PaneKind,
@@ -706,14 +707,15 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> u64 {
         let editor = cx.new(|cx| crate::new_editor(window, cx));
-        let reading = cx.new(ReadingView::new);
+        let document_view = cx.new(DocumentView::new);
         self._subscriptions
-            .extend(view_subscriptions(&editor, &reading, cx));
+            .extend(view_subscriptions(&editor, &document_view, cx));
         let id = self.group_registry.allocate_id();
         if let Some(state) = self.vault_session.state.clone() {
             Self::give_editor_the_vault(&editor, &state, cx);
         }
-        self.groups.push(TabGroup::new(id, editor, reading, mode));
+        self.groups
+            .push(TabGroup::new(id, editor, document_view, mode));
         if let Some(state) = self.vault_session.state.clone() {
             self.apply_app_config(&state, cx);
         }
@@ -853,7 +855,7 @@ impl Workspace {
             self.stash_active_tab(cx);
             let tabs = std::mem::take(&mut self.active_group_state.tabs);
             for tab in &tabs {
-                self.panes.remove_tab(PaneKind::PREVIEW, tab.id);
+                self.panes.remove_tab(PaneKind::MEDIA, tab.id);
                 self.panes.remove_tab(PaneKind::CANVAS, tab.id);
             }
             self.close_terminal_tabs(tabs.iter());
@@ -879,7 +881,7 @@ impl Workspace {
         }
         let group_tabs = self.groups[ix].state.tabs.clone();
         for tab in &group_tabs {
-            self.panes.remove_tab(PaneKind::PREVIEW, tab.id);
+            self.panes.remove_tab(PaneKind::MEDIA, tab.id);
             self.panes.remove_tab(PaneKind::CANVAS, tab.id);
         }
         self.close_terminal_tabs(group_tabs.iter());

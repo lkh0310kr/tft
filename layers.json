@@ -20,7 +20,7 @@
       "suggest",
       "file-tree",
       "workspace-model",
-      "reading-model"
+      "render-model"
     ],
     "plugin-engines": [
       "canvas",
@@ -102,7 +102,8 @@
       "shared",
       "engines",
       "application",
-      "feature-ui"
+      "feature-ui",
+      "plugin-api"
     ],
     "host": [
       "shared",

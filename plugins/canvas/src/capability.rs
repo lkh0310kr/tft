@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tft_plugin_api::tft_formats::config::PropertyTypes;
 use tft_plugin_api::tft_formats::FileKind;
-use tft_plugin_api::tft_reading::BuildOptions;
+use tft_plugin_api::tft_render::BuildOptions;
 use tft_plugin_api::tft_suggest::SuggestionSource;
 use tft_plugin_api::tft_vault::WriteStatus;
 

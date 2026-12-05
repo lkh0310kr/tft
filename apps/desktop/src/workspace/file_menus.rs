@@ -2,8 +2,8 @@
 
 use super::Workspace;
 use crate::file_menu::{self, Pick};
-use crate::reading::LinkTarget;
-use crate::theme::Theme;
+use crate::render::LinkTarget;
+use tft_shared_ui::foundation::theme::Theme;
 use gpui::{Anchor, ClipboardItem, Context, Pixels, Window};
 use tft_app::SplitDirection;
 use tft_text::LinkSyntax;
@@ -29,7 +29,7 @@ impl Workspace {
     /// A right click on something that stands for a file away from the
     /// Files view -- an Outgoing links row (a Links row, a
     /// mentions group, or a match, which belongs to its group's file), or a
-    /// link in the reading view: the file menu, in the list Obsidian gives
+    /// link in the document view: the file menu, in the list Obsidian gives
     /// rows away from the Files view ([`file_menu::Target::Linked`]).
     pub(super) fn open_file_menu(
         &mut self,
@@ -98,7 +98,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// A right click on a link in the reading view: the file menu, the one
+    /// A right click on a link in the document view: the file menu, the one
     /// menu that view raises. A link to a note that is not there yet names
     /// no file, so it raises nothing rather than a menu of rows that would
     /// act on nothing.
@@ -217,7 +217,7 @@ impl Workspace {
     }
 
     /// The open file menu, drawn over everything else at the click. It is
-    /// the editor's and the reading view's menu as well as the panes', so
+    /// the editor's and the document view's menu as well as the panes', so
     /// it is drawn at the workspace's root rather than inside a dock.
     pub(super) fn render_file_menu(
         &mut self,

@@ -7,8 +7,6 @@ pub(super) struct SearchHit {
     pub(super) name: String,
     pub(super) name_ranges: Vec<Range<usize>>,
     pub(super) snippets: Vec<tft_search::MatchLine>,
-    pub(super) hits: Vec<Range<usize>>,
-    pub(super) contents: Arc<String>,
     pub(super) match_count: usize,
     pub(super) mtime: u64,
     pub(super) ctime: u64,
@@ -56,7 +54,7 @@ pub(super) struct EditorContextMenu {
     pub(super) position: Point<Pixels>,
     pub(super) selection: String,
     pub(super) selected: bool,
-    pub(super) link: Option<reading::LinkTarget>,
+    pub(super) link: Option<document_render::LinkTarget>,
     pub(super) link_path: Option<String>,
     pub(super) drive_id: Option<String>,
 }
@@ -188,7 +186,7 @@ impl Render for TabDragPreview {
 /// snapshot and owns persistence; this view updates the shared in-memory model.
 pub(super) struct GroupViews {
     pub(super) editor: Entity<Editor>,
-    pub(super) reading: Entity<ReadingView>,
+    pub(super) document_view: Entity<DocumentView>,
     pub(super) pdf: Entity<PdfView>,
     pub(super) graph: Entity<GraphView>,
 }
@@ -196,13 +194,13 @@ pub(super) struct GroupViews {
 pub(super) struct WebTitleEdit {
     pub(super) group: u64,
     pub(super) path: String,
-    pub(super) editing: tft_document_ui::inline_field::Editing,
+    pub(super) editing: tft_shared_ui::component::inline_field::Editing,
 }
 
 pub(super) struct WebTitleEditing {
     pub(super) focus: FocusHandle,
     pub(super) editing: Option<WebTitleEdit>,
-    pub(super) layouts: HashMap<u64, tft_document_ui::inline_field::Layout>,
+    pub(super) layouts: HashMap<u64, tft_shared_ui::component::inline_field::Layout>,
 }
 
 pub(super) struct WebRadialTree {

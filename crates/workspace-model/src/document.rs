@@ -1,4 +1,7 @@
 //! The identity and saved text of a file-backed document.
+//!
+//! A binding is data the view carries; `DocumentState` is the save contract
+//! the workspace calls.
 
 /// The vault path and the file text a view last read or wrote. Views whose
 /// document is text (a canvas's JSON, a graph's settings) keep one of these

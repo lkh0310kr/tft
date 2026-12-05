@@ -2,15 +2,13 @@
 //!
 //! Every text term becomes a regex (`(?i)` unless the term is under
 //! `match-case:`) so case-insensitive matching is Unicode-correct and the
-//! match ranges come straight from the regex engine. Scoped operators
-//! (`line:`, `section:`, `block:`, `task:`) evaluate their sub-query against
-//! each candidate range of the content and succeed if any range matches.
+//! match ranges come straight from the regex engine. The `line:` operator
+//! evaluates its sub-query against each line and succeeds if any line matches.
 
 use crate::query::{Compare, Field, Query};
 use regex::{Regex, RegexBuilder};
 use std::collections::HashMap;
 use std::ops::Range;
-use tft_cache::{all_tags, CachedMetadata};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SearchError {
@@ -27,60 +25,6 @@ impl std::fmt::Display for SearchError {
 
 impl std::error::Error for SearchError {}
 
-/// A task list item line inside a file.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TaskLine {
-    pub range: Range<usize>,
-    pub done: bool,
-}
-
-/// Metadata-derived inputs shared by the Desktop and Web search hosts.
-#[derive(Debug, Clone, Default)]
-pub struct SearchInputs {
-    pub tags: Vec<String>,
-    pub blocks: Vec<Range<usize>>,
-    pub sections: Vec<Range<usize>>,
-    pub tasks: Vec<TaskLine>,
-}
-
-pub fn inputs(meta: &CachedMetadata, text: &str) -> SearchInputs {
-    let tags = all_tags(meta)
-        .into_iter()
-        .map(|tag| tag.to_lowercase())
-        .collect();
-    let blocks = meta
-        .sections
-        .iter()
-        .map(|section| section.position.start.offset..section.position.end.offset)
-        .collect();
-    let mut sections = Vec::new();
-    let mut at = 0;
-    for heading in &meta.headings {
-        let start = heading.position.start.offset;
-        if start > at {
-            sections.push(at..start);
-        }
-        at = start;
-    }
-    sections.push(at..text.len());
-    let tasks = meta
-        .list_items
-        .iter()
-        .filter_map(|item| {
-            item.task.map(|marker| TaskLine {
-                range: item.position.start.offset..item.position.end.offset,
-                done: marker != ' ',
-            })
-        })
-        .collect();
-    SearchInputs {
-        tags,
-        blocks,
-        sections,
-        tasks,
-    }
-}
-
 /// One file as the matcher sees it. Ranges are byte ranges into `content`.
 #[derive(Debug, Clone, Default)]
 pub struct SearchFile<'a> {
@@ -90,11 +34,6 @@ pub struct SearchFile<'a> {
     /// Tags without `#`, lowercased, inline and frontmatter merged.
     pub tags: &'a [String],
     pub frontmatter: Option<&'a serde_yaml::Value>,
-    /// Top-level block ranges, for `block:`.
-    pub blocks: &'a [Range<usize>],
-    /// Ranges between headings (the preamble included), for `section:`.
-    pub sections: &'a [Range<usize>],
-    pub tasks: &'a [TaskLine],
 }
 
 impl SearchFile<'_> {
@@ -479,34 +418,6 @@ fn eval_inner(
                 }
                 any
             }
-            Field::Block | Field::Section => {
-                let ranges = if *field == Field::Block {
-                    file.blocks
-                } else {
-                    file.sections
-                };
-                eval_ranges(
-                    child,
-                    file,
-                    scope,
-                    ranges.iter().cloned(),
-                    case_sensitive,
-                    hits,
-                )
-            }
-            Field::Task | Field::TaskTodo | Field::TaskDone => {
-                let want = match field {
-                    Field::TaskTodo => Some(false),
-                    Field::TaskDone => Some(true),
-                    _ => None,
-                };
-                let ranges = file
-                    .tasks
-                    .iter()
-                    .filter(|t| want.is_none_or(|w| t.done == w))
-                    .map(|t| t.range.clone());
-                eval_ranges(child, file, scope, ranges, case_sensitive, hits)
-            }
         },
         Node::HasProperty(name) => property(file, name).is_some(),
         Node::PropertyEmpty(name) => property(file, name).is_some_and(is_empty_value),
@@ -595,38 +506,6 @@ fn find_all(re: &Regex, text: &str, base: usize, out: &mut Vec<Range<usize>>) ->
     found
 }
 
-fn eval_ranges(
-    child: &Node,
-    file: &SearchFile<'_>,
-    scope: Scope<'_>,
-    ranges: impl Iterator<Item = Range<usize>>,
-    case_sensitive: bool,
-    hits: &mut MatchSet,
-) -> bool {
-    // Ranges are in content coordinates; only those inside the current scope apply.
-    let scope_end = scope.base + scope.text.len();
-    let mut any = false;
-    for r in ranges {
-        if r.start < scope.base || r.end > scope_end || r.start > r.end {
-            continue;
-        }
-        let Some(text) = scope.text.get(r.start - scope.base..r.end - scope.base) else {
-            continue;
-        };
-        let mut local = MatchSet::default();
-        let s = Scope {
-            text,
-            base: r.start,
-            names_file: false,
-        };
-        if eval(child, file, s, case_sensitive, &mut local) {
-            any = true;
-            hits.extend(local);
-        }
-    }
-    any
-}
-
 /// Looks a property up case-insensitively.
 fn property<'a>(file: &SearchFile<'a>, name: &str) -> Option<&'a serde_yaml::Value> {
     let serde_yaml::Value::Mapping(map) = file.frontmatter? else {
@@ -683,67 +562,32 @@ mod tests {
 
     const NOTE: &str = "---\nstatus: Done\nrating: 7\nwhen: 2026-10-16\nlist: [a, b]\nempty:\n---\n# Heading One\nThe Quick brown fox.\n- [ ] buy milk\n- [x] call Bob\n\n## Heading Two\nquick again, fox apart\nbrown\n";
 
-    fn file<'a>(
-        tags: &'a [String],
-        fm: &'a serde_yaml::Value,
-        blocks: &'a [Range<usize>],
-        sections: &'a [Range<usize>],
-        tasks: &'a [TaskLine],
-    ) -> SearchFile<'a> {
+    fn file<'a>(tags: &'a [String], fm: &'a serde_yaml::Value) -> SearchFile<'a> {
         SearchFile {
             path: "Projects/Fox Note.md",
             content: NOTE,
             tags,
             frontmatter: Some(fm),
-            blocks,
-            sections,
-            tasks,
         }
     }
 
     struct Fixture {
         tags: Vec<String>,
         fm: serde_yaml::Value,
-        blocks: Vec<Range<usize>>,
-        sections: Vec<Range<usize>>,
-        tasks: Vec<TaskLine>,
     }
 
     fn fixture() -> Fixture {
         let fm_end = NOTE.find("---\n#").unwrap() + 4;
         let fm: serde_yaml::Value = serde_yaml::from_str(&NOTE[4..fm_end - 4]).unwrap();
-        let h2 = NOTE.find("## Heading Two").unwrap();
-        let line = |s: &str| {
-            let start = NOTE.find(s).unwrap();
-            start..start + s.len()
-        };
         Fixture {
             tags: vec!["work".into(), "work/weekly".into()],
             fm,
-            blocks: vec![
-                line("# Heading One"),
-                line("The Quick brown fox."),
-                line("- [ ] buy milk\n- [x] call Bob"),
-                line("## Heading Two"),
-                line("quick again, fox apart\nbrown"),
-            ],
-            sections: vec![0..fm_end, fm_end..h2, h2..NOTE.len()],
-            tasks: vec![
-                TaskLine {
-                    range: line("- [ ] buy milk"),
-                    done: false,
-                },
-                TaskLine {
-                    range: line("- [x] call Bob"),
-                    done: true,
-                },
-            ],
         }
     }
 
     fn hits(q: &str) -> Option<MatchSet> {
         let f = fixture();
-        let file = file(&f.tags, &f.fm, &f.blocks, &f.sections, &f.tasks);
+        let file = file(&f.tags, &f.fm);
         Search::new(q).unwrap().matches(&file)
     }
 
@@ -790,9 +634,6 @@ mod tests {
             content: text,
             tags: &tags,
             frontmatter: Some(&fm),
-            blocks: &[],
-            sections: &[],
-            tasks: &[],
         };
         let hits = Search::new("tag:#work").unwrap().matches(&file).unwrap();
         let shown: Vec<&str> = hits.content.iter().map(|r| &text[r.clone()]).collect();
@@ -806,7 +647,7 @@ mod tests {
     #[test]
     fn a_property_hit_highlights_the_key_in_the_frontmatter() {
         let f = fixture();
-        let file = file(&f.tags, &f.fm, &f.blocks, &f.sections, &f.tasks);
+        let file = file(&f.tags, &f.fm);
         let hits = Search::new("[\"Status\"]").unwrap().matches(&file).unwrap();
         let shown: Vec<&str> = hits.content.iter().map(|r| &NOTE[r.clone()]).collect();
         assert_eq!(shown, vec!["status"]);
@@ -851,28 +692,6 @@ mod tests {
             run("line:(fox brown)"),
             Some(vec!["brown".into(), "fox".into()])
         );
-        assert_eq!(
-            run("block:(fox brown)"),
-            Some(vec![
-                "brown".into(),
-                "fox".into(),
-                "fox".into(),
-                "brown".into()
-            ])
-        );
-        assert_eq!(
-            run("block:(again brown)"),
-            Some(vec!["again".into(), "brown".into()])
-        );
-        assert_eq!(run("section:(milk again)"), None);
-        assert_eq!(
-            run("section:(milk fox)"),
-            Some(vec!["fox".into(), "milk".into()])
-        );
-        assert_eq!(run("task:milk"), Some(vec!["milk".into()]));
-        assert_eq!(run("task-done:milk"), None);
-        assert_eq!(run("task-done:bob"), Some(vec!["Bob".into()]));
-        assert_eq!(run("task-todo:bob"), None);
         assert_eq!(run("-line:(quick fox)"), None);
     }
 
@@ -923,9 +742,6 @@ mod tests {
     fn a_named_scope_excludes_the_file_name() {
         assert_eq!(run("content:note"), None);
         assert_eq!(run("line:(note)"), None);
-        assert_eq!(run("block:(note)"), None);
-        assert_eq!(run("section:(note)"), None);
-        assert_eq!(run("task:note"), None);
         assert_eq!(run("[status:note]"), None);
         assert_eq!(run("path:note"), Some(vec![]), "the path still matches");
         // An explicit file: hit highlights the title, like a bare term's.

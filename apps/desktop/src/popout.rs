@@ -1,7 +1,7 @@
 //! A popout holds one of the workspace's windows: just its tab groups, with
 //! the workspace's listeners, hotkeys and focus rules.
 
-use crate::theme::Theme;
+use tft_shared_ui::foundation::theme::Theme;
 use crate::workspace::{client_frame, frame_window_options, popout_margin, Workspace};
 use gpui::{
     div, prelude::*, px, size, App, Entity, Subscription, WeakEntity, Window, WindowBounds,

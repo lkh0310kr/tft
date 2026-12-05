@@ -237,8 +237,9 @@ dependencies = [
  "math",
  "mermaid",
  "paste 0.7.0",
+ "plugin-api",
  "rayon",
- "reading-model",
+ "render-model",
  "search",
  "serde",
  "serde_json",
@@ -1949,8 +1950,8 @@ dependencies = [
  "radial-tree-plugin",
  "raw-window-handle",
  "rayon",
- "reading-model",
  "regex",
+ "render-model",
  "search",
  "search-plugin",
  "serde",
@@ -2097,7 +2098,7 @@ dependencies = [
  "math",
  "mermaid",
  "paste 0.7.0",
- "reading-model",
+ "render-model",
  "serde",
  "serde_json",
  "shared-ui",
@@ -2107,6 +2108,7 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "web-time",
+ "workspace-model",
 ]
 
 [[package]]
@@ -3316,7 +3318,6 @@ dependencies = [
 name = "graph-plugin"
 version = "0.7.0"
 dependencies = [
- "document-ui",
  "gpui",
  "graph",
  "plugin-api",
@@ -5561,7 +5562,7 @@ dependencies = [
  "formats",
  "gpui",
  "markdown",
- "reading-model",
+ "render-model",
  "search",
  "serde_json",
  "suggest",
@@ -6217,16 +6218,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "reading-model"
-version = "0.7.0"
-dependencies = [
- "cache",
- "formats",
- "markdown",
- "mermaid",
-]
-
-[[package]]
 name = "reborrow"
 version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6322,6 +6313,16 @@ name = "regex-syntax"
 version = "0.8.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
+
+[[package]]
+name = "render-model"
+version = "0.7.0"
+dependencies = [
+ "cache",
+ "formats",
+ "markdown",
+ "mermaid",
+]
 
 [[package]]
 name = "renderdoc-sys"
@@ -6647,7 +6648,6 @@ checksum = "1c107b6f4780854c8b126e228ea8869f4d7b71260f962fefb57b996b8959ba6b"
 name = "search"
 version = "0.7.0"
 dependencies = [
- "cache",
  "collation",
  "regex",
  "serde_yaml",

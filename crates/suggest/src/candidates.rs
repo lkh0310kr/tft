@@ -104,7 +104,7 @@ pub fn suggestions(t: &Triggered<'_>, v: &Vault<'_>) -> Vec<Suggestion> {
 }
 
 /// The link suggester splits the one query itself: `Alpha#First` asks for a
-/// heading, `Alpha|disp` for display text, `Alpha#^id` for a block.
+/// heading and `Alpha|disp` for display text. Block-id queries have no rows.
 fn link_suggestions(query: &str, v: &Vault<'_>) -> Vec<Suggestion> {
     let parsed = parse_linktext(query);
     if let Some(alias) = parsed.alias {

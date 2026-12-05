@@ -13,7 +13,7 @@ use crate::web_workspace::{NoteDocument, WebWorkspace};
 
 fn run() {
     gpui_platform::single_threaded_web()
-        .with_assets(tft_shared_ui::assets::Assets)
+        .with_assets(tft_shared_ui::foundation::assets::Assets)
         .run(|cx: &mut App| {
             #[cfg(feature = "browser-test")]
             js_sys::Reflect::set(
@@ -27,10 +27,10 @@ fn run() {
                 system_is_dark(),
             ));
             cx.text_system()
-                .add_fonts(tft_shared_ui::assets::fonts())
+                .add_fonts(tft_shared_ui::foundation::assets::fonts())
                 .expect("register TFT fonts");
             tft_document_ui::editor::bind_keys(cx);
-            tft_shared_ui::text_input::bind_keys(cx);
+            tft_shared_ui::component::text_input::bind_keys(cx);
             web_workspace::bind_plugin_keys(cx);
             web_workspace::bind_keys(cx);
             #[cfg(target_arch = "wasm32")]

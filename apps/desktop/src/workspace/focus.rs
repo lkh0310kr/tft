@@ -65,7 +65,7 @@ impl Workspace {
         self.groups.iter().enumerate().any(|(ix, g)| {
             ix != self.active_group
                 && (g.editor.read(cx).focus_handle_ref().is_focused(window)
-                    || g.reading.focus_handle(cx).is_focused(window)
+                    || g.document_view.focus_handle(cx).is_focused(window)
                     || g.state.tabs.iter().any(|tab| {
                         [PaneKind::CANVAS, PaneKind::PDF].iter().any(|kind| {
                             self.panes
@@ -145,11 +145,9 @@ impl Workspace {
                 _ => "none",
             },
             // The pane is on screen whatever the main area paints, and its
-            // field is the editor's, in reading view too.
+            // field is the editor's.
             "file-properties-field" => "editor",
-            "workspace" | "reading" | "graph" | "canvas" | "pdf" | "file-properties" | "none" => {
-                "none"
-            }
+            "workspace" | "graph" | "canvas" | "pdf" | "file-properties" | "none" => "none",
             "terminal" => "terminal",
             _ => "input",
         }
@@ -224,11 +222,8 @@ impl Workspace {
                 None => "editor",
             };
         }
-        if self.active_reading().focus_handle(cx).is_focused(window) {
-            return "reading";
-        }
         // Tool panes answer by their registration: graph, search, terminal,
-        // browser, preview, and any pane added later.
+        // browser, media, and any pane added later.
         if let Some(name) = self.panes.focus_name(window, cx) {
             return name;
         }
@@ -298,7 +293,7 @@ impl Workspace {
         let wanted = match name {
             "workspace" => return Ok(None),
             "editor" => PaneKind::EDITOR,
-            "reading" | "preview" => PaneKind::PREVIEW,
+            "preview" | "media" => PaneKind::MEDIA,
             "graph" => PaneKind::GRAPH,
             "search" => PaneKind::SEARCH,
             "terminal" => PaneKind::TERMINAL,

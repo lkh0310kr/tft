@@ -10,7 +10,7 @@ impl WebWorkspace {
     pub(super) fn install_embed_source(&self, editor: &Entity<Editor>, cx: &mut Context<Self>) {
         let source = self.embed_source.clone();
         editor.update(cx, |editor, cx| {
-            editor.set_vault(Some(source), reading::BuildOptions::default(), cx);
+            editor.set_vault(Some(source), document_render::BuildOptions::default(), cx);
         });
     }
 
@@ -18,8 +18,8 @@ impl WebWorkspace {
         &self.active_views().editor
     }
 
-    pub(super) fn active_reading(&self) -> &Entity<ReadingView> {
-        &self.active_views().reading
+    pub(super) fn active_document_view(&self) -> &Entity<DocumentView> {
+        &self.active_views().document_view
     }
 
     pub(super) fn sync_document_editors(
@@ -73,7 +73,7 @@ impl WebWorkspace {
         &mut self,
         group_id: u64,
         editor: Entity<Editor>,
-        reading: Entity<ReadingView>,
+        document_view: Entity<DocumentView>,
         pdf: Entity<PdfView>,
         graph: Entity<GraphView>,
         window: &mut Window,
@@ -83,7 +83,7 @@ impl WebWorkspace {
             group_id,
             GroupViews {
                 editor,
-                reading,
+                document_view,
                 pdf,
                 graph,
             },
@@ -101,7 +101,7 @@ impl WebWorkspace {
             return;
         };
         let editor = views.editor.clone();
-        let reading_view = views.reading.clone();
+        let document_view = views.document_view.clone();
         let editor_subscription = cx.subscribe(
             &editor,
             move |this, _, event: &tft_document_ui::editor::EditorEvent, cx| {
@@ -135,7 +135,7 @@ impl WebWorkspace {
                             .and_then(|group| group.active())
                             .and_then(|tab| tab.path.as_deref());
                         let link_path = link.as_ref().and_then(|target| match target {
-                            reading::LinkTarget::Internal(body) => {
+                            document_render::LinkTarget::Internal(body) => {
                                 let source_path = source_path?;
                                 let resolver = vault_resolver(&this.vault);
                                 tft_app::resolve_internal_link(&resolver, body, source_path)
@@ -210,14 +210,15 @@ impl WebWorkspace {
                     _ => return,
                 };
                 match target {
-                    reading::LinkTarget::Internal(_) | reading::LinkTarget::Tag(_) => {
+                    document_render::LinkTarget::Internal(_)
+                    | document_render::LinkTarget::Tag(_) => {
                         this.activate_group(group_id, cx);
                         this.pending_link_source = None;
                         this.pending_link = Some((target.clone(), new_tab));
                         cx.notify();
                     }
-                    reading::LinkTarget::External(url) => cx.open_url(url),
-                    reading::LinkTarget::Footnote(_) => {
+                    document_render::LinkTarget::External(url) => cx.open_url(url),
+                    document_render::LinkTarget::Footnote(_) => {
                         this.activate_group(group_id, cx);
                         this.pending_link_source = None;
                         this.pending_link = Some((target.clone(), new_tab));
@@ -227,21 +228,23 @@ impl WebWorkspace {
             },
         );
         let reading_subscription = cx.subscribe(
-            &reading_view,
-            move |this, _, event: &ReadingEvent, cx| match event {
-                ReadingEvent::ContextMenu { target, position } => {
+            &document_view,
+            move |this, _, event: &DocumentEvent, cx| match event {
+                DocumentEvent::ContextMenu { target, position } => {
                     let source_path = this
                         .model
                         .group(group_id)
                         .and_then(|group| group.active())
                         .and_then(|tab| tab.path.as_deref());
                     let link_path = match target {
-                        reading::LinkTarget::Internal(body) => source_path.and_then(|source| {
-                            let resolver = vault_resolver(&this.vault);
-                            tft_app::resolve_internal_link(&resolver, body, source)
-                                .path
-                                .filter(|path| this.vault.lookup(path).is_ok())
-                        }),
+                        document_render::LinkTarget::Internal(body) => {
+                            source_path.and_then(|source| {
+                                let resolver = vault_resolver(&this.vault);
+                                tft_app::resolve_internal_link(&resolver, body, source)
+                                    .path
+                                    .filter(|path| this.vault.lookup(path).is_ok())
+                            })
+                        }
                         _ => None,
                     };
                     if let Some(link_path) = link_path {
@@ -270,7 +273,7 @@ impl WebWorkspace {
                         cx.notify();
                     }
                 }
-                ReadingEvent::Hover(hover) => {
+                DocumentEvent::Hover(hover) => {
                     let path = this
                         .model
                         .group(group_id)
@@ -285,27 +288,30 @@ impl WebWorkspace {
                         cx,
                     );
                 }
-                ReadingEvent::OpenLink(reading::LinkTarget::Internal(target)) => {
+                DocumentEvent::OpenLink(document_render::LinkTarget::Internal(target)) => {
                     this.activate_group(group_id, cx);
                     this.last_link_event = target.clone();
                     this.pending_link =
-                        Some((reading::LinkTarget::Internal(target.clone()), false));
+                        Some((document_render::LinkTarget::Internal(target.clone()), false));
                     cx.notify();
                 }
-                ReadingEvent::OpenLinkInNewTab(reading::LinkTarget::Internal(target)) => {
+                DocumentEvent::OpenLinkInNewTab(document_render::LinkTarget::Internal(target)) => {
                     this.activate_group(group_id, cx);
                     this.last_link_event = target.clone();
                     this.pending_link_source = None;
-                    this.pending_link = Some((reading::LinkTarget::Internal(target.clone()), true));
+                    this.pending_link =
+                        Some((document_render::LinkTarget::Internal(target.clone()), true));
                     cx.notify();
                 }
-                ReadingEvent::OpenLink(reading::LinkTarget::External(url))
-                | ReadingEvent::OpenLinkInNewTab(reading::LinkTarget::External(url)) => {
+                DocumentEvent::OpenLink(document_render::LinkTarget::External(url))
+                | DocumentEvent::OpenLinkInNewTab(document_render::LinkTarget::External(url)) => {
                     cx.open_url(url);
                 }
-                ReadingEvent::OpenLink(reading::LinkTarget::Footnote(number)) => {
-                    if let Some(reader) =
-                        this.group_views.get(&group_id).map(|views| &views.reading)
+                DocumentEvent::OpenLink(document_render::LinkTarget::Footnote(number)) => {
+                    if let Some(reader) = this
+                        .group_views
+                        .get(&group_id)
+                        .map(|views| &views.document_view)
                     {
                         if let Some(offset) = reader
                             .read(cx)
@@ -318,23 +324,24 @@ impl WebWorkspace {
                         }
                     }
                 }
-                ReadingEvent::OpenLink(reading::LinkTarget::Tag(tag))
-                | ReadingEvent::OpenLinkInNewTab(reading::LinkTarget::Tag(tag)) => {
+                DocumentEvent::OpenLink(document_render::LinkTarget::Tag(tag))
+                | DocumentEvent::OpenLinkInNewTab(document_render::LinkTarget::Tag(tag)) => {
                     this.activate_group(group_id, cx);
                     this.pending_link_source = None;
-                    this.pending_link = Some((reading::LinkTarget::Tag(tag.clone()), false));
+                    this.pending_link =
+                        Some((document_render::LinkTarget::Tag(tag.clone()), false));
                     cx.notify();
                 }
                 _ => {}
             },
         );
         let task_subscription =
-            cx.subscribe(&reading_view, move |this, _, event: &TaskToggled, cx| {
+            cx.subscribe(&document_view, move |this, _, event: &TaskToggled, cx| {
                 this.activate_group(group_id, cx);
                 this.toggle_task(&event.path, event.marker, cx)
             });
         let property_subscription = cx.subscribe(
-            &reading_view,
+            &document_view,
             move |this, _, event: &PropertyItemRemoved, cx| {
                 this.activate_group(group_id, cx);
                 this.remove_property_item(&event.path, &event.key, event.index, cx)

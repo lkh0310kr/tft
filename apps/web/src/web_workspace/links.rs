@@ -41,16 +41,16 @@ impl WebWorkspace {
             if mode.is_editing() {
                 self.focus_editor(window, cx);
             } else {
-                self.refresh_reading(cx);
+                self.refresh_document_view(cx);
             }
         }
         if let Some(offset) = offset {
             self.active_editor().update(cx, |editor, cx| {
                 editor.reveal_offset(offset, cx);
             });
-            self.active_reading()
+            self.active_document_view()
                 .update(cx, |reader, cx| reader.scroll_to_offset(offset, cx));
-            let focus = self.active_reading().read(cx).focus_handle(cx);
+            let focus = self.active_document_view().read(cx).focus_handle(cx);
             window.focus(&focus, cx);
         }
         cx.notify();
@@ -60,7 +60,7 @@ impl WebWorkspace {
 
     pub(super) fn follow_link_target(
         &mut self,
-        target: reading::LinkTarget,
+        target: document_render::LinkTarget,
         new_tab: bool,
         source_override: Option<String>,
         window: &mut Window,
@@ -128,7 +128,7 @@ impl WebWorkspace {
             }
             tft_app::LinkNavigation::Footnote(number) => {
                 let offset = self
-                    .active_reading()
+                    .active_document_view()
                     .read(cx)
                     .model()
                     .footnotes

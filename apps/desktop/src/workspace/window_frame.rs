@@ -1,5 +1,5 @@
-use crate::assets::icon;
-use crate::theme::{Theme, FONT_UI_SMALLER, HEADER_HEIGHT, WINDOW_BUTTON_WIDTH};
+use tft_shared_ui::foundation::assets::icon;
+use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALLER, HEADER_HEIGHT, WINDOW_BUTTON_WIDTH};
 use gpui::{
     canvas, div, point, prelude::*, px, rgb, rgba, transparent_black, App, BoxShadow, CursorStyle,
     Decorations, HitboxBehavior, Hsla, MouseButton, Pixels, ResizeEdge, Tiling, Window,

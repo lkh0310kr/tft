@@ -7,11 +7,11 @@
 //! the view-header title is an inline rename field).
 //!
 //! The field is painted as the header's own plain text, caret and all,
-//! which is why it is not a [`tft_shared_ui::text_input::TextInput`]: that widget
+//! which is why it is not a [`crate::text_input::TextInput`]: that widget
 //! draws a 30 px bordered box of its own and keeps its caret private, so a
 //! click could not land the caret where the pointer was. Only the text and
 //! the caret live here, with no GPUI in sight, so the editing rules can be
-//! tested on their own -- the same split [`tft_shared_ui::text_input`] makes.
+//! tested on their own -- the same split [`crate::text_input`] makes.
 
 use std::ops::Range;
 

@@ -1,9 +1,6 @@
-//! TFT's shared GPUI design system: tokens, assets, theme, key bindings, and
-//! reusable text input controls.
+//! Shared TFT UI, organized by foundational resources, reusable components,
+//! and TFT-specific shell pieces.
 
-pub mod assets;
-pub mod design;
-pub mod keymap;
-pub mod text_input;
-pub mod theme;
-pub mod ui;
+pub mod component;
+pub mod foundation;
+pub mod specific;

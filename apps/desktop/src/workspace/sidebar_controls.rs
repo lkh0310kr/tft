@@ -3,7 +3,7 @@
 use super::tab_drag::NoDragPreview;
 use super::Workspace;
 use crate::pane::PaneKind;
-use crate::theme::Theme;
+use tft_shared_ui::foundation::theme::Theme;
 use gpui::{prelude::*, px, Context, FocusHandle, Pixels, Window};
 use std::ops::{Deref, DerefMut};
 use tft_app::{place_new_tab, Tab, WorkspaceSidebarState};
@@ -97,7 +97,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let command = "app:toggle-left-sidebar";
-        crate::ui::icon_button("toggle-left", "panel-left", theme)
+        tft_shared_ui::component::controls::icon_button("toggle-left", "panel-left", theme)
             .ml(px(4.))
             .on_click(cx.listener(move |this, _, window, cx| this.run_command(command, window, cx)))
     }
@@ -106,7 +106,7 @@ impl Workspace {
     /// hover and while it is being dragged.
     pub(super) fn dock_handle(&self, left: bool, theme: &Theme) -> gpui::Stateful<gpui::Div> {
         let dragging = self.sidebar.dragging;
-        crate::ui::workspace_sidebar_resize_handle(
+        tft_shared_ui::specific::workspace::workspace_sidebar_resize_handle(
             if left {
                 "left-dock-handle"
             } else {
@@ -134,7 +134,7 @@ impl Workspace {
         let row = f64::from(f32::from(bounds.size.width));
         if left {
             let origin = f64::from(f32::from(bounds.origin.x));
-            self.sidebar.width = f64::from(crate::ui::workspace_sidebar_width_at(
+            self.sidebar.width = f64::from(tft_shared_ui::specific::workspace::workspace_sidebar_width_at(
                 x as f32,
                 origin as f32,
                 row as f32,

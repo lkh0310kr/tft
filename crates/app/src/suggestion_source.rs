@@ -1,7 +1,7 @@
 use crate::vault_state::VaultState;
 use std::sync::Arc;
+use tft_suggest::SuggestionSource;
 use tft_suggest::{self as suggest, Accept, Item, Suggestion, Triggered, Vault};
-use tft_suggest::{SuggestionInsertion, SuggestionSource};
 
 /// Adapts the Desktop's live vault/index to the shared editor contract.
 pub struct DesktopSuggestionSource {
@@ -20,7 +20,7 @@ impl DesktopSuggestionSource {
             files: vault.files(),
             cache: &cache,
             source,
-            show_unsupported: crate::fixed::SHOW_UNSUPPORTED_FILES,
+            show_unsupported: tft_formats::defaults::SHOW_UNSUPPORTED_FILES,
             excluded: &self.state.excluded(),
         })
     }
@@ -38,10 +38,9 @@ impl SuggestionSource for DesktopSuggestionSource {
         accept: Accept,
         source: &str,
         options: suggest::Options,
-    ) -> Result<SuggestionInsertion, String> {
-        let text = self.with_vault(source, |vault| {
+    ) -> tft_suggest::Insertion {
+        self.with_vault(source, |vault| {
             suggest::insert(trigger, item, accept, vault, &options)
-        });
-        Ok(SuggestionInsertion { text })
+        })
     }
 }

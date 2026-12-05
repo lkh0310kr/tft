@@ -1,7 +1,7 @@
 //! The Search view (`Mod+Shift+F`): the query
 //! field with its Match case decorator and clear button, then the Search
-//! settings button), the "Explain search terms" block, the three settings
-//! toggles, the `search-results-info` bar (result count with its menu, the
+//! settings button), the collapse setting, the `search-results-info` bar
+//! (result count with its menu, the
 //! sort order) and the result list — a title row per file over a card of
 //! its matches, each match wrapping with the matched text highlighted.
 //!
@@ -13,29 +13,27 @@
 //! Search state remains in this session and is not restored from workspace layout.
 
 use gpui::{
-    anchored, deferred, div, list, prelude::*, px, relative, Anchor, App, ClickEvent, Context,
-    Entity, EventEmitter, FocusHandle, Focusable, HighlightStyle, ListAlignment, ListState,
-    MouseButton, MouseDownEvent, Pixels, Point, SharedString, StyledText, Subscription, Window,
+    Anchor, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, HighlightStyle,
+    ListAlignment, ListState, MouseButton, MouseDownEvent, Pixels, Point, SharedString, StyledText,
+    Subscription, Window, anchored, deferred, div, list, prelude::*, px, relative,
 };
 use rayon::prelude::*;
-use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use serde_json::{Value, json};
+use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::Arc;
 mod capability;
 pub use capability::{SearchCapability, SearchDocument, SearchSnapshot};
-use tft_plugin_api::tft_search::{
-    context_window, match_lines, parse, MatchLine, Query, Search, SearchFile,
-};
+use tft_plugin_api::tft_search::{MatchLine, Query, Search, SearchFile, match_lines, parse};
 use tft_plugin_api::tft_workspace::SortOrder;
 use tft_plugin_api::{PaneContribution, Plugin, PluginManifest};
 use tft_plugin_api::{
     PaneEvent, PaneFactory, PaneHost, PaneInstance, PaneKind, PaneScope, PaneSpec,
 };
-use tft_shared_ui::assets::icon;
-use tft_shared_ui::text_input::{InputEvent, TextInput};
-use tft_shared_ui::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
-use tft_shared_ui::ui::{focus_ring, menu, menu_item, toggle, tooltip};
+use tft_shared_ui::foundation::assets::icon;
+use tft_shared_ui::component::text_input::{InputEvent, TextInput};
+use tft_shared_ui::foundation::theme::{FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE, Theme};
+use tft_shared_ui::component::controls::{focus_ring, menu, menu_item, toggle, tooltip};
 
 #[derive(Debug, Clone)]
 pub struct FileResult {
@@ -44,9 +42,6 @@ pub struct FileResult {
     /// Hit ranges inside `name`, when the query matched the file name.
     pub name_ranges: Vec<Range<usize>>,
     pub matches: Vec<MatchLine>,
-    /// Every hit range in the note's text, for the context a row grows
-    /// into when it is asked for more.
-    pub hits: Vec<Range<usize>>,
     /// The file's times, for the four time orders.
     pub mtime: u64,
     pub ctime: u64,
@@ -99,12 +94,8 @@ const MATCH_TOP: f32 = 4.;
 const MATCH_BOTTOM: f32 = 8.;
 const MATCH_RADIUS: f32 = 4.;
 const MATCH_PAD_X: f32 = 12.;
-const MATCH_PAD_RIGHT: f32 = 20.;
 const MATCH_PAD_Y: f32 = 8.;
 const MATCH_LINE_HEIGHT: f32 = 1.3;
-const MATCH_CHEVRON_INSET: f32 = 2.;
-const MATCH_CHEVRON_PAD_X: f32 = 3.;
-const MATCH_CHEVRON_PAD_Y: f32 = 1.;
 /// The accent at a third: Obsidian's match-row hover wash.
 /// The accent at a tenth: the wash behind an active header button.
 const ACTIVE_ALPHA: f32 = 0.1;
@@ -143,12 +134,8 @@ pub struct SearchPane {
     results: Vec<FileResult>,
     /// `matchingCase`: the Match case decorator in the field.
     matching_case: bool,
-    /// `explainSearch`: the block above the settings describing the query.
-    explain: bool,
     /// `collapseAll`: every file row starts folded.
     collapse_all: bool,
-    /// `extraContext`: a match shows the lines either side of its own.
-    extra_context: bool,
     /// `sortOrder`.
     sort: SortOrder,
     /// Whether the settings section is shown (not serialised).
@@ -159,9 +146,6 @@ pub struct SearchPane {
     /// Files whose fold differs from `collapse_all`. Keyed by path so a
     /// re-run over a changed vault leaves the user's folds alone.
     toggled: HashSet<String>,
-    /// Lines of context a match grew by its chevrons: (before, after),
-    /// keyed by file and line offset.
-    expanded: HashMap<(String, usize), (usize, usize)>,
     rows: Vec<Row>,
     /// The row the keyboard is on (Obsidian's `has-focus`).
     focused: Option<usize>,
@@ -291,7 +275,6 @@ impl SearchPane {
                     // Obsidian's startSearch empties its own; only a re-run
                     // over the same query keeps the folds.
                     this.toggled.clear();
-                    this.expanded.clear();
                     this.focused = None;
                     this.run(cx);
                 }
@@ -313,14 +296,11 @@ impl SearchPane {
             state: None,
             results: Vec::new(),
             matching_case: false,
-            explain: false,
             collapse_all: false,
-            extra_context: false,
             sort: SortOrder::default(),
             settings_open: false,
             has_run: false,
             toggled: HashSet::new(),
-            expanded: HashMap::new(),
             rows: Vec::new(),
             focused: None,
             list: ListState::new(0, ListAlignment::Top, px(400.)),
@@ -414,9 +394,7 @@ impl SearchPane {
             "matches": total,
             "count": self.count_text(cx),
             "matching_case": self.matching_case,
-            "explain": self.explain,
             "collapse_all": self.collapse_all,
-            "extra_context": self.extra_context,
             "sort_order": self.sort.as_str(),
             "settings_open": self.settings_open,
             "focused": focused,
@@ -498,10 +476,9 @@ impl SearchPane {
     }
 
     fn rebuild_rows(&mut self) {
-        // A file the new results dropped forgets its fold and its context.
+        // A file the new results dropped forgets its fold state.
         let live: HashSet<&str> = self.results.iter().map(|f| f.path.as_str()).collect();
         self.toggled.retain(|p| live.contains(p.as_str()));
-        self.expanded.retain(|(p, _), _| live.contains(p.as_str()));
         let old = self.rows.len();
         self.rows.clear();
         for (ix, file) in self.results.iter().enumerate() {
@@ -600,18 +577,6 @@ impl SearchPane {
         cx.notify();
     }
 
-    fn set_extra_context(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.extra_context = on;
-        // Every match's height changes: measure them again.
-        self.list.splice(0..self.rows.len(), self.rows.len());
-        cx.notify();
-    }
-
-    fn set_explain(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.explain = on;
-        cx.notify();
-    }
-
     /// `setSortOrder`: the list it has, in the new order; the query does
     /// not run again, and the folds and the focused file stay.
     fn set_sort(&mut self, order: SortOrder, cx: &mut Context<Self>) {
@@ -636,25 +601,13 @@ impl SearchPane {
         cx.notify();
     }
 
-    /// One more line of context above or below a match (its chevrons).
-    fn grow_context(&mut self, path: String, offset: usize, above: bool, cx: &mut Context<Self>) {
-        let entry = self.expanded.entry((path, offset)).or_insert((0, 0));
-        if above {
-            entry.0 += 1;
-        } else {
-            entry.1 += 1;
-        }
-        self.list.splice(0..self.rows.len(), self.rows.len());
-        cx.notify();
-    }
-
     /// Left and Right fold and unfold the focused file before the field
     /// moves its caret; with no row focused they stay the field's. gpui
     /// dispatches a key's action before any key listener sees the key, so
     /// this takes the field's own actions in the capture phase.
     fn capture_left(
         &mut self,
-        _: &tft_shared_ui::text_input::Left,
+        _: &tft_shared_ui::component::text_input::Left,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -665,7 +618,7 @@ impl SearchPane {
 
     fn capture_right(
         &mut self,
-        _: &tft_shared_ui::text_input::Right,
+        _: &tft_shared_ui::component::text_input::Right,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -688,28 +641,6 @@ impl SearchPane {
         }
         // The count names no file count; a file name hit counts as one.
         format!("{total} results").into()
-    }
-
-    /// What a match row shows: the windowed line, or whole lines with
-    /// context once "Show more context" is on or its chevrons were pressed.
-    fn match_text(&self, file: &FileResult, m: &MatchLine) -> MatchLine {
-        let grown = self
-            .expanded
-            .get(&(file.path.clone(), m.offset))
-            .copied()
-            .unwrap_or((0, 0));
-        let extra = usize::from(self.extra_context);
-        let (before, after) = (extra + grown.0, extra + grown.1);
-        if before == 0 && after == 0 {
-            return m.clone();
-        }
-        let Some(state) = self.state.as_ref() else {
-            return m.clone();
-        };
-        let Some(text) = state.read_text(&file.path) else {
-            return m.clone();
-        };
-        context_window(&text, m.offset, before, after, &file.hits)
     }
 
     // ----- rendering ----------------------------------------------------------
@@ -822,12 +753,7 @@ impl SearchPane {
             .into_any_element()
     }
 
-    /// One `search-result-file-match` in its file's card. The rows are
-    /// separate list items, so each paints its share of the card: the first
-    /// its top corners, the last its bottom ones and the margin under it,
-    /// and every row after the first the hairline above it. Under the
-    /// pointer the row takes the accent wash and shows its "Show more
-    /// context" chevrons.
+    /// One `search-result-file-match` in its file's card.
     fn render_match_row(
         &self,
         ix: usize,
@@ -839,63 +765,15 @@ impl SearchPane {
     ) -> gpui::AnyElement {
         let file = &self.results[ix];
         let line = &file.matches[m];
-        let shown = self.match_text(file, line);
+        let shown = line;
         let path = file.path.clone();
         let offset = line.offset;
         let first = m == 0;
         let last = m + 1 == file.matches.len();
         let text = StyledText::new(SharedString::from(shown.snippet.clone()))
             .with_highlights(highlights(&shown.ranges, Highlight::Match, theme));
-        // Whether the note goes on above and below this line, which is
-        // when a chevron has something to show.
-        let (has_above, has_below) = {
-            let text = self.state.as_ref().and_then(|s| s.read_text(&file.path));
-            match text.as_deref() {
-                Some(t) => {
-                    let end = t[offset.min(t.len())..]
-                        .find('\n')
-                        .map_or(t.len(), |i| offset + i);
-                    (offset > 0, end + 1 < t.len())
-                }
-                None => (false, false),
-            }
-        };
         // A hovered match: `--text-selection`.
         let wash = theme.tokens.text_selection;
-        let chevron_path = path.clone();
-        let chevron = move |up: bool, cx: &mut Context<Self>| {
-            let path = chevron_path.clone();
-            div()
-                .id((
-                    if up {
-                        "search-more-above"
-                    } else {
-                        "search-more-below"
-                    },
-                    row_ix,
-                ))
-                .absolute()
-                .right(px(MATCH_CHEVRON_INSET))
-                .when(up, |d| d.top(px(MATCH_CHEVRON_INSET)))
-                .when(!up, |d| d.bottom(px(MATCH_CHEVRON_INSET)))
-                .px(px(MATCH_CHEVRON_PAD_X))
-                .py(px(MATCH_CHEVRON_PAD_Y))
-                .rounded(px(MATCH_RADIUS))
-                .cursor_pointer()
-                .invisible()
-                .group_hover("search-match", |s| s.visible())
-                .hover(|s| s.bg(theme.tokens.background_modifier_hover))
-                .tooltip(tooltip("Show more context"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.grow_context(path.clone(), offset, up, cx);
-                    cx.stop_propagation();
-                }))
-                .child(icon(
-                    if up { "chevron-up" } else { "chevron-down" },
-                    ICON_SIZE,
-                    theme.tokens.text_faint,
-                ))
-        };
         let light = !theme.dark;
         div()
             .id(("search-match", row_ix))
@@ -921,7 +799,7 @@ impl SearchPane {
                     .border_color(theme.tokens.background_modifier_border)
             })
             .pl(px(MATCH_PAD_X))
-            .pr(px(MATCH_PAD_RIGHT))
+            .pr(px(MATCH_PAD_X))
             .py(px(MATCH_PAD_Y))
             .cursor_pointer()
             .hover(move |s| s.bg(wash))
@@ -955,8 +833,6 @@ impl SearchPane {
                     .group_hover("search-match", |s| s.text_color(theme.tokens.text_normal))
                     .child(text),
             )
-            .children(has_above.then(|| chevron(true, cx)))
-            .children(has_below.then(|| chevron(false, cx)))
             .children(focused.then(|| focus_ring(MATCH_RADIUS, theme)))
             .into_any_element()
     }
@@ -1093,57 +969,12 @@ impl SearchPane {
             .child(settings)
     }
 
-    /// `search-info-container`: the query as "Explain search terms" reads
-    /// it, one line per node, children indented under their parent.
-    fn render_explain(&self, theme: &Theme, cx: &App) -> Option<gpui::Div> {
-        if !self.explain {
-            return None;
-        }
-        let query = self.input.read(cx).text().trim().to_string();
-        if query.is_empty() {
-            return None;
-        }
-        let tree = parse(&query);
-        let tree = if self.matching_case {
-            Query::CaseSensitive(Box::new(tree))
-        } else {
-            tree
-        };
-        let lines: Vec<gpui::Div> = tree
-            .explain()
-            .lines()
-            .map(|line| {
-                let depth = (line.len() - line.trim_start().len()) / 2;
-                div()
-                    .pl(px(depth as f32 * 12.))
-                    .child(SharedString::from(line.trim_start().to_string()))
-            })
-            .collect();
-        Some(
-            div()
-                .flex_shrink_0()
-                .px(px(16.))
-                .pt(px(4.))
-                .pb(px(8.))
-                .flex()
-                .flex_col()
-                .text_size(px(FONT_UI_SMALLER))
-                .line_height(relative(1.3))
-                .text_color(theme.tokens.text_muted)
-                .children(lines),
-        )
-    }
-
-    /// `search-params`: the three toggles, 16 px in from the pane's edges.
+    /// `search-params`: the settings toggle, 16 px in from the pane's edges.
     fn render_settings(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<gpui::Div> {
         if !self.settings_open {
             return None;
         }
-        let rows = [
-            ("Collapse results", self.collapse_all, 0usize),
-            ("Show more context", self.extra_context, 1),
-            ("Explain search terms", self.explain, 2),
-        ];
+        let rows = [("Collapse results", self.collapse_all)];
         Some(
             div()
                 .flex_shrink_0()
@@ -1153,7 +984,7 @@ impl SearchPane {
                 .flex()
                 .flex_col()
                 .gap(px(16.))
-                .children(rows.into_iter().map(|(label, on, which)| {
+                .children(rows.into_iter().map(|(label, on)| {
                     div()
                         .h(px(19.))
                         .flex()
@@ -1171,15 +1002,9 @@ impl SearchPane {
                                 .text_ellipsis()
                                 .child(label),
                         )
-                        .child(
-                            toggle(("search-toggle", which), on, theme).on_click(cx.listener(
-                                move |this, _, _, cx| match which {
-                                    0 => this.set_collapse_all(!on, cx),
-                                    1 => this.set_extra_context(!on, cx),
-                                    _ => this.set_explain(!on, cx),
-                                },
-                            )),
-                        )
+                        .child(toggle(("search-toggle", 0), on, theme).on_click(
+                            cx.listener(move |this, _, _, cx| this.set_collapse_all(!on, cx)),
+                        ))
                 })),
         )
     }
@@ -1224,7 +1049,7 @@ impl SearchPane {
             .child(
                 div()
                     .whitespace_nowrap()
-                    .child(tft_shared_ui::design::sort_order_label(self.sort)),
+                    .child(tft_shared_ui::specific::workspace::sort_order_label(self.sort)),
             )
             .child(icon("chevrons-up-down", 12., theme.tokens.text_muted));
         div()
@@ -1271,7 +1096,7 @@ impl SearchPane {
                     "search-sort-item",
                     ix,
                     None,
-                    tft_shared_ui::design::sort_order_label(order),
+                    tft_shared_ui::specific::workspace::sort_order_label(order),
                     order == current,
                     theme,
                 )
@@ -1296,7 +1121,6 @@ impl Render for SearchPane {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let search_row = self.render_search_row(&theme, cx);
-        let explain = self.render_explain(&theme, cx);
         let settings = self.render_settings(&theme, cx);
         let info = self.render_results_info(&theme, cx);
         div()
@@ -1306,7 +1130,6 @@ impl Render for SearchPane {
             .capture_action(cx.listener(Self::capture_left))
             .capture_action(cx.listener(Self::capture_right))
             .child(search_row)
-            .children(explain)
             .children(settings)
             .child(info)
             .child(
@@ -1332,15 +1155,15 @@ pub fn run_search(search: &Search, snapshot: &SearchSnapshot) -> Vec<FileResult>
         .filter_map(|file| {
             let path = file.path.as_str();
             let text = &file.text;
-            let inputs = tft_plugin_api::tft_search::inputs(&file.metadata, text);
+            let tags = tft_plugin_api::tft_cache::all_tags(&file.metadata)
+                .into_iter()
+                .map(|tag| tag.to_lowercase())
+                .collect::<Vec<_>>();
             let search_file = SearchFile {
                 path,
                 content: text,
-                tags: &inputs.tags,
+                tags: &tags,
                 frontmatter: file.metadata.frontmatter.as_ref(),
-                blocks: &inputs.blocks,
-                sections: &inputs.sections,
-                tasks: &inputs.tasks,
             };
             let hits = search.matches(&search_file)?;
             let name = path
@@ -1354,7 +1177,6 @@ pub fn run_search(search: &Search, snapshot: &SearchSnapshot) -> Vec<FileResult>
                 name: name.to_string(),
                 name_ranges: clamp(&hits.name, name.len()),
                 matches: match_lines(text, &hits.content),
-                hits: hits.content.clone(),
                 mtime,
                 ctime,
             })
@@ -1489,7 +1311,6 @@ mod tests {
             name: name.to_string(),
             name_ranges: Vec::new(),
             matches: Vec::new(),
-            hits: Vec::new(),
             mtime: 0,
             ctime: 0,
         }

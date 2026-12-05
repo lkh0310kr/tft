@@ -22,7 +22,7 @@ impl WebWorkspace {
         for (node, file) in self.vault.file_ids() {
             if !tft_app::file_switcher::offers(
                 file.kind,
-                tft_document_ui::fixed::SHOW_UNSUPPORTED_FILES,
+                tft_formats::defaults::SHOW_UNSUPPORTED_FILES,
                 &self.switcher_config,
             ) {
                 continue;

@@ -2,7 +2,7 @@
 
 use super::notices::NOTICE_LIFETIME;
 use super::{ChooserPurpose, PendingOp, Workspace};
-use crate::theme::Theme;
+use tft_shared_ui::foundation::theme::Theme;
 use gpui::{div, prelude::*, px, Context, Pixels, SharedString, Window};
 use tft_app::prompt::PromptSpec;
 

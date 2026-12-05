@@ -296,7 +296,7 @@ pub fn bind_keys(cx: &mut App, registry: &CommandRegistry) {
         KeyBinding::new("enter", TreeActivate, tree),
         KeyBinding::new("space", TreeActivate, tree),
     ]);
-    crate::reading::view::bind_keys(cx);
+    crate::render::view::bind_keys(cx);
 }
 
 /// The plugin a command belongs to, when turning that plugin off must also
@@ -413,7 +413,7 @@ impl Workspace {
             }
             "theme:toggle-light-dark" => self.toggle_light_dark(cx),
             // "Show context menu under cursor": a right click's menu, at the
-            // caret. In the reading view Obsidian 1.15.0 neither offered it
+            // caret. In the document view Obsidian 1.15.0 neither offered it
             // nor opened anything, so a hotkey there is silent too.
             "editor:context-menu" => {
                 if self.active_group_state.mode().is_editing() && self.note_has_keys(window, cx) {
@@ -424,7 +424,7 @@ impl Workspace {
             // "Focus on last note": the keyboard back on the note's editor
             // the main area shows, wherever it was -- a dock tree, the
             // search field. It never switches tabs: over a canvas, an empty
-            // tab or a note in the reading view Obsidian 1.15.0 did nothing
+            // tab or a note in the document view Obsidian 1.15.0 did nothing
             // visible, so only an editor on screen takes it.
             "editor:focus" => {
                 if self.main_view(cx) == PaneKind::EDITOR {
@@ -437,7 +437,7 @@ impl Workspace {
                         self.active_editor()
                             .update(cx, |e, cx| e.toggle_properties_fold(cx));
                     } else {
-                        self.active_reading()
+                        self.active_document_view()
                             .update(cx, |r, cx| r.toggle_properties_fold(cx));
                     }
                 }
@@ -763,7 +763,7 @@ impl Workspace {
                 return false;
             }
         }
-        // Obsidian's table commands are check callbacks: hidden outside Live Preview
+        // Obsidian's table commands are check callbacks: hidden outside the Editor
         // and when the command has nothing to do.
         if let Some(cmd) = TableCommand::from_id(id) {
             return self.active_group_state.mode().is_editing()
@@ -778,7 +778,7 @@ impl Workspace {
             return self.has_markdown_leaf();
         }
         // Both are check callbacks: "Rename this heading..." needs the caret on an ATX
-        // heading while editing; "Add alias" is left out of reading view, whose block is
+        // heading while editing; "Add alias" is left out of document view, whose block is
         // read-only in TFT.
         if id == "editor:rename-heading" {
             return self.active_group_state.mode().is_editing()
@@ -823,7 +823,10 @@ impl Workspace {
                 .read(cx)
                 .focus_handle_ref()
                 .is_focused(window)
-                || self.active_reading().focus_handle(cx).is_focused(window))
+                || self
+                    .active_document_view()
+                    .focus_handle(cx)
+                    .is_focused(window))
     }
 
     /// True when an editor command can run. Obsidian hides a failed check callback; TFT

@@ -15,8 +15,6 @@ use super::view::{GraphEvent, GraphView};
 use super::{GraphCapability, GraphSnapshot};
 use tft_plugin_api::{PaneDocument, PaneEvent, PaneHost, PaneHover, PaneInstance, PaneKind};
 
-use tft_document_ui::DocumentState;
-
 pub struct GraphPane {
     view: Entity<GraphView>,
     capability: Option<Arc<dyn GraphCapability>>,
@@ -94,11 +92,16 @@ impl PaneInstance for GraphPaneInstance {
 
 impl PaneDocument for GraphPaneInstance {
     fn path(&self, cx: &App) -> Option<String> {
-        DocumentState::path(self.pane.read(cx), cx)
+        self.pane
+            .read(cx)
+            .view
+            .read(cx)
+            .document_path()
+            .map(str::to_string)
     }
 
     fn unchanged(&self, cx: &App, on_disk: &str) -> bool {
-        DocumentState::unchanged(self.pane.read(cx), cx, on_disk)
+        self.pane.read(cx).view.read(cx).matches_file(on_disk)
     }
 
     fn reload_document(&mut self, text: &str, cx: &mut App) {
@@ -180,18 +183,19 @@ impl GraphPane {
         let Some(path) = self.document_path(cx) else {
             return;
         };
-        if !self.is_dirty(cx) {
+        if !self.view.read(cx).is_dirty() {
             return;
         }
-        let text = self.text_to_write(cx);
+        let text = self.view.read(cx).to_json();
         let result = capability.write_if_unchanged_by(
             &path,
-            &|on_disk| self.unchanged(cx, on_disk),
+            &|on_disk| self.view.read(cx).matches_file(on_disk),
             text.as_bytes(),
         );
         match result {
             Ok(tft_plugin_api::tft_vault::WriteStatus::Written) => {
-                DocumentState::mark_saved(self, cx, &text)
+                self.view
+                    .update(cx, |view, _| view.mark_saved(text.clone()));
             }
             Ok(tft_plugin_api::tft_vault::WriteStatus::ChangedOnDisk) => {
                 cx.emit(PaneEvent::Report(format!(
@@ -226,29 +230,6 @@ impl GraphPane {
 
     pub fn describe(&self, cx: &App) -> Value {
         self.view.read(cx).describe()
-    }
-}
-
-impl DocumentState for GraphPane {
-    fn path(&self, cx: &App) -> Option<String> {
-        self.document_path(cx)
-    }
-
-    fn is_dirty(&self, cx: &App) -> bool {
-        self.view.read(cx).is_dirty()
-    }
-
-    fn text_to_write(&self, cx: &App) -> String {
-        self.view.read(cx).to_json()
-    }
-
-    fn unchanged(&self, cx: &App, on_disk: &str) -> bool {
-        self.view.read(cx).matches_file(on_disk)
-    }
-
-    fn mark_saved(&mut self, cx: &mut App, on_disk: &str) {
-        self.view
-            .update(cx, |view, _| view.mark_saved(on_disk.to_string()));
     }
 }
 

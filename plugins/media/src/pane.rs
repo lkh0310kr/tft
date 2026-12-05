@@ -12,7 +12,7 @@ use tft_media_view as media;
 use tft_media_view::{MediaEmbed, MediaTheme};
 use tft_plugin_api::tft_formats::FileKind;
 use tft_plugin_api::{PaneHost, PaneInstance, PaneKind};
-use tft_shared_ui::theme::Theme;
+use tft_shared_ui::foundation::theme::Theme;
 
 pub(crate) struct MediaView {
     focus: FocusHandle,
@@ -143,7 +143,7 @@ impl MediaPaneInstance {
 
 impl PaneInstance for MediaPaneInstance {
     fn kind(&self) -> PaneKind {
-        PaneKind::PREVIEW
+        PaneKind::MEDIA
     }
 
     fn view(&self) -> gpui::AnyView {

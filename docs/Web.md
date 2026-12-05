@@ -20,7 +20,7 @@ TFT의 Web 앱을 GPUI WebAssembly로 구현한다. Desktop에서 Web과 공통�
 
 ### Phase 1 — 공통 UI 경계와 Workspace 셸 (진행 중)
 
-- GPUI 공통 Editor/ReadingView/테마/입력/렌더링을 `crates/app`에 둔다. OS 기능은 앱 shell host adapter로 연결한다.
+- GPUI 공통 Editor/DocumentView/테마/입력/렌더링을 `crates/app`에 둔다. OS 기능은 앱 shell host adapter로 연결한다.
 - Web에서 같은 `Editor`, `FileTree` 모델, 탭 모델, 탭/행 GPUI 렌더러와 테마를 조합하고 Workspace 동작을 확장한다.
 - Gate: 브라우저에서 파일 선택, 탭 열기/전환, 편집 버퍼 보존이 가능하고 Desktop 빌드/동작이 유지되며 Web dependency tree에 Desktop crate가 없어야 한다. **통과:** `apps/web/Cargo.toml`은 `app/domain/drive-web`을 사용하고 `cargo tree`에 Desktop이 없다.
 
@@ -45,13 +45,13 @@ TFT의 Web 앱을 GPUI WebAssembly로 구현한다. Desktop에서 Web과 공통�
 
 ## 현재 상태
 
-GPUI Web은 별도 `apps/web` 진입점에서 동작한다. Desktop crate dependency를 제거했고, production Editor/ReadingView/Workspace 모델은 `crates/app`에서 공유한다. Desktop 전체 Workspace orchestration만 Web과 다르다.
+GPUI Web은 별도 `apps/web` 진입점에서 동작한다. Desktop crate dependency를 제거했고, production Editor/DocumentView/Workspace 모델은 `crates/app`에서 공유한다. Desktop 전체 Workspace orchestration만 Web과 다르다.
 
-- `crates/app`의 production `Editor`/ReadingView가 Desktop과 Web 양쪽에서 빌드되고 GPUI Web 브라우저에서 실행된다.
-- `apps/web/src/web_workspace/`의 `WebWorkspace`가 production `Editor`, ReadingView, 공유 Theme, `tft_app::file_tree::FileTree`, `tft_app::WorkspaceModel`, `VaultData`를 조합한다. Editor와 ReadingView는 `tft_app`에서 직접 가져오며 Desktop crate import는 없다. 제품 초기화 경계는 backend-neutral `from_vault(VaultData, initial_node)`이며, 문서 fixture 생성은 browser-test 전용이다. Drive host와 Workspace composition은 Web 앱에 있고 storage는 `apps/web/drive-web`을 직접 사용한다. 탭 셸 `ui::workspace_tab`과 파일 행 `ui::file_tree_row`는 Desktop의 실제 Workspace Files view에서도 사용한다.
+- `crates/app`의 production `Editor`/DocumentView가 Desktop과 Web 양쪽에서 빌드되고 GPUI Web 브라우저에서 실행된다.
+- `apps/web/src/web_workspace/`의 `WebWorkspace`가 production `Editor`, DocumentView, 공유 Theme, `tft_app::file_tree::FileTree`, `tft_app::WorkspaceModel`, `VaultData`를 조합한다. Editor와 DocumentView는 `tft_app`에서 직접 가져오며 Desktop crate import는 없다. 제품 초기화 경계는 backend-neutral `from_vault(VaultData, initial_node)`이며, 문서 fixture 생성은 browser-test 전용이다. Drive host와 Workspace composition은 Web 앱에 있고 storage는 `apps/web/drive-web`을 직접 사용한다. 탭 셸 `ui::workspace_tab`과 파일 행 `ui::file_tree_row`는 Desktop의 실제 Workspace Files view에서도 사용한다.
 - Web Workspace는 12,930줄 단일 파일에서 `boot/state/view/document/groups/input/commands/render/...` 모듈로 분리했다. 공유 지원 타입은 `types`, 검색 색인 helper는 `search_index`, 그래프 빌드는 `graph_build`, EmbedSource는 `embed_source`, 키 binding은 `commands`가 소유한다. `mod.rs`에는 `WebWorkspace`/이벤트/fixture 타입과 모듈 prelude만 남는다. 하위 모듈은 `use super::*;`로 이 공유 surface를 가져오며, import를 모듈별로 명시하는 정리는 후속 작업이다.
 - Desktop과 Web은 공유 `Tab`/`HistoryEntry` 상태와 `tft_app::place_new_tab` 삽입 규칙을 사용한다. Web은 추가로 `WorkspaceModel`이 그룹·탐색 상태를 소유한다. Desktop의 더 큰 Workspace 명령·도크·그룹 orchestration은 아직 자체 상태를 유지한다.
-- WebWorkspace는 편집 중인 원문으로 Desktop과 같은 `reading::build_with` 및 `ReadingView`를 사용해 실시간 렌더링 Editing으로 표시한다. 링크의 빠른 down/up 입력은 공유 `LinkMenu`에서 프레임 간 상태를 보존한다. 일반 WikiLink는 현재 탭 기록에 추가하고, Meta/Command+클릭은 대상이 이미 열려 있어도 새 탭을 만든다. Preview 태스크 토글과 Back/Forward도 공통 `Editor`/`WorkspaceModel`에 연결했다. Playwright에서 링크 탐색, 뒤로/앞으로, 새 탭 열기 및 원문 보존이 통과했다.
+- WebWorkspace는 편집 중인 원문으로 Desktop과 같은 `render::build_with` 및 `DocumentView`를 사용해 실시간 렌더링 Editing으로 표시한다. 링크의 빠른 down/up 입력은 공유 `LinkMenu`에서 프레임 간 상태를 보존한다. 일반 WikiLink는 현재 탭 기록에 추가하고, Meta/Command+클릭은 대상이 이미 열려 있어도 새 탭을 만든다. DocumentView 태스크 토글과 Back/Forward도 공통 `Editor`/`WorkspaceModel`에 연결했다. Playwright에서 링크 탐색, 뒤로/앞으로, 새 탭 열기 및 원문 보존이 통과했다.
 - 공유 `WorkspaceModel` 기반 탭 닫기와 활성 탭 복귀도 브라우저 회귀로 검증했다.
 - Files pane의 새 노트 버튼은 GPUI Workspace 이벤트를 Drive host로 넘겨 root 폴더에 Markdown을 생성하고, 반환된 Drive ID로 공유 `VaultData`, FileTree, 검색 인덱스를 갱신해 새 문서를 연다. Mocked Drive 통합에서 생성 요청과 `# 제목` 원문을 검증했다. 현재 생성 위치는 Vault root다.
 - Files pane은 Desktop과 같은 `tft_search` query matcher/snippet builder 및 `tft_search::inputs` metadata 추출을 사용한다. Markdown 본문/경로, tag, frontmatter property, section/task scopes를 검색하고 결과를 탭으로 연다. 검색 직전 현재 Editor buffer를 Vault와 metadata index에 반영한다. ArrowUp/Down으로 결과를 선택하고 Enter로 여는 동작도 TextInput 이벤트를 통해 연결했다. Playwright에서 tag 검색, 다른 노트 검색, 편집 직후 본문 검색과 결과 키보드 탐색을 검증했다.
@@ -64,12 +64,12 @@ GPUI Web은 별도 `apps/web` 진입점에서 동작한다. Desktop crate depend
 - OAuth scope는 `drive`다. Picker로 고른 폴더 안의 기존 노트 쓰기·휴지통 이동은 `drive.file`이 반환 항목별 권한만 주기 때문에 동작하지 않는다. scope 문자열이 바뀌면 저장된 토큰은 폐기되고 재동의가 필요하며, Google Cloud Console → OAuth consent screen → Data Access에 `.../auth/drive`가 등록되어 있어야 한다.
 - Production Editor의 수정 이벤트를 Drive host로 전달해 Desktop과 같은 2초 debounce 자동 저장을 한다. Drive ETag와 per-note 저장 대기열을 사용해 저장 요청을 직렬화하고, Vault 교체 뒤 이전 요청 결과를 무시한다. Mocked Drive 브라우저 회귀에서 원문 PATCH를 확인했다.
 - Drive Vault는 root 메타데이터만 먼저 읽고, 폴더를 펼칠 때 그 폴더의 자식만, 노트를 열 때 본문만 가져온다. 본문이 오기 전에는 빈 Editor 대신 공유 `workspace_loading_notice`를 그린다. `loaded_texts`가 없는 노트는 `current_document`/`store_*_editor_text`/`refresh_reading`/자동 저장 구독에서 모두 제외하므로 로딩 중 빈 문자열이 Drive로 업로드되지 않는다. Mocked Drive 회귀에서 본문 요청을 붙잡아 로딩 상태와 PATCH 0건을 확인했다.
-- 한 노트가 여러 split 그룹에 열려 있으면 본문 도착 이벤트가 모든 그룹의 Editor/ReadingView에 전달된다. 분할로 새로 드러난 탭도 `sync_group_document`에서 본문을 요청한다.
+- 한 노트가 여러 split 그룹에 열려 있으면 본문 도착 이벤트가 모든 그룹의 Editor/DocumentView에 전달된다. 분할로 새로 드러난 탭도 `sync_group_document`에서 본문을 요청한다.
 - 실시간 렌더링 편집기는 편집 포커스를 직접 받는다. 이전에는 unmounted Editor가 포커스를 쥐어 Cmd/Ctrl+\\ 같은 Workspace action이 dispatch되지 않았다. Playwright에서 reload 후 Sidebar toggle을 확인했다.
 - 탭을 다른 그룹이나 pane 가장자리로 드래그하면 공유 `WorkspaceDropZone`/`WorkspaceModel::split_with_tab`으로 분할한다. 탭이 하나뿐인 그룹을 자기 자신 옆으로 분할하는 것은 공유 모델이 허용하지 않으며 Desktop과 동일하다.
 - Files 트리 context menu의 Delete는 폴더에도 활성화된다. Drive에서 폴더를 `trashed: true`로 옮기고, Vault subtree와 그 아래에 열린 탭/히스토리를 함께 정리한다. 폴더 아래에 저장하지 않은 노트가 있으면 이동을 막는다.
 - Files 트리에서 macOS fn+Backspace(Forward Delete, GPUI `delete`)를 누르면 포커스된 행을 Move to trash alert로 보낸다. 파일과 폴더 모두 같은 경로를 쓰며, File tree에 포커스가 있을 때만 동작한다.
-- Live Preview 위젯(Table, Mermaid, Embed)은 Editor에 `EmbedSource`가 있어야 만들어진다. Web은 Vault snapshot을 공유하는 `WebEmbedSource`를 모든 Editor에 설치하고, 본문/파일 목록이 바뀔 때 snapshot을 갱신해 다시 파싱한다. 이 경로가 없으면 렌더링 편집기에 표가 보이고 본문이 `| ... |` 원문으로 남지 않는다.
+- the Editor 위젯(Table, Mermaid, Embed)은 Editor에 `EmbedSource`가 있어야 만들어진다. Web은 Vault snapshot을 공유하는 `WebEmbedSource`를 모든 Editor에 설치하고, 본문/파일 목록이 바뀔 때 snapshot을 갱신해 다시 파싱한다. 이 경로가 없으면 렌더링 편집기에 표가 보이고 본문이 `| ... |` 원문으로 남지 않는다.
 - 저장되지 않은 문서가 남아 있으면 `Switch Vault`는 저장을 즉시 시작하고 성공할 때까지 Workspace를 유지한다. Mock Drive 흐름에서 debounce 전에 전환을 눌러도 최신 Markdown PATCH 후에만 Vault를 닫는 것을 확인했다.
 - Chrome에서 GPUI Drive 시작 화면, 입력 컴포넌트 동작, OAuth/Picker 설정의 browser storage 저장 및 reload 유지, 콘솔 오류가 없음을 확인했다. OAuth 실제 승인, Picker 응답, Drive 파일 읽기/쓰기 왕복은 유효한 Google Cloud 설정과 실제 Vault가 없어 아직 검증하지 않았다.
 - 브라우저 네트워크 계층에서 GIS/Picker/Drive를 mock한 `test_drive_flow.py`로 토큰 콜백부터 폴더 메타데이터·파일 목록·Markdown 원문 GET, 편집, 업로드 PATCH의 정확한 원문 본문까지 확인했다. 이는 Google 서버와 실제 계정의 승인을 검증한 테스트가 아니다.
@@ -89,7 +89,7 @@ GPUI Web은 별도 `apps/web` 진입점에서 동작한다. Desktop crate depend
 - Mocked Drive round-trip: `apps/web/build-web.sh --features drive-smoke-test`와 `tests/test_drive_flow.py`
 - Cache cold/warm: `apps/web/build-web.sh` 뒤 `python3 apps/web/tests/test_cache.py` (Drive GET에 2.5초 지연을 넣고, warm reload의 workspace/노트/폴더가 1초 안에 캐시로 뜨는지와 live revalidation을 확인)
 - Folder delete: `python3 apps/web/tests/test_folder_delete.py` (folder 행의 Move to trash가 `{"trashed":true}` PATCH를 보내고 하위 행/탭이 정리되는지 확인)
-- Table render: `python3 apps/web/tests/test_table.py` (Reading/Live Preview 스크린샷에서 표 테두리 픽셀과 `tableWidgets`를 검증)
+- Table render: `python3 apps/web/tests/test_table.py` (Reading/the Editor 스크린샷에서 표 테두리 픽셀과 `tableWidgets`를 검증)
 - Tree Delete key: `python3 apps/web/tests/test_tree_delete_key.py` (파일/폴더 행에서 Delete → alert → `trashed:true` PATCH 검증)
 - Browser editor regression: `apps/web/build-web.sh --features browser-test`와 `tests/test_browser.py`
 - Mobile keyboard contract: `apps/web/build-web.sh --features browser-test`와 `tests/test_mobile_keyboard.py` (Chrome touch 에뮬레이션에서 hidden input의 arm/disarm과 `touchend` 취소 검증)

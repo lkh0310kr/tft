@@ -2,7 +2,7 @@
 //!
 //! `formats` owns the property model and the edit planner but does not
 //! depend on the parser; this is the one place that hands it the frontmatter
-//! span `markdown` found, so the editor, the reading view and the
+//! span `markdown` found, so the editor, the document view and the
 //! commands all read a note's properties the same way.
 
 use tft_formats::properties::{parse, Properties};

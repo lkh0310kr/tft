@@ -1,7 +1,7 @@
 //! Empty-tab content and the command-backed actions it offers.
 
 use super::{Commands, Workspace};
-use crate::theme::Theme;
+use tft_shared_ui::foundation::theme::Theme;
 use gpui::{prelude::*, Context, SharedString};
 use tft_commands::{hotkey_label, CommandRegistry};
 
@@ -62,7 +62,7 @@ impl Workspace {
             .into_iter()
             .map(|action| {
                 let command = action.command;
-                crate::ui::workspace_empty_action(
+                tft_shared_ui::specific::workspace::workspace_empty_action(
                     action.id,
                     action.label,
                     action.hotkey.map(SharedString::from),
@@ -74,8 +74,8 @@ impl Workspace {
                 .into_any_element()
             })
             .collect();
-        crate::ui::workspace_empty_tab(theme)
-            .child(crate::ui::workspace_empty_action_list(actions))
+        tft_shared_ui::specific::workspace::workspace_empty_tab(theme)
+            .child(tft_shared_ui::specific::workspace::workspace_empty_action_list(actions))
             .into_any_element()
     }
 }

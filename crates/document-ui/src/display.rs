@@ -1,10 +1,10 @@
-//! Live Preview's view of one line: the source with formatting markers
+//! The Editor's display of one line: the source with formatting markers
 //! hidden or replaced, except in constructs the cursor or selection
 //! touches, which show their source. Pure functions over one line and its
 //! highlight spans, so the editor shapes exactly what these return and
 //! maps clicks back through the same pieces.
 
-use crate::reading::model::{html_inline_widget, InlineStyle, RichText, Script};
+use crate::render::model::{html_inline_widget, InlineStyle, RichText, Script};
 use std::borrow::Cow;
 use std::ops::Range;
 use tft_markdown::highlight::{HighlightKind, HighlightSpan};
@@ -27,7 +27,7 @@ pub enum Piece {
     },
 }
 
-/// Block decorations a line carries in Live Preview, painted by the editor.
+/// Block decorations a line carries in the Editor, painted by the editor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Decor {
     /// Quote nesting depth: one bar per level.
@@ -58,7 +58,7 @@ pub struct InlineMath {
 
 /// A task's checkbox drawn over its placeholder: `[ ]` or `[x]`
 /// substituted by [`TASK_BOX`], on which the editor paints a box from the
-/// `--checkbox-*` tokens, the way the reading view draws it. A glyph such
+/// `--checkbox-*` tokens, the way the document view draws it. A glyph such
 /// as `☑` would come from whatever fallback font has it, and on Windows
 /// that is a colour emoji.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -161,7 +161,7 @@ impl DisplayLine {
         }
     }
 
-    /// A Live Preview fence line with its whole source hidden: the flair
+    /// An Editor fence line with its whole source hidden: the flair
     /// carries the language and copy action, and a click on the empty row
     /// maps to the end of the marker so the cursor reveals the source.
     pub fn hidden(mut self, source_len: usize) -> DisplayLine {
@@ -270,12 +270,12 @@ impl DisplayLine {
 
 /// Obsidian's heading sizes relative to the body (`--h1-size` and so on).
 pub fn heading_scale(level: u8) -> f32 {
-    tft_shared_ui::theme::heading_style(level).0
+    tft_shared_ui::foundation::theme::heading_style(level).0
 }
 
 /// Offset inside an ATX heading's text where its closing `#` sequence
 /// begins, whitespace included, when it has one. The parser drops the same
-/// run when it takes the heading's text, so Live Preview hides it.
+/// run when it takes the heading's text, so the Editor hides it.
 fn atx_closing(text: &str) -> Option<usize> {
     let kept = text.trim_end_matches([' ', '\t']);
     let stripped = kept.trim_end_matches('#');
@@ -348,7 +348,7 @@ fn hide_edges(
     }
 }
 
-/// Builds the Live Preview text of `line`. `touch` holds the parts of the
+/// Builds the Editor's display text of `line`. `touch` holds the parts of the
 /// selections on this line (collapsed cursors included), line-relative;
 /// any construct one of them touches keeps its source.
 #[cfg(test)]
@@ -489,7 +489,7 @@ pub fn display_line_scripted(
                         _ => {
                             hides.push((r.start..r.start + open, "".into(), k));
                             // A subpath reads `Note > Heading`, the label the
-                            // reading view already gives it; a link into this
+                            // document view already gives it; a link into this
                             // note has no path, so its leading `#` just goes.
                             for (i, _) in inner.match_indices('#') {
                                 let at = r.start + open + i;
@@ -579,7 +579,7 @@ pub fn display_line_scripted(
                         }
                         let title_empty = t[end..].trim().is_empty();
                         if title_empty {
-                            // Shared with the reading view: this used to leave
+                            // Shared with the document view: this used to leave
                             // the tail of the type as written, so `[!NOTE]`
                             // read "NOTE" here and "Note" there.
                             let name =
@@ -1030,8 +1030,8 @@ mod tests {
         // does not reopen the task.
         assert!(render("- [x] done", Some(0..0)).decor.task_done);
         // Only `[x]` and `[X]` were observed, and any other non-space marker
-        // follows the rule the checkbox glyph and the reading view already
-        // use (`reading::view`, `item.task.is_some_and(|c| c != ' ')`), so
+        // follows the rule the checkbox glyph and the document view already
+        // use (`render::view`, `item.task.is_some_and(|c| c != ' ')`), so
         // the three agree rather than each guessing.
         assert!(render("- [/] partial", None).decor.task_done);
         assert!(!render("plain line", None).decor.task_done);

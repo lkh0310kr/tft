@@ -87,8 +87,8 @@ impl WebWorkspace {
         if mode.is_editing() {
             self.focus_editor(window, cx);
         } else {
-            self.refresh_reading(cx);
-            self.active_reading()
+            self.refresh_document_view(cx);
+            self.active_document_view()
                 .update(cx, |reader, cx| reader.scroll_to_offset(entry.offset, cx));
         }
         cx.notify();
@@ -96,7 +96,7 @@ impl WebWorkspace {
         self.emit_workspace_state(cx);
     }
 
-    pub(super) fn refresh_reading(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn refresh_document_view(&mut self, cx: &mut Context<Self>) {
         let Some((node, path)) = self
             .model
             .active()
@@ -111,9 +111,13 @@ impl WebWorkspace {
         let contents = self.active_editor().read(cx).file_contents();
         self.vault.set_text(node, contents.clone());
         let source = VaultEmbedSource::new(&self.vault);
-        let model =
-            reading::build_with(&path, &contents, &source, reading::BuildOptions::default());
-        self.active_reading()
+        let model = document_render::build_with(
+            &path,
+            &contents,
+            &source,
+            document_render::BuildOptions::default(),
+        );
+        self.active_document_view()
             .update(cx, |reader, cx| reader.set_note(Some(path), model, cx));
         self.publish_test_state();
     }
@@ -121,7 +125,7 @@ impl WebWorkspace {
     pub(super) fn toggle_task(
         &mut self,
         path: &str,
-        marker: reading::TaskMarker,
+        marker: document_render::TaskMarker,
         cx: &mut Context<Self>,
     ) {
         let active_path = self.current_path().map(str::to_owned);
@@ -132,7 +136,7 @@ impl WebWorkspace {
             editor.toggle_task_at(marker.line, marker.col, None, cx)
         });
         if changed {
-            self.refresh_reading(cx);
+            self.refresh_document_view(cx);
             cx.notify();
         }
     }
@@ -152,7 +156,7 @@ impl WebWorkspace {
             editor.remove_property_item(key, index, None, cx)
         });
         if changed {
-            self.refresh_reading(cx);
+            self.refresh_document_view(cx);
             cx.notify();
         }
     }

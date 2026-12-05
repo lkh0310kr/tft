@@ -9,7 +9,7 @@ use gpui::{
 };
 use radial_tree_explorer::{RadialTree, RadialTreeEvent, TreeViewOptions};
 use tft_plugin_api::{OpenPathMode, PaneDocument, PaneEvent, PaneHost, PaneInstance, PaneKind};
-use tft_shared_ui::theme::Theme;
+use tft_shared_ui::foundation::theme::Theme;
 
 static FONTS_REGISTERED: OnceLock<()> = OnceLock::new();
 

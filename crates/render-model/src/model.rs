@@ -1,4 +1,4 @@
-//! Reading-view model: an owned render tree built from the shared parser's
+//! Document-view model: an owned render tree built from the shared parser's
 //! [`Document`], mirroring `render_html`'s tree, footnote numbering and embed
 //! rules as data a GPUI element tree can be built from.
 
@@ -235,7 +235,7 @@ pub struct RItem {
 pub enum RBlock {
     /// The properties block: parsed frontmatter entries with byte spans. The renderer
     /// resolves each key's type against `types.json` and builds the rows, read-only
-    /// here and editable in Live Preview.
+    /// here and editable in the Editor.
     Properties(Vec<Property>),
     Paragraph(Vec<Segment>),
     Heading {
@@ -281,7 +281,7 @@ pub enum RBlock {
         alignments: Vec<Alignment>,
         header: Vec<RichText>,
         rows: Vec<Vec<RichText>>,
-        /// The bytes each cell stands for, header first, so Live Preview can edit in place.
+        /// The bytes each cell stands for, header first, so the Editor can edit in place.
         spans: Vec<Vec<Range<usize>>>,
         /// What only a raw `<table>` has: a `<caption>` and cell spans; `None` for a Markdown table.
         html: Option<Box<HtmlTableExtras>>,
@@ -429,7 +429,7 @@ pub fn build_section(
     })
 }
 
-/// A top-level block Live Preview renders in place of its source lines.
+/// A top-level block the Editor renders in place of its source lines.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Widget {
     /// Byte span of the block in the note (newline after it excluded).
@@ -437,7 +437,7 @@ pub struct Widget {
     pub block: RBlock,
 }
 
-/// The blocks of `doc` that Live Preview shows as widgets, ids unique among them.
+/// The blocks of `doc` that the Editor shows as widgets, ids unique among them.
 pub fn build_widgets(
     source_path: &str,
     doc: &Document<'_>,
@@ -458,15 +458,15 @@ pub fn build_widgets(
     let mut out = Vec::new();
     for block in &doc.blocks {
         let widget = match &block.kind {
-            // The properties block is a widget so Live Preview can draw it as an editable table.
+            // The properties block is a widget so the Editor can draw it as an editable table.
             BlockKind::Yaml { .. } => true,
             BlockKind::Table { .. } | BlockKind::Math { .. } => true,
-            // A ```mermaid fence is the one code block Live Preview draws rendered
+            // A ```mermaid fence is the one code block the Editor draws rendered
             // (Obsidian's `cm-preview-code-block cm-embed-block cm-lang-mermaid`).
             BlockKind::CodeBlock { info, .. } => {
                 tft_mermaid::is_mermaid(info.as_deref().and_then(|i| i.split_whitespace().next()))
             }
-            // A callout is the reading view's tinted block; a cursor inside restores source lines.
+            // A callout is the document view's tinted block; a cursor inside restores source lines.
             BlockKind::Callout { .. } => true,
             // Only raw HTML the renderer can draw earns a widget; anything else would
             // fold its source away to show the same muted text.
@@ -494,7 +494,7 @@ pub fn build_widgets(
     out
 }
 
-/// A paragraph that is one embed and nothing else, which Live Preview draws as the embed.
+/// A paragraph that is one embed and nothing else, which the Editor draws as the embed.
 fn is_lone_embed(content: &[Inline<'_>]) -> bool {
     match content {
         [one] => match &one.kind {
@@ -709,7 +709,7 @@ impl<'v> Builder<'v> {
                 children,
             } => {
                 let title = if title.is_empty() {
-                    // Shared with the reading view's HTML and Live Preview, so a
+                    // Shared with the document view's HTML and the Editor, so a
                     // `[!bad-type]` callout reads the same everywhere.
                     RichText {
                         id: self.id(),
@@ -928,7 +928,7 @@ impl<'v> Builder<'v> {
 
     /// A raw `<table>` drawn like a Markdown table (Obsidian gives both the same
     /// `div.el-table` cells): a body-row `<th>` is bold and ragged rows pad to the
-    /// widest; with no cell spans Live Preview never edits it in place.
+    /// widest; with no cell spans the Editor never edits it in place.
     fn html_table(&mut self, table: HtmlTable) -> RBlock {
         let places = place_cells(&table);
         let spanned = places
@@ -1313,9 +1313,9 @@ fn rich_from_html(html: &str, id: usize) -> RichText {
     acc.finish(id)
 }
 
-/// What Live Preview draws for one inline HTML element while no cursor touches it:
+/// What the Editor draws for one inline HTML element while no cursor touches it:
 /// the element rendered with its content literal (`<b>**md**</b>` shows `**md**`
-/// bold), where the reading view parses it (inline HTML in Live
+/// bold), where the document view parses it (inline HTML in Live
 /// Preview). `None` keeps the source: nothing rendered, un-drawable, or a line break.
 pub fn html_inline_widget(element: &str) -> Option<RichText> {
     let rich = rich_from_html(element, 0);
@@ -1788,8 +1788,8 @@ struct HtmlCell {
     align: Alignment,
 }
 
-/// Whether a raw HTML block renders as a Live Preview widget: everything the
-/// reading view renders but a `<table>` (left as highlighted source), where
+/// Whether a raw HTML block renders as an Editor widget: everything the
+/// document view renders but a `<table>` (left as highlighted source), where
 /// `<div>`, `<pre>`, `<details>`, `<center>` and `<p>` become `cm-html-embed`.
 fn html_block_renders(content: &str) -> bool {
     !matches!(
@@ -2926,7 +2926,7 @@ mod tests {
         );
         assert_eq!(title.text, "Careful");
         assert_eq!(children.len(), 1);
-        // The span covers every line, so Live Preview folds all three behind the widget.
+        // The span covers every line, so the Editor folds all three behind the widget.
         assert_eq!(
             &src[w[0].span.clone()],
             "> [!warning]- Careful\n> body\n> more"
@@ -3010,7 +3010,7 @@ mod tests {
         assert!(matches!(first_embed(&m.blocks[4]).kind, EmbedKind::Missing));
         // `//host` resolves against `app://` and loads nothing: a missing file, never a request.
         assert!(matches!(first_embed(&m.blocks[5]).kind, EmbedKind::Missing));
-        // Each stands alone in its paragraph, so Live Preview draws each.
+        // Each stands alone in its paragraph, so the Editor draws each.
         let src = "![alt](https://e.com/x.png)\n\n![r][rr]\n\n[rr]: https://e.com/r.png\n";
         let w = widgets(src, &stub());
         assert_eq!(w.len(), 2, "{w:?}");
@@ -3071,8 +3071,8 @@ mod tests {
         );
     }
 
-    /// A raw `<table>` is a table in the reading view (first `<th>` row as header,
-    /// Markdown literal in a cell) but stays source in Live Preview, which never makes
+    /// A raw `<table>` is a table in the document view (first `<th>` row as header,
+    /// Markdown literal in a cell) but stays source in the Editor, which never makes
     /// a raw table a widget.
     #[test]
     fn a_raw_table_is_a_table_in_reading_and_source_in_live_preview() {
@@ -3134,7 +3134,7 @@ mod tests {
         assert!(matches!(&m.blocks[0], RBlock::Html(_)), "{:?}", m.blocks[0]);
     }
 
-    /// Live Preview's inline element: its content literal, or nothing for what it cannot draw.
+    /// Editor.s inline element: its content literal, or nothing for what it cannot draw.
     #[test]
     fn an_inline_element_widget_keeps_its_content_literal() {
         let w = html_inline_widget("<b>**md** inside</b>").unwrap();
@@ -3222,7 +3222,7 @@ mod tests {
             },
             other => panic!("{other:?}"),
         }
-        // Each of those is a widget in Live Preview; a table stays source.
+        // Each of those is a widget in the Editor; a table stays source.
         assert_eq!(widgets("<pre>x</pre>\n", &stub()).len(), 1);
         assert_eq!(
             widgets("<details><summary>s</summary>b</details>\n", &stub()).len(),
@@ -3478,7 +3478,7 @@ mod tests {
         assert!(near(size, 13.333) && rise == 0., "{size} {rise}");
         let (size, rise) = only(|s| s.big = true).script().unwrap().at(16.);
         assert!(near(size, 19.2) && rise == 0., "{size} {rise}");
-        // A footnote reference is a `<sup>` in Obsidian's reading view.
+        // A footnote reference is a `<sup>` in Obsidian's document view.
         assert_eq!(only(|s| s.footnote = true).script(), Some(sup));
         assert_eq!(only(|s| s.bold = true).script(), None);
     }

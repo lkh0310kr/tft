@@ -24,11 +24,11 @@ impl FoldStoreState {
 }
 
 impl Workspace {
-    /// Hands the folds across to the editor when `to_editor`, else to the reading view.
+    /// Hands the folds across to the editor when `to_editor`, else to the document view.
     pub(super) fn sync_folds(&mut self, to_editor: bool, cx: &mut Context<Self>) {
         if to_editor {
             let (keys, props) = {
-                let r = self.active_reading().read(cx);
+                let r = self.active_document_view().read(cx);
                 (r.fold_keys(), r.properties_folded())
             };
             self.active_editor().update(cx, |e, cx| {
@@ -40,7 +40,7 @@ impl Workspace {
                 let e = self.active_editor().read(cx);
                 (e.fold_keys(), e.properties_folded())
             };
-            self.active_reading().update(cx, |r, cx| {
+            self.active_document_view().update(cx, |r, cx| {
                 r.set_fold_keys(keys, cx);
                 r.set_properties_folded(props, cx);
             });
@@ -86,7 +86,10 @@ impl Workspace {
         else {
             return;
         };
-        let (headings, lists) = (crate::fixed::FOLD_HEADINGS, crate::fixed::FOLD_INDENTS);
+        let (headings, lists) = (
+            tft_formats::defaults::FOLD_HEADINGS,
+            tft_formats::defaults::FOLD_INDENTS,
+        );
         let doc = tft_markdown::parse(text);
         let foldables = fold::foldables(&doc, text, fold::FoldOptions { headings, lists });
         let froms = record
@@ -98,7 +101,7 @@ impl Workspace {
         let props = record.folds.contains(&fold::PROPERTIES_RANGE);
         self.active_editor()
             .update(cx, |e, cx| e.set_fold_record(&record, cx));
-        self.active_reading().update(cx, |r, cx| {
+        self.active_document_view().update(cx, |r, cx| {
             r.set_fold_keys(keys, cx);
             r.set_properties_folded(props, cx);
         });

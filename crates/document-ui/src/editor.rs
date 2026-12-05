@@ -2,18 +2,17 @@
 //! shared parser. Text, selections and undo live in `text`; only on-screen lines are shaped
 //! and painted, and decorations reparse on a background thread after each edit.
 
+use crate::display::{self, DisplayLine, Piece};
 use crate::fold::{self, Foldable};
 use crate::gutter;
-use crate::inline_field;
 use crate::math::SpaceWidths;
-use crate::preview::{self, DisplayLine, Piece};
 use crate::properties::{self, Field, Part, PillStep, Target};
-use crate::reading::model::{
+use crate::render::model::{
     build_widgets, BuildOptions, EmbedSource, InlineStyle, LinkTarget, RBlock, Script, Widget,
 };
-use crate::reading::view::{LinkHandler, Renderer, ToggleHandler};
-use crate::reading::view::{PropertiesHost, PropertyAction};
-use crate::reading::view::{TableAction, TableAxis, TableDragView, TableHost, TableSelect};
+use crate::render::view::{DocumentRenderer, LinkHandler, ToggleHandler};
+use crate::render::view::{PropertiesHost, PropertyAction};
+use crate::render::view::{TableAction, TableAxis, TableDragView, TableHost, TableSelect};
 use crate::rtl::{ltr_rows, rtl_row_origin, rtl_rows, LtrRows, RtlRows};
 use crate::suggest::{Anchor, SuggestState};
 use gpui::{
@@ -35,9 +34,10 @@ use tft_formats::config::PropertyTypes;
 use tft_formats::properties::{self as props, PropertiesInDocument};
 use tft_markdown::highlight::{flatten, highlight_lines, HighlightKind, HighlightSpan};
 use tft_markdown::{Block, BlockKind, Document};
+use tft_shared_ui::inline_field;
 use tft_shared_ui::keymap;
-use tft_shared_ui::text_input::{InputEvent, TextInput};
-use tft_shared_ui::theme::Theme;
+use tft_shared_ui::component::text_input::{InputEvent, TextInput};
+use tft_shared_ui::foundation::theme::Theme;
 use tft_suggest::{self as suggest, Accept};
 use tft_text::table::{self, TableCommand};
 use tft_text::{
@@ -46,7 +46,7 @@ use tft_text::{
 };
 use web_time::Instant;
 
-pub use tft_suggest::{SuggestionInsertion, SuggestionSource};
+pub use tft_suggest::SuggestionSource;
 
 actions!(
     editor,
@@ -199,7 +199,7 @@ const END_SPACE: f32 = 0.65;
 pub enum EditorEvent {
     /// The buffer changed; the owner schedules a save.
     Edited,
-    /// A rendered link was clicked in Live Preview.
+    /// A rendered link was clicked in the Editor.
     OpenLink(LinkTarget),
     /// A link was Ctrl+clicked: it opens in a new tab, as Obsidian's Mod+click does.
     OpenLinkInNewTab(LinkTarget),
@@ -216,7 +216,7 @@ pub enum EditorEvent {
     /// Something the editor could not do, for the status text.
     Reported(SharedString),
     /// The pointer came onto a link in the text, or left it (`None`).
-    Hover(Option<crate::reading::LinkHover>),
+    Hover(Option<crate::render::LinkHover>),
     /// A property's type was chosen; the workspace records it in `types.json`.
     PropertyTypeAssigned {
         key: String,
@@ -311,7 +311,7 @@ struct Palette {
     find_match: Hsla,
     find_current: Hsla,
     /// A task's box: `--checkbox-border-color` open, `--checkbox-color` checked,
-    /// the mark in `--checkbox-marker-color`, as the reading view draws it.
+    /// the mark in `--checkbox-marker-color`, as the document view draws it.
     checkbox: Hsla,
     checkbox_border: Hsla,
     checkbox_marker: Hsla,
@@ -597,7 +597,7 @@ struct Hit {
     glyph: Option<usize>,
 }
 
-/// A Live Preview widget as painted: the lines it stands for and where.
+/// An Editor widget as painted: the lines it stands for and where.
 #[derive(Debug, Clone)]
 struct WidgetBox {
     lines: Range<usize>,
@@ -762,12 +762,12 @@ pub struct Editor {
     highlights: Arc<Vec<Vec<HighlightSpan>>>,
     /// Syntax highlighting inside fenced blocks, per line, from the same parse.
     code_runs: Arc<Vec<Vec<CodeRun>>>,
-    /// Live Preview's block widgets with the lines each covers, from the same parse.
+    /// Editor.s block widgets with the lines each covers, from the same parse.
     widgets: Arc<Vec<(Range<usize>, Widget)>>,
     /// Code-block flairs by opening line, from that same parse.
     flairs: Arc<Vec<Flair>>,
     /// The opening and closing fence lines of fenced blocks, from that same
-    /// parse. Live Preview hides them unless a cursor touches the line.
+    /// parse. the Editor hides them unless a cursor touches the line.
     fence_lines: Arc<HashSet<usize>>,
     /// Source ranges of internal links that do not resolve, per line, from
     /// the same parse. Their runs are faded.
@@ -843,7 +843,7 @@ pub struct Editor {
     /// The wrapped inline title's measured height. A long title takes two or
     /// more h1 lines; the header must reserve all of them.
     inline_title_height: Pixels,
-    /// Live Preview: markers hidden and constructs rendered in place, except where the cursor is.
+    /// the Editor: markers hidden and constructs rendered in place, except where the cursor is.
     /// Enter continues list and quote markers (`smartIndentList`).
     smart_indent_list: bool,
     /// Tab inserts a tab (`useTab`) or `tab_size` spaces.
@@ -859,15 +859,6 @@ pub struct Editor {
     pub parse_samples: Sample,
     /// Edit-to-decoration latency, including waiting for the background thread.
     pub parse_latency: Sample,
-    /// What the host draws under the note's last line;
-    /// built at prepaint, so it reads the host's state for that frame.
-    footer: Option<crate::reading::view::FooterBuilder>,
-    /// The footer's height as last laid out; for scroll maths it belongs to the last line.
-    footer_height: Pixels,
-    /// Where the footer was last painted: a press there is the footer's.
-    footer_hit: Rc<Cell<Option<Bounds<Pixels>>>>,
-    /// The footer came out shorter than last frame: clamp the scroll once laid out.
-    footer_shrank: bool,
 }
 
 impl EventEmitter<EditorEvent> for Editor {}
@@ -950,10 +941,6 @@ impl Editor {
             title_edit: None,
             title_layout: Rc::new(RefCell::new(None)),
             title_hit: Rc::new(Cell::new(None)),
-            footer: None,
-            footer_height: px(0.),
-            footer_hit: Rc::new(Cell::new(None)),
-            footer_shrank: false,
             suggest: None,
             suggestion_source: None,
             clipboard_file_reader: None,
@@ -1086,7 +1073,7 @@ impl Editor {
         self.buf.is_dirty()
     }
 
-    /// The buffer's text, `\n`-ended without the BOM; the reading view is rebuilt from it.
+    /// The buffer's text, `\n`-ended without the BOM; the document view is rebuilt from it.
     pub fn text(&self) -> &str {
         self.buf.text()
     }
@@ -1148,36 +1135,26 @@ impl Editor {
         }
     }
 
-    /// The room the footer takes under `line`: its height on the last
-    /// line, nothing on any other.
-    fn trail_of(&self, line: usize) -> Pixels {
-        if self.footer.is_some() && line + 1 >= self.line_count() {
-            self.footer_height
-        } else {
-            px(0.)
-        }
-    }
-
     /// The inline title over the text, if the setting and the file give one.
     fn inline_title(&self) -> Option<&str> {
-        crate::reading::view::shown_title(self.show_inline_title, Some(&self.name))
+        crate::render::view::shown_title(self.show_inline_title, Some(&self.name))
     }
 
-    /// The top padding plus the inline title, the same height as the reading view's header row
+    /// The top padding plus the inline title, the same height as the document view's header row
     /// so line 0 sits at one y in both editing views; for scroll maths it belongs to line 0.
     fn header_height(&self) -> Pixels {
         let base = f32::from(self.layout.font_size);
         if self.inline_title().is_none() {
-            return px(crate::reading::view::header_height(base, false));
+            return px(crate::render::view::header_height(base, false));
         }
-        let (size, _, line_height) = tft_shared_ui::theme::heading_style(1);
+        let (size, _, line_height) = tft_shared_ui::foundation::theme::heading_style(1);
         let h1 = base * size;
         let title_h = if self.inline_title_height > px(0.) {
             self.inline_title_height
         } else {
             px(h1 * line_height)
         };
-        px(crate::reading::view::HEADER_TOP + f32::from(title_h) + h1 * 0.5)
+        px(crate::render::view::HEADER_TOP + f32::from(title_h) + h1 * 0.5)
     }
 
     /// The top of the row `row_px` into `line`; line 0's rows sit under the header.
@@ -1189,7 +1166,7 @@ impl Editor {
         }
     }
 
-    /// Where Live Preview's embeds come from, and the vault's rendering settings.
+    /// Where Editor.s embeds come from, and the vault's rendering settings.
     pub fn set_vault(
         &mut self,
         source: Option<Arc<dyn EmbedSource + Send + Sync>>,
@@ -1231,7 +1208,7 @@ impl Editor {
         cx.notify();
     }
 
-    /// Live Preview's **Edit this block** over a Mermaid diagram: the caret goes to the widget's
+    /// Editor.s **Edit this block** over a Mermaid diagram: the caret goes to the widget's
     /// first line, as a click on any other widget does.
     fn edit_block(&mut self, line: usize, cx: &mut Context<Self>) {
         let line = line.min(self.line_count() - 1);
@@ -1288,12 +1265,12 @@ impl Editor {
     /// Auto-pairing left the Settings window, fixed on for both brackets and Markdown syntax.
     fn auto_pair(&self) -> autopair::Options {
         autopair::Options {
-            brackets: crate::fixed::AUTO_PAIR_BRACKETS,
-            markdown: crate::fixed::AUTO_PAIR_MARKDOWN,
+            brackets: tft_formats::defaults::AUTO_PAIR_BRACKETS,
+            markdown: tft_formats::defaults::AUTO_PAIR_MARKDOWN,
         }
     }
 
-    /// How many Live Preview table widgets the last parse produced. Exposed
+    /// How many the Editor table widgets the last parse produced. Exposed
     /// for browser tests, which cannot read the GPUI canvas.
     pub fn table_widget_count(&self) -> usize {
         self.widgets
@@ -1521,7 +1498,7 @@ impl Editor {
     /// The link under the cursor, for a caller that opens it somewhere else.
     pub fn link_target_at_cursor(&self) -> Option<LinkTarget> {
         let cursor = self.cursor();
-        // Not `rendered_only`: a cursor inside a link is what makes Live Preview reveal its source.
+        // Not `rendered_only`: a cursor inside a link is what makes the Editor reveal its source.
         self.link_at(cursor.line, cursor.col, false)
     }
 
@@ -1881,7 +1858,7 @@ impl Editor {
 
     // ----- shaping outside a frame ----------------------------------------------
 
-    /// The parts of the selections on `line`, line-relative; Live Preview reveals what they touch.
+    /// The parts of the selections on `line`, line-relative; the Editor reveals what they touch.
     ///
     /// A construct that crosses a soft line break is one span per line with
     /// one id, so a selection on one of its lines also reveals the others:
@@ -1914,7 +1891,7 @@ impl Editor {
                     // cursor in its body must not reveal the fence lines;
                     // only the fence line the cursor is on shows its source.
                     if span.kind != HighlightKind::CodeBlock
-                        && preview::touches(std::slice::from_ref(&local), &span.range)
+                        && display::touches(std::slice::from_ref(&local), &span.range)
                         && !touched.contains(&span.id)
                     {
                         touched.push(span.id);
@@ -1939,7 +1916,7 @@ impl Editor {
         out
     }
 
-    /// What `line` shows: its source, or Live Preview's rendering of it.
+    /// What `line` shows: its source, or Editor.s rendering of it.
     fn display_for(&self, line: usize) -> DisplayLine {
         let text = self.buf.line_text(line);
         let display = {
@@ -1983,9 +1960,9 @@ impl Editor {
                     .width;
                 Some(spaces.nearest(width).0)
             };
-            preview::display_line_scripted(text, spans, &self.touches_on_line(line), &math, &script)
+            display::display_line_scripted(text, spans, &self.touches_on_line(line), &math, &script)
         };
-        // A dangling internal link keeps its text but fades; the reading view
+        // A dangling internal link keeps its text but fades; the document view
         // applies the same rule from the same resolver.
         let unresolved: Vec<Range<usize>> = self
             .unresolved_links
@@ -2003,7 +1980,7 @@ impl Editor {
             .unwrap_or_default();
         let mut display = display;
         display.unresolved = unresolved;
-        // Live Preview hides a fence line: the flair carries its language, and
+        // the Editor hides a fence line: the flair carries its language, and
         // the raw ``` marker would otherwise read as body text. A cursor on
         // the line reveals it, the way every other marker behaves.
         let display = if self.fence_lines.contains(&line) && self.touches_on_line(line).is_empty() {
@@ -2023,8 +2000,8 @@ impl Editor {
     /// Folding left the Settings window, fixed on for headings and lists.
     fn fold_options(&self) -> fold::FoldOptions {
         fold::FoldOptions {
-            headings: crate::fixed::FOLD_HEADINGS,
-            lists: crate::fixed::FOLD_INDENTS,
+            headings: tft_formats::defaults::FOLD_HEADINGS,
+            lists: tft_formats::defaults::FOLD_INDENTS,
         }
     }
 
@@ -2099,12 +2076,12 @@ impl Editor {
         }
     }
 
-    /// The folds by key, for the reading view to take over on a mode switch.
+    /// The folds by key, for the document view to take over on a mode switch.
     pub fn fold_keys(&self) -> Vec<fold::FoldKey> {
         self.folds.keys()
     }
 
-    /// The reading view's folds, on a switch back to editing.
+    /// The document view's folds, on a switch back to editing.
     pub fn set_fold_keys(&mut self, keys: Vec<fold::FoldKey>, cx: &mut Context<Self>) {
         self.folds = fold::Folds::from_keys(keys);
         self.pending_folds = None;
@@ -2213,7 +2190,7 @@ impl Editor {
         if key != self.hovered_link {
             self.hovered_link = key;
             cx.emit(EditorEvent::Hover(link.map(|(_, _, target, anchor)| {
-                crate::reading::LinkHover {
+                crate::render::LinkHover {
                     target,
                     anchor,
                     modifiers,
@@ -2236,7 +2213,7 @@ impl Editor {
         }
     }
 
-    /// The widget covering `line` when Live Preview shows it rendered with nothing selecting it.
+    /// The widget covering `line` when Editor.shows it rendered with nothing selecting it.
     fn folded_widget(&self, line: usize) -> Option<&(Range<usize>, Widget)> {
         let ix = self.widgets.partition_point(|(l, _)| l.end <= line);
         let entry = self.widgets.get(ix)?;
@@ -2246,7 +2223,7 @@ impl Editor {
         self.widget_is_folded(entry).then_some(entry)
     }
 
-    /// Whether the note's properties are drawn as the editable table: Live Preview at the default.
+    /// Whether the note's properties are drawn as the editable table: the Editor at the default.
     pub fn draws_properties_table(&self) -> bool {
         self.properties_in_document == PropertiesInDocument::Visible
     }
@@ -2275,7 +2252,7 @@ impl Editor {
         };
         !std::iter::once(&primary)
             .chain(self.buf.extra.iter())
-            .any(|s| preview::touches(&[s.range()], &span))
+            .any(|s| display::touches(&[s.range()], &span))
     }
 
     /// Shapes `line` the way the last frame did (same style and wrap width).
@@ -2324,7 +2301,7 @@ impl Editor {
         } else {
             px(0.)
         };
-        lead + self.own_height_of(window, line) + self.trail_of(line)
+        lead + self.own_height_of(window, line)
     }
 
     /// `height_of` without the header: the line's own rows.
@@ -4208,25 +4185,18 @@ impl Editor {
             self.close_suggest(cx);
             return false;
         };
-        let inserted = match source.insert(
+        let inserted = source.insert(
             &trigger,
             &item,
             accept,
             self.name.as_ref(),
             self.link_options,
-        ) {
-            Ok(inserted) => inserted,
-            Err(error) => {
-                self.close_suggest(cx);
-                cx.emit(EditorEvent::Reported(error.into()));
-                return false;
-            }
-        };
-        let range = line_start + trigger.range.start
-            ..line_start + trigger.range.end + inserted.text.consume;
-        let cursor = range.start + inserted.text.cursor;
+        );
+        let range =
+            line_start + trigger.range.start..line_start + trigger.range.end + inserted.consume;
+        let cursor = range.start + inserted.cursor;
         self.suggest = None;
-        let edits = vec![(range.clone(), inserted.text.text)];
+        let edits = vec![(range.clone(), inserted.text)];
         self.edit_many(edits, cursor, None, window, cx);
         true
     }
@@ -4355,7 +4325,7 @@ impl Editor {
         Some((hit.line, range, target, anchor))
     }
 
-    /// The link under source byte `col` of `line`. With `rendered_only`, only a link Live Preview
+    /// The link under source byte `col` of `line`. With `rendered_only`, only a link the Editor
     /// shows rendered counts (a revealed one is being edited).
     fn link_at(&self, line: usize, col: usize, rendered_only: bool) -> Option<LinkTarget> {
         self.link_span_at(line, col, rendered_only)
@@ -4376,7 +4346,7 @@ impl Editor {
             if !(s.range.start <= col && col < s.range.end) {
                 continue;
             }
-            let revealed = preview::touches(&touch, &s.range);
+            let revealed = display::touches(&touch, &s.range);
             if rendered_only && revealed {
                 continue;
             }
@@ -4417,7 +4387,7 @@ impl Editor {
 
     /// Flips the task marker whose `[` is at `col` on `line`: `[ ]` becomes `[x]` and back, as one
     /// undo step. Both rendered views toggle through here, so a click writes the same bytes either
-    /// way; false when those bytes are not a marker (a stale reading view can name a moved position).
+    /// way; false when those bytes are not a marker (a stale document view can name a moved position).
     pub fn toggle_task_at(
         &mut self,
         line: usize,
@@ -4605,7 +4575,7 @@ impl Editor {
     /// Drops item `index` of the list property `key`, as one undo step.
     ///
     /// Rendered editing removes a pill through here —
-    /// its own remove control, the reading view by way of the workspace —
+    /// its own remove control, the document view by way of the workspace —
     /// so the pill writes the same bytes whichever one was clicked. Returns
     /// false, and writes nothing, when the row has no such item: a reading
     /// view built before the note changed can name a pill that is gone.
@@ -4753,7 +4723,7 @@ impl Editor {
     fn title_apply(
         &mut self,
         cx: &mut Context<Self>,
-        f: impl FnOnce(&mut crate::title_field::TitleField),
+        f: impl FnOnce(&mut tft_shared_ui::component::title_field::TitleField),
     ) -> bool {
         match self.title_edit.as_mut() {
             Some(edit) => {
@@ -4840,7 +4810,7 @@ impl Editor {
         let Some(style) = self.layout.text_style.as_ref() else {
             return text.len();
         };
-        let (scale, weight, _) = tft_shared_ui::theme::heading_style(1);
+        let (scale, weight, _) = tft_shared_ui::foundation::theme::heading_style(1);
         let mut run = style.to_run(text.len());
         run.font.weight = FontWeight(weight);
         let line = window.text_system().shape_line(
@@ -5361,7 +5331,7 @@ impl Editor {
         had
     }
 
-    /// A click on a Live Preview widget: an embed and a table keep it
+    /// A click on an Editor widget: an embed and a table keep it
     /// (their links and cells take their own clicks), and a math block
     /// opens for editing at the clicked row. Returns true when the click
     /// was consumed.
@@ -5428,13 +5398,6 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self
-            .footer_hit
-            .get()
-            .is_some_and(|b| b.contains(&event.position))
-        {
-            return;
-        }
         window.focus(&self.focus_handle, cx);
         let Some(at) = self.offset_at_point(window, event.position) else {
             return;
@@ -5498,13 +5461,6 @@ impl Editor {
 
     fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         // A press on the footer is its own rows' and buttons'.
-        if self
-            .footer_hit
-            .get()
-            .is_some_and(|b| b.contains(&event.position))
-        {
-            return;
-        }
         window.focus(&self.focus_handle, cx);
         if self.scrollbar_mouse_down(event.position, window, cx) {
             return;
@@ -5693,7 +5649,7 @@ fn nested_prefix(line: &str, len: usize, spans: &[HighlightSpan]) -> Option<Disp
         .filter(|s| s.range.end <= len)
         .cloned()
         .collect();
-    let mut display = preview::display_line_with(&line[..len], &spans, &[], &|_, _| None);
+    let mut display = display::display_line_with(&line[..len], &spans, &[], &|_, _| None);
     // The marker has no text to strike: a done task's strikethrough would
     // land on the space after its box and read as a stray `-`.
     display.decor.task_done = false;
@@ -5720,9 +5676,9 @@ fn widget_lines(text: &str, widgets: Vec<Widget>) -> Vec<(Range<usize>, Widget)>
 }
 
 /// Obsidian's `span.code-block-flair`: the label at the top right of a
-/// fence's opening line in Live Preview, which is also that block's copy
+/// fence's opening line in the Editor, which is also that block's copy
 /// button -- clicked, it copies the body and raises the "Copied to your
-/// clipboard" notice the reading view's own button never raises. Source
+/// clipboard" notice the document view's own button never raises. Source
 /// mode draws none at all, and an indented code block, having no fence
 /// line to carry one, gets none either.
 #[derive(Debug, Clone, PartialEq)]
@@ -5733,7 +5689,7 @@ struct Flair {
     /// no name for it, empty when the fence carries no info string.
     label: SharedString,
     /// What a click writes: the body with `\n` endings and exactly one
-    /// trailing newline removed -- the payload the reading view's own
+    /// trailing newline removed -- the payload the document view's own
     /// button carries, by the same rule.
     copy: String,
 }
@@ -5773,7 +5729,7 @@ fn code_flairs(text: &str, doc: &Document<'_>) -> Vec<Flair> {
 }
 
 /// The opening and closing fence lines of every fenced block in `doc`, so
-/// Live Preview can hide the marker when no cursor touches the line.
+/// the Editor can hide the marker when no cursor touches the line.
 fn fence_lines(text: &str, doc: &Document<'_>) -> HashSet<usize> {
     let starts: Vec<usize> = std::iter::once(0)
         .chain(text.match_indices('\n').map(|(i, _)| i + 1))
@@ -5832,7 +5788,7 @@ fn fence_lines(text: &str, doc: &Document<'_>) -> HashSet<usize> {
 }
 
 /// Per line, the source ranges of internal wikilinks and embeds that do not
-/// resolve. The editor and the reading view share `EmbedSource`, so both
+/// resolve. The editor and the document view share `EmbedSource`, so both
 /// fade the same links.
 fn unresolved_links_per_line(
     text: &str,
@@ -6227,7 +6183,10 @@ impl EntityInputHandler for Editor {
         let layout = layout.as_ref()?;
         self.title_hit.get()?;
         let at = layout.offset_for(point, edit.field.text())?;
-        Some(crate::title_field::byte_to_utf16(edit.field.text(), at))
+        Some(tft_shared_ui::component::title_field::byte_to_utf16(
+            edit.field.text(),
+            at,
+        ))
     }
 }
 
@@ -6424,7 +6383,7 @@ impl Editor {
                         .on_click(cx.listener(|this, _, _, cx| this.replace_all(cx))),
                 )
         });
-        tft_shared_ui::ui::find_panel("find-panel", theme)
+        tft_shared_ui::component::controls::find_panel("find-panel", theme)
             .on_action(cx.listener(Self::find_previous))
             .on_action(cx.listener(Self::find_next))
             .on_action(cx.listener(Self::find_all))
@@ -6533,7 +6492,7 @@ fn run_for(
 /// construct it stands for.
 /// The palette entry a highlighted code run is painted from. The editor's
 /// `Palette` is derived from the theme registry, so these are the same
-/// `--code-*` the reading view uses.
+/// `--code-*` the document view uses.
 fn code_colour(paint: tft_highlight::Paint, p: &Palette) -> Hsla {
     use tft_highlight::Paint;
     p.code[match paint {
@@ -6765,10 +6724,10 @@ fn unstrike(runs: &mut Vec<TextRun>, range: Range<usize>) {
 }
 
 /// Lays an inline HTML element's own style over its run, the way the
-/// reading view draws the same tags: `<kbd>` wears inline code's box,
+/// document view draws the same tags: `<kbd>` wears inline code's box,
 /// `<u>` underlines in the text colour, a raw `<a href>` is a link, and an
 /// inline `style`'s colour and background apply. `<mark>` is the one that
-/// differs: in Live Preview's widget it is the browser's own yellow behind
+/// differs: in the Editor's widget it is the browser's own yellow behind
 /// black text, not the theme's highlight (probe of 2026-11-04, again on
 /// 1.15.0 on 2026-11-15). `<sup>`, `<sub>` and `<small>` are painted over
 /// placeholders at their own size (`InlineHtml::scripts`).
@@ -6791,10 +6750,10 @@ fn style_html_run(run: &mut TextRun, s: InlineStyle, p: &Palette) {
         run.color = gpui::black();
     }
     if let Some(c) = s.color {
-        run.color = crate::reading::view::rgba_hsla(c);
+        run.color = crate::render::view::rgba_hsla(c);
     }
     if let Some(c) = s.background {
-        run.background_color = Some(crate::reading::view::rgba_hsla(c));
+        run.background_color = Some(crate::render::view::rgba_hsla(c));
     }
     if s.strike {
         run.strikethrough = Some(StrikethroughStyle {
@@ -6822,7 +6781,7 @@ fn style_html_run(run: &mut TextRun, s: InlineStyle, p: &Palette) {
 /// Paints each task's box over its placeholder in `shaped`, whose first row
 /// starts at `origin`: a rounded square of about an em, at the left of the
 /// placeholder and centred on the row, outlined while open and filled with
-/// a drawn tick when checked -- the reading view's box, from the same
+/// a drawn tick when checked -- the document view's box, from the same
 /// tokens, and nothing a fallback font can turn into an emoji.
 fn paint_task_boxes(
     shaped: &Shaped,
@@ -6891,7 +6850,7 @@ fn line_guides(
         return Vec::new();
     }
     let code = shaped.display.decor.code_block;
-    // Under the parent's marker: Obsidian's Live Preview bullet stands
+    // Under the parent's marker: the Editor's bullet stands
     // 0.85 em into its unit and its guide with it; TFT's stands at the
     // start of its marker, a quarter em in, aligned with the raw bullet marker.
     let offset = match (live, code) {
@@ -7053,12 +7012,10 @@ struct Prepaint {
     /// text and not on something painted over it.
     hitbox: Hitbox,
     widgets: Vec<WidgetPaint>,
-    /// Live Preview's code-block flairs, painted over the lines.
+    /// Editor.s code-block flairs, painted over the lines.
     flairs: Vec<AnyElement>,
     /// The inline title, when the top of the note is in view.
     header: Option<AnyElement>,
-    /// What the host draws under the last line, when the end is reached.
-    footer: Option<AnyElement>,
     /// Quote bars, code block bands and rules, behind the text.
     decor: Vec<PaintQuad>,
     /// The find query's matches, over the runs' backgrounds (an inline code
@@ -7175,8 +7132,7 @@ impl Element for EditorElement {
             };
             let column_x = bounds.origin.x + (bounds.size.width - column_width) / 2.;
             // The line numbers take their column out of the text's, at the
-            // start edge; the inline title, the properties block and the
-            // footer keep the whole column.
+            // start edge; the inline title and properties block keep the whole column.
             let chrome = editor.chrome;
             let gutter_width = chrome
                 .line_numbers
@@ -7225,13 +7181,13 @@ impl Element for EditorElement {
                 }
             });
             // The properties block's fold state travels in the toggled set,
-            // the same place the reading view keeps callout folds.
+            // the same place the document view keeps callout folds.
             let mut no_toggles = editor.callout_folds.clone();
             if editor.properties_folded {
                 no_toggles.insert(properties::PROPERTIES_FOLD_ID);
             }
             let property_types = editor.property_types.clone();
-            // Live Preview's properties block is editable: the open field is
+            // Editor.s properties block is editable: the open field is
             // drawn with its caret, and clicks come back as actions. A field
             // the File properties pane opened is drawn there, not here.
             let own = !editor.property_in_pane;
@@ -7265,7 +7221,7 @@ impl Element for EditorElement {
                     }
                 }),
             };
-            let renderer = Renderer::new(
+            let renderer = DocumentRenderer::new(
                 &theme,
                 window.text_system().clone(),
                 f32::from(content_width),
@@ -7290,7 +7246,7 @@ impl Element for EditorElement {
             let mut line = scroll_line;
             // The header above line 0: the top padding and, with
             // `showInlineTitle`, the note's name as an h1 — what the
-            // reading view's header row holds, at the same height, so the
+            // document view.s header row holds, at the same height, so the
             // text does not move on a mode switch. It scrolls with the
             // text as part of line 0, which is why `scroll_px` on that line
             // is measured from the header's top, not the line's.
@@ -7303,9 +7259,9 @@ impl Element for EditorElement {
             editor.title_hit.set(None);
             if scroll_line == 0 {
                 if let Some(title) = title {
-                    let (scale, weight, line_height) = tft_shared_ui::theme::heading_style(1);
+                    let (scale, weight, line_height) = tft_shared_ui::foundation::theme::heading_style(1);
                     let h1 = font_size * scale;
-                    let origin = point(column_x, y + px(crate::reading::view::HEADER_TOP));
+                    let origin = point(column_x, y + px(crate::render::view::HEADER_TOP));
                     let mut element = match editor.title_edit.clone() {
                         // Entered: the title is a field, painted as a shaped
                         // line with its selection and caret, the way the
@@ -7374,7 +7330,7 @@ impl Element for EditorElement {
                     );
                     let title_h = measured.height.max(h1 * line_height);
                     editor.inline_title_height = title_h;
-                    header_h = px(crate::reading::view::HEADER_TOP) + title_h + h1 * 0.5;
+                    header_h = px(crate::render::view::HEADER_TOP) + title_h + h1 * 0.5;
                     lead = header_h;
                     element.prepaint_at(origin, window, cx);
                     editor
@@ -7484,8 +7440,8 @@ impl Element for EditorElement {
                                     // Over the toolbar's New: a press on the
                                     // button must not reach the button under it.
                                     .occlude()
-                                    .tooltip(tft_shared_ui::ui::tooltip("Edit this block"))
-                                    .child(tft_shared_ui::assets::icon(
+                                    .tooltip(tft_shared_ui::component::controls::tooltip("Edit this block"))
+                                    .child(tft_shared_ui::foundation::assets::icon(
                                         "code-xml",
                                         16.,
                                         theme.tokens.text_muted,
@@ -7507,12 +7463,7 @@ impl Element for EditorElement {
                         cx,
                     );
                     let height = measured.height.max(lh);
-                    let trail = if wlines.end >= count {
-                        editor.trail_of(count - 1)
-                    } else {
-                        px(0.)
-                    };
-                    if line == scroll_line && scroll_px - lead >= height + trail {
+                    if line == scroll_line && scroll_px - lead >= height {
                         scroll_px = lead;
                         y = bounds.origin.y;
                     }
@@ -7577,7 +7528,7 @@ impl Element for EditorElement {
                 let rows = shaped.rows();
                 let rh = shaped.row_height;
                 let height = shaped.height();
-                if line == scroll_line && scroll_px - lead >= height + editor.trail_of(line) {
+                if line == scroll_line && scroll_px - lead >= height {
                     scroll_px = lead + (height - rh).max(px(0.));
                     y = bounds.origin.y - scroll_px + lead;
                 }
@@ -7632,7 +7583,7 @@ impl Element for EditorElement {
                             .block_mouse_except_scroll()
                             .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                                 // An empty fence copies nothing at all, the
-                                // same rule the reading view's button
+                                // same rule the document view's button
                                 // follows -- and with nothing copied there
                                 // is nothing to announce.
                                 if payload.is_empty() {
@@ -7722,7 +7673,7 @@ impl Element for EditorElement {
                             .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                                 entity.update(cx, |e, cx| e.toggle_fold_at(line, cx));
                             })
-                            .child(tft_shared_ui::assets::icon(glyph, 14., palette.muted))
+                            .child(tft_shared_ui::foundation::assets::icon(glyph, 14., palette.muted))
                             .into_any_element();
                         element.layout_as_root(
                             size(AvailableSpace::MinContent, AvailableSpace::MinContent),
@@ -7906,43 +7857,6 @@ impl Element for EditorElement {
             if !focused || editor.title_edit.is_some() {
                 cursor_quads.clear();
             }
-            // The footer under the last line: laid out whenever the end of
-            // the note was reached, on screen or just under it, so its
-            // height is known to the scroll maths before it is scrolled to.
-            let mut footer = None;
-            editor.footer_hit.set(None);
-            if line >= count {
-                if let Some(build) = editor.footer.clone() {
-                    match build(f32::from(column_width), window, cx) {
-                        Some(mut element) => {
-                            let measured = element.layout_as_root(
-                                size(
-                                    AvailableSpace::Definite(column_width),
-                                    AvailableSpace::MinContent,
-                                ),
-                                window,
-                                cx,
-                            );
-                            if measured.height < editor.footer_height {
-                                editor.footer_shrank = true;
-                            }
-                            editor.footer_height = measured.height;
-                            element.prepaint_at(point(column_x, y), window, cx);
-                            editor
-                                .footer_hit
-                                .set(Some(Bounds::new(point(column_x, y), measured)));
-                            y += measured.height;
-                            footer = Some(element);
-                        }
-                        None => {
-                            if editor.footer_height > px(0.) {
-                                editor.footer_shrank = true;
-                            }
-                            editor.footer_height = px(0.);
-                        }
-                    }
-                }
-            }
             let fits = scroll_line == 0
                 && scroll_px == px(0.)
                 && line >= count
@@ -7979,7 +7893,6 @@ impl Element for EditorElement {
                 widgets,
                 flairs: flair_elements,
                 header,
-                footer,
                 decor: decor_quads,
                 matches: match_quads,
                 numbers,
@@ -8228,9 +8141,6 @@ impl Element for EditorElement {
                 }
                 w.element.paint(window, cx);
             }
-            if let Some(footer) = prepaint.footer.as_mut() {
-                footer.paint(window, cx);
-            }
             // Over the lines: a flair sits on its fence line's text.
             for flair in prepaint.flairs.iter_mut() {
                 flair.paint(window, cx);
@@ -8247,16 +8157,8 @@ impl Element for EditorElement {
 
         let editor = self.editor.clone();
         let hitbox = prepaint.hitbox.clone();
-        let footer_hit = self.editor.read(cx).footer_hit.clone();
         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
             if phase != DispatchPhase::Bubble || !hitbox.is_hovered(window) {
-                return;
-            }
-            // The footer's rows take their own presses, right clicks too.
-            if footer_hit
-                .get()
-                .is_some_and(|b| b.contains(&event.position))
-            {
                 return;
             }
             match event.button {
@@ -8395,35 +8297,28 @@ impl Element for EditorElement {
                 let id = cx.entity_id();
                 window.on_next_frame(move |_, cx| cx.notify(id));
             }
-            // A footer that shrank or went away can leave the view scrolled
-            // past the note's new end: it is pulled back, as a scroll is.
-            if std::mem::take(&mut editor.footer_shrank) {
-                editor.clamp_scroll_end(window);
-                let id = cx.entity_id();
-                window.on_next_frame(move |_, cx| cx.notify(id));
-            }
         });
     }
 }
 
-impl crate::document_state::DocumentState for Editor {
-    fn path(&self, _cx: &App) -> Option<String> {
+impl tft_workspace::DocumentState for Editor {
+    fn path(&self) -> Option<String> {
         (!self.name.is_empty()).then(|| self.name.to_string())
     }
 
-    fn is_dirty(&self, _cx: &App) -> bool {
+    fn is_dirty(&self) -> bool {
         Editor::is_dirty(self)
     }
 
-    fn text_to_write(&self, _cx: &App) -> String {
+    fn text_to_write(&self) -> String {
         self.file_contents()
     }
 
-    fn unchanged(&self, _cx: &App, on_disk: &str) -> bool {
+    fn unchanged(&self, on_disk: &str) -> bool {
         self.disk_unchanged(on_disk)
     }
 
-    fn mark_saved(&mut self, _cx: &mut App, on_disk: &str) {
+    fn mark_saved(&mut self, on_disk: &str) {
         Editor::mark_saved(self, on_disk);
     }
 }
@@ -8482,7 +8377,7 @@ mod tests {
     fn display(src: &str) -> DisplayLine {
         let doc = tft_markdown::parse(src);
         let lines = highlight_lines(&doc);
-        preview::display_line(src.lines().next().unwrap_or(""), &lines[0], &[])
+        display::display_line(src.lines().next().unwrap_or(""), &lines[0], &[])
     }
 
     /// A highlight range from a parse one edit behind can end inside a
@@ -8515,7 +8410,7 @@ mod tests {
     }
 
     /// The marker a nested image widget paints beside itself is the line's
-    /// own Live Preview display of the bytes before the embed: a bullet, a
+    /// own the Editor display of the bytes before the embed: a bullet, a
     /// number, a task's box, nothing for a quote but its bar.
     #[test]
     fn a_nested_embed_paints_its_lines_marker() {
@@ -8530,7 +8425,7 @@ mod tests {
         assert_eq!(shown("1. ![[pic.png]]\n"), Some(("1. ".to_string(), 0)));
         assert_eq!(
             shown("- [ ] ![[pic.png]]\n"),
-            Some((format!("{} ", preview::TASK_BOX), 0))
+            Some((format!("{} ", display::TASK_BOX), 0))
         );
         assert_eq!(shown("> > ![[pic.png]]\n"), Some((String::new(), 2)));
         assert_eq!(
@@ -8675,7 +8570,7 @@ mod tests {
             vec![(2, "JavaScript".into(), "in a list".into())]
         );
         // A CRLF file's block copies as LF, and exactly one trailing
-        // newline comes off -- the rule the reading view's button follows.
+        // newline comes off -- the rule the document view's button follows.
         assert_eq!(
             flairs("```\r\none\r\ntwo\r\n\r\n```\r\n"),
             vec![(0, String::new(), "one\ntwo\n".into())]
@@ -8737,7 +8632,7 @@ mod tests {
         let doc = tft_markdown::parse(src);
         let lines = highlight_lines(&doc);
         let spans = &lines[0];
-        let mut display = preview::display_line(src, spans, &[]);
+        let mut display = display::display_line(src, spans, &[]);
         let full = 0..display.text.len();
         display.unresolved = vec![full];
         let palette = Palette::default();
@@ -8776,7 +8671,7 @@ mod tests {
         assert_eq!(source_index(&d, d.text.len()), 7);
 
         let d = display("- [ ] task");
-        assert_eq!(d.text, format!("{} task", preview::TASK_BOX));
+        assert_eq!(d.text, format!("{} task", display::TASK_BOX));
         assert_eq!(source_index(&d, d.text.len()), 10);
     }
 
@@ -8889,8 +8784,8 @@ mod tests {
 
     #[test]
     fn the_editor_reserves_the_reading_views_header_above_line_zero() {
-        use crate::reading::view::{header_height, HEADER_TOP};
-        // The reading view's header row and the editor's lead above line 0
+        use crate::render::view::{header_height, HEADER_TOP};
+        // The document view's header row and the editor's lead above line 0
         // come from the same function, so a mode switch leaves the first
         // line where it was: 24 px of padding, and under `showInlineTitle`
         // an h1 line (31.07 px at 16 px) with its 12.944 px margin.

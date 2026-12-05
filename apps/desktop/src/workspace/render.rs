@@ -6,7 +6,7 @@ use super::{
     client_frame, debug_status, window_controls, window_handle, Modal, PaneKind, Workspace,
 };
 use crate::editor::Editor;
-use crate::theme::Theme;
+use tft_shared_ui::foundation::theme::Theme;
 use gpui::{
     deferred, div, prelude::*, px, relative, App, Context, DragMoveEvent, Entity, MouseButton,
     SharedString, Window,
@@ -168,7 +168,7 @@ impl Workspace {
             _ if canvas => PaneKind::CANVAS,
             _ if pdf => PaneKind::PDF,
             // An image has no source to edit, so it reads the same in every mode.
-            PaneKind::EDITOR if media => PaneKind::PREVIEW,
+            PaneKind::EDITOR if media => PaneKind::MEDIA,
             PaneKind::EDITOR if has_buffer => PaneKind::EDITOR,
             _ => PaneKind::EMPTY,
         }
@@ -250,7 +250,7 @@ impl Workspace {
                     children.iter().map(|c| self.dimension_of(c)).collect();
                 let split_path = path.clone();
                 let drag_path = split_path.clone();
-                let mut container = crate::ui::workspace_split_container(
+                let mut container = tft_shared_ui::specific::workspace::workspace_split_container(
                     SharedString::from(format!("split-{split_path:?}")),
                     *direction,
                 )
@@ -267,7 +267,7 @@ impl Workspace {
                     let body = self.render_layout(child, path, window, frame, theme, cx);
                     path.pop();
                     let grow = dims.as_ref().map(|d| d[ix] as f32).unwrap_or(1.0);
-                    let mut cell = crate::ui::workspace_split_cell(*direction, ix > 0, theme)
+                    let mut cell = tft_shared_ui::specific::workspace::workspace_split_cell(*direction, ix > 0, theme)
                         .flex_basis(px(0.))
                         .child(body);
                     cell.style().flex_grow = Some(grow.max(0.01));
@@ -655,13 +655,13 @@ impl Render for Workspace {
             .state
             .as_ref()
             .and_then(|state| state.index_progress());
-        let dock_width = tft_shared_ui::ui::workspace_sidebar_width_for_viewport(
+        let dock_width = tft_shared_ui::specific::workspace::workspace_sidebar_width_for_viewport(
             self.sidebar.width as f32,
             f32::from(window.bounds().size.width),
         );
-        let left = crate::ui::workspace_sidebar_shell(
+        let left = tft_shared_ui::specific::workspace::workspace_sidebar_shell(
             px(dock_width.unwrap_or(0.)),
-            crate::ui::workspace_sidebar_header(&theme)
+            tft_shared_ui::specific::workspace::workspace_sidebar_header(&theme)
                 // Past the traffic lights on macOS, where this header
                 // is the window's top-left corner.
                 .pl(px(8. + frame.left_space()))
@@ -681,7 +681,7 @@ impl Render for Workspace {
                             .overflow_hidden()
                             .text_ellipsis()
                             .whitespace_nowrap()
-                            .text_size(px(crate::theme::FONT_UI_SMALL))
+                            .text_size(px(tft_shared_ui::foundation::theme::FONT_UI_SMALL))
                             .text_color(theme.tokens.text_muted)
                             .child(format!("Indexing {done}/{total}")),
                     )
@@ -748,7 +748,7 @@ impl Render for Workspace {
             // is a notch of `theme.tokens.background_primary` outside every rounded child.
             .map(|d| corners.apply(d))
             .font_family(theme.ui_font.clone())
-            .text_size(px(crate::theme::FONT_UI_MEDIUM))
+            .text_size(px(tft_shared_ui::foundation::theme::FONT_UI_MEDIUM))
             .text_color(theme.tokens.text_normal)
             .child(
                 div()

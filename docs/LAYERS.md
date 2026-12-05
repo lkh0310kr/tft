@@ -4,6 +4,9 @@
 it may depend on. `tools/check-layers.py` enforces the edges with
 `cargo metadata`.
 
+Document UI terms and the planned `document-render` / `editor-ui` split:
+[[Architecture]].
+
 ```
 shared      universally reusable domain, parsing, model, and UI crates.
 engines     UI-independent feature engines used by more than one consumer.
@@ -31,6 +34,19 @@ tools       standalone binaries and spikes.
 - `host` may depend on plugins because it composes them; plugins may not
   depend back on the host.
 - `apps` are composition roots and may depend on everything below.
+
+## Workspace and plugin contracts
+
+`workspace-model` owns values for saved workspace behavior and view-side
+document saving: `DocumentBinding`, `DocumentState`, `SortOrder`, and
+`SplitDirection`. Desktop, Web, shared UI, and feature engines use these
+without depending on a host.
+
+`plugin-api` owns pane identity and contribution policy: `PaneKind`,
+`PaneScope`, and `PagePreviewSource`. The app uses these same contract types
+when storing pane modes and applying host preview policy. This keeps the
+workspace model independent of the plugin API while making the app consume
+the contract directly.
 
 ## Current membership
 

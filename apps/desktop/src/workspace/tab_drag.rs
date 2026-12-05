@@ -1,6 +1,6 @@
 //! Tab drag payloads, hit-test geometry, drop indicators, and drag previews.
 
-use crate::theme::{Theme, FONT_UI_SMALL};
+use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALL};
 use gpui::{canvas, div, prelude::*, px, Context, CursorStyle, Pixels, SharedString, Window};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -65,7 +65,7 @@ pub(super) fn measure_for_drag(
     .size_full()
 }
 
-pub(super) use tft_shared_ui::ui::WorkspaceDropZone as DropZone;
+pub(super) use tft_shared_ui::specific::workspace::WorkspaceDropZone as DropZone;
 
 /// Where a tab dragged over a strip would land: before tab `at` at the nearest
 /// boundary, with an accent bar that slides there from `from`.

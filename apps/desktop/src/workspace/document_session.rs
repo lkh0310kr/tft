@@ -2,7 +2,7 @@
 
 use super::{GoBack, GoForward, PaneKind, VaultState, Workspace};
 use crate::editor::Editor;
-use crate::reading::{self, TaskMarker};
+use crate::render::{self, TaskMarker};
 use gpui::{Context, Entity, Task, Window};
 use std::time::Duration;
 use tft_app::{history_step, update_history_entry_state, HistoryDirection, HistoryEntry};
@@ -12,11 +12,11 @@ use tft_vault::WriteStatus;
 /// The pending delayed write for the active Markdown buffer. Replacing or cancelling
 /// the task preserves the existing GPUI task-drop cancellation behavior.
 #[derive(Default)]
-pub(super) struct DocumentSaveState {
+pub(super) struct PendingDocumentWrite {
     task: Option<Task<()>>,
 }
 
-impl DocumentSaveState {
+impl PendingDocumentWrite {
     fn schedule(&mut self, task: Task<()>) {
         self.task = Some(task);
     }
@@ -50,7 +50,7 @@ impl Workspace {
                 }
             }
         }
-        // The fold is shared: editor and reading view collapse the same sections.
+        // The fold is shared: editor and document view collapse the same sections.
         if mode.is_editing() != self.active_group_state.mode().is_editing() {
             self.sync_folds(mode.is_editing(), cx);
         }
@@ -297,7 +297,7 @@ impl Workspace {
         self.rebuild_reading_from_editor(path, &state, cx);
     }
 
-    /// Rebuilds the reading view from the editor's buffer after a reader's edit the
+    /// Rebuilds the document view from the editor's buffer after a reader's edit the
     /// autosave has not written yet.
     pub(super) fn rebuild_reading_from_editor(
         &mut self,
@@ -306,8 +306,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let text = self.active_editor().read(cx).text().to_string();
-        let model = reading::build_with(path, &text, state, state.build_options());
-        self.active_reading()
+        let model = render::build_with(path, &text, state, state.build_options());
+        self.active_document_view()
             .update(cx, |r, cx| r.set_note(Some(path.to_string()), model, cx));
         cx.notify();
     }
@@ -318,13 +318,13 @@ impl Workspace {
             cx.background_executor().timer(Duration::from_secs(2)).await;
             this.update(cx, |ws, cx| ws.flush_save(cx)).ok();
         });
-        self.document_save.schedule(task);
+        self.pending_write.schedule(task);
     }
 
     /// Writes the editor's buffer now if dirty, with the file's own line endings and
     /// BOM around the edited text.
     pub fn flush_save(&mut self, cx: &mut Context<Self>) {
-        self.document_save.cancel();
+        self.pending_write.cancel();
         let Some(state) = self.vault_session.state.clone() else {
             return;
         };

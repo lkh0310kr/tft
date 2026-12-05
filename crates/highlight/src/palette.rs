@@ -16,7 +16,7 @@
 //!
 //! TFT paints the editor from this same table. Obsidian's two views do
 //! not agree with each other — a JSON key is `--code-property` in the
-//! reading view and `--code-function` in the editor, and a Python decorator
+//! document view and `--code-function` in the editor, and a Python decorator
 //! is punctuation in one and `--code-comment` in the other — because they
 //! run different tokenizers. One tokenizer is the whole point of this
 //! crate, so TFT's two views agree, and both match Obsidian's rendered

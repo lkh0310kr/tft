@@ -5,8 +5,8 @@
 //! text is typed. It stays separate from the quick switcher because it
 //! picks from a given list rather than from the vault.
 
-use crate::text_input::{InputEvent, TextInput};
-use crate::theme::Theme;
+use tft_shared_ui::component::text_input::{InputEvent, TextInput};
+use tft_shared_ui::foundation::theme::Theme;
 use gpui::{
     div, prelude::*, px, uniform_list, App, Context, Entity, EventEmitter, FocusHandle, Focusable,
     FontWeight, HighlightStyle, ScrollStrategy, SharedString, StyledText, Subscription,
@@ -254,7 +254,7 @@ impl Render for Chooser {
         let theme = cx.global::<Theme>().clone();
         let count = self.matches.len();
         let rows = (count.min(12) as f32) * 34.;
-        crate::ui::modal_panel("chooser", 620., &theme)
+        tft_shared_ui::component::controls::modal_panel("chooser", 620., &theme)
             .p_2()
             .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(ChooserEvent::Close)))
             .child(self.input.clone())

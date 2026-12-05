@@ -9,7 +9,7 @@ use tft_formats::config::{
     AppConfig, AppearanceConfig, PagePreviewConfig, PropertyTypes, SwitcherConfig,
 };
 use tft_formats::FileKind;
-use tft_reading as reading;
+use tft_render as render;
 use tft_search::ExcludeFilters;
 use tft_vault::attachments as att;
 use tft_vault::{FileChange, TrashOption, Vault, VaultError};
@@ -485,9 +485,9 @@ impl VaultState {
             .collect()
     }
 
-    pub fn build_options(&self) -> reading::BuildOptions {
-        reading::BuildOptions {
-            strict_line_breaks: crate::fixed::STRICT_LINE_BREAKS,
+    pub fn build_options(&self) -> render::BuildOptions {
+        render::BuildOptions {
+            strict_line_breaks: tft_formats::defaults::STRICT_LINE_BREAKS,
         }
     }
 
@@ -586,7 +586,7 @@ impl VaultState {
 
     /// "Confirm before deleting files" left the Settings window, fixed on.
     pub fn confirm_delete(&self) -> bool {
-        crate::fixed::PROMPT_DELETE
+        tft_formats::defaults::PROMPT_DELETE
     }
 
     /// Where a note created for the link text `name` goes (`newFileLocation`, `newFileFolderPath`).
@@ -828,7 +828,7 @@ impl VaultState {
     }
 }
 
-impl reading::EmbedSource for VaultState {
+impl render::EmbedSource for VaultState {
     fn resolve(&self, linktext: &str, source_path: &str) -> Option<String> {
         self.cache()
             .resolve(linktext, source_path)

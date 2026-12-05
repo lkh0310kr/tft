@@ -1,6 +1,6 @@
 [package]
-name = "reading-model"
-description = "UI-independent rendered reading-view model"
+name = "render-model"
+description = "UI-independent render model"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ repository.workspace = true
 license.workspace = true
 publish.workspace = true
 [lib]
-name = "tft_reading"
+name = "tft_render"
 [dependencies]
 formats.workspace = true
 markdown.workspace = true

@@ -54,7 +54,7 @@ fn a_tab_opened_from_a_link_goes_after_the_active_one() {
     assert!(!t.pinned);
 }
 
-use crate::title_field::TitleField;
+use tft_shared_ui::component::title_field::TitleField;
 use std::fs;
 use std::path::Path;
 
@@ -1349,8 +1349,8 @@ fn focus_refuses_a_view_the_main_area_is_not_painting() {
         Ok(None),
         "the root div paints in every frame"
     );
-    let err = Workspace::focus_target("reading", PaneKind::EDITOR).unwrap_err();
-    assert!(err.contains("painting editor, not reading"), "{err}");
+    let err = Workspace::focus_target("media", PaneKind::EDITOR).unwrap_err();
+    assert!(err.contains("painting editor, not media"), "{err}");
     let err = Workspace::focus_target("graph", PaneKind::EMPTY).unwrap_err();
     assert!(err.contains("painting nothing, not graph"), "{err}");
     assert_eq!(
@@ -1399,7 +1399,7 @@ fn the_main_area_paints_no_editor_without_a_file_behind_it() {
     );
     assert_eq!(
         Workspace::main_view_for(mode, Some("image.png"), true, false, false),
-        PaneKind::PREVIEW,
+        PaneKind::MEDIA,
         "{mode:?} over an image"
     );
     assert_eq!(
@@ -1449,10 +1449,7 @@ fn typing_reaches_no_editor_the_main_area_is_not_painting() {
             "editor"
         );
         assert_eq!(Workspace::typed_text_target(focus, PaneKind::EMPTY), "none");
-        assert_eq!(
-            Workspace::typed_text_target(focus, PaneKind::PREVIEW),
-            "none"
-        );
+        assert_eq!(Workspace::typed_text_target(focus, PaneKind::MEDIA), "none");
     }
     assert_eq!(
         Workspace::typed_text_target("prompt-input", PaneKind::EMPTY),
@@ -1467,10 +1464,10 @@ fn typing_reaches_no_editor_the_main_area_is_not_painting() {
 
 /// A field of the File properties pane is the editor's, and the pane is
 /// on screen whatever the main area paints, so typed text reaches it in
-/// reading view too; the pane with no field takes none.
+/// document view too; the pane with no field takes none.
 #[test]
 fn typing_reaches_a_file_properties_field_in_every_view() {
-    for painted in [PaneKind::EDITOR, PaneKind::PREVIEW, PaneKind::EMPTY] {
+    for painted in [PaneKind::EDITOR, PaneKind::MEDIA, PaneKind::EMPTY] {
         assert_eq!(
             Workspace::typed_text_target("file-properties-field", painted),
             "editor"

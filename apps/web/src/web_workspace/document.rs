@@ -105,10 +105,10 @@ impl WebWorkspace {
                 if mode.is_editing() {
                     self.focus_editor(window, cx);
                 } else {
-                    self.refresh_reading(cx);
+                    self.refresh_document_view(cx);
                     // Reading has no text caret but still owns the keyboard
                     // (Cmd/Ctrl shortcuts, link activation).
-                    let focus = self.active_reading().read(cx).focus_handle(cx);
+                    let focus = self.active_document_view().read(cx).focus_handle(cx);
                     window.focus(&focus, cx);
                 }
             }

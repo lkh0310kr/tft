@@ -369,7 +369,7 @@ impl WebWorkspace {
                 }
                 tft_document_ui::editor::EditorEvent::OpenLink(target)
                 | tft_document_ui::editor::EditorEvent::OpenLinkInNewTab(target) => match target {
-                    reading::LinkTarget::External(url) => cx.open_url(url),
+                    document_render::LinkTarget::External(url) => cx.open_url(url),
                     _ => {
                         let new_tab = matches!(
                             event,

@@ -1,5 +1,5 @@
 //! Heading and list folding: which lines fold, what a fold hides, and how the
-//! editor and reading view share one set of folds. The host stores records
+//! editor and document view.share one set of folds. The host stores records
 //! outside the vault so folding survives a reload and a relaunch.
 //!
 //! A heading folds through the line before the next heading
@@ -139,7 +139,7 @@ pub fn key_of(foldables: &[Foldable], ix: usize) -> FoldKey {
 }
 
 /// The keys of a run of headings in order, for a view that has the
-/// headings but no parse: the reading view's blocks.
+/// headings but no parse: the document view's blocks.
 pub fn heading_keys<'a>(headings: impl Iterator<Item = (u8, &'a str)>) -> Vec<FoldKey> {
     let mut seen: Vec<(u8, &str)> = Vec::new();
     headings
@@ -491,7 +491,7 @@ mod tests {
     #[test]
     fn a_record_restores_by_from_line_and_the_extent_is_re_derived() {
         let fs = all();
-        // The reading view stored `{19,20}`: the editor folds 19..26.
+        // The document view stored `{19,20}`: the editor folds 19..26.
         let mut folds = Folds::from_record(&fs, [19, 5]);
         assert_eq!(folds.resolve(&fs), vec![(20, 26)]);
         assert_eq!(folds.record(&fs), vec![(19, 26)]);

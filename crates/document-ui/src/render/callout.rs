@@ -1,7 +1,7 @@
 //! Markdown-specific callout and highlight styling over shared theme tokens.
 
 use gpui::Hsla;
-use tft_shared_ui::theme::Theme;
+use tft_shared_ui::foundation::theme::Theme;
 
 /// Obsidian's default callout color by canonical Markdown callout type.
 pub(super) fn callout_color(theme: &Theme, kind: &str) -> Hsla {
@@ -57,7 +57,7 @@ mod tests {
     use super::callout_icon;
     use gpui::AssetSource;
     use tft_markdown::canonical_callout_type;
-    use tft_shared_ui::assets::Assets;
+    use tft_shared_ui::foundation::assets::Assets;
 
     #[test]
     fn every_callout_type_draws_the_icon_reference_draws() {

@@ -6,7 +6,7 @@ use super::{
     file_menu, window_handle, GoBack, GoForward, PaneKind, Pick, Tab, WindowFrame, Workspace,
     WINDOW_BUTTON_WIDTH, WINDOW_RADIUS,
 };
-use crate::theme::Theme;
+use tft_shared_ui::foundation::theme::Theme;
 use gpui::{
     deferred, div, prelude::*, px, Anchor, App, Context, DragMoveEvent, MouseDownEvent, Pixels,
     SharedString, Window,
@@ -115,7 +115,7 @@ impl Workspace {
         };
         let at_left = first && !left_open;
         let at_right = last;
-        crate::ui::workspace_tab_strip_shell(theme)
+        tft_shared_ui::specific::workspace::workspace_tab_strip_shell(theme)
             .when(at_left && frame.corners.tl, |d| d.rounded_tl(WINDOW_RADIUS))
             .when(at_right && frame.corners.tr, |d| {
                 d.rounded_tr(WINDOW_RADIUS)
@@ -147,14 +147,14 @@ impl Workspace {
             })
             // Back and forward sit in the strip's own cell, as Zed puts them:
             // a fixed pair left of the tabs, parted from them by a hairline.
-            .child(crate::ui::workspace_tab_strip_navigation(
-                crate::ui::icon_button("back", "arrow-left", theme)
+            .child(tft_shared_ui::specific::workspace::workspace_tab_strip_navigation(
+                tft_shared_ui::component::controls::icon_button("back", "arrow-left", theme)
                     .when(!can_back, |d| d.opacity(0.4))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.activate_group(group, cx);
                         this.go_back(&GoBack, window, cx)
                     })),
-                crate::ui::icon_button("forward", "arrow-right", theme)
+                tft_shared_ui::component::controls::icon_button("forward", "arrow-right", theme)
                     .when(!can_forward, |d| d.opacity(0.4))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.activate_group(group, cx);
@@ -164,7 +164,7 @@ impl Workspace {
             ))
             // The tabs scroll sideways in their own box, so a crowded strip keeps every
             // tab reachable.
-            .child(crate::ui::workspace_tab_strip_tabs(
+            .child(tft_shared_ui::specific::workspace::workspace_tab_strip_tabs(
                 ("tab-strip-scroll", group),
                 tabs.iter().enumerate().map(|(ix, tab)| {
                     let active = ix == active_ix;
@@ -209,7 +209,7 @@ impl Workspace {
                     // content colour, no corner arcs, the close button a small
                     // square. The inner box, not the tab, takes the hover wash.
                     crate::hover_preview::hover_row(
-                        crate::ui::workspace_tab(("tab", ix), active, group_active, theme),
+                        tft_shared_ui::specific::workspace::workspace_tab(("tab", ix), active, group_active, theme),
                         preview,
                     )
                     // The divider on an inactive tab's right edge, as Obsidian's
@@ -217,7 +217,7 @@ impl Workspace {
                     // the new-tab button after the last tab. Deferred so the next tab's
                     // opaque background cannot clip its half.
                     .when(divider, |d| {
-                        d.child(deferred(crate::ui::workspace_tab_divider(theme)))
+                        d.child(deferred(tft_shared_ui::specific::workspace::workspace_tab_divider(theme)))
                     })
                     // The active tab's bottom edge is a straight line.
                     .cursor_pointer()
@@ -268,9 +268,9 @@ impl Workspace {
                             this.open_tab_menu(group, ix, e.position, cx)
                         }),
                     )
-                    .child(crate::ui::workspace_tab_content(
+                    .child(tft_shared_ui::specific::workspace::workspace_tab_content(
                         title,
-                        crate::ui::workspace_tab_close_button(
+                        tft_shared_ui::specific::workspace::workspace_tab_close_button(
                             ("tab-close", ix),
                             active,
                             pinned,
@@ -291,7 +291,7 @@ impl Workspace {
                     ))
                     .into_any_element()
                 }),
-                crate::ui::workspace_new_tab_button("new-tab", theme).on_click(cx.listener(
+                tft_shared_ui::specific::workspace::workspace_new_tab_button("new-tab", theme).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.activate_group(group, cx);
                         this.new_tab(cx)

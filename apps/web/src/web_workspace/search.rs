@@ -112,12 +112,10 @@ impl WebWorkspace {
         let query_is_empty = self.search_input.read(cx).text().trim().is_empty();
         let show_no_results =
             !query_is_empty && self.search_hits.is_empty() && self.search_error.is_none();
-        let show_explanation = self.search_explain && !query_is_empty;
         let show_result_header = !query_is_empty && !self.search_hits.is_empty();
         let preceding_items = usize::from(self.search_error.is_some())
             + usize::from(query_is_empty)
             + usize::from(show_no_results)
-            + usize::from(show_explanation)
             + usize::from(show_result_header);
         for handle in self.search_scroll_handles.borrow().values() {
             handle.scroll_to_item(preceding_items + index);
@@ -126,7 +124,7 @@ impl WebWorkspace {
 
     pub(super) fn capture_search_left(
         &mut self,
-        _: &tft_shared_ui::text_input::Left,
+        _: &tft_shared_ui::component::text_input::Left,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -137,32 +135,13 @@ impl WebWorkspace {
 
     pub(super) fn capture_search_right(
         &mut self,
-        _: &tft_shared_ui::text_input::Right,
+        _: &tft_shared_ui::component::text_input::Right,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.fold_selected_search_hit(false, cx) {
             cx.stop_propagation();
         }
-    }
-
-    fn refresh_search_explanation(&mut self, cx: &mut App) {
-        if !self.search_explain {
-            self.search_explanation = None;
-            return;
-        }
-        let query = self.search_input.read(cx).text().trim().to_owned();
-        if query.is_empty() {
-            self.search_explanation = None;
-            return;
-        }
-        let parsed = tft_search::parse(&query);
-        let parsed = if self.search_matching_case {
-            tft_search::Query::CaseSensitive(Box::new(parsed))
-        } else {
-            parsed
-        };
-        self.search_explanation = Some(parsed.explain());
     }
 
     pub(super) fn run_search(&mut self, cx: &mut Context<Self>) {
@@ -179,18 +158,15 @@ impl WebWorkspace {
         } else {
             query_tree
         };
-        let explanation = self.search_explain.then(|| query_tree.explain());
         let search = match tft_search::Search::from_query(query_tree) {
             Ok(search) => search,
             Err(error) => {
                 self.search_error = Some(error.to_string());
-                self.search_explanation = None;
                 cx.notify();
                 self.publish_test_state();
                 return;
             }
         };
-        self.search_explanation = explanation;
         if search.is_empty() {
             cx.notify();
             self.publish_test_state();
@@ -201,15 +177,15 @@ impl WebWorkspace {
                 continue;
             }
             let contents = file.contents.as_str();
-            let inputs = tft_search::inputs(&file.metadata, contents);
+            let tags = tft_cache::all_tags(&file.metadata)
+                .into_iter()
+                .map(|tag| tag.to_lowercase())
+                .collect::<Vec<_>>();
             let search_file = tft_search::SearchFile {
                 path: &file.path,
                 content: contents,
-                tags: &inputs.tags,
+                tags: &tags,
                 frontmatter: file.metadata.frontmatter.as_ref(),
-                blocks: &inputs.blocks,
-                sections: &inputs.sections,
-                tasks: &inputs.tasks,
             };
             let Some(matches) = search.matches(&search_file) else {
                 continue;
@@ -234,8 +210,6 @@ impl WebWorkspace {
                 name,
                 name_ranges,
                 snippets,
-                hits: matches.content,
-                contents: file.contents.clone(),
                 match_count,
                 mtime: file.mtime,
                 ctime: file.ctime,
@@ -332,7 +306,7 @@ impl WebWorkspace {
                     })
                     .hover(|style| style.bg(theme.tokens.background_modifier_hover))
                     .text_color(theme.tokens.text_muted)
-                    .child(tft_shared_ui::assets::icon(
+                    .child(tft_shared_ui::foundation::assets::icon(
                         "sliders-horizontal",
                         15.,
                         theme.tokens.text_muted,
@@ -343,13 +317,9 @@ impl WebWorkspace {
                     })),
             );
         if settings_open {
-            let rows = [
-                ("Collapse results", self.search_collapse_all, 0usize),
-                ("Show more context", self.search_extra_context, 1),
-                ("Explain search terms", self.search_explain, 2),
-            ];
+            let rows = [("Collapse results", self.search_collapse_all)];
             controls = controls.child(
-                tft_shared_ui::ui::menu("web-search-settings-menu", theme)
+                tft_shared_ui::component::controls::menu("web-search-settings-menu", theme)
                     .absolute()
                     .top(px(32.))
                     .right(px(0.))
@@ -357,38 +327,31 @@ impl WebWorkspace {
                         this.search_settings_open = false;
                         cx.notify();
                     }))
-                    .children(rows.into_iter().enumerate().map(
-                        |(index, (label, checked, setting))| {
-                            tft_shared_ui::ui::menu_item(
-                                "web-search-setting",
-                                index,
-                                None,
-                                label,
-                                checked,
-                                theme,
-                            )
-                            .on_click(cx.listener(
-                                move |this, _, _, cx| {
-                                    match setting {
-                                        0 => {
-                                            this.search_collapse_all = !this.search_collapse_all;
-                                            this.search_toggled_paths.clear();
-                                            if this.search_collapse_all {
-                                                this.selected_search_match = None;
-                                            }
+                    .children(
+                        rows.into_iter()
+                            .enumerate()
+                            .map(|(index, (label, checked))| {
+                                tft_shared_ui::component::controls::menu_item(
+                                    "web-search-setting",
+                                    index,
+                                    None,
+                                    label,
+                                    checked,
+                                    theme,
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        this.search_collapse_all = !this.search_collapse_all;
+                                        this.search_toggled_paths.clear();
+                                        if this.search_collapse_all {
+                                            this.selected_search_match = None;
                                         }
-                                        1 => this.search_extra_context = !this.search_extra_context,
-                                        _ => {
-                                            this.search_explain = !this.search_explain;
-                                            this.refresh_search_explanation(cx);
-                                        }
-                                    }
-                                    this.search_settings_open = false;
-                                    cx.notify();
-                                },
-                            ))
-                        },
-                    )),
+                                        this.search_settings_open = false;
+                                        cx.notify();
+                                    },
+                                ))
+                            }),
+                    ),
             );
         }
         controls.into_any_element()
@@ -405,11 +368,6 @@ impl WebWorkspace {
         let scroll_handle = self.search_scroll_handle(group_id);
         let query = self.search_input.read(cx).text().trim().to_owned();
         let query_is_empty = query.is_empty();
-        let explanation = if query_is_empty {
-            None
-        } else {
-            self.search_explanation.clone()
-        };
         let error = self.search_error.clone();
         let selected = self.selected_search_hit;
         let selected_match = self.selected_search_match;
@@ -418,7 +376,6 @@ impl WebWorkspace {
         let sort = self.search_sort;
         let sort_menu_open = self.search_sort_menu_open;
         let collapse_all = self.search_collapse_all;
-        let extra_context = self.search_extra_context;
         let show_no_results = !query_is_empty && hits.is_empty() && error.is_none();
         div()
             .id(id)
@@ -457,20 +414,9 @@ impl WebWorkspace {
                         .child("No matching notes."),
                 )
             })
-            .when_some(explanation, |container, explanation| {
-                container.child(
-                    div()
-                        .flex_shrink_0()
-                        .px_3()
-                        .py_2()
-                        .text_size(px(11.))
-                        .text_color(tokens.text_muted)
-                        .child(explanation),
-                )
-            })
             .when(!query_is_empty && !hits.is_empty(), |container| {
                 let menu = sort_menu_open.then(|| {
-                    let mut menu = tft_shared_ui::ui::menu("web-search-sort-menu", theme)
+                    let mut menu = tft_shared_ui::component::controls::menu("web-search-sort-menu", theme)
                         .absolute()
                         .top(px(32.))
                         .right(px(8.))
@@ -480,13 +426,13 @@ impl WebWorkspace {
                         }));
                     for (index, order) in SortOrder::ALL.into_iter().enumerate() {
                         if index > 0 && index % 2 == 0 {
-                            menu = menu.child(tft_shared_ui::ui::file_tree_sort_separator(theme));
+                            menu = menu.child(tft_shared_ui::specific::file_tree::file_tree_sort_separator(theme));
                         }
                         menu = menu.child(
-                            tft_shared_ui::ui::file_tree_sort_item(
+                            tft_shared_ui::specific::file_tree::file_tree_sort_item(
                                 "web-search-sort-option",
                                 index,
-                                tft_shared_ui::design::sort_order_label(order),
+                                tft_shared_ui::specific::workspace::sort_order_label(order),
                                 order == sort,
                                 theme,
                             )
@@ -574,7 +520,7 @@ impl WebWorkspace {
                                     .cursor_pointer()
                                     .hover(|style| style.bg(tokens.background_modifier_hover))
                                     .text_color(tokens.text_normal)
-                                    .child(tft_shared_ui::design::sort_order_label(sort))
+                                    .child(tft_shared_ui::specific::workspace::sort_order_label(sort))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.search_sort_menu_open = !this.search_sort_menu_open;
                                         cx.notify();
@@ -605,7 +551,7 @@ impl WebWorkspace {
                 );
                 let title_path = path.clone();
                 let context_path = path.clone();
-                tft_shared_ui::ui::file_tree_row(
+                tft_shared_ui::specific::file_tree::file_tree_row(
                     SharedString::from(format!("search-{}", hit.path)),
                     0,
                     Some(index) == selected
@@ -660,17 +606,6 @@ impl WebWorkspace {
                         .when(!collapsed, |content| {
                             content.children(hit.snippets.into_iter().enumerate().map(
                                 |(snippet_index, line)| {
-                                    let line = if extra_context {
-                                        tft_search::context_window(
-                                            &hit.contents,
-                                            line.offset,
-                                            1,
-                                            1,
-                                            &hit.hits,
-                                        )
-                                    } else {
-                                        line
-                                    };
                                     let offset = line.offset;
                                     let snippet_node = node;
                                     let snippet_path = path.clone();

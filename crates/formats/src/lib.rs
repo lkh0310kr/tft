@@ -1,10 +1,13 @@
-//! On-disk formats TFT must read and write byte-compatibly with Obsidian.
+//! On-disk formats TFT must read and write byte-compatibly with Obsidian,
+//! plus the fixed defaults for settings whose rows left TFT's Settings window.
 //!
-//! Every type here round-trips unknown keys (`#[serde(flatten)] extra`) so that
-//! a vault edited by Obsidian after TFT never loses data it does not understand.
+//! Every modeled type round-trips unknown keys (`#[serde(flatten)] extra`) so
+//! that a vault edited by Obsidian after TFT never loses data it does not
+//! understand.
 
 pub mod canvas;
 pub mod config;
+pub mod defaults;
 pub mod files;
 pub mod migrate;
 pub mod paths;

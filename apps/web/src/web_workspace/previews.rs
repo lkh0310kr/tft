@@ -60,7 +60,7 @@ impl WebWorkspace {
 
     pub(super) fn link_preview_hover(
         &mut self,
-        hover: Option<reading::LinkHover>,
+        hover: Option<document_render::LinkHover>,
         source_path: String,
         source: tft_app::page_preview::Source,
         depth: usize,
@@ -78,7 +78,7 @@ impl WebWorkspace {
             self.arm_file_preview_hide(cx);
             return;
         }
-        let reading::LinkTarget::Internal(body) = hover.target else {
+        let document_render::LinkTarget::Internal(body) = hover.target else {
             self.arm_file_preview_hide(cx);
             return;
         };
@@ -215,7 +215,7 @@ impl WebWorkspace {
                     tft_document_ui::editor::EditorEvent::OpenLinkInNewTab(_)
                 );
                 match target {
-                    reading::LinkTarget::External(url) => cx.open_url(url),
+                    document_render::LinkTarget::External(url) => cx.open_url(url),
                     _ => {
                         self.hide_file_preview(cx);
                         self.pending_link_source = Some(path);
@@ -297,11 +297,11 @@ impl WebWorkspace {
                 }
                 let text = document_text(&this.vault, pending.node);
                 let source = VaultEmbedSource::new(&this.vault);
-                let model = reading::build_with(
+                let model = document_render::build_with(
                     &pending.path,
                     &text,
                     &source,
-                    reading::BuildOptions::default(),
+                    document_render::BuildOptions::default(),
                 );
                 let Some(reader) = this.file_preview_views.get(pending.depth).cloned() else {
                     return;

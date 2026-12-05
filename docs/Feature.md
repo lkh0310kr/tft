@@ -13,7 +13,7 @@ apps/web            GPUI WebAssembly 앱
 assets              아이콘과 폰트
 crates/app          공유 application state/use case 및 WASM 호환 서비스
 crates/bench        합성 Vault 생성기, metadata 색인 시간 측정
-plugins/media                Media plugin: 이미지/오디오/비디오 preview pane
+plugins/media                Media plugin: 이미지/오디오/비디오 media view
 plugins/media/media-view     오디오 플레이어와 비디오 카드 (GPUI, host theme 비종속)
 plugins/media/audio          오디오 디코딩/재생, 비디오 헤더 (symphonia, cpal)
 plugins/browser/browser      Browser pane 상태와 주소창 입력 (엔진 비종속)
@@ -94,7 +94,7 @@ Vault의 파일을 빠르게 찾고, 열고, 정리합니다. Sidebar의 Files �
 Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Search는 Sidebar가 아니라 메인 영역 탭입니다.
 
 - `Mod+Shift+F`로 Search 탭을 엽니다.
-- `path:`, `file:`, `tag:`, `line:`, `section:`, `block:`, `task:`, regex, 대소문자/설명 옵션을 조합할 수 있습니다.
+- `path:`, `file:`, `content:`, `tag:`, `line:`, 속성 조건, regex, 대소문자/설명 옵션을 조합할 수 있습니다.
 - 결과는 파일별로 묶이고 일치 부분이 강조됩니다.
 - 결과를 열어도 Search 탭은 유지됩니다.
 
@@ -157,7 +157,7 @@ Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Se
 
 **목표**: Vault에 첨부한 미디어를 앱 안에서 미리 봅니다.
 
-- 이미지, 오디오, 비디오 탭은 `media` plugin의 preview pane으로 열립니다.
+- 이미지, 오디오, 비디오 탭은 `media` plugin의 media view로 열립니다.
 - 오디오 재생과 비디오 header, 노트 안 미디어 embed를 제공합니다.
 
 ### Math / Mermaid

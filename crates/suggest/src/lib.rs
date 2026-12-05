@@ -20,20 +20,10 @@ pub use insert::{file_link, insert, Accept, Insertion, Options};
 pub use tft_search::ExcludeFilters;
 pub use trigger::{trigger, Kind, Triggered};
 
-/// An edit produced when a host suggestion is accepted in a document editor.
-#[derive(Debug, Clone)]
-pub struct SuggestionInsertion {
-    pub text: Insertion,
-}
-
 /// The host-provided source for editor completion rows and accepted edits.
 pub trait SuggestionSource: Send + Sync {
     fn suggestions(&self, trigger: &Triggered<'_>, source: &str) -> Vec<Suggestion>;
 
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "the accepted row carries the trigger, item, vault context and editor bytes"
-    )]
     fn insert(
         &self,
         trigger: &Triggered<'_>,
@@ -41,5 +31,5 @@ pub trait SuggestionSource: Send + Sync {
         accept: Accept,
         source: &str,
         options: Options,
-    ) -> Result<SuggestionInsertion, String>;
+    ) -> Insertion;
 }

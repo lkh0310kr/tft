@@ -10,9 +10,9 @@ pub mod results;
 pub mod snippet;
 
 pub use exclude::ExcludeFilters;
-pub use fuzzy::{fuzzy_match, simple_search, FuzzyMatch};
-pub use matcher::{inputs, MatchSet, Search, SearchError, SearchFile, SearchInputs, TaskLine};
-pub use query::{parse, Compare, Field, Query};
-pub use results::{compare_search_results, SearchSortKey};
-pub use snippet::{context_window, match_lines, MatchLine};
+pub use fuzzy::{FuzzyMatch, fuzzy_match, simple_search};
+pub use matcher::{MatchSet, Search, SearchError, SearchFile};
+pub use query::{Compare, Field, Query, parse};
+pub use results::{SearchSortKey, compare_search_results};
+pub use snippet::{MatchLine, match_lines};
 pub use tft_collation::natural_cmp;

@@ -13,15 +13,14 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tft_document_ui::DocumentState;
 #[cfg(test)]
 use tft_graph::layout_options_for_degrees;
 use tft_graph::{build_graph, layout_options, node_radius, GraphDocument, GraphNodeKind};
 use tft_graph::{Forces, Layout, LayoutOptions};
 use tft_plugin_api::tft_formats::config::{GraphColor, GraphColorGroup, GraphConfig};
 use tft_plugin_api::tft_workspace::DocumentBinding;
-use tft_shared_ui::text_input::{InputEvent, TextInput};
-use tft_shared_ui::theme::Theme;
+use tft_shared_ui::component::text_input::{InputEvent, TextInput};
+use tft_shared_ui::foundation::theme::Theme;
 
 /// The colours a new group cycles through; Obsidian offers a picker.
 const GROUP_COLORS: &[u32] = &[
@@ -194,9 +193,9 @@ actions!(graph, [ZoomIn, ZoomOut, ResetView]);
 pub fn bind_keys(cx: &mut App) {
     let ctx = Some("GraphView");
     // Mod: Cmd on macOS, Ctrl elsewhere (see `tft_shared_ui::keymap`).
-    tft_shared_ui::keymap::bind_mod(cx, ctx, "=", ZoomIn);
-    tft_shared_ui::keymap::bind_mod(cx, ctx, "-", ZoomOut);
-    tft_shared_ui::keymap::bind_mod(cx, ctx, "0", ResetView);
+    tft_shared_ui::foundation::keymap::bind_mod(cx, ctx, "=", ZoomIn);
+    tft_shared_ui::foundation::keymap::bind_mod(cx, ctx, "-", ZoomOut);
+    tft_shared_ui::foundation::keymap::bind_mod(cx, ctx, "0", ResetView);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1202,7 +1201,7 @@ impl GraphView {
         glyph: &'static str,
         theme: &Theme,
     ) -> gpui::Stateful<gpui::Div> {
-        tft_shared_ui::ui::glyph_button(name, glyph, 22., 13., theme)
+        tft_shared_ui::component::controls::glyph_button(name, glyph, 22., 13., theme)
     }
 
     fn section(
@@ -1460,7 +1459,7 @@ impl GraphView {
         glyph: &'static str,
         theme: &Theme,
     ) -> gpui::Stateful<gpui::Div> {
-        tft_shared_ui::ui::glyph_button(SharedString::from(name), glyph, 18., 13., theme)
+        tft_shared_ui::component::controls::glyph_button(SharedString::from(name), glyph, 18., 13., theme)
     }
 }
 
@@ -1600,27 +1599,6 @@ fn finish(nodes: Vec<Node>, edges: Vec<(u32, u32)>, show_orphans: bool) -> Built
     }
 }
 
-impl DocumentState for GraphView {
-    fn path(&self, _cx: &App) -> Option<String> {
-        self.document_path().map(str::to_string)
-    }
-
-    fn is_dirty(&self, _cx: &App) -> bool {
-        GraphView::is_dirty(self)
-    }
-
-    fn text_to_write(&self, _cx: &App) -> String {
-        self.to_json()
-    }
-
-    fn unchanged(&self, _cx: &App, on_disk: &str) -> bool {
-        self.matches_file(on_disk)
-    }
-
-    fn mark_saved(&mut self, _cx: &mut App, on_disk: &str) {
-        GraphView::mark_saved(self, on_disk.to_string());
-    }
-}
 
 impl Render for GraphView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

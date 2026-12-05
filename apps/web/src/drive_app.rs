@@ -11,9 +11,9 @@ use tft_formats::config::{
     AppConfig, AppearanceConfig, Hotkeys, PagePreviewConfig, SwitcherConfig,
 };
 use tft_graph_plugin::tft_graph;
-use tft_shared_ui::text_input::TextInput;
-use tft_shared_ui::theme::Theme;
-use tft_shared_ui::ui;
+use tft_shared_ui::component::text_input::TextInput;
+use tft_shared_ui::foundation::theme::Theme;
+use tft_shared_ui::component::controls as ui;
 
 /// TFT's default public OAuth client, used when the browser has no saved
 /// configuration. It is a public identifier, not a secret.

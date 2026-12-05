@@ -66,7 +66,7 @@ impl Workspace {
     /// `can_run` for the three, `None` for any other id.
     pub(super) fn attachments_can_run(&self, id: &str) -> Option<bool> {
         match id {
-            // Offered while editing a Markdown note, not in a reading view or an empty tab.
+            // Offered while editing a Markdown note, not in a document view or an empty tab.
             "editor:attach-file" => Some(self.attachment_note().is_some()),
             "app:open-file" => Some(self.vault_session.state.is_some()),
             _ => None,

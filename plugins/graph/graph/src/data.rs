@@ -1,12 +1,12 @@
 //! Shared graph construction from the vault's canonical metadata and links.
 use std::collections::{HashMap, HashSet};
-use tft_cache::{all_tags, MetadataCache};
+use tft_cache::{MetadataCache, all_tags};
 use tft_domain::VaultData;
 use tft_formats::{
-    config::{GraphColor, GraphConfig},
     FileKind,
+    config::{GraphColor, GraphConfig},
 };
-use tft_search::{inputs, ExcludeFilters, Search, SearchFile};
+use tft_search::{ExcludeFilters, Search, SearchFile};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GraphNodeKind {
@@ -109,16 +109,16 @@ pub fn build_graph(
         let Some(text) = vault.text(node) else {
             return true;
         };
-        let indexed = inputs(meta, text);
+        let tags = all_tags(meta)
+            .into_iter()
+            .map(|tag| tag.to_lowercase())
+            .collect::<Vec<_>>();
         search
             .matches(&SearchFile {
                 path,
                 content: text,
-                tags: &indexed.tags,
+                tags: &tags,
                 frontmatter: meta.frontmatter.as_ref(),
-                blocks: &indexed.blocks,
-                sections: &indexed.sections,
-                tasks: &indexed.tasks,
             })
             .is_some()
     };
@@ -216,15 +216,15 @@ pub fn build_graph(
             let Some(text) = vault.text(id) else {
                 continue;
             };
-            let indexed = inputs(meta, text);
+            let tags = all_tags(meta)
+                .into_iter()
+                .map(|tag| tag.to_lowercase())
+                .collect::<Vec<_>>();
             let file = SearchFile {
                 path: &node.id,
                 content: text,
-                tags: &indexed.tags,
+                tags: &tags,
                 frontmatter: meta.frontmatter.as_ref(),
-                blocks: &indexed.blocks,
-                sections: &indexed.sections,
-                tasks: &indexed.tasks,
             };
             node.color = groups
                 .iter()

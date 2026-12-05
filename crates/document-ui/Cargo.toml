@@ -1,6 +1,6 @@
 [package]
 name = "document-ui"
-description = "TFT editor, reading view, and document interaction UI"
+description = "TFT's shared GPUI editor and reading view"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -20,7 +20,8 @@ suggest.workspace = true
 highlight.workspace = true
 math.workspace = true
 mermaid.workspace = true
-reading-model.workspace = true
+render-model.workspace = true
+workspace-model.workspace = true
 cache.workspace = true
 paste.workspace = true
 serde.workspace = true

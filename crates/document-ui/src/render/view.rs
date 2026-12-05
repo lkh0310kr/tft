@@ -1,4 +1,5 @@
-//! GPUI rendering of a reading-view [`Model`].
+//! GPUI rendering of a render [`Model`]: the shared [`DocumentRenderer`] and
+//! the read-only [`DocumentView`].
 //!
 //! Top-level blocks go through a lazily measured `list`; inline content is
 //! one `InteractiveText` per run, with styled and clickable ranges.
@@ -32,9 +33,9 @@ use tft_formats::properties::{PropertiesInDocument, Property, PropertyType};
 use tft_formats::FileKind;
 use tft_highlight::{highlight, Paint};
 use tft_markdown::Alignment;
-use tft_shared_ui::assets::icon;
+use tft_shared_ui::foundation::assets::icon;
 use tft_shared_ui::keymap;
-use tft_shared_ui::theme::Theme;
+use tft_shared_ui::foundation::theme::Theme;
 
 actions!(
     reading,
@@ -50,10 +51,10 @@ actions!(
     ]
 );
 
-/// Binds the reading view's keys in its own context; call once at startup.
-/// Obsidian has no reading-view commands, so these are a browser scroller's.
+/// Binds the document view's keys in its own context; call once at startup.
+/// Obsidian has no document-view commands, so these are a browser scroller's.
 pub fn bind_keys(cx: &mut App) {
-    let ctx = Some("ReadingView");
+    let ctx = Some("DocumentView");
     cx.bind_keys([
         KeyBinding::new("pagedown", ScrollPageDown, ctx),
         KeyBinding::new("pageup", ScrollPageUp, ctx),
@@ -127,7 +128,7 @@ pub(crate) fn shown_title(show: bool, path: Option<&str>) -> Option<&str> {
 /// (Obsidian's 1.618em at 700 on a 1.2 line, 0.5em below). The editor reserves
 /// the same, so a mode switch does not move the text.
 pub(crate) fn header_height(base: f32, title: bool) -> f32 {
-    let (size, _, line_height) = tft_shared_ui::theme::heading_style(1);
+    let (size, _, line_height) = tft_shared_ui::foundation::theme::heading_style(1);
     let h1 = base * size;
     HEADER_TOP
         + if title {
@@ -139,7 +140,7 @@ pub(crate) fn header_height(base: f32, title: bool) -> f32 {
 
 // ----- selection ---------------------------------------------------------------
 
-/// A place in the reading view: a block, a [`RichText`] and a byte offset — the
+/// A place in the document view: a block, a [`RichText`] and a byte offset — the
 /// triple a DOM selection's node and offset map to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ReadingPos {
@@ -381,7 +382,7 @@ pub enum SelectGesture {
 /// Told which run a gesture landed on and the byte offset in it.
 pub type SelectHandler = Rc<dyn Fn(SelectGesture, usize, usize, &mut Window, &mut App)>;
 
-/// Lets the drawn text be selected. Live Preview passes none: its selection covers the widgets.
+/// Lets the drawn text be selected. the Editor passes none: its selection covers the widgets.
 pub(crate) struct SelectHost {
     /// The selected range of each [`RichText`], by id, painted behind the text.
     pub ranges: Rc<HashMap<usize, Range<usize>>>,
@@ -503,8 +504,8 @@ pub(crate) fn with_selection(
     out
 }
 
-/// Something the reader did to a property row. Live Preview edits the note; the
-/// reading view raises only [`PropertyAction::RemoveItem`].
+/// Something the reader did to a property row. the Editor edits the note; the
+/// document view raises only [`PropertyAction::RemoveItem`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum PropertyAction {
     /// Start typing in a row's key or value.
@@ -541,8 +542,8 @@ pub enum PropertyAction {
     },
 }
 
-/// Lets the properties block be edited: Live Preview passes the open field and a
-/// sink, the reading view only the pills' remove control.
+/// Lets the properties block be edited: the Editor passes the open field and a
+/// sink, the document view only the pills' remove control.
 pub struct PropertiesHost {
     /// The field being typed into, when it belongs to this block.
     pub field: Option<Field>,
@@ -561,7 +562,7 @@ pub struct PropertiesHost {
 /// What a property row's affordances do when clicked.
 pub type PropertyHandler = Rc<dyn Fn(PropertyAction, &mut Window, &mut App)>;
 
-/// Something the reader did to a table cell; only Live Preview turns these into edits.
+/// Something the reader did to a table cell; only the Editor turns these into edits.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TableAction {
     /// Start typing in the cell standing for these bytes, at a rendered-text byte offset.
@@ -630,7 +631,7 @@ pub struct TableDragView {
 /// What a table cell does when clicked.
 pub type TableHandler = Rc<dyn Fn(TableAction, &mut Window, &mut App)>;
 
-/// Lets a table's cells be edited: Live Preview passes the open cell and a sink.
+/// Lets a table's cells be edited: the Editor passes the open cell and a sink.
 pub struct TableHost {
     /// The open cell's bytes and the text in hand, not yet written to the document.
     pub cell: Option<(Range<usize>, Field)>,
@@ -661,9 +662,6 @@ pub struct HoverHost {
     pub on_hover: HoverHandler,
     pub current: Rc<std::cell::Cell<Option<(usize, usize)>>>,
 }
-/// What a host draws under a note at the width given (the readable line or the
-/// view less padding). Built during layout, so it reads the host as it is that frame.
-pub type FooterBuilder = Rc<dyn Fn(f32, &mut Window, &mut App) -> Option<AnyElement>>;
 /// What a foldable callout's title does when clicked, by title id.
 pub type ToggleHandler = Rc<dyn Fn(usize, &mut App)>;
 /// What a task checkbox does when clicked.
@@ -671,8 +669,8 @@ pub type TaskHandler = Rc<dyn Fn(TaskMarker, &mut App)>;
 /// Told which code block's copy button was pressed, so its check can show.
 pub type CopyHandler = Rc<dyn Fn(usize, &mut App)>;
 
-/// The settings and affordances only the reading view has.
-pub struct ReadingHost {
+/// The settings and affordances only the document view has.
+pub struct DocumentHost {
     /// `propertiesInDocument`: `Hidden` draws no properties block.
     pub properties: PropertiesInDocument,
     /// The code block whose copy button is showing its check.
@@ -692,12 +690,12 @@ pub struct ReadingHost {
     pub hover: Option<HoverHost>,
 }
 
-pub enum ReadingEvent {
+pub enum DocumentEvent {
     OpenLink(LinkTarget),
     /// A Ctrl+click on a link: it opens in a new tab.
     OpenLinkInNewTab(LinkTarget),
     /// A right click on a rendered link: the file menu, at the click — what
-    /// Obsidian's reading view raises and nothing else
+    /// Obsidian's document view raises and nothing else
     /// (observed editor context menu and view header actions).
     ContextMenu {
         target: LinkTarget,
@@ -707,7 +705,7 @@ pub enum ReadingEvent {
     Hover(Option<LinkHover>),
 }
 
-/// A reader clicked a task checkbox; the workspace makes the edit Live Preview would.
+/// A reader clicked a task checkbox; the workspace makes the edit the Editor would.
 pub struct TaskToggled {
     /// The note the view showed, so an event that outlived it writes nothing.
     pub path: String,
@@ -730,13 +728,11 @@ type DeferredModel = (String, String, Box<dyn FnOnce(&str, &str) -> Model>);
 type TableClick = Option<Rc<dyn Fn(usize, &mut Window, &mut App)>>;
 type LinkPressed = Option<Rc<std::cell::Cell<Option<(usize, usize)>>>>;
 
-pub struct ReadingView {
+pub struct DocumentView {
     focus_handle: FocusHandle,
     pub path: Option<String>,
     model: Arc<Model>,
     list: ListState,
-    /// What the host draws under the last block, the list's one item past the blocks.
-    footer: Option<FooterBuilder>,
     /// Callouts whose fold state the reader flipped, by title id.
     toggled: HashSet<usize>,
     /// Heading and list folds by key, shared with the editor; only headings collapse here.
@@ -774,11 +770,11 @@ pub struct ReadingView {
     built_path: Option<String>,
 }
 
-impl EventEmitter<ReadingEvent> for ReadingView {}
-impl EventEmitter<TaskToggled> for ReadingView {}
-impl EventEmitter<PropertyItemRemoved> for ReadingView {}
+impl EventEmitter<DocumentEvent> for DocumentView {}
+impl EventEmitter<TaskToggled> for DocumentView {}
+impl EventEmitter<PropertyItemRemoved> for DocumentView {}
 
-impl Focusable for ReadingView {
+impl Focusable for DocumentView {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
         self.focus_handle.clone()
     }
@@ -829,14 +825,13 @@ fn code_colour(paint: Paint, theme: &Theme) -> Hsla {
     }
 }
 
-impl ReadingView {
-    pub fn new(cx: &mut Context<Self>) -> ReadingView {
-        ReadingView {
+impl DocumentView {
+    pub fn new(cx: &mut Context<Self>) -> DocumentView {
+        DocumentView {
             focus_handle: cx.focus_handle(),
             path: None,
             model: Arc::new(Model::default()),
             list: ListState::new(0, ListAlignment::Top, px(1200.)),
-            footer: None,
             toggled: HashSet::new(),
             folds: Vec::new(),
             fold_headings: true,
@@ -878,7 +873,7 @@ impl ReadingView {
         cx.notify();
     }
 
-    /// Builds the note handed over by [`ReadingView::set_note_later`], if any.
+    /// Builds the note handed over by [`DocumentView::set_note_later`], if any.
     pub fn ensure_built(&mut self, cx: &mut Context<Self>) {
         if let Some((path, text, build)) = self.pending.take() {
             let model = build(&path, &text);
@@ -927,8 +922,7 @@ impl ReadingView {
         self.pending = None;
         self.built_path = path.clone();
         self.path = path;
-        self.list
-            .reset(model.blocks.len() + usize::from(self.footer.is_some()));
+        self.list.reset(model.blocks.len());
         if same {
             // A reload after a change on disk keeps the reader's place.
             self.list.scroll_to(top);
@@ -1180,7 +1174,7 @@ impl ReadingView {
         }
     }
 
-    /// Byte offset of the top block, which the Outline marks in the reading view.
+    /// Byte offset of the top block, which the Outline marks in the document view.
     pub fn top_offset(&self) -> Option<usize> {
         let top = self.list.logical_scroll_top();
         self.model.starts.get(top.item_ix).copied()
@@ -1236,7 +1230,7 @@ impl ReadingView {
     }
 
     /// What the reader is looking at, for the control socket: the top block and
-    /// how far into it the view starts, which [`ReadingView::scroll_to_block`]
+    /// how far into it the view starts, which [`DocumentView::scroll_to_block`]
     /// takes back.
     pub fn describe(&self, _cx: &App) -> Value {
         let top = self.list.logical_scroll_top();
@@ -1286,35 +1280,6 @@ impl ReadingView {
         cx.notify();
     }
 
-    /// The footer item: the host's block 48 px under the last (Obsidian's `.mod-footer`).
-    fn render_footer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let Some(build) = self.footer.clone() else {
-            return div().into_any_element();
-        };
-        let mut available = f32::from(self.width) - 64.;
-        if self.readable_line_length {
-            available = available.min(700.);
-        }
-        let Some(element) = build(available.max(100.), window, cx) else {
-            return div().pb(px(120.)).into_any_element();
-        };
-        div()
-            .w_full()
-            .flex()
-            .flex_row()
-            .justify_center()
-            .px(px(32.))
-            .pt(px(48.))
-            .pb(px(120.))
-            .child(
-                div()
-                    .w_full()
-                    .when(self.readable_line_length, |d| d.max_w(px(700.)))
-                    .child(element),
-            )
-            .into_any_element()
-    }
-
     fn render_block(
         &mut self,
         ix: usize,
@@ -1324,7 +1289,7 @@ impl ReadingView {
         let theme = cx.global::<Theme>().clone();
         let model = self.model.clone();
         let Some(block) = model.blocks.get(ix) else {
-            return self.render_footer(window, cx);
+            return div().into_any_element();
         };
         if self.hidden.get(ix).copied().unwrap_or(false) {
             return div().into_any_element();
@@ -1342,9 +1307,9 @@ impl ReadingView {
                 let new_tab = modifiers.control || modifiers.platform;
                 view.update(cx, |_, cx| {
                     cx.emit(if new_tab {
-                        ReadingEvent::OpenLinkInNewTab(target)
+                        DocumentEvent::OpenLinkInNewTab(target)
                     } else {
-                        ReadingEvent::OpenLink(target)
+                        DocumentEvent::OpenLink(target)
                     })
                 });
             }
@@ -1388,11 +1353,11 @@ impl ReadingView {
             let view = view.clone();
             move |target, position, _window, cx| {
                 view.update(cx, |_, cx| {
-                    cx.emit(ReadingEvent::ContextMenu { target, position })
+                    cx.emit(DocumentEvent::ContextMenu { target, position })
                 });
             }
         });
-        let host = ReadingHost {
+        let host = DocumentHost {
             properties: self.properties_in_document,
             copied: self.copied,
             on_copy,
@@ -1405,7 +1370,7 @@ impl ReadingView {
                 on_hover: Rc::new({
                     let view = view.clone();
                     move |hover, _window, cx| {
-                        view.update(cx, |_, cx| cx.emit(ReadingEvent::Hover(hover)));
+                        view.update(cx, |_, cx| cx.emit(DocumentEvent::Hover(hover)));
                     }
                 }),
                 current: self.hover_current.clone(),
@@ -1432,19 +1397,19 @@ impl ReadingView {
                 }
             }),
         };
-        let r = Renderer::new(
+        let r = DocumentRenderer::new(
             &theme,
             window.text_system().clone(),
             available,
             &self.toggled,
             &self.property_types,
-            // Read-only: the reading view edits neither properties nor cells.
+            // Read-only: the document view edits neither properties nor cells.
             None,
             None,
             on_link,
             on_toggle,
         )
-        .with_reading_host(&host)
+        .with_document_host(&host)
         .with_selection(&select)
         .with_chrome(self.chrome);
         let mut inner = r.block(block, false);
@@ -1457,7 +1422,7 @@ impl ReadingView {
                 {
                     let collapsed = self.folds.contains(&key);
                     let base = theme.base_font_size;
-                    let (size, weight, line_height) = tft_shared_ui::theme::heading_style(*level);
+                    let (size, weight, line_height) = tft_shared_ui::foundation::theme::heading_style(*level);
                     let top = match level {
                         1 => 1.0,
                         2 => 2.5,
@@ -1511,8 +1476,7 @@ impl ReadingView {
                 }
             }
         }
-        // The view's bottom padding goes under the footer when there is one.
-        let last = ix + 1 == model.blocks.len() && self.footer.is_none();
+        let last = ix + 1 == model.blocks.len();
         div()
             .w_full()
             .flex()
@@ -1530,7 +1494,7 @@ impl ReadingView {
     }
 }
 
-impl Render for ReadingView {
+impl Render for DocumentView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.ensure_built(cx);
         let theme = cx.global::<Theme>().clone();
@@ -1541,7 +1505,7 @@ impl Render for ReadingView {
         let title = self
             .inline_title()
             .map(|t| SharedString::from(t.to_string()));
-        let (size, weight, line_height) = tft_shared_ui::theme::heading_style(1);
+        let (size, weight, line_height) = tft_shared_ui::foundation::theme::heading_style(1);
         let h1 = base * size;
         let header = div()
             .w_full()
@@ -1564,7 +1528,7 @@ impl Render for ReadingView {
                     })),
             );
         div()
-            .key_context("ReadingView")
+            .key_context("DocumentView")
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::scroll_page_down))
             .on_action(cx.listener(Self::scroll_page_up))
@@ -1599,22 +1563,13 @@ impl Render for ReadingView {
             .flex_col()
             .child(header)
             .child(
-                // The footer follows host state the list cannot see, so it is remeasured each frame.
-                {
-                    if self.footer.is_some() {
-                        let n = self.model.blocks.len();
-                        if self.list.item_count() == n + 1 {
-                            self.list.remeasure_items(n..n + 1);
-                        }
-                    }
-                    list(self.list.clone(), move |ix, window, cx| {
-                        view.update(cx, |this, cx| this.render_block(ix, window, cx))
-                            .unwrap_or_else(|_| div().into_any_element())
-                    })
-                    .w_full()
-                    .flex_1()
-                    .min_h(px(0.))
-                },
+                list(self.list.clone(), move |ix, window, cx| {
+                    view.update(cx, |this, cx| this.render_block(ix, window, cx))
+                        .unwrap_or_else(|_| div().into_any_element())
+                })
+                .w_full()
+                .flex_1()
+                .min_h(px(0.)),
             )
             .child(
                 // Records the painted width; a change lays the blocks out again.
@@ -1655,9 +1610,9 @@ pub(crate) struct BlockStyle {
 }
 
 impl BlockStyle {
-    /// Obsidian's reading view: h1 1.618em at 700 down to h6 1em at 600 on 1.2 lines.
+    /// Obsidian's document view: h1 1.618em at 700 down to h6 1em at 600 on 1.2 lines.
     pub(crate) const READING: BlockStyle = BlockStyle {
-        headings: tft_shared_ui::theme::HEADINGS,
+        headings: tft_shared_ui::foundation::theme::HEADINGS,
         heading_top: [1.0, 2.5, 1.5, 1.5, 1.5, 1.5],
         heading_bottom: 1.0,
         gap: 0.9,
@@ -1669,21 +1624,21 @@ impl BlockStyle {
     }
 }
 
-/// Builds GPUI elements for model blocks, shared by the reading view and Live Preview.
-pub struct Renderer<'a> {
+/// Builds GPUI elements for model blocks, shared by the document view and the Editor.
+pub struct DocumentRenderer<'a> {
     /// The metrics blocks are set in.
     style: BlockStyle,
     theme: &'a Theme,
     toggled: &'a HashSet<usize>,
     /// The vault's `types.json`, so a row draws its key's assigned type.
     property_types: &'a PropertyTypes,
-    /// Set by Live Preview to make the properties block editable.
+    /// Set by the Editor to make the properties block editable.
     properties_host: Option<&'a PropertiesHost>,
-    /// Set by Live Preview to make a table's cells editable.
+    /// Set by the Editor to make a table's cells editable.
     table_host: Option<&'a TableHost>,
-    /// Set by the reading view for the affordances only it draws.
-    reading_host: Option<&'a ReadingHost>,
-    /// Set by the reading view so its text can be selected and painted.
+    /// Set by the document view for the affordances only it draws.
+    document_host: Option<&'a DocumentHost>,
+    /// Set by the document view so its text can be selected and painted.
     select: Option<&'a SelectHost>,
     on_link: LinkHandler,
     on_toggle: ToggleHandler,
@@ -1693,7 +1648,7 @@ pub struct Renderer<'a> {
     chrome: crate::gutter::Chrome,
 }
 
-impl<'a> Renderer<'a> {
+impl<'a> DocumentRenderer<'a> {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         theme: &'a Theme,
@@ -1705,15 +1660,15 @@ impl<'a> Renderer<'a> {
         table_host: Option<&'a TableHost>,
         on_link: LinkHandler,
         on_toggle: ToggleHandler,
-    ) -> Renderer<'a> {
-        Renderer {
+    ) -> DocumentRenderer<'a> {
+        DocumentRenderer {
             style: BlockStyle::READING,
             theme,
             toggled,
             property_types,
             properties_host,
             table_host,
-            reading_host: None,
+            document_host: None,
             select: None,
             on_link,
             on_toggle,
@@ -1724,20 +1679,20 @@ impl<'a> Renderer<'a> {
     }
 
     /// The Editor tab's `showIndentGuide` and `rightToLeft`.
-    pub(crate) fn with_chrome(mut self, chrome: crate::gutter::Chrome) -> Renderer<'a> {
+    pub(crate) fn with_chrome(mut self, chrome: crate::gutter::Chrome) -> DocumentRenderer<'a> {
         self.chrome = chrome;
         self
     }
 
     /// Makes the text selectable: each run takes the mouse and paints what is selected.
-    pub(crate) fn with_selection(mut self, host: &'a SelectHost) -> Renderer<'a> {
+    pub(crate) fn with_selection(mut self, host: &'a SelectHost) -> DocumentRenderer<'a> {
         self.select = Some(host);
         self
     }
 
-    /// The reading view's own settings and handlers.
-    pub fn with_reading_host(mut self, host: &'a ReadingHost) -> Renderer<'a> {
-        self.reading_host = Some(host);
+    /// The document view's own settings and handlers.
+    pub fn with_document_host(mut self, host: &'a DocumentHost) -> DocumentRenderer<'a> {
+        self.document_host = Some(host);
         self
     }
 
@@ -1895,7 +1850,7 @@ impl<'a> Renderer<'a> {
     /// A raw table with spanning cells: a grid placed by the table model
     /// ([`super::model::CellPlace`]), columns sized as `column_widths` sizes
     /// them with spanning needs shared, rows as tall as their content. Never
-    /// edited in place: a raw table is source in Live Preview.
+    /// edited in place: a raw table is source in the Editor.
     fn spanned_table(
         &self,
         header: &[RichText],
@@ -2068,8 +2023,8 @@ impl<'a> Renderer<'a> {
                 let id = *id;
                 let (wrap, copyable) = (*wrap, *copyable);
                 let payload = copy.clone();
-                let on_copy = self.reading_host.map(|h| h.on_copy.clone());
-                let copied = self.reading_host.is_some_and(|h| h.copied == Some(id));
+                let on_copy = self.document_host.map(|h| h.on_copy.clone());
+                let copied = self.document_host.is_some_and(|h| h.copied == Some(id));
                 div()
                     .mb(gap)
                     .relative()
@@ -2237,7 +2192,7 @@ impl<'a> Renderer<'a> {
                             .gap_2()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(color)
-                            // Mouse-down, blocked: in Live Preview the editor's window
+                            // Mouse-down, blocked: in the Editor the editor's window
                             // listener runs ahead and would reveal the title line's
                             // source before the click's button-up. Scroll falls through.
                             .when(foldable, |d| {
@@ -2807,9 +2762,9 @@ impl<'a> Renderer<'a> {
                     .text_size(px(11.))
                     .text_color(k.background_primary)
                     .when(checked, |d| d.child("✓"));
-                // Clicking rewrites the line as in Live Preview. An embed's item has no
+                // Clicking rewrites the line as in the Editor. An embed's item has no
                 // marker and stays inert: its bytes are another file's.
-                match (self.reading_host, item.marker) {
+                match (self.document_host, item.marker) {
                     (Some(host), Some(marker)) => {
                         let on_task = host.on_task.clone();
                         check
@@ -3068,14 +3023,14 @@ impl<'a> Renderer<'a> {
 
     /// The properties block: a foldable heading and one row per property with its
     /// type glyph, key and value. Without a [`PropertiesHost`] the rows are
-    /// read-only except a pill's remove control ([`ReadingHost::on_remove_item`]).
+    /// read-only except a pill's remove control ([`DocumentHost::on_remove_item`]).
     pub(crate) fn properties(&self, entries: &[Property]) -> AnyElement {
         let t = self.theme;
         let base = t.base_font_size;
         let host = self.properties_host;
         let hidden = host.is_some_and(|h| h.mode == PropertiesInDocument::Hidden)
             || self
-                .reading_host
+                .document_host
                 .is_some_and(|h| h.properties == PropertiesInDocument::Hidden);
         if hidden {
             // "Hide": the YAML stays in the file, shown by neither view.
@@ -3443,7 +3398,7 @@ impl<'a> Renderer<'a> {
         Some((field.item_of(row)?, field))
     }
 
-    /// The value cell when no field is open: read-only here; in Live Preview a
+    /// The value cell when no field is open: read-only here; in the Editor a
     /// checkbox flips and anything else opens a field.
     fn property_value_cell(
         &self,
@@ -3546,9 +3501,9 @@ impl<'a> Renderer<'a> {
     /// A list value: one pill per item, the open field standing in for its item,
     /// so editing one never touches the others; a field past the last draws last.
     ///
-    /// Live Preview's pill opens that item and drops it from its remove button;
-    /// the reading view only draws the remove button, routed to the workspace
-    /// through [`ReadingHost::on_remove_item`].
+    /// Editor.s pill opens that item and drops it from its remove button;
+    /// the document view only draws the remove button, routed to the workspace
+    /// through [`DocumentHost::on_remove_item`].
     fn property_pills(
         &self,
         row: &crate::properties::Row,
@@ -3560,7 +3515,7 @@ impl<'a> Renderer<'a> {
         // Drawn for whichever host can take the item away: either sink.
         let remove = on_action
             .clone()
-            .or_else(|| self.reading_host.and_then(|h| h.on_remove_item.clone()));
+            .or_else(|| self.document_host.and_then(|h| h.on_remove_item.clone()));
         // The pill a Backspace selected, drawn focused until the next press removes it.
         let selected = open.and_then(|_| self.properties_host.and_then(|h| h.selected_pill));
         // A click in the open field is not one on the cell behind.
@@ -3869,7 +3824,7 @@ impl<'a> Renderer<'a> {
     }
 
     /// The text element, with a right click on a link raising the host's menu;
-    /// only the reading view does. It also reports the pointer entering and
+    /// only the document view does. It also reports the pointer entering and
     /// leaving a link where the host previews links.
     fn with_link_menu(
         &self,
@@ -3878,10 +3833,10 @@ impl<'a> Renderer<'a> {
         text_id: usize,
         links: Vec<(Range<usize>, LinkTarget)>,
     ) -> AnyElement {
-        let on_menu = self.reading_host.and_then(|h| h.on_menu.clone());
-        let on_link = self.reading_host.map(|h| h.on_link.clone());
-        let link_pressed = self.reading_host.map(|h| h.link_pressed.clone());
-        let hover = self.reading_host.and_then(|h| h.hover.clone());
+        let on_menu = self.document_host.and_then(|h| h.on_menu.clone());
+        let on_link = self.document_host.map(|h| h.on_link.clone());
+        let link_pressed = self.document_host.map(|h| h.link_pressed.clone());
+        let hover = self.document_host.and_then(|h| h.hover.clone());
         if (on_menu.is_none() && on_link.is_none() && hover.is_none()) || links.is_empty() {
             return child;
         }
@@ -4107,7 +4062,7 @@ pub(crate) fn rgba_hsla(c: u32) -> Hsla {
 /// the click's byte from the layout, and raises the host's menu only inside a
 /// link's range.
 ///
-/// It wraps rather than sitting at the view's root (the reading view has no text
+/// It wraps rather than sitting at the view's root (the document view has no text
 /// menu elsewhere), and takes the mouse down so the `InteractiveText` underneath
 /// does not treat a right-button down as a click.
 struct LinkMenu {
@@ -4329,8 +4284,8 @@ mod tests {
         assert_eq!(r.to_model(6), 4);
         assert_eq!(r.to_model(10), 7);
     }
-    use crate::reading::model::{EmbedSource, Model};
-    use crate::reading::{build_with, BuildOptions};
+    use crate::render::model::{EmbedSource, Model};
+    use crate::render::{build_with, BuildOptions};
     use gpui::{hsla, HighlightStyle};
     use std::ops::Range;
     use std::path::PathBuf;

@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use gpui::{Global, Hsla, SharedString};
 
-pub use crate::design::{
+pub use crate::foundation::design::{
     heading_style, DEFAULT_MONO_FONT, FONT_UI_MEDIUM, FONT_UI_SMALL, FONT_UI_SMALLER,
     HEADER_HEIGHT, HEADINGS, ICON_SIZE, SIDEBAR_WIDTH, WINDOW_BUTTON_WIDTH,
 };
@@ -30,7 +30,7 @@ pub struct Theme {
     pub tokens: Tokens,
 }
 
-pub type CanvasColors = crate::design::CanvasColors<Hsla>;
+pub type CanvasColors = crate::foundation::design::CanvasColors<Hsla>;
 
 /// The semantic color-scheme choice, independent of how a host stores it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -75,8 +75,8 @@ impl Theme {
     pub fn from_tokens(dark: bool, tokens: Tokens) -> Theme {
         Theme {
             dark,
-            ui_font: crate::assets::FONT_FAMILY.into(),
-            text_font: crate::assets::FONT_FAMILY.into(),
+            ui_font: crate::foundation::assets::FONT_FAMILY.into(),
+            text_font: crate::foundation::assets::FONT_FAMILY.into(),
             mono_font: DEFAULT_MONO_FONT.into(),
             base_font_size: 16.0,
             canvas: CanvasColors::from_tokens(

@@ -8,8 +8,8 @@ use super::{
     Tab, Workspace,
 };
 use crate::popout::PopoutWindow;
-use crate::reading::LinkTarget;
-use crate::theme::Theme;
+use crate::render::LinkTarget;
+use tft_shared_ui::foundation::theme::Theme;
 use gpui::{
     div, prelude::*, px, App, Context, Decorations, DragMoveEvent, Pixels, SharedString, Tiling,
     Window,
@@ -282,7 +282,7 @@ impl Workspace {
                 .bg(theme.tokens.background_primary)
                 .map(|d| corners.apply(d))
                 .font_family(theme.ui_font.clone())
-                .text_size(px(crate::theme::FONT_UI_MEDIUM))
+                .text_size(px(tft_shared_ui::foundation::theme::FONT_UI_MEDIUM))
                 .text_color(theme.tokens.text_normal)
                 .child(
                     div()

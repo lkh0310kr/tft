@@ -26,8 +26,9 @@ use tft_app::{
 use tft_cache::LinkResolver;
 use tft_canvas_plugin::tft_canvas;
 use tft_document_ui::editor::Editor;
-use tft_document_ui::reading::{
-    self, EmbedSource, PropertyItemRemoved, ReadingEvent, ReadingView, TaskToggled,
+use tft_document_ui::render as document_render;
+use tft_document_ui::render::{
+    DocumentEvent, DocumentView, EmbedSource, PropertyItemRemoved, TaskToggled,
 };
 use tft_file_tree::FileTree;
 #[cfg(feature = "browser-test")]
@@ -35,8 +36,8 @@ use tft_formats::files::VaultFile;
 use tft_graph_plugin::{GraphEvent, GraphView};
 use tft_pdf_plugin::PdfView;
 use tft_radial_tree_plugin::{RadialTree, RadialTreeEvent, TreeViewOptions};
-use tft_shared_ui::text_input::{InputEvent, TextInput};
-use tft_shared_ui::theme::Theme;
+use tft_shared_ui::component::text_input::{InputEvent, TextInput};
+use tft_shared_ui::foundation::theme::Theme;
 
 mod boot;
 mod canvas;
@@ -90,11 +91,11 @@ pub struct WebWorkspace {
     pending_radial_open: Option<(u64, String)>,
     graph_refresh_generation: u64,
     group_views: HashMap<u64, GroupViews>,
-    /// Live Preview widgets (tables, Mermaid, embeds) are built only when the
+    /// the Editor widgets (tables, Mermaid, embeds) are built only when the
     /// Editor has an embed source, so every Web editor shares this snapshot.
     embed_source: Arc<WebEmbedSource>,
     title_editing: WebTitleEditing,
-    file_preview_views: Vec<Entity<ReadingView>>,
+    file_preview_views: Vec<Entity<DocumentView>>,
     file_preview_pending: Option<WebFilePreview>,
     file_previews: Vec<Option<WebFilePreview>>,
     preview_editors: HashMap<usize, WebPreviewEditor>,
@@ -102,7 +103,7 @@ pub struct WebWorkspace {
     file_preview_hide_generation: u64,
     file_preview_pointer_over: Vec<bool>,
     hovered_preview_link: Option<(
-        reading::LinkHover,
+        document_render::LinkHover,
         String,
         tft_app::page_preview::Source,
         usize,
@@ -119,8 +120,6 @@ pub struct WebWorkspace {
     selected_search_match: Option<(usize, usize)>,
     search_scroll_handles: RefCell<HashMap<Option<u64>, gpui::ScrollHandle>>,
     search_matching_case: bool,
-    search_extra_context: bool,
-    search_explain: bool,
     search_settings_open: bool,
     search_sort: SortOrder,
     search_sort_menu_open: bool,
@@ -128,12 +127,11 @@ pub struct WebWorkspace {
     search_toggled_paths: HashSet<String>,
     pending_search_open: Option<(usize, Option<usize>)>,
     search_error: Option<String>,
-    search_explanation: Option<String>,
     search_generation: u64,
     search_documents: Vec<SearchDocument>,
     /// Notes whose text has been requested but not streamed in yet.
     requested_text: HashSet<NodeId>,
-    /// Notes whose body actually came from the backend. A `refresh_reading`
+    /// Notes whose body actually came from the backend. A `refresh_document_view`
     /// placeholder can put an empty string in `VaultData`, which must not be
     /// mistaken for loaded content.
     loaded_texts: HashSet<NodeId>,
@@ -180,13 +178,13 @@ pub struct WebWorkspace {
     /// The last painted viewport was narrow, so opening a file closes the drawer.
     narrow_viewport: bool,
     tab_drop_boundary: Option<usize>,
-    tab_drop_zone: Option<(u64, tft_shared_ui::ui::WorkspaceDropZone)>,
+    tab_drop_zone: Option<(u64, tft_shared_ui::specific::workspace::WorkspaceDropZone)>,
     split_dragging: Option<(Vec<usize>, usize)>,
     model: WorkspaceModel,
     closed_tab_history: tft_app::workspace::ClosedTabHistory,
     vault_name: String,
     drive_controls: bool,
-    pending_link: Option<(reading::LinkTarget, bool)>,
+    pending_link: Option<(document_render::LinkTarget, bool)>,
     pending_link_source: Option<String>,
     last_link_event: String,
     recent_group_order: Vec<u64>,

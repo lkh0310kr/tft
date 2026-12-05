@@ -32,7 +32,7 @@ impl EmbedSource for VaultEmbedSource<'_> {
     }
 }
 
-/// An owned Live Preview embed source over a Vault snapshot. Editors build
+/// An owned the Editor embed source over a Vault snapshot. Editors build
 /// widgets (tables, Mermaid, embeds) on a background thread and cannot borrow
 /// `WebWorkspace`'s vault, so the host refreshes this snapshot when the vault
 /// gains files or text.

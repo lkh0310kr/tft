@@ -89,19 +89,21 @@ impl WebWorkspace {
             return;
         };
         match target {
-            reading::LinkTarget::Internal(target) => {
+            document_render::LinkTarget::Internal(target) => {
                 if new_split {
                     self.split_active_group(SplitDirection::Vertical, window, cx);
                 }
                 self.pending_link_source = None;
-                self.pending_link = Some((reading::LinkTarget::Internal(target), new_tab));
+                self.pending_link = Some((document_render::LinkTarget::Internal(target), new_tab));
                 cx.notify();
             }
-            reading::LinkTarget::External(url) => cx.open_url(&url),
-            reading::LinkTarget::Tag(tag) => self.show_search(&format!("tag:#{tag}"), window, cx),
-            reading::LinkTarget::Footnote(number) => {
+            document_render::LinkTarget::External(url) => cx.open_url(&url),
+            document_render::LinkTarget::Tag(tag) => {
+                self.show_search(&format!("tag:#{tag}"), window, cx)
+            }
+            document_render::LinkTarget::Footnote(number) => {
                 let offset = self
-                    .active_reading()
+                    .active_document_view()
                     .read(cx)
                     .model()
                     .footnotes
@@ -529,7 +531,7 @@ pub fn bind_keys(cx: &mut App) {
     }
     cx.bind_keys(bindings);
     // Shortcuts that must work from any focused view: a global command
-    // binding dispatches through the workspace even when the reading view
+    // binding dispatches through the workspace even when the document view
     // owns the keyboard.
     cx.bind_keys([
         KeyBinding::new(
@@ -570,7 +572,7 @@ pub fn bind_keys(cx: &mut App) {
                 id: "web:toggle-sidebar".into(),
                 binding: None,
             },
-            Some("ReadingView"),
+            Some("DocumentView"),
         ),
         KeyBinding::new(
             "ctrl-\\",
@@ -578,7 +580,7 @@ pub fn bind_keys(cx: &mut App) {
                 id: "web:toggle-sidebar".into(),
                 binding: None,
             },
-            Some("ReadingView"),
+            Some("DocumentView"),
         ),
     ]);
 }

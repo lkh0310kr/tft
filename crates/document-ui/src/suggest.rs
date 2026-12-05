@@ -11,7 +11,7 @@ use gpui::{
     div, prelude::*, px, Context, FontWeight, HighlightStyle, Pixels, SharedString, StyledText,
 };
 use std::ops::Range;
-use tft_shared_ui::theme::Theme;
+use tft_shared_ui::foundation::theme::Theme;
 use tft_suggest::{Accept, Item, Suggestion};
 
 /// Height of one row.

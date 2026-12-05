@@ -6,7 +6,7 @@ use super::{
     Workspace,
 };
 use crate::pane::{PaneScope, PaneSpec};
-use crate::theme::SIDEBAR_WIDTH;
+use tft_shared_ui::foundation::theme::SIDEBAR_WIDTH;
 use gpui::{Context, Window};
 use serde_json::{json, Value};
 use std::sync::Arc;

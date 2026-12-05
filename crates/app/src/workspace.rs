@@ -1,7 +1,7 @@
 //! Workspace application state shared by Desktop and Web. No UI or I/O.
 
 use crate::NodeId;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 /// A platform-neutral request from the Workspace UI to its host. The parent
 /// is a Vault-relative path (`""` means the Vault root); filesystem paths and
@@ -12,7 +12,7 @@ pub enum FileOperationRequest {
     CreateFolder { parent: String },
 }
 
-pub use tft_workspace::{PaneKind, PaneScope};
+pub use tft_plugin_api::{PaneKind, PaneScope};
 
 /// Pane limit used by workspace split controls and command availability.
 pub const MAX_WORKSPACE_GROUPS: usize = 8;

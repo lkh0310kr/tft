@@ -7,9 +7,9 @@
 //! pixel grid, and radicals and stretched delimiters through gpui's path
 //! tessellator. The faces never reach gpui's font system, whose database
 //! drops a face with no `m` glyph (every KaTeX size face) and cannot tell
-//! the KaTeX italics from the uprights. Three callers share it: the reading view's
-//! block and inline math, Live Preview's inline math painted over its
-//! placeholder, and the math block widget, which is the reading view's.
+//! the KaTeX italics from the uprights. Three callers share it: the document view's
+//! block and inline math, Editor.s inline math painted over its
+//! placeholder, and the math block widget, which is the document view's.
 //!
 //! Inline math sits inside shaped text, and gpui shapes text only: there
 //! is no room in a line for an element. So an inline formula is laid out
@@ -31,7 +31,7 @@ use gpui::{
     Pixels, Point, SharedString, Style, TextLayout, TextSystem, Window,
 };
 
-use crate::reading::model::Script;
+use crate::render::model::Script;
 use tft_math::{Face, Formula, Item, PathCommand, Rgba, STROKE_WIDTH};
 
 pub use tft_math::typeset;
@@ -219,7 +219,7 @@ fn paint_fallback(
     color: Hsla,
 ) {
     let font = Font {
-        family: tft_shared_ui::assets::FONT_FAMILY.into(),
+        family: tft_shared_ui::foundation::assets::FONT_FAMILY.into(),
         style: if face.italic {
             gpui::FontStyle::Italic
         } else {
@@ -469,7 +469,7 @@ pub fn inline_overflow(formula: &Formula, em: Pixels, ascent: Pixels, descent: P
 // ---------------------------------------------------------------------------
 // Element
 
-/// A formula as a fixed-size element: the reading view's `$$` block and
+/// A formula as a fixed-size element: the document view's `$$` block and
 /// the math block widget, laid out by the box it stands in.
 pub struct FormulaElement {
     formula: Arc<Formula>,
@@ -631,7 +631,7 @@ pub fn paint_script(
     paint_script_run(text, run, size, origin, slot, window, cx);
 }
 
-/// [`paint_script`] with the run already styled: Live Preview builds it
+/// [`paint_script`] with the run already styled: the Editor builds it
 /// from the editor's palette.
 pub fn paint_script_run(
     text: &SharedString,

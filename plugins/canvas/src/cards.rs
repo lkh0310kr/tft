@@ -1,5 +1,5 @@
 //! Card contents. `Cards` caches a visible card's reading model by node id.
-//! Text is rendered by the same parser and block renderer as the reading view,
+//! Text is rendered by the same parser and block renderer as the document view,
 //! with every size scaled by the canvas zoom.
 
 use crate::CanvasCapability;
@@ -14,11 +14,11 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use tft_canvas::ZOOM_THRESHOLD;
-use tft_document_ui::reading::model::{
+use tft_document_ui::render::model::{
     build_section, build_with, EmbedKind, Model, RBlock, Segment,
 };
-use tft_document_ui::reading::view::{LinkHandler, ReadingHost, Renderer, ToggleHandler};
-use tft_document_ui::reading::{EmbedSource, LinkTarget, TaskMarker};
+use tft_document_ui::render::view::{DocumentHost, DocumentRenderer, LinkHandler, ToggleHandler};
+use tft_document_ui::render::{EmbedSource, LinkTarget, TaskMarker};
 use tft_plugin_api::tft_file_tree::display_name;
 use tft_plugin_api::tft_formats::canvas::{BackgroundStyle, Node, NodeType};
 use tft_plugin_api::tft_formats::properties::PropertiesInDocument;
@@ -26,8 +26,8 @@ use tft_plugin_api::tft_formats::FileKind;
 use tft_plugin_api::tft_markdown::{
     parse, parse_linktext, plain_text, Block, BlockKind, Inline, InlineKind,
 };
-use tft_shared_ui::assets::icon;
-use tft_shared_ui::theme::Theme;
+use tft_shared_ui::foundation::assets::icon;
+use tft_shared_ui::foundation::theme::Theme;
 
 /// Adapts the Canvas feature capability to the shared reading model interface.
 pub(crate) struct CanvasEmbedSource(pub Arc<dyn CanvasCapability>);
@@ -53,7 +53,7 @@ const CARD_PADDING: f32 = 16.0;
 /// (`px_3`, `pl_4`, `rounded_md`) are in rems, so scaling the rem size
 /// scales them with the zoom.
 const REM: f32 = 16.0;
-/// The reading view's line height as a multiple of the font size.
+/// The document view's line height as a multiple of the font size.
 const LINE_HEIGHT: f32 = 1.6;
 /// A placeholder's icon, in canvas units.
 const PLACEHOLDER_ICON: f32 = 40.0;
@@ -502,7 +502,7 @@ impl Cards {
         }
     }
 
-    /// A note's blocks, rendered as the reading view renders them, at the
+    /// A note's blocks, rendered as the document view renders them, at the
     /// zoom.
     #[allow(clippy::too_many_arguments)]
     fn note(
@@ -548,7 +548,7 @@ impl Cards {
                 cx.refresh_windows();
             })
         };
-        let host = ReadingHost {
+        let host = DocumentHost {
             properties,
             // The copy button copies; its check does not flash in a card.
             copied: None,
@@ -573,19 +573,19 @@ impl Cards {
             // Page preview has no Canvas source of its own here yet.
             hover: None,
         };
-        let renderer = Renderer::new(
+        let renderer = DocumentRenderer::new(
             &scaled,
             window.text_system().clone(),
             available,
             &flipped,
             &types,
-            // Read-only, like the reading view.
+            // Read-only, like the document view.
             None,
             None,
             on_link,
             on_toggle,
         )
-        .with_reading_host(&host);
+        .with_document_host(&host);
         let blocks: Vec<AnyElement> = model
             .blocks
             .iter()
@@ -947,7 +947,7 @@ fn subpath_linktext(subpath: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tft_document_ui::reading::BuildOptions;
+    use tft_document_ui::render::BuildOptions;
 
     /// A vault of in-memory notes for building sections without a disk.
     struct Stub(Vec<(&'static str, &'static str)>);

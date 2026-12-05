@@ -92,7 +92,7 @@ pub fn theming(cx: &App) -> Option<Theming> {
     if !adapt_to_theme(cx) {
         return None;
     }
-    let theme = cx.try_global::<tft_shared_ui::theme::Theme>()?;
+    let theme = cx.try_global::<tft_shared_ui::foundation::theme::Theme>()?;
     if !theme.dark {
         return None;
     }

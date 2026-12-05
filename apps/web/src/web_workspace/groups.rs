@@ -215,7 +215,7 @@ impl WebWorkspace {
         let next = if bounds.contains(&position) {
             Some((
                 group_id,
-                tft_shared_ui::ui::WorkspaceDropZone::at(bounds, position),
+                tft_shared_ui::specific::workspace::WorkspaceDropZone::at(bounds, position),
             ))
         } else if self.tab_drop_zone.is_some_and(|(g, _)| g == group_id) {
             None
@@ -240,7 +240,7 @@ impl WebWorkspace {
             .take()
             .filter(|(group, _)| *group == target)
             .map(|(_, zone)| zone)
-            .unwrap_or(tft_shared_ui::ui::WorkspaceDropZone::Center);
+            .unwrap_or(tft_shared_ui::specific::workspace::WorkspaceDropZone::Center);
         self.tab_drop_boundary = None;
         match zone.split() {
             None => {
@@ -532,7 +532,7 @@ impl WebWorkspace {
     ) {
         let editor = cx.new(|cx| Editor::new(window, cx));
         self.install_embed_source(&editor, cx);
-        let reading = cx.new(ReadingView::new);
+        let document_view = cx.new(DocumentView::new);
         let pdf = cx.new(PdfView::new);
         let graph = cx.new(GraphView::new);
         let path = tab.path.clone().unwrap_or_default();
@@ -542,7 +542,15 @@ impl WebWorkspace {
         editor.update(cx, |editor, cx| {
             editor.set_workspace_document(path.clone(), text.clone(), cx)
         });
-        self.register_group_views(group_id, editor.clone(), reading, pdf, graph, window, cx);
+        self.register_group_views(
+            group_id,
+            editor.clone(),
+            document_view,
+            pdf,
+            graph,
+            window,
+            cx,
+        );
         self.sync_graph_view(group_id, cx);
         if let Some(node) = tab.node {
             if matches!(

@@ -39,7 +39,8 @@ impl Workspace {
     /// Builds the reading model a note opened in an editing mode is still
     /// waiting on, so a state dump describes the note rather than nothing.
     pub fn ensure_reading_built(&mut self, cx: &mut Context<Self>) {
-        self.active_reading().update(cx, |r, cx| r.ensure_built(cx));
+        self.active_document_view()
+            .update(cx, |r, cx| r.ensure_built(cx));
     }
 
     /// An absolute path for a vault-relative one, refusing anything that
@@ -289,11 +290,11 @@ impl Workspace {
             "groups": groups,
             "docks": {"left": Value::Object(left)},
             // The one open file menu: the editor's text or a link in the
-            // reading view.
+            // document view.
             "file_menu": self.file_menu_state.menu.as_ref().map(file_menu::describe),
             "modal": self.describe_modal(rows, cx),
             "editor": self.active_editor().read(cx).describe(text, cx),
-            "reading": self.active_reading().read(cx).describe(cx),
+            "document_view": self.active_document_view().read(cx).describe(cx),
             "graph": graph,
             "canvas": self
                 .active_tab_id()

@@ -2,10 +2,10 @@
 //! element per visible row and reports actions as [`FilesEvent`]. Rows
 //! rename in place; F2/Delete and the file menu act on the focused row.
 
-use crate::assets::icon;
+use tft_shared_ui::foundation::assets::icon;
 use crate::file_menu::{self, Menu, Pick, Target};
-use crate::inline_field;
-use crate::theme::{Theme, ICON_SIZE};
+use tft_shared_ui::component::inline_field;
+use tft_shared_ui::foundation::theme::{Theme, ICON_SIZE};
 use gpui::{
     actions, canvas, div, prelude::*, px, uniform_list, App, Bounds, Context, DragMoveEvent,
     ElementInputHandler, EntityInputHandler, EventEmitter, FocusHandle, Focusable, FontWeight,
@@ -986,7 +986,7 @@ impl FilesView {
                 };
                 let t = &theme.tokens;
                 let selected = self.selection.contains(&row.path);
-                let row_el = crate::ui::file_tree_row(
+                let row_el = tft_shared_ui::specific::file_tree::file_tree_row(
                     ("row", ix),
                     row.depth,
                     active,
@@ -1001,7 +1001,7 @@ impl FilesView {
                     let this = cx.weak_entity();
                     crate::hover_preview::hover_row_bordered(
                         row_el,
-                        crate::ui::file_tree_metrics::ROW_RING,
+                        tft_shared_ui::specific::file_tree::file_tree_metrics::ROW_RING,
                         move |over, anchor, modifiers, _, cx| {
                             let path = path.clone();
                             this.update(cx, |_, cx| {
@@ -1018,7 +1018,7 @@ impl FilesView {
                 };
                 Some(
                     row_el
-                        .children(crate::ui::file_tree_indent_guides(row.depth, &theme))
+                        .children(tft_shared_ui::specific::file_tree::file_tree_indent_guides(row.depth, &theme))
                         .when(block_top, |d| d.text_color(t.interactive_accent))
                         .when(dragged, |d| {
                             d.bg(t.interactive_accent).text_color(gpui::white())
@@ -1060,14 +1060,14 @@ impl FilesView {
                                 this.open_menu(ix, event.position, cx)
                             }),
                         )
-                        .when(washed, |d| d.child(crate::ui::file_tree_drag_wash(&theme)))
-                        .child(crate::ui::file_tree_row_marker(
+                        .when(washed, |d| d.child(tft_shared_ui::specific::file_tree::file_tree_drag_wash(&theme)))
+                        .child(tft_shared_ui::specific::file_tree::file_tree_row_marker(
                             row.is_folder,
                             self.tree.is_collapsed(&row.path),
                             &theme,
                         ))
                         .child(
-                            crate::ui::file_tree_row_label()
+                            tft_shared_ui::specific::file_tree::file_tree_row_label()
                                 .when(!renaming, |d| d.child(name.clone()))
                                 // The field paints itself on a canvas,
                                 // which has no size of its own: without a
@@ -1081,7 +1081,7 @@ impl FilesView {
                                     ))
                                 }),
                         )
-                        .children(tag.map(|tag| crate::ui::file_tree_row_tag(tag, &theme))),
+                        .children(tag.map(|tag| tft_shared_ui::specific::file_tree::file_tree_row_tag(tag, &theme))),
                 )
             })
             .collect()

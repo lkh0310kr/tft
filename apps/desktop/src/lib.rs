@@ -4,10 +4,8 @@
 //! views. The command line lives in `cli`; `--control` exposes the socket.
 
 pub use tft_app::{
-    editor, fixed, fold, gutter, inline_field, math, mermaid, preview, properties, reading, rtl,
-    suggest, title_field,
+    editor, fold, gutter, math, mermaid, properties, render, rtl, suggest,
 };
-pub use tft_shared_ui::{assets, keymap, text_input, theme, ui};
 mod chooser;
 mod clipboard_extra;
 mod control_server;

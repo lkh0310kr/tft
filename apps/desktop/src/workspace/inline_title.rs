@@ -2,7 +2,7 @@
 
 use super::render::GroupView;
 use super::{inline_field, PaneKind, Workspace};
-use crate::theme::{Theme, FONT_UI_SMALL, HEADER_HEIGHT};
+use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALL, HEADER_HEIGHT};
 use gpui::{
     canvas, div, prelude::*, px, Bounds, Context, ElementInputHandler, EntityInputHandler,
     FocusHandle, Hsla, MouseButton, MouseDownEvent, Pixels, SharedString, UTF16Selection, Window,

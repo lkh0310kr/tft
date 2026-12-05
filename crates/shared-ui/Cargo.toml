@@ -1,6 +1,6 @@
 [package]
 name = "shared-ui"
-description = "TFT shared GPUI design system and controls"
+description = "TFT shared GPUI design system, inputs and inline editing"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

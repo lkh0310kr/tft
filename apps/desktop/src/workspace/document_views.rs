@@ -1,7 +1,7 @@
 //! Loading files into Desktop views and restoring document/heading/footnote positions.
 
 use super::{debug_status, PaneKind, VaultState, Workspace};
-use crate::reading::{self, LinkTarget};
+use crate::render::{self, LinkTarget};
 use gpui::Context;
 use std::sync::Arc;
 use std::time::Instant;
@@ -69,8 +69,9 @@ impl Workspace {
         match kind {
             FileKind::Canvas => match std::fs::read_to_string(state.vault().absolute(path)) {
                 Ok(text) => {
-                    // Nothing of a note may show through: the reading view is emptied, the editor let go.
-                    self.active_reading().update(cx, |r, cx| r.clear_note(cx));
+                    // Nothing of a note may show through: the document view is emptied, the editor let go.
+                    self.active_document_view()
+                        .update(cx, |r, cx| r.clear_note(cx));
                     self.release_buffer(cx);
                     let Some(tab_id) = self.active_tab_id() else {
                         return;
@@ -104,14 +105,14 @@ impl Workspace {
                     let build_ms = if self.active_group_state.mode().is_editing() && !debug_status()
                     {
                         let (path, text, state) = (path.to_string(), text.clone(), state.clone());
-                        self.active_reading().update(cx, |r, cx| {
+                        self.active_document_view().update(cx, |r, cx| {
                             let build_options = state.build_options();
                             let state = state.clone();
                             r.set_note_later(
                                 path,
                                 text,
                                 move |path, text| {
-                                    reading::build_with(path, text, state.as_ref(), build_options)
+                                    render::build_with(path, text, state.as_ref(), build_options)
                                 },
                                 cx,
                             )
@@ -120,9 +121,9 @@ impl Workspace {
                     } else {
                         let started = Instant::now();
                         let model =
-                            reading::build_with(path, &text, state.as_ref(), state.build_options());
+                            render::build_with(path, &text, state.as_ref(), state.build_options());
                         let build_ms = started.elapsed().as_secs_f64() * 1000.0;
-                        self.active_reading()
+                        self.active_document_view()
                             .update(cx, |r, cx| r.set_note(Some(path.to_string()), model, cx));
                         build_ms
                     };
@@ -155,7 +156,7 @@ impl Workspace {
                     }
                     // Build times stay off the status text unless `TFT_DEBUG_STATUS` is set.
                     self.feedback.set_status(if debug_status() {
-                        format!("{path}  ·  reading view built in {build_ms:.1} ms")
+                        format!("{path}  ·  document view built in {build_ms:.1} ms")
                     } else {
                         path.to_string()
                     });
@@ -166,7 +167,8 @@ impl Workspace {
             // and the graph takes the pane. Nothing of a note may show through.
             FileKind::Graph => match std::fs::read_to_string(state.vault().absolute(path)) {
                 Ok(text) => {
-                    self.active_reading().update(cx, |r, cx| r.clear_note(cx));
+                    self.active_document_view()
+                        .update(cx, |r, cx| r.clear_note(cx));
                     self.release_buffer(cx);
                     if let Some(document) = self.panes.document(PaneKind::GRAPH) {
                         document.open_document(path.to_string(), &text, cx);
@@ -179,7 +181,8 @@ impl Workspace {
             // folder tree the radial pane builds.
             FileKind::RadialTree => match std::fs::read_to_string(state.vault().absolute(path)) {
                 Ok(text) => {
-                    self.active_reading().update(cx, |r, cx| r.clear_note(cx));
+                    self.active_document_view()
+                        .update(cx, |r, cx| r.clear_note(cx));
                     self.release_buffer(cx);
                     if let Some(document) = self.panes.document(PaneKind::RADIAL_TREE) {
                         document.open_document(path.to_string(), &text, cx);
@@ -193,7 +196,8 @@ impl Workspace {
             // earlier this session.
             FileKind::Pdf => {
                 // Nothing of a note may show through: reading emptied, editor let go.
-                self.active_reading().update(cx, |r, cx| r.clear_note(cx));
+                self.active_document_view()
+                    .update(cx, |r, cx| r.clear_note(cx));
                 self.release_buffer(cx);
                 let Some(tab_id) = self.active_tab_id() else {
                     return;
@@ -219,22 +223,24 @@ impl Workspace {
                     return;
                 };
                 self.panes.ensure_tab(
-                    PaneKind::PREVIEW,
+                    PaneKind::MEDIA,
                     id,
                     &crate::pane::PaneFactoryContext::default(),
                     cx,
                 );
                 let host = crate::pane::pane_host(Some(state), None);
                 self.panes
-                    .open_tab_path(PaneKind::PREVIEW, id, path, &host, cx);
-                self.active_reading().update(cx, |r, cx| r.clear_note(cx));
+                    .open_tab_path(PaneKind::MEDIA, id, path, &host, cx);
+                self.active_document_view()
+                    .update(cx, |r, cx| r.clear_note(cx));
                 self.release_buffer(cx);
                 self.feedback.set_status(path.to_string());
             }
             other => {
                 // Nothing of the previous note may survive into a file no view can draw,
                 // and the file's bytes must not reach the editor.
-                self.active_reading().update(cx, |r, cx| r.clear_note(cx));
+                self.active_document_view()
+                    .update(cx, |r, cx| r.clear_note(cx));
                 self.release_buffer(cx);
                 self.feedback
                     .set_status(format!("{path}: {other:?} files are not supported yet"));
@@ -289,7 +295,7 @@ impl Workspace {
             (editor.is_dirty(), editor.name.clone())
         };
         if dirty && !name.is_empty() {
-            self.document_save.cancel();
+            self.pending_write.cancel();
             self.active_group_state.detached = Some(name);
             return;
         }
@@ -299,7 +305,7 @@ impl Workspace {
     /// Empties the editor; keeping a canvas's or PDF's bytes would let the autosave
     /// write them through the markdown writer.
     pub(super) fn clear_buffer(&mut self, cx: &mut Context<Self>) {
-        self.document_save.cancel();
+        self.pending_write.cancel();
         self.active_group_state.detached = None;
         self.active_editor()
             .update(cx, |e, cx| e.set_text("", String::new(), cx));
@@ -313,7 +319,7 @@ impl Workspace {
         _state: &Arc<VaultState>,
         cx: &mut Context<Self>,
     ) {
-        self.document_save.cancel();
+        self.pending_write.cancel();
         if keep_buffer {
             let name = self.active_editor().read(cx).name.clone();
             self.active_group_state.detached = (!name.is_empty()).then_some(name);
@@ -322,7 +328,8 @@ impl Workspace {
         }
         self.release_canvas(cx);
         self.release_pdf(cx);
-        self.active_reading().update(cx, |r, cx| r.clear_note(cx));
+        self.active_document_view()
+            .update(cx, |r, cx| r.clear_note(cx));
         self.active_group_state.set_current(None);
         // Nothing is open, so no row is the open file's; otherwise the next `set_tree`
         // would paint a path the vault no longer has.
@@ -341,7 +348,7 @@ impl Workspace {
     }
 
     pub(super) fn reveal_offset(&mut self, offset: usize, cx: &mut Context<Self>) {
-        self.active_reading()
+        self.active_document_view()
             .update(cx, |r, cx| r.scroll_to_offset(offset, cx));
         self.active_editor()
             .update(cx, |e, cx| e.reveal_offset(offset, cx));
@@ -387,7 +394,7 @@ impl Workspace {
 
     // ----- page preview ------------------------------------------------------------
 
-    /// The window and note of the group whose reading view or editor is `view`.
+    /// The window and note of the group whose document view or editor is `view`.
     pub(super) fn follow_link(
         &mut self,
         target: LinkTarget,
@@ -439,7 +446,7 @@ impl Workspace {
                 // Obsidian's reference anchors to that one definition, not the note's
                 // end; reveal it the same way a heading jump does.
                 let at = self
-                    .active_reading()
+                    .active_document_view()
                     .read(cx)
                     .model()
                     .footnotes
@@ -448,7 +455,7 @@ impl Workspace {
                 match at {
                     Some(offset) => self.reveal_offset(offset, cx),
                     None => self
-                        .active_reading()
+                        .active_document_view()
                         .update(cx, |r, cx| r.scroll_to_end(cx)),
                 }
             }

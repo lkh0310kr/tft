@@ -42,7 +42,7 @@ actions!(
         Clear,
         /// A chord the field eats so it reaches nothing else. Obsidian's
         /// inputs swallow Ctrl+E rather than letting the workspace toggle
-        /// reading view with the keyboard in a field.
+        /// document view with the keyboard in a field.
         Swallow,
     ]
 );
@@ -59,7 +59,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-home", SelectHome, ctx),
         KeyBinding::new("shift-end", SelectEnd, ctx),
         // Obsidian swallows Ctrl+E inside a text input: it neither moves the
-        // caret to the end of the field nor toggles reading view (see
+        // caret to the end of the field nor toggles document view (see
         // ctrl+E inside a text input does nothing). Binding
         // it to End was a divergence, and leaving it unbound is another --
         // the chord would reach the workspace and toggle the mode -- so the

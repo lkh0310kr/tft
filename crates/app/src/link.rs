@@ -20,16 +20,16 @@ pub enum LinkNavigation<'a> {
 /// resolver. Desktop and Web then apply the same parsed destination semantics.
 pub fn resolve_link_navigation<'a>(
     resolver: &tft_cache::LinkResolver,
-    target: &'a tft_reading::LinkTarget,
+    target: &'a tft_render::LinkTarget,
     source_path: &str,
 ) -> LinkNavigation<'a> {
     match target {
-        tft_reading::LinkTarget::Internal(body) => {
+        tft_render::LinkTarget::Internal(body) => {
             LinkNavigation::Internal(resolve_internal_link(resolver, body, source_path))
         }
-        tft_reading::LinkTarget::External(url) => LinkNavigation::External(url),
-        tft_reading::LinkTarget::Tag(tag) => LinkNavigation::Tag(tag),
-        tft_reading::LinkTarget::Footnote(number) => LinkNavigation::Footnote(*number),
+        tft_render::LinkTarget::External(url) => LinkNavigation::External(url),
+        tft_render::LinkTarget::Tag(tag) => LinkNavigation::Tag(tag),
+        tft_render::LinkTarget::Footnote(number) => LinkNavigation::Footnote(*number),
     }
 }
 

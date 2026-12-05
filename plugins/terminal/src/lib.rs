@@ -12,7 +12,7 @@ use tft_plugin_api::{
     PaneContribution, PaneEvent, PaneFactory, PaneFactoryContext, PaneHost, PaneInstance, PaneKind,
     PaneScope, PaneSpec, Plugin, PluginManifest,
 };
-use tft_shared_ui::theme::Theme;
+use tft_shared_ui::foundation::theme::Theme;
 use tft_terminal::{
     Clear, ColorPalette, Find, FindPrevious, TerminalConfig, TerminalLink, TerminalSession,
     TerminalTitle,

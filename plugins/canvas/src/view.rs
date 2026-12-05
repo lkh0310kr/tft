@@ -21,13 +21,12 @@ use tft_canvas::{
     EDGE_WIDTH, HANDLE, MIN_NODE, NUDGE, NUDGE_LARGE, WHEEL_ZOOM, ZOOM_MAX, ZOOM_MIN,
 };
 use tft_document_ui::editor::{Editor, EditorEvent};
-use tft_document_ui::reading::TaskMarker;
-use tft_document_ui::DocumentState;
+use tft_document_ui::render::TaskMarker;
 use tft_plugin_api::tft_formats::canvas::{Canvas, Edge, Node, NodeType, Side};
 use tft_plugin_api::tft_workspace::DocumentBinding;
-use tft_shared_ui::assets::icon;
+use tft_shared_ui::foundation::assets::icon;
 use tft_shared_ui::keymap;
-use tft_shared_ui::theme::Theme;
+use tft_shared_ui::foundation::theme::Theme;
 
 // ---- constants ----------------------------------------------------------------
 // Labels and edges scale with the square root of the zoom: they are drawn in
@@ -165,10 +164,10 @@ pub enum CanvasEvent {
     /// The canvas changed and is dirty: the autosave timer starts.
     Edited,
     /// A link inside a card was clicked; the workspace follows it the way
-    /// it follows one in the reading view.
-    OpenLink(tft_document_ui::reading::LinkTarget),
+    /// it follows one in the document view.
+    OpenLink(tft_document_ui::render::LinkTarget),
     /// A link inside an embedded editor was opened with the new-tab modifier.
-    OpenLinkInNewTab(tft_document_ui::reading::LinkTarget),
+    OpenLinkInNewTab(tft_document_ui::render::LinkTarget),
     /// The view moved or zoomed: the tab records this `viewState` for
     /// `workspace.json`.
     Viewport(Value),
@@ -278,7 +277,7 @@ pub struct CanvasView {
     card_editor: Option<CardEditor>,
 }
 
-/// A text card being typed into: a Live Preview editor laid out in the
+/// A text card being typed into: an Editor laid out in the
 /// card's frame. Its text is copied into the node on every edit, so the
 /// autosave writes it while the session's single undo step stays open.
 struct CardEditor {
@@ -503,7 +502,7 @@ impl CanvasView {
         let name: SharedString = self.path().unwrap_or_default().into();
         let editor = cx.new(|cx| Editor::new(window, cx));
         if let Some(state) = self.state.clone() {
-            let embed_source: Arc<dyn tft_document_ui::reading::EmbedSource + Send + Sync> =
+            let embed_source: Arc<dyn tft_document_ui::render::EmbedSource + Send + Sync> =
                 Arc::new(CanvasEmbedSource(state.clone()));
             let build_options = state.build_options();
             editor.update(cx, |e, cx| {
@@ -1902,7 +1901,7 @@ impl CanvasView {
                         d.cursor_pointer()
                             .hover(|s| s.bg(theme.canvas.control_bg_hover))
                     })
-                    .tooltip(tft_shared_ui::ui::tooltip(control_label(id)))
+                    .tooltip(tft_shared_ui::component::controls::tooltip(control_label(id)))
                     .on_click(
                         cx.listener(move |this, _, window, cx| this.control_pick(id, window, cx)),
                     )
@@ -1991,7 +1990,7 @@ impl CanvasView {
                 .justify_center()
                 .group(SharedString::from(format!("canvas-card-menu-{ix}")))
                 .when(enabled, |d| d.cursor_pointer())
-                .tooltip(tft_shared_ui::ui::tooltip(label))
+                .tooltip(tft_shared_ui::component::controls::tooltip(label))
                 .on_click(cx.listener(move |this, _, _, cx| match ix {
                     0 => this.add_card_at_center(cx),
                     1 => cx.emit(CanvasEvent::PickFile(FilePick::Note)),
@@ -2470,27 +2469,6 @@ impl CanvasView {
     }
 }
 
-impl DocumentState for CanvasView {
-    fn path(&self, _cx: &App) -> Option<String> {
-        CanvasView::path(self).map(str::to_string)
-    }
-
-    fn is_dirty(&self, _cx: &App) -> bool {
-        CanvasView::is_dirty(self)
-    }
-
-    fn text_to_write(&self, _cx: &App) -> String {
-        self.to_json()
-    }
-
-    fn unchanged(&self, _cx: &App, on_disk: &str) -> bool {
-        self.matches_file(on_disk)
-    }
-
-    fn mark_saved(&mut self, _cx: &mut App, on_disk: &str) {
-        CanvasView::mark_saved(self, on_disk.to_string());
-    }
-}
 
 impl Render for CanvasView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

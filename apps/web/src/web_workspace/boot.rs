@@ -67,7 +67,7 @@ impl WebWorkspace {
         let mut recent_files = Vec::new();
         let mut restored_active = None;
         let mut restored_tabs = false;
-        let mut sidebar_width = tft_shared_ui::theme::SIDEBAR_WIDTH;
+        let mut sidebar_width = tft_shared_ui::foundation::theme::SIDEBAR_WIDTH;
         if let Some(state) =
             saved_state.and_then(|state| serde_json::from_str::<serde_json::Value>(&state).ok())
         {
@@ -209,11 +209,11 @@ impl WebWorkspace {
         editor.update(cx, |editor, cx| {
             editor.set_vault(
                 Some(embed_source.clone()),
-                reading::BuildOptions::default(),
+                document_render::BuildOptions::default(),
                 cx,
             );
         });
-        let reading = cx.new(ReadingView::new);
+        let document_view = cx.new(DocumentView::new);
         let pdf = cx.new(PdfView::new);
         let graph = cx.new(GraphView::new);
         let group_id = model.active_group;
@@ -223,11 +223,11 @@ impl WebWorkspace {
             editor.update(cx, |editor, cx| {
                 editor.set_vault(
                     Some(embed_source.clone()),
-                    reading::BuildOptions::default(),
+                    document_render::BuildOptions::default(),
                     cx,
                 );
             });
-            let reading = cx.new(ReadingView::new);
+            let document_view = cx.new(DocumentView::new);
             let pdf = cx.new(PdfView::new);
             let graph = cx.new(GraphView::new);
             if let Some(tab) = group.active() {
@@ -249,7 +249,7 @@ impl WebWorkspace {
                 group.id,
                 GroupViews {
                     editor,
-                    reading,
+                    document_view,
                     pdf,
                     graph,
                 },
@@ -258,7 +258,7 @@ impl WebWorkspace {
         let search_input = cx.new(|cx| TextInput::new("Search vault…", cx));
         let quick_switcher_input = cx.new(|cx| TextInput::new("Search files by name…", cx));
         let file_preview_views = (0..WEB_PREVIEW_DEPTH_LIMIT)
-            .map(|_| cx.new(ReadingView::new))
+            .map(|_| cx.new(DocumentView::new))
             .collect::<Vec<_>>();
         let tree_focus = cx.focus_handle();
         let title_focus = cx.focus_handle();
@@ -352,7 +352,7 @@ impl WebWorkspace {
             subscriptions.push(cx.subscribe_in(
                 preview_view,
                 window,
-                move |this, _, event: &ReadingEvent, window, cx| {
+                move |this, _, event: &DocumentEvent, window, cx| {
                     let Some(source_path) = this
                         .file_previews
                         .get(depth)
@@ -362,7 +362,7 @@ impl WebWorkspace {
                         return;
                     };
                     match event {
-                        ReadingEvent::OpenLink(target) => {
+                        DocumentEvent::OpenLink(target) => {
                             this.hide_file_preview(cx);
                             this.follow_link_target(
                                 target.clone(),
@@ -372,7 +372,7 @@ impl WebWorkspace {
                                 cx,
                             );
                         }
-                        ReadingEvent::OpenLinkInNewTab(target) => {
+                        DocumentEvent::OpenLinkInNewTab(target) => {
                             this.hide_file_preview(cx);
                             this.follow_link_target(
                                 target.clone(),
@@ -382,7 +382,7 @@ impl WebWorkspace {
                                 cx,
                             );
                         }
-                        ReadingEvent::Hover(hover) => this.link_preview_hover(
+                        DocumentEvent::Hover(hover) => this.link_preview_hover(
                             hover.clone(),
                             source_path,
                             tft_app::page_preview::Source::Reading,
@@ -460,8 +460,6 @@ impl WebWorkspace {
             selected_search_match: None,
             search_scroll_handles: RefCell::default(),
             search_matching_case: false,
-            search_extra_context: false,
-            search_explain: false,
             search_settings_open: false,
             search_sort: SortOrder::default(),
             search_sort_menu_open: false,
@@ -469,7 +467,6 @@ impl WebWorkspace {
             search_toggled_paths: HashSet::new(),
             pending_search_open: None,
             search_error: None,
-            search_explanation: None,
             search_generation: 0,
             search_documents,
             requested_text: HashSet::new(),
@@ -546,7 +543,7 @@ impl WebWorkspace {
             }
         }
         cx.bind_keys(custom_bindings);
-        view.register_group_views(group_id, editor, reading, pdf, graph, window, cx);
+        view.register_group_views(group_id, editor, document_view, pdf, graph, window, cx);
         let other_groups = view
             .group_views
             .keys()

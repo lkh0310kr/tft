@@ -2,7 +2,7 @@
 //!
 //! Every node carries the byte [`Span`] of the source it was parsed from so
 //! the editor can decorate text, the cache can record Obsidian `position`s,
-//! and the reading view can render, all from one tree.
+//! and the document view can render, all from one tree.
 
 use crate::span::Span;
 use std::borrow::Cow;

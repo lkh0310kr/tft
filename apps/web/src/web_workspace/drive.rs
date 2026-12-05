@@ -331,10 +331,14 @@ impl WebWorkspace {
                     .cloned()
                     .unwrap_or_else(|| document_text(&self.vault, node));
                 let source = VaultEmbedSource::new(&self.vault);
-                let model =
-                    reading::build_with(path, &contents, &source, reading::BuildOptions::default());
-                views.reading.update(cx, |reading, cx| {
-                    reading.set_note(Some(path.to_owned()), model, cx);
+                let model = document_render::build_with(
+                    path,
+                    &contents,
+                    &source,
+                    document_render::BuildOptions::default(),
+                );
+                views.document_view.update(cx, |document_view, cx| {
+                    document_view.set_note(Some(path.to_owned()), model, cx);
                 });
             }
         }

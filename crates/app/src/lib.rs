@@ -2,11 +2,8 @@
 
 #[cfg(feature = "gpui-ui")]
 pub use tft_document_ui::{
-    document_state, editor, fixed, fold, gutter, inline_field, math, mermaid, preview, properties,
-    reading, rtl, suggest, title_field,
+    editor, fold, gutter, math, mermaid, properties, render, rtl, suggest,
 };
-#[cfg(feature = "gpui-ui")]
-pub use tft_shared_ui::{assets, design, keymap, text_input, theme, ui};
 pub mod effect;
 pub mod file_switcher;
 pub mod file_tree_menu;
@@ -25,14 +22,12 @@ pub use link::{
     resolve_internal_link, resolve_link_navigation, InternalLinkResolution, LinkNavigation,
 };
 #[cfg(feature = "gpui-ui")]
-pub use tft_document_ui::DocumentState;
-#[cfg(feature = "gpui-ui")]
 pub mod appearance;
 pub use tft_domain::{
     BackendInstanceId, BackendObjectId, FileMeta, InvariantError, LookupError, NameConflict,
     NodeId, NodeKind, RenameError, ScannedNode, VaultData, VaultEvent, VaultNode,
 };
-pub use tft_workspace::{DocumentBinding, SortOrder};
+pub use tft_workspace::{DocumentBinding, DocumentState, SortOrder};
 pub use workspace::{
     current_history_entry_mut, cycle_tab_index, history_step, insert_tab_at_boundary,
     normalized_split_position, place_new_tab, push_history_entry, selection_step,

@@ -2,8 +2,8 @@
 //! suggestions, error, buttons. Enter submits, Escape cancels, Up/Down walk
 //! suggestions. `PromptSpec::buttons` can override the default row.
 
-use crate::text_input::{InputEvent, TextInput};
-use crate::theme::Theme;
+use tft_shared_ui::component::text_input::{InputEvent, TextInput};
+use tft_shared_ui::foundation::theme::Theme;
 use gpui::{
     actions, div, prelude::*, px, uniform_list, App, Context, Entity, EventEmitter, FocusHandle,
     Focusable, FontWeight, HighlightStyle, KeyBinding, ScrollStrategy, SharedString, StyledText,
@@ -355,7 +355,7 @@ impl Render for Prompt {
                     })
                     .child(label)
             };
-        crate::ui::modal_panel("prompt", 480., &theme)
+        tft_shared_ui::component::controls::modal_panel("prompt", 480., &theme)
             .key_context("Prompt")
             // gpui focuses a tracked handle on every mouse-down inside the
             // element, so this has to be the same handle `Focusable` hands

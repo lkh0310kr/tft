@@ -9,8 +9,8 @@
 //! (Noto Sans KR, which is also what layout measured it in) and set from
 //! each run's anchor. A fence that does not lay out shows the engine's
 //! message in the monospace face at 0.8 em in `--text-error`. Three callers
-//! share this: the reading view's code block, Live Preview's widget (which
-//! is the reading view's block), and everything that embeds the reading
+//! share this: the document view's code block, Editor.s widget (which
+//! is the document view's block), and everything that embeds the reading
 //! view (embeds, hover previews).
 
 use std::sync::Arc;
@@ -23,7 +23,7 @@ use gpui::{
 use gpui::{AvailableSpace, StrikethroughStyle};
 use tft_mermaid::{Anchor, Diagram, LineCap, LineJoin, Rgba, Segment, Shape};
 
-use tft_shared_ui::theme::Theme;
+use tft_shared_ui::foundation::theme::Theme;
 
 /// The bottom gap an inline `<svg>` leaves under itself in its line box:
 /// a diagram block measured 6 px taller than its drawing, every case.

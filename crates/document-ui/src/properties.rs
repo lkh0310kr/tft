@@ -1,7 +1,7 @@
-//! Property rows for reading and Live Preview. `formats::properties` owns the
+//! Property rows for reading and the Editor. `formats::properties` owns the
 //! model and edit planner; a value linkifies wikilinks and tags only.
 
-use crate::reading::model::{InlineStyle, LinkTarget, RichText};
+use crate::render::model::{InlineStyle, LinkTarget, RichText};
 use std::ops::Range;
 use tft_formats::properties::{Change, PropertyType, Value};
 
@@ -1234,7 +1234,7 @@ mod tests {
         assert_eq!(remove_item(&single, 1), None);
     }
 
-    /// The reading view's remove control reaches the editor by way of the
+    /// The document view's remove control reaches the editor by way of the
     /// workspace and plans [`remove_item`] against the note as it stands,
     /// with the vault's assigned types: the bytes written are the item's
     /// line and nothing else, so a BOM and CRLF endings come through
@@ -1436,7 +1436,7 @@ mod tests {
     }
 
     /// A list row with nothing in it yet is still edited one item at a
-    /// time: the cell has no pills to click, so Live Preview opens the
+    /// time: the cell has no pills to click, so the Editor opens the
     /// input that follows them and the first thing typed becomes item 0,
     /// commas and all.
     #[test]

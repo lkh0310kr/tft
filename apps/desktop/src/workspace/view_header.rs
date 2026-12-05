@@ -2,7 +2,7 @@
 
 use super::render::GroupView;
 use super::Workspace;
-use crate::theme::Theme;
+use tft_shared_ui::foundation::theme::Theme;
 use gpui::{div, prelude::*, px, Context};
 
 /// Whether the view header carries the mode switch: no on an empty tab (nothing to
@@ -25,13 +25,13 @@ impl Workspace {
             .map(|t| self.tab_title(t))
             .unwrap_or_else(|| self.leaf_title(view.current.as_deref(), view.mode));
         let crumbs = tft_app::workspace::workspace_breadcrumbs(view.current.as_deref());
-        let breadcrumb = crate::ui::workspace_breadcrumb_trail(
+        let breadcrumb = tft_shared_ui::specific::workspace::workspace_breadcrumb_trail(
             crumbs
                 .iter()
                 .cloned()
                 .enumerate()
                 .map(|(ix, (label, path))| {
-                    crate::ui::workspace_breadcrumb_item(
+                    tft_shared_ui::specific::workspace::workspace_breadcrumb_item(
                         ("document-header-folder-crumb", ix),
                         label,
                         theme,
@@ -52,15 +52,15 @@ impl Workspace {
             theme.tokens.text_muted
         };
         // Obsidian's view header: 40 px, the title in the small UI size.
-        crate::ui::workspace_document_header(
-            crate::ui::workspace_view_header_title()
+        tft_shared_ui::specific::workspace::workspace_document_header(
+            tft_shared_ui::specific::workspace::workspace_view_header_title()
                 // `.view-header-title-parent`: `--text-muted`.
                 .when(!crumbs.is_empty(), |d| {
                     d.child(breadcrumb)
-                        .child(crate::ui::workspace_breadcrumb_separator(theme))
+                        .child(tft_shared_ui::specific::workspace::workspace_breadcrumb_separator(theme))
                 })
                 .child(self.render_title(view, title.clone(), title_color, theme, cx)),
-            crate::ui::workspace_view_header_tools(("document-header-tools", id))
+            tft_shared_ui::specific::workspace::workspace_view_header_tools(("document-header-tools", id))
                 .child(div().flex().flex_row().gap(px(2.))),
             theme,
         )

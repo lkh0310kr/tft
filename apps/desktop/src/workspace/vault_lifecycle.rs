@@ -1,7 +1,7 @@
 use super::{Changes, VaultState, Workspace};
 use crate::editor::Editor;
 use crate::files::FileTree;
-use crate::reading;
+use crate::render;
 use crate::settings::{self, SettingChange};
 use crate::watch;
 use crate::zoom;
@@ -158,7 +158,7 @@ impl Workspace {
         };
         match state.assign_property_type(&key, ty) {
             Ok(types) => {
-                self.active_reading()
+                self.active_document_view()
                     .update(cx, |r, _| r.set_property_types(types.clone()));
                 self.active_editor()
                     .update(cx, |e, _| e.set_property_types(types));
@@ -173,13 +173,13 @@ impl Workspace {
     /// Pushes what `app.json` says into the open views; called when the vault loads
     /// and whenever Settings writes.
     pub(super) fn apply_app_config(&mut self, state: &VaultState, cx: &mut Context<Self>) {
-        let readable = crate::fixed::READABLE_LINE_LENGTH;
-        let inline_title = crate::fixed::INLINE_TITLE;
+        let readable = tft_formats::defaults::READABLE_LINE_LENGTH;
+        let inline_title = tft_formats::defaults::INLINE_TITLE;
         let properties = PropertiesInDocument::default();
         let (smart, use_tab, tab_size) = (
-            crate::fixed::SMART_LISTS,
-            crate::fixed::USE_TAB,
-            crate::fixed::TAB_SIZE,
+            tft_formats::defaults::SMART_LISTS,
+            tft_formats::defaults::USE_TAB,
+            tft_formats::defaults::TAB_SIZE,
         );
         let build_options = state.build_options();
         let link_options = tft_suggest::Options {
@@ -189,12 +189,12 @@ impl Workspace {
         let chrome = crate::gutter::Chrome::default();
         // Every group's views, the active one's among them.
         for group in &self.groups {
-            group.reading.update(cx, |r, cx| {
+            group.document_view.update(cx, |r, cx| {
                 r.set_readable_line_length(readable);
                 r.set_show_inline_title(inline_title);
                 r.set_property_types(state.property_types().clone());
                 r.set_properties_in_document(properties);
-                r.set_fold_headings(crate::fixed::FOLD_HEADINGS);
+                r.set_fold_headings(tft_formats::defaults::FOLD_HEADINGS);
                 r.set_chrome(chrome);
                 cx.notify();
             });
@@ -219,9 +219,9 @@ impl Workspace {
             markdown_links: false,
         };
         let (smart, use_tab, tab_size) = (
-            crate::fixed::SMART_LISTS,
-            crate::fixed::USE_TAB,
-            crate::fixed::TAB_SIZE,
+            tft_formats::defaults::SMART_LISTS,
+            tft_formats::defaults::USE_TAB,
+            tft_formats::defaults::TAB_SIZE,
         );
         let build_options = state.build_options();
         let chrome = crate::gutter::Chrome::default();
@@ -401,7 +401,7 @@ impl Workspace {
         state: &Arc<VaultState>,
         cx: &mut App,
     ) {
-        let embed_source: Arc<dyn reading::EmbedSource + Send + Sync> = state.clone();
+        let embed_source: Arc<dyn render::EmbedSource + Send + Sync> = state.clone();
         let build_options = state.build_options();
         editor.update(cx, |e, cx| {
             e.set_vault(Some(embed_source), build_options, cx);
@@ -416,7 +416,7 @@ impl Workspace {
         let Some(state) = self.vault_session.state.clone() else {
             return;
         };
-        let show_unsupported = crate::fixed::SHOW_UNSUPPORTED_FILES;
+        let show_unsupported = tft_formats::defaults::SHOW_UNSUPPORTED_FILES;
         let tree = {
             let vault = state.vault();
             FileTree::new(vault.files(), vault.folders(), show_unsupported)

@@ -6,7 +6,7 @@ use crate::editor::{Editor, EditorEvent};
 use crate::file_menu;
 use crate::files::{FilesEvent, FilesView};
 use crate::pane::{OpenPathMode, PaneEvent, PaneKind};
-use crate::reading::{PropertyItemRemoved, ReadingEvent, ReadingView, TaskToggled};
+use crate::render::{DocumentEvent, DocumentView, PropertyItemRemoved, TaskToggled};
 use crate::settings::{SettingsEvent, SettingsView};
 use crate::switcher::{QuickSwitcher, SwitcherEvent};
 use gpui::{Anchor, ClipboardItem, Context, Entity, Subscription, Window};
@@ -25,7 +25,7 @@ pub(super) fn workspace_subscriptions(
     settings: &Entity<SettingsView>,
     prompt: &Entity<Prompt>,
     editor: &Entity<Editor>,
-    reading: &Entity<ReadingView>,
+    document_view: &Entity<DocumentView>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> Vec<Subscription> {
@@ -155,7 +155,7 @@ pub(super) fn workspace_subscriptions(
                     this.overlay.modal = Modal::None;
                     // Whatever the main area paints, not the editor:
                     // its handle is outside the dispatch tree in
-                    // reading view and would swallow every key.
+                    // document view and would swallow every key.
                     this.focus_main(window, cx);
                     cx.notify();
                 }
@@ -169,7 +169,7 @@ pub(super) fn workspace_subscriptions(
             ws.window_activated(None, cx);
         }
     }));
-    subscriptions.extend(view_subscriptions(editor, reading, cx));
+    subscriptions.extend(view_subscriptions(editor, document_view, cx));
     subscriptions
 }
 
@@ -177,32 +177,32 @@ pub(super) fn workspace_subscriptions(
 /// before the view handles it, so the views that send events are the live ones.
 pub(super) fn view_subscriptions(
     editor: &Entity<Editor>,
-    reading: &Entity<ReadingView>,
+    document_view: &Entity<DocumentView>,
     cx: &mut Context<Workspace>,
 ) -> Vec<Subscription> {
     vec![
         cx.subscribe(
-            reading,
-            |this, reading, event: &ReadingEvent, cx| match event {
-                ReadingEvent::Hover(hover) => this.link_hover(
+            document_view,
+            |this, document_view, event: &DocumentEvent, cx| match event {
+                DocumentEvent::Hover(hover) => this.link_hover(
                     crate::hover_preview::Source::Reading,
-                    reading.entity_id(),
+                    document_view.entity_id(),
                     hover.clone(),
                     cx,
                 ),
-                ReadingEvent::OpenLink(target) => this.follow_link(target.clone(), false, cx),
-                ReadingEvent::OpenLinkInNewTab(target) => {
+                DocumentEvent::OpenLink(target) => this.follow_link(target.clone(), false, cx),
+                DocumentEvent::OpenLinkInNewTab(target) => {
                     this.follow_link(target.clone(), true, cx)
                 }
-                ReadingEvent::ContextMenu { target, position } => {
+                DocumentEvent::ContextMenu { target, position } => {
                     this.open_reading_menu(target.clone(), *position, cx)
                 }
             },
         ),
-        cx.subscribe(reading, |this, _, event: &TaskToggled, cx| {
+        cx.subscribe(document_view, |this, _, event: &TaskToggled, cx| {
             this.toggle_task(&event.path, event.marker, cx)
         }),
-        cx.subscribe(reading, |this, _, event: &PropertyItemRemoved, cx| {
+        cx.subscribe(document_view, |this, _, event: &PropertyItemRemoved, cx| {
             this.remove_property_item(&event.path, &event.key, event.index, cx)
         }),
         cx.subscribe(

@@ -10,12 +10,69 @@ pub use tft_domain;
 pub use tft_file_tree;
 pub use tft_formats;
 pub use tft_markdown;
-pub use tft_reading;
+pub use tft_render;
 pub use tft_search;
 pub use tft_suggest;
 pub use tft_vault;
 pub use tft_workspace;
-pub use tft_workspace::{PagePreviewSource, PaneKind, PaneScope};
+
+/// Stable identity of a workspace pane, used by layout state and plugin contributions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PaneKind(&'static str);
+
+impl PaneKind {
+    pub const EMPTY: Self = Self("empty");
+    pub const EDITOR: Self = Self("editor");
+    pub const MEDIA: Self = Self("media");
+    pub const CANVAS: Self = Self("canvas");
+    pub const PDF: Self = Self("pdf");
+    pub const GRAPH: Self = Self("graph");
+    pub const RADIAL_TREE: Self = Self("radial-tree");
+    pub const SEARCH: Self = Self("search");
+    pub const TERMINAL: Self = Self("terminal");
+    pub const BROWSER: Self = Self("browser");
+
+    pub const fn as_str(self) -> &'static str {
+        self.0
+    }
+
+    pub fn is_editing(self) -> bool {
+        self == Self::EDITOR
+    }
+
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "editing" | "editor" => Some(Self::EDITOR),
+            "empty" => Some(Self::EMPTY),
+            "preview" | "media" => Some(Self::MEDIA),
+            "canvas" => Some(Self::CANVAS),
+            "pdf" => Some(Self::PDF),
+            "graph" => Some(Self::GRAPH),
+            "radial-tree" => Some(Self::RADIAL_TREE),
+            "search" => Some(Self::SEARCH),
+            "terminal" => Some(Self::TERMINAL),
+            "browser" => Some(Self::BROWSER),
+            _ => None,
+        }
+    }
+}
+
+/// Instance policy declared by a pane plugin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaneScope {
+    Singleton,
+    PerTab,
+}
+
+/// Source identifiers shared by plugin hover events and host preview policy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PagePreviewSource {
+    Reading,
+    Editor,
+    Files,
+    TabHeader,
+    Graph,
+}
 
 /// The host-only facts a pane declares when it registers.
 #[derive(Clone, Copy)]
@@ -187,7 +244,7 @@ pub enum PaneEvent {
     Edited,
     /// A link in a document view.
     FollowLink {
-        target: tft_reading::LinkTarget,
+        target: tft_render::LinkTarget,
         new_tab: bool,
     },
     /// A document view's persisted viewport/state changed.

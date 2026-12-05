@@ -12,7 +12,7 @@
 //! reorders within the row, as the bidi algorithm does per visual line),
 //! the rows are right-aligned, and the caret is mapped with
 //! `tft_text::bidi::VisualRow`. The editor uses [`RtlRows`] for its
-//! lines and the reading view [`RtlText`] for its paragraphs.
+//! lines and the document view [`RtlText`] for its paragraphs.
 
 use gpui::{
     point, px, relative, App, Bounds, Element, ElementId, GlobalElementId, HighlightStyle,
@@ -326,7 +326,7 @@ fn slice_runs(runs: &[TextRun], range: Range<usize>) -> Vec<TextRun> {
     out
 }
 
-/// A right-to-left paragraph of the reading view: the text with its
+/// A right-to-left paragraph of the document view: the text with its
 /// styled ranges (and the ranges set in another family, inline code's),
 /// laid out in rows of the width the block is given and right-aligned.
 /// It takes no clicks: a link inside does not follow and the text cannot

@@ -21,7 +21,7 @@ impl WebWorkspace {
             EditorContextAction::OpenInNewTab | EditorContextAction::OpenToRight => {
                 if let Some(target) = menu.link {
                     match &target {
-                        reading::LinkTarget::External(url) => cx.open_url(url),
+                        document_render::LinkTarget::External(url) => cx.open_url(url),
                         _ => {
                             let source = self
                                 .model
@@ -233,10 +233,10 @@ impl WebWorkspace {
         let mut previous_section = None;
         for (index, (section, label, icon, action, enabled)) in rows.into_iter().enumerate() {
             if previous_section.is_some_and(|previous| previous != section) {
-                children.push(tft_shared_ui::ui::menu_separator(theme).into_any_element());
+                children.push(tft_shared_ui::component::controls::menu_separator(theme).into_any_element());
             }
             previous_section = Some(section);
-            let mut row = tft_shared_ui::ui::menu_item_with_enabled(
+            let mut row = tft_shared_ui::component::controls::menu_item_with_enabled(
                 "web-editor-context-menu-row",
                 index,
                 Some(icon),
@@ -254,7 +254,7 @@ impl WebWorkspace {
             children.push(row.into_any_element());
         }
         let weak = cx.entity().downgrade();
-        let mut menu_view = tft_shared_ui::ui::menu("web-editor-context-menu", theme)
+        let mut menu_view = tft_shared_ui::component::controls::menu("web-editor-context-menu", theme)
             .absolute()
             .left(menu.position.x.min((viewport.width - px(230.)).max(px(0.))))
             .top(

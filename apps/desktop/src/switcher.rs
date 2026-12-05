@@ -2,8 +2,8 @@
 //! paths, recent files first while the query is empty. It opens only files
 //! that exist; Enter on a query nothing matches does nothing.
 
-use crate::text_input::{InputEvent, TextInput};
-use crate::theme::Theme;
+use tft_shared_ui::component::text_input::{InputEvent, TextInput};
+use tft_shared_ui::foundation::theme::Theme;
 use crate::workspace::VaultState;
 use gpui::{
     div, prelude::*, px, uniform_list, App, Context, Entity, EventEmitter, FocusHandle, Focusable,
@@ -135,7 +135,7 @@ impl QuickSwitcher {
 
     pub fn set_state(&mut self, state: Arc<VaultState>, cx: &mut Context<Self>) {
         let mut candidates = Vec::new();
-        let show_unsupported = crate::fixed::SHOW_UNSUPPORTED_FILES;
+        let show_unsupported = tft_formats::defaults::SHOW_UNSUPPORTED_FILES;
         let switcher = state.switcher().clone();
         let vault = state.vault();
         let cache = state.cache();
@@ -286,12 +286,12 @@ impl QuickSwitcher {
                     _ => "files",
                 };
                 Some(
-                    crate::ui::palette_result_row(("switcher-row", ix), selected, &theme)
+                    tft_shared_ui::component::controls::palette_result_row(("switcher-row", ix), selected, &theme)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.selected = ix;
                             this.open_selected(cx);
                         }))
-                        .child(crate::assets::icon(file_icon, 16., theme.tokens.text_muted))
+                        .child(tft_shared_ui::foundation::assets::icon(file_icon, 16., theme.tokens.text_muted))
                         .child(
                             div()
                                 .flex_1()
@@ -318,7 +318,7 @@ impl QuickSwitcher {
                                 .child(d)
                         }))
                         .when(recent, |d| {
-                            d.child(crate::assets::icon("clock", 14., theme.tokens.text_muted))
+                            d.child(tft_shared_ui::foundation::assets::icon("clock", 14., theme.tokens.text_muted))
                         }),
                 )
             })
@@ -331,12 +331,12 @@ impl Render for QuickSwitcher {
         let theme = cx.global::<Theme>().clone();
         let count = self.items.len();
         let rows = (count.min(12) as f32) * 38.;
-        crate::ui::palette_panel("quick-switcher", 620., &theme)
+        tft_shared_ui::component::controls::palette_panel("quick-switcher", 620., &theme)
             .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(SwitcherEvent::Close)))
-            .child(crate::ui::palette_search_slot(&theme).child(self.input.clone()))
+            .child(tft_shared_ui::component::controls::palette_search_slot(&theme).child(self.input.clone()))
             .when(count > 0, |d| {
                 d.child(
-                    crate::ui::palette_results_slot().child(
+                    tft_shared_ui::component::controls::palette_results_slot().child(
                         uniform_list("switcher-list", count, cx.processor(Self::render_rows))
                             .track_scroll(&self.scroll)
                             .h(px(rows)),
@@ -345,7 +345,7 @@ impl Render for QuickSwitcher {
             })
             .when(count == 0 && !self.input.read(cx).text().is_empty(), |d| {
                 d.child(
-                    crate::ui::palette_results_slot().child(
+                    tft_shared_ui::component::controls::palette_results_slot().child(
                         div()
                             .h(px(38.))
                             .px(px(10.))

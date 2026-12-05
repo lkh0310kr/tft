@@ -4,11 +4,11 @@
 use crate::chooser::Chooser;
 use crate::file_menu::{self, Pick};
 use crate::files::FilesView;
-use crate::inline_field;
-use crate::reading::{LinkTarget, ReadingView};
+use tft_shared_ui::component::inline_field;
+use crate::render::{DocumentView, LinkTarget};
 use crate::settings::SettingsView;
 use crate::switcher::QuickSwitcher;
-use crate::theme::{SIDEBAR_WIDTH, WINDOW_BUTTON_WIDTH};
+use tft_shared_ui::foundation::theme::{SIDEBAR_WIDTH, WINDOW_BUTTON_WIDTH};
 use gpui::{
     actions, prelude::*, App, Context, Entity, FocusHandle, Focusable, SharedString, Subscription,
     Window,
@@ -68,7 +68,7 @@ use sidebar_controls::SidebarState;
 mod document_folds;
 use document_folds::FoldStoreState;
 mod document_session;
-use document_session::DocumentSaveState;
+use document_session::PendingDocumentWrite;
 mod document_panes;
 mod document_views;
 #[cfg(test)]
@@ -213,7 +213,7 @@ pub struct Workspace {
     /// Stable status and temporary notices shown in the Desktop feedback surface.
     feedback: FeedbackState,
     /// Delayed writes for the active document session.
-    document_save: DocumentSaveState,
+    pending_write: PendingDocumentWrite,
     /// Startup readiness barrier reported to control clients.
     control_api_state: control_api::ControlApiState,
     _subscriptions: Vec<Subscription>,
@@ -232,15 +232,23 @@ impl Workspace {
         let chooser = cx.new(Chooser::new);
         let settings = cx.new(SettingsView::new);
         let prompt = cx.new(Prompt::new);
-        let reading = cx.new(ReadingView::new);
+        let document_view = cx.new(DocumentView::new);
         let editor = cx.new(|cx| crate::new_editor(window, cx));
         let subscriptions = workspace_subscriptions(
-            &files, &switcher, &chooser, &settings, &prompt, &editor, &reading, window, cx,
+            &files,
+            &switcher,
+            &chooser,
+            &settings,
+            &prompt,
+            &editor,
+            &document_view,
+            window,
+            cx,
         );
         let groups = vec![TabGroup::new(
             0,
             editor.clone(),
-            reading.clone(),
+            document_view.clone(),
             PaneKind::EDITOR,
         )];
         // Closing the window must not lose edits waiting for the autosave.
@@ -295,7 +303,7 @@ impl Workspace {
             preview_state: PreviewState::default(),
             file_menu_state: FileMenuState::new(cx),
             feedback: FeedbackState::new("Pass a vault folder as the first argument"),
-            document_save: DocumentSaveState::default(),
+            pending_write: PendingDocumentWrite::default(),
             control_api_state: control_api::ControlApiState::default(),
             _subscriptions: subscriptions,
         };

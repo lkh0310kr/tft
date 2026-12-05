@@ -11,7 +11,7 @@ use tft_markdown::is_tag_char;
 /// Which suggester the line asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// `[[` — a link to a file, heading, block or alias.
+    /// `[[` — a link to a file, heading or alias.
     Link,
     /// `![[` — the same, embedded.
     Embed,
@@ -20,10 +20,6 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub fn is_link(self) -> bool {
-        matches!(self, Kind::Link | Kind::Embed)
-    }
-
     /// Whether an accepted link is written as an embed.
     pub fn is_embed(self) -> bool {
         self == Kind::Embed
@@ -37,8 +33,6 @@ pub struct Triggered<'a> {
     /// Everything accepting replaces: the `[[`, `![[` or `#` markers and
     /// the query after them. Byte columns on the cursor's line.
     pub range: Range<usize>,
-    /// The query's own columns, for highlighting what matched.
-    pub query_range: Range<usize>,
     /// What was typed: the whole link body (`Alpha#First`, spaces and all),
     /// or the tag without its `#`.
     pub query: &'a str,
@@ -72,7 +66,6 @@ fn link(line: &str, col: usize) -> Option<Triggered<'_>> {
     Some(Triggered {
         kind: if embed { Kind::Embed } else { Kind::Link },
         range: start..col,
-        query_range: open + 2..col,
         query,
         after: &line[col..],
     })
@@ -105,7 +98,6 @@ fn tag(line: &str, col: usize) -> Option<Triggered<'_>> {
     Some(Triggered {
         kind: Kind::Tag,
         range: hash..col,
-        query_range: hash + 1..col,
         query: &before[hash + 1..],
         after: &line[col..],
     })
@@ -212,7 +204,6 @@ mod tests {
         let t = trigger("[[Alpha", 4).expect("triggers");
         assert_eq!(t.query, "Al");
         assert_eq!(t.range, 0..4);
-        assert_eq!(t.query_range, 2..4);
     }
 
     #[test]

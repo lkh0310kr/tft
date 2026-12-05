@@ -38,9 +38,9 @@ pub struct FootnoteRow {
 /// The rows of `src`'s Footnotes view, in the order the view lists them.
 ///
 /// Labels match exactly and the first definition of a label wins, as they
-/// do in the reading view's own Footnotes section. References written
+/// do in the document view's own Footnotes section. References written
 /// inside a definition are not counted: the probe's note had none, and the
-/// reading view numbers only the text's own.
+/// document view numbers only the text's own.
 pub fn footnote_rows(src: &str) -> Vec<FootnoteRow> {
     let doc = parse(src);
     let lines = LineIndex::new(src);

@@ -2,7 +2,7 @@
 
 use super::{LinkTarget, Workspace};
 use crate::editor::{Editor, EditorEvent};
-use crate::theme::Theme;
+use tft_shared_ui::foundation::theme::Theme;
 use gpui::{AppContext, Bounds, Context, Entity, Focusable, Pixels, Window};
 use std::rc::Rc;
 use std::time::Duration;
@@ -20,7 +20,7 @@ impl Workspace {
         let ix = self
             .groups
             .iter()
-            .position(|g| g.reading.entity_id() == view || g.editor.entity_id() == view)?;
+            .position(|g| g.document_view.entity_id() == view || g.editor.entity_id() == view)?;
         let group = &self.groups[ix];
         let path = if ix == self.active_group {
             self.active_group_state
@@ -40,7 +40,7 @@ impl Workspace {
         &mut self,
         source: crate::hover_preview::Source,
         view: gpui::EntityId,
-        hover: Option<crate::reading::LinkHover>,
+        hover: Option<crate::render::LinkHover>,
         cx: &mut Context<Self>,
     ) {
         let Some((window, from)) = self.view_origin(view) else {
@@ -57,7 +57,7 @@ impl Workspace {
         window: Option<u64>,
         from: String,
         depth: usize,
-        hover: Option<crate::reading::LinkHover>,
+        hover: Option<crate::render::LinkHover>,
         cx: &mut Context<Self>,
     ) {
         if hover.is_none()
@@ -310,7 +310,7 @@ impl Workspace {
             .map_or(0, |ix| ix + 1);
         self.truncate_previews(kept, cx);
         for group in &self.groups {
-            group.reading.update(cx, |r, _| r.clear_hover());
+            group.document_view.update(cx, |r, _| r.clear_hover());
             group.editor.update(cx, |e, _| e.clear_hover());
         }
     }
@@ -357,7 +357,7 @@ impl Workspace {
         self.follow_link(target, new_tab, cx);
     }
 
-    /// A click on the `ix`th popover's text makes it a Live Preview editor in the same
+    /// A click on the `ix`th popover's text opens an Editor in the same
     /// box, caret where clicked, until Escape or a press outside.
     pub(super) fn edit_preview(
         &mut self,
@@ -576,7 +576,7 @@ impl Workspace {
                             .ok();
                     }
                 }),
-                // A link in a popover previews on the reading view's rules.
+                // A link in a popover previews on the document view's rules.
                 on_hover_link: Rc::new({
                     let this = this.clone();
                     move |hover, _window, cx| {

@@ -256,7 +256,7 @@ pub fn canonical_callout_type(name: &str) -> &'static str {
 ///
 /// Delegates to the block parser's own scanner rather than repeating the rule:
 /// the two used to disagree about `[! bad]`, and a header the editor reads
-/// differently from the reading view is the one bug this crate exists to
+/// differently from the document view is the one bug this crate exists to
 /// prevent.
 pub fn parse_callout_header(line: &str) -> Option<(&str, Option<bool>, &str)> {
     let (ty, fold, title_offset) = block::parse_callout_header_raw(line)?;
@@ -272,8 +272,8 @@ pub fn parse_callout_header(line: &str) -> Option<(&str, Option<bool>, &str)> {
 /// "Bad_type", and an empty type (which `[! ]` has) shows nothing. Observed
 /// against 기준 앱 1.14.4 (2026-10-29).
 ///
-/// Shared so that the reading view and Live Preview cannot drift apart on it,
-/// which they had: Live Preview used to leave the tail of the type as written.
+/// Shared so that the document view and the Editor cannot drift apart on it,
+/// which they had: the Editor used to leave the tail of the type as written.
 pub fn callout_default_title(callout_type: &str) -> String {
     let spaced = callout_type.replace('-', " ");
     let mut chars = spaced.chars();

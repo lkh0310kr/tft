@@ -1,6 +1,6 @@
 //! Shared page-preview sources and their vault-configured modifier behavior.
 
-pub use tft_workspace::PagePreviewSource as Source;
+pub use tft_plugin_api::PagePreviewSource as Source;
 
 /// Whether a hover preview source is enabled by the vault configuration.
 pub fn requires_mod(source: Source, config: &tft_formats::config::PagePreviewConfig) -> bool {

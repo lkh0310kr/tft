@@ -3,7 +3,7 @@
 //! Unobserved submenus are omitted rather than guessed. "Show in system
 //! explorer" lives here too, with its platform command table tested below.
 
-use crate::theme::Theme;
+use tft_shared_ui::foundation::theme::Theme;
 use gpui::{
     actions, anchored, deferred, div, prelude::*, px, relative, Anchor, AnyElement, App, Context,
     FocusHandle, KeyBinding, Pixels, Point, SharedString, Stateful, Window,
@@ -885,7 +885,7 @@ pub fn render<V: 'static>(
         // `--menu-border-color` line, rows in `--text-normal` at the small
         // UI size, icons `--text-muted`, a warning row `--text-error`, the
         // hover wash `--background-modifier-hover` (probe of 2026-11-02).
-        crate::ui::menu_panel("file-menu", theme)
+        tft_shared_ui::component::controls::menu_panel("file-menu", theme)
             .min_w(px(180.))
             .py_1(),
         focus,
@@ -948,7 +948,7 @@ pub fn render<V: 'static>(
         } else {
             theme.tokens.text_normal
         };
-        let mut row = crate::ui::menu_row(("file-menu-item", ix), theme)
+        let mut row = tft_shared_ui::component::controls::menu_row(("file-menu-item", ix), theme)
             .relative()
             .text_color(color)
             .when(item.disabled, |d| d.text_color(faded).opacity(0.6))
@@ -970,7 +970,7 @@ pub fn render<V: 'static>(
                 d.child(if item.icon.is_empty() {
                     div().size(px(16.)).flex_shrink_0().into_any_element()
                 } else {
-                    crate::assets::icon(
+                    tft_shared_ui::foundation::assets::icon(
                         item.icon,
                         16.,
                         if item.disabled {
@@ -992,10 +992,10 @@ pub fn render<V: 'static>(
                 )
             })
             .when(item.checked, |d| {
-                d.child(crate::assets::icon("check", 14., theme.tokens.text_muted))
+                d.child(tft_shared_ui::foundation::assets::icon("check", 14., theme.tokens.text_muted))
             })
             .when(has_submenu, |d| {
-                d.child(crate::assets::icon(
+                d.child(tft_shared_ui::foundation::assets::icon(
                     "chevron-right",
                     14.,
                     theme.tokens.text_muted,
@@ -1004,7 +1004,7 @@ pub fn render<V: 'static>(
         // The submenu stands beside its row, open while the pointer rested
         // on that row last; its rows pick like the menu's own.
         if has_submenu && submenu_open {
-            let mut sub = crate::ui::menu_panel(("file-submenu", ix), theme)
+            let mut sub = tft_shared_ui::component::controls::menu_panel(("file-submenu", ix), theme)
                 .absolute()
                 .when(!flip_submenu, |d| d.left(relative(1.)))
                 .when(flip_submenu, |d| d.right(relative(1.)))
@@ -1021,19 +1021,19 @@ pub fn render<V: 'static>(
                 let on_close = on_close.clone();
                 let on_pick = on_pick.clone();
                 sub = sub.child(
-                    crate::ui::menu_row(("file-submenu-item", ix * 64 + sx), theme)
+                    tft_shared_ui::component::controls::menu_row(("file-submenu-item", ix * 64 + sx), theme)
                         .on_click(cx.listener(move |this, _, window, cx| {
                             on_close(this, cx);
                             on_pick(this, pick, window, cx);
                         }))
-                        .child(crate::assets::icon(
+                        .child(tft_shared_ui::foundation::assets::icon(
                             subitem.icon,
                             16.,
                             theme.tokens.text_muted,
                         ))
                         .child(div().flex_1().child(subitem.label.clone()))
                         .when(subitem.checked, |d| {
-                            d.child(crate::assets::icon("check", 14., theme.tokens.text_muted))
+                            d.child(tft_shared_ui::foundation::assets::icon("check", 14., theme.tokens.text_muted))
                         }),
                 );
             }
@@ -1736,7 +1736,7 @@ mod tests {
                 }
                 let path = format!("icons/{}.svg", item.icon);
                 assert!(
-                    crate::assets::Assets.load(&path).unwrap().is_some(),
+                    tft_shared_ui::foundation::assets::Assets.load(&path).unwrap().is_some(),
                     "{} wants {path}, which is not bundled",
                     item.label
                 );

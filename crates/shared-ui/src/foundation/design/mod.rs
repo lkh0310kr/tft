@@ -1,8 +1,5 @@
 //! Colours, metrics and component measurements shared by every TFT UI.
 
-use tft_workspace::SortOrder;
-
-pub mod file_tree;
 pub mod tokens;
 
 pub use tokens::{dark, light, Color, ShadowLayer, Tokens};
@@ -99,14 +96,3 @@ impl<C: Copy> CanvasColors<C> {
     }
 }
 
-/// Human-readable label for a sort order in UI menus.
-pub fn sort_order_label(order: SortOrder) -> &'static str {
-    match order {
-        SortOrder::Alphabetical => "File name (A to Z)",
-        SortOrder::AlphabeticalReverse => "File name (Z to A)",
-        SortOrder::ByModifiedTime => "Modified time (new to old)",
-        SortOrder::ByModifiedTimeReverse => "Modified time (old to new)",
-        SortOrder::ByCreatedTime => "Created time (new to old)",
-        SortOrder::ByCreatedTimeReverse => "Created time (old to new)",
-    }
-}

@@ -148,7 +148,7 @@ pub const METHODS: &[MethodSpec] = &[
     ),
     m(
         "state",
-        "Dump the whole window as JSON: vault, open file, docks, modal, editor, reading view, \
+        "Dump the whole window as JSON: vault, open file, docks, modal, editor, document view, \
          graph, canvas, status text, focus and window size.",
         &[
             p(

@@ -10,8 +10,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tft_app::prompt::Prompt;
 use tft_app::prompt::{PromptAction, PromptButton, PromptSpec};
+use tft_app::DocumentState;
 use tft_app::FileOperationRequest;
-use tft_document_ui::DocumentState;
 use tft_formats::{validate_renamed_file, FileKind};
 use tft_vault::{TrashOption, VaultError, WriteStatus};
 
@@ -259,18 +259,18 @@ impl Workspace {
     ) -> Option<(String, Result<WriteStatus, VaultError>)> {
         let (path, dirty, text) = {
             let view = view.read(cx);
-            (view.path(cx)?, view.is_dirty(cx), view.text_to_write(cx))
+            (view.path()?, view.is_dirty(), view.text_to_write())
         };
         if !dirty {
             return None;
         }
         let result = state.vault().write_if_unchanged_by(
             &path,
-            |on_disk| view.read(cx).unchanged(cx, on_disk),
+            |on_disk| view.read(cx).unchanged(on_disk),
             text.as_bytes(),
         );
         if matches!(result, Ok(WriteStatus::Written)) {
-            view.update(cx, |view, cx| view.mark_saved(cx, &text));
+            view.update(cx, |view, _| view.mark_saved(&text));
         }
         Some((path, result))
     }
@@ -913,7 +913,7 @@ impl Workspace {
                     e.set_name(new.to_string());
                 }
             });
-            group.reading.update(cx, |r, _| {
+            group.document_view.update(cx, |r, _| {
                 if let Some(new) = r.path.as_deref().and_then(|p| renamed.get(p)) {
                     r.path = Some(new.to_string());
                 }

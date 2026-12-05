@@ -19,8 +19,8 @@ use tft_browser::ipc::{
     State as HostState, Target,
 };
 use tft_browser::{normalize_input, BrowserState};
-use tft_shared_ui::text_input::{InputEvent as TextInputEvent, TextInput};
-use tft_shared_ui::theme::Theme;
+use tft_shared_ui::component::text_input::{InputEvent as TextInputEvent, TextInput};
+use tft_shared_ui::foundation::theme::Theme;
 
 use crate::client::BrowserClient;
 use crate::frame::FrameReader;
@@ -1667,7 +1667,7 @@ impl BrowserView {
         theme: &Theme,
         disabled: bool,
     ) -> gpui::Stateful<gpui::Div> {
-        let button = tft_shared_ui::ui::icon_button_with_id(
+        let button = tft_shared_ui::component::controls::icon_button_with_id(
             SharedString::from(format!("browser-{}-{}", self.id, id)),
             SharedString::from(format!("browser-{}-{}", self.id, id)),
             name,
@@ -1834,7 +1834,7 @@ impl Render for BrowserView {
         let toolbar = div()
             // Same row geometry as a note's document header (no Browser header
             // is drawn, so this toolbar is the row that must line up with it).
-            .h(px(tft_shared_ui::theme::HEADER_HEIGHT))
+            .h(px(tft_shared_ui::foundation::theme::HEADER_HEIGHT))
             .min_w_0()
             .flex()
             .items_center()
@@ -1875,7 +1875,7 @@ impl Render for BrowserView {
                     .w(px(18.))
                     .flex()
                     .justify_center()
-                    .child(tft_shared_ui::assets::icon(
+                    .child(tft_shared_ui::foundation::assets::icon(
                         security_icon(&self.state.url),
                         14.,
                         if self.state.url.starts_with("http://") {
@@ -1904,7 +1904,7 @@ impl Render for BrowserView {
                     })),
             );
         let find_popover = self.find_open.then(|| {
-            tft_shared_ui::ui::find_panel(("browser-find", self.id), &theme)
+            tft_shared_ui::component::controls::find_panel(("browser-find", self.id), &theme)
                 .top(px(46.))
                 .child(
                     div()

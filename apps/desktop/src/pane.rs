@@ -83,7 +83,7 @@ impl GraphCapability for DesktopVaultCapabilities {
 
 impl CanvasCapability for DesktopVaultCapabilities {
     fn resolve(&self, linktext: &str, source_path: &str) -> Option<String> {
-        tft_reading::EmbedSource::resolve(self.0.as_ref(), linktext, source_path)
+        tft_render::EmbedSource::resolve(self.0.as_ref(), linktext, source_path)
     }
 
     fn read_text(&self, path: &str) -> Option<String> {
@@ -113,7 +113,7 @@ impl CanvasCapability for DesktopVaultCapabilities {
         self.0.vault().exists(path)
     }
 
-    fn build_options(&self) -> tft_reading::BuildOptions {
+    fn build_options(&self) -> tft_render::BuildOptions {
         self.0.build_options()
     }
 
@@ -194,7 +194,7 @@ pub fn pane_host<'a>(
             adapter.clone() as Arc<dyn RadialTreeCapability>,
         );
         host.provide(PaneKind::PDF, adapter.clone() as Arc<dyn PdfCapability>);
-        host.provide(PaneKind::PREVIEW, adapter as Arc<dyn MediaCapability>);
+        host.provide(PaneKind::MEDIA, adapter as Arc<dyn MediaCapability>);
     }
     host
 }

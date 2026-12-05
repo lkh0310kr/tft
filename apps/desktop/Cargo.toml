@@ -27,7 +27,7 @@ screenshot = ["gpui/test-support", "gpui_platform/test-support"]
 file-tree.workspace = true
 shared-ui.workspace = true
 document-ui.workspace = true
-reading-model.workspace = true
+render-model.workspace = true
 app = { workspace = true, features = ["gpui-ui"] }
 desktop-cli.workspace = true
 desktop-control.workspace = true

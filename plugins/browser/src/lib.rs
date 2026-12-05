@@ -100,7 +100,7 @@ impl Render for BrowserPane {
         match self.view.clone() {
             Some(view) => view.into_any_element(),
             None => {
-                let theme = cx.global::<tft_shared_ui::theme::Theme>();
+                let theme = cx.global::<tft_shared_ui::foundation::theme::Theme>();
                 div()
                     .size_full()
                     .flex()

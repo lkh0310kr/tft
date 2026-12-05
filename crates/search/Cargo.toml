@@ -11,7 +11,6 @@ publish.workspace = true
 name = "tft_search"
 
 [dependencies]
-cache.workspace = true
 collation.workspace = true
 workspace-model.workspace = true
 regex.workspace = true

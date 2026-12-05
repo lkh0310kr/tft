@@ -875,7 +875,7 @@ fn reference_options_never_panic() {
 /// Obsidian, inside a list: a marker indented into the item's content is a
 /// list item, not a setext underline. `- A` / `  - B` / `    -` is B with an
 /// empty bullet under it; reading the last line as an underline made B an
-/// `<h2>` (the Live Preview bug where B grew).
+/// `<h2>` (the Editor bug where B grew).
 #[test]
 fn an_indented_empty_marker_is_a_list_item_not_a_setext_underline() {
     let src = "- A\n  - B\n    -\n";

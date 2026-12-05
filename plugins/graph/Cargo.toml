@@ -11,7 +11,6 @@ publish.workspace = true
 name = "tft_graph_plugin"
 
 [dependencies]
-document-ui.workspace = true
 shared-ui.workspace = true
 plugin-api.workspace = true
 graph.workspace = true

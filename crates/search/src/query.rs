@@ -20,8 +20,6 @@
 //! nothing. Both of those parse to a group with no term — `Query::All(vec![])`
 //! — which never matches, and is kept rather than flattened away.
 
-use std::fmt::Write;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Field {
     /// `file:` — the file name.
@@ -34,14 +32,6 @@ pub enum Field {
     Tag,
     /// `line:(…)` — every term on one line.
     Line,
-    /// `block:(…)` — every term in one markdown block.
-    Block,
-    /// `section:(…)` — every term under one heading.
-    Section,
-    /// `task:`, `task-todo:`, `task-done:`.
-    Task,
-    TaskTodo,
-    TaskDone,
 }
 
 impl Field {
@@ -52,29 +42,8 @@ impl Field {
             "content" => Field::Content,
             "tag" => Field::Tag,
             "line" => Field::Line,
-            "block" => Field::Block,
-            "section" => Field::Section,
-            "task" => Field::Task,
-            "task-todo" => Field::TaskTodo,
-            "task-done" => Field::TaskDone,
             _ => return None,
         })
-    }
-
-    /// The label Obsidian shows for this operator.
-    pub fn label(self) -> &'static str {
-        match self {
-            Field::File => "Match file name",
-            Field::Path => "Match file path",
-            Field::Content => "Match file content",
-            Field::Tag => "Match tag",
-            Field::Line => "Match line",
-            Field::Block => "Match block",
-            Field::Section => "Match section",
-            Field::Task => "Match task",
-            Field::TaskTodo => "Match task (todo)",
-            Field::TaskDone => "Match task (done)",
-        }
     }
 }
 
@@ -117,69 +86,6 @@ pub enum Query {
 }
 
 impl Query {
-    /// The tree in the format of Obsidian's "Explain search terms" panel.
-    pub fn explain(&self) -> String {
-        let mut out = String::new();
-        self.explain_into(&mut out, 0);
-        out
-    }
-
-    fn explain_into(&self, out: &mut String, depth: usize) {
-        let indent = "  ".repeat(depth);
-        let line = |out: &mut String, s: &str| {
-            let _ = writeln!(out, "{indent}{s}");
-        };
-        match self {
-            Query::All(children) => {
-                line(out, "Match all of");
-                for c in children {
-                    c.explain_into(out, depth + 1);
-                }
-            }
-            Query::Any(children) => {
-                line(out, "Match any of");
-                for c in children {
-                    c.explain_into(out, depth + 1);
-                }
-            }
-            Query::Not(child) => {
-                line(out, "Excluding");
-                child.explain_into(out, depth + 1);
-            }
-            Query::Text(t) => line(out, &format!("Matches text: \"{t}\"")),
-            Query::Exact(t) => line(out, &format!("Contains exact text: {t}")),
-            Query::Regex { pattern, flags } => {
-                line(out, &format!("Matches regex: /{pattern}/{flags}"))
-            }
-            Query::CaseSensitive(child) => {
-                line(out, "Case sensitive");
-                child.explain_into(out, depth + 1);
-            }
-            Query::CaseInsensitive(child) => {
-                line(out, "Case insensitive");
-                child.explain_into(out, depth + 1);
-            }
-            Query::Field(field, child) => {
-                line(out, field.label());
-                child.explain_into(out, depth + 1);
-            }
-            Query::HasProperty(name) => line(out, &format!("Contains property: {name}")),
-            Query::PropertyEmpty(name) => line(out, &format!("Is empty: {name}")),
-            Query::PropertyBool(name, true) => line(out, &format!("Is true: {name}")),
-            Query::PropertyBool(name, false) => line(out, &format!("Is false: {name}")),
-            Query::PropertyCompare(name, Compare::Greater, v) => {
-                line(out, &format!("Greater than: {name} > {v}"))
-            }
-            Query::PropertyCompare(name, Compare::Less, v) => {
-                line(out, &format!("Less than: {name} < {v}"))
-            }
-            Query::PropertyMatch(name, child) => {
-                line(out, &format!("Contains property: {name}"));
-                child.explain_into(out, depth + 1);
-            }
-        }
-    }
-
     /// True for a query that holds no term able to match anything: empty
     /// input, but also the half-typed `(`, `"`, `OR` or `file:` that the
     /// parser reads as far as it goes. Obsidian's `startSearch` empties the
@@ -644,11 +550,8 @@ mod tests {
             )
         );
         assert_eq!(
-            parse("tag:#x task-done:y"),
-            Query::All(vec![
-                Query::Field(Field::Tag, Box::new(text("#x"))),
-                Query::Field(Field::TaskDone, Box::new(text("y")))
-            ])
+            parse("tag:#x"),
+            Query::Field(Field::Tag, Box::new(text("#x")))
         );
         assert_eq!(
             parse("match-case:Foo ignore-case:\"Bar baz\""),
@@ -693,15 +596,6 @@ mod tests {
                 ),
                 text("x")
             ])
-        );
-    }
-
-    #[test]
-    fn explain_uses_references_labels() {
-        let q = parse(r#"-file:draft (tag:#work OR "exact one") match-case:Case /re/ [p:>3]"#);
-        assert_eq!(
-            q.explain(),
-            "Match all of\n  Excluding\n    Match file name\n      Matches text: \"draft\"\n  Match any of\n    Match tag\n      Matches text: \"#work\"\n    Contains exact text: exact one\n  Case sensitive\n    Matches text: \"Case\"\n  Matches regex: /re/\n  Greater than: p > 3\n"
         );
     }
 
@@ -759,19 +653,7 @@ mod tests {
     #[test]
     fn half_typed_input_holds_no_matcher() {
         for q in [
-            "",
-            "   ",
-            "(",
-            ")",
-            "()",
-            "\"",
-            "OR",
-            "AND",
-            "-",
-            "file:",
-            "path:",
-            "section:()",
-            "[]",
+            "", "   ", "(", ")", "()", "\"", "OR", "AND", "-", "file:", "path:", "[]",
         ] {
             assert!(parse(q).is_empty(), "{q:?} should hold no matcher");
         }
