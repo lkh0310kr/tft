@@ -1674,8 +1674,18 @@ impl DriveApp {
                     }
                 }
                 if let Some((pending_generation, pending_contents)) = pending {
-                    if saved && pending_generation == current_generation {
-                        app.save_to_drive(node, pending_contents, pending_generation, cx);
+                    if pending_generation == current_generation {
+                        if saved {
+                            app.save_to_drive(node, pending_contents, pending_generation, cx);
+                            return;
+                        }
+                        // The write in flight failed, but this is the latest
+                        // snapshot. Put it back on the debounce instead of
+                        // dropping it; a newer edit has its own timer.
+                        app.close_when_saved = false;
+                        app.schedule_auto_save(node, pending_contents, cx);
+                        app.status = "Save failed; retrying the latest edit…".into();
+                        cx.notify();
                         return;
                     }
                 }
