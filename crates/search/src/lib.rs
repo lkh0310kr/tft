@@ -8,6 +8,7 @@ pub mod fuzzy;
 pub mod matcher;
 pub mod query;
 pub mod results;
+pub mod rows;
 pub mod settings;
 pub mod snippet;
 
@@ -20,6 +21,7 @@ pub use results::{
     compare_file_results, compare_search_results, file_matches, file_result, sort_file_results,
     FileMatches, FileResult, SearchSortKey,
 };
+pub use rows::{search_rows, SearchRow};
 pub use settings::SearchSettings;
 pub use snippet::{match_lines, MatchLine};
 pub use tft_collation::natural_cmp;

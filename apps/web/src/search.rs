@@ -55,23 +55,21 @@ impl WebWorkspace {
         true
     }
 
-    pub(super) fn search_keyboard_rows(&self) -> Vec<(usize, Option<usize>)> {
-        let mut rows = Vec::new();
-        for (hit_index, hit) in self.search_hits.iter().enumerate() {
-            rows.push((hit_index, None));
-            let collapsed =
-                self.search_settings.folds.is_collapsed(&hit.path);
-            if !collapsed {
-                rows.extend((0..hit.matches.len()).map(|snippet| (hit_index, Some(snippet))));
-            }
-        }
-        rows
+    pub(super) fn search_keyboard_rows(&self) -> Vec<tft_search::SearchRow> {
+        tft_search::search_rows(
+            self.search_hits.iter().map(|hit| &hit.result),
+            &self.search_settings.folds,
+        )
     }
 
     pub(super) fn search_row_index(&self, hit: usize, snippet: Option<usize>) -> Option<usize> {
+        let wanted = match snippet {
+            None => tft_search::SearchRow::File { ix: hit },
+            Some(m) => tft_search::SearchRow::Match { ix: hit, m },
+        };
         self.search_keyboard_rows()
             .iter()
-            .position(|row| *row == (hit, snippet))
+            .position(|row| *row == wanted)
     }
 
     pub(super) fn move_search_focus(&mut self, delta: isize, cx: &mut Context<Self>) {
@@ -86,9 +84,9 @@ impl WebWorkspace {
         let next =
             tft_shared_ui::component::selection::selection_step(current, rows.len(), delta, false);
         if let Some(row) = next.and_then(|index| rows.get(index).copied()) {
-            self.selected_search_hit = Some(row.0);
-            self.selected_search_match = row.1.map(|snippet| (row.0, snippet));
-            if let Some(index) = self.search_row_index(row.0, row.1) {
+            self.selected_search_hit = Some(row.file());
+            self.selected_search_match = row.matched_line().map(|m| (row.file(), m));
+            if let Some(index) = self.search_row_index(row.file(), row.matched_line()) {
                 self.scroll_search_selection(index, cx);
             }
         } else {

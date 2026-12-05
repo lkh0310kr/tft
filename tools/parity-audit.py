@@ -105,6 +105,7 @@ def main() -> int:
         ("search settings", "SearchSettings"),
         ("search tags", "search_tags"),
         ("search highlights", "search_highlights"),
+        ("search rows", "SearchRow"),
     ]
     missing_shared = [
         name

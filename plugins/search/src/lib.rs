@@ -35,19 +35,7 @@ use tft_shared_ui::foundation::assets::icon;
 use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
 use tft_shared_ui::specific::workspace::{search_highlights, SearchHighlight};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Row {
-    File { ix: usize },
-    Match { ix: usize, m: usize },
-}
-
-impl Row {
-    fn file(self) -> usize {
-        match self {
-            Row::File { ix } | Row::Match { ix, .. } => ix,
-        }
-    }
-}
+use tft_plugin_api::tft_search::{search_rows, SearchRow as Row};
 
 /// `.search-result-container` padding, and the row metrics inside it.
 const CONTAINER_PAD: f32 = 12.;
@@ -407,15 +395,7 @@ impl SearchPane {
         let live: HashSet<&str> = self.results.iter().map(|f| f.path.as_str()).collect();
         self.settings.folds.retain_live(|path| live.contains(path));
         let old = self.rows.len();
-        self.rows.clear();
-        for (ix, file) in self.results.iter().enumerate() {
-            self.rows.push(Row::File { ix });
-            if !self.is_collapsed(&file.path) {
-                for m in 0..file.matches.len() {
-                    self.rows.push(Row::Match { ix, m });
-                }
-            }
-        }
+        self.rows = search_rows(&self.results, &self.settings.folds);
         if self.rows.is_empty() {
             self.focused = None;
         } else if let Some(f) = self.focused.as_mut() {
