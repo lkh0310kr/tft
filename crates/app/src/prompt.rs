@@ -341,15 +341,15 @@ impl Render for Prompt {
                     .when(primary && !destructive, |d| {
                         d.bg(theme.tokens.interactive_accent)
                             .text_color(theme.tokens.text_on_accent)
-                            .hover(|s| s.bg(theme.tokens.interactive_accent_hover))
+                            .hover(|s| s.bg(theme.tokens.interactive_accent))
                     })
                     // `mod-destructive mod-cta`: the error colour as the accent.
                     .when(destructive, |d| {
-                        d.bg(theme.tokens.text_error)
+                        d.bg(theme.tokens.background_modifier_error)
                             .text_color(theme.tokens.text_on_accent)
                     })
                     .when(!primary, |d| {
-                        d.bg(theme.tokens.interactive_normal)
+                        d.bg(theme.tokens.dropdown_background)
                             .text_color(theme.tokens.text_normal)
                             .hover(|s| s.bg(theme.tokens.interactive_hover))
                     })
@@ -400,7 +400,7 @@ impl Render for Prompt {
             .children(self.error.clone().map(|e| {
                 div()
                     .text_size(px(12.))
-                    .text_color(theme.tokens.text_error)
+                    .text_color(theme.tokens.background_modifier_error)
                     .child(e)
             }))
             .child(
