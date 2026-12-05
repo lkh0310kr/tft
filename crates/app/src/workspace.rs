@@ -1782,6 +1782,33 @@ mod tests {
     }
 
     #[test]
+    fn tab_ids_are_unique_and_active_indices_stay_in_range() {
+        let mut model = WorkspaceModel::new(PaneKind::EDITOR);
+        model.open(1, "A.md".into(), PaneKind::EDITOR);
+        model.open(1, "B.md".into(), PaneKind::EDITOR);
+        model.group_mut(1).unwrap().active_tab = 1;
+        let new = model
+            .split_with_active_tab(1, SplitDirection::Vertical, true)
+            .unwrap();
+        model
+            .transfer_tab(1, 0, new, 1)
+            .expect("transfer into the split");
+
+        let mut ids = std::collections::HashSet::new();
+        for group in &model.groups {
+            assert!(!group.tabs.is_empty());
+            assert!(group.active_tab < group.tabs.len());
+            for tab in &group.tabs {
+                assert!(ids.insert(tab.id), "duplicate tab id");
+            }
+        }
+        assert!(model
+            .groups
+            .iter()
+            .any(|group| group.id == model.active_group));
+    }
+
+    #[test]
     fn a_split_copies_the_active_tab_without_its_node() {
         let mut model = WorkspaceModel::new(PaneKind::EDITOR);
         let group = model.active_mut().unwrap();
