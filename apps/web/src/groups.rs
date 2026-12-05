@@ -311,15 +311,16 @@ impl WebWorkspace {
             &tab,
             plugins::spec(tab.mode).is_some_and(|spec| spec.tool),
         );
-        // The tab's close button is a split pane's only close button: closing
-        // its last tab closes the pane, as Desktop's does. The main area's sole
-        // group keeps itself with an empty tab.
-        let last_tab_in_split = self.model.groups.len() > 1
-            && self
-                .model
-                .group(group_id)
-                .is_some_and(|group| group.tabs.len() == 1);
-        if last_tab_in_split {
+        let remaining = self
+            .model
+            .group(group_id)
+            .map_or(0, |group| group.tabs.len().saturating_sub(1));
+        if tft_app::tab_lifecycle::close_tab_decision(
+            remaining,
+            self.model.groups.len(),
+            false,
+        ) == tft_app::tab_lifecycle::CloseTabDecision::CloseGroup
+        {
             self.close_group(group_id, window, cx);
             return;
         }
@@ -623,9 +624,10 @@ impl WebWorkspace {
         } else if was_active {
             // Desktop hands the keyboard to the most recently used surviving
             // group, not the first one the layout walks to.
-            let next = self
-                .recent_group_order
-                .most_recent_matching(|id| self.model.group(id).is_some());
+            let next = tft_app::tab_lifecycle::next_active_group(
+                &self.recent_group_order,
+                |id| self.model.group(id).is_some(),
+            );
             if let Some(next) = next {
                 self.model.activate_group(next);
                 self.recent_group_order.activate(next);

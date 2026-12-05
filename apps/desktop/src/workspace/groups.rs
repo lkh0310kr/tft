@@ -318,25 +318,31 @@ impl Workspace {
         }
         self.prune_browser_tabs(cx);
         self.remember_closed(ix, tab);
-        if self.tabs.is_empty() {
-            // A group whose last tab closes goes with it, unless it is the main area's
-            // only one. A popout's goes regardless, and its window with it.
-            if self.active_group_in_popout() || self.main_group_count() > 1 {
+        match tft_app::tab_lifecycle::close_tab_decision(
+            self.tabs.len(),
+            self.main_group_count(),
+            self.active_group_in_popout(),
+        ) {
+            tft_app::tab_lifecycle::CloseTabDecision::Reload => {
+                if was_active {
+                    self.load_tab(cx);
+                } else {
+                    cx.notify();
+                }
+            }
+            tft_app::tab_lifecycle::CloseTabDecision::CloseGroup => {
                 let mode = self.default_mode();
                 self.tabs.push(Tab::empty(mode));
                 self.active_tab = 0;
                 let id = self.active_group_id();
                 self.close_group(id, false, cx);
-                return;
             }
-            let mode = self.default_mode();
-            self.tabs.push(Tab::empty(mode));
-            self.active_tab = 0;
-            self.load_tab(cx);
-        } else if was_active {
-            self.load_tab(cx);
-        } else {
-            cx.notify();
+            tft_app::tab_lifecycle::CloseTabDecision::KeepEmpty => {
+                let mode = self.default_mode();
+                self.tabs.push(Tab::empty(mode));
+                self.active_tab = 0;
+                self.load_tab(cx);
+            }
         }
     }
 

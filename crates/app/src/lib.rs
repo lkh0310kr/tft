@@ -26,6 +26,7 @@ pub mod settings;
 pub mod settings_ui;
 #[cfg(feature = "gpui-ui")]
 pub mod suggestion_source;
+pub mod tab_lifecycle;
 pub mod tab_menu;
 pub mod tree_keys;
 #[cfg(feature = "gpui-ui")]
