@@ -17,48 +17,6 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let restored_state = saved_state
-            .as_deref()
-            .and_then(|state| serde_json::from_str::<serde_json::Value>(state).ok());
-        let canvas_viewports = restored_state
-            .as_ref()
-            .and_then(|state| state.get("canvasViewports"))
-            .and_then(serde_json::Value::as_object)
-            .map(|viewports| {
-                viewports
-                    .iter()
-                    .filter_map(|(path, value)| {
-                        let node = vault.lookup(path).ok()?;
-                        let zoom = value
-                            .get("zoom")
-                            .and_then(serde_json::Value::as_f64)
-                            .filter(|zoom| zoom.is_finite())
-                            .unwrap_or(1.0)
-                            .clamp(0.25, 4.0) as f32;
-                        let pan = value.get("pan").and_then(serde_json::Value::as_array);
-                        let pan_x = pan
-                            .and_then(|pan| pan.first())
-                            .and_then(serde_json::Value::as_f64)
-                            .filter(|value| value.is_finite())
-                            .unwrap_or(0.0)
-                            .clamp(-10_000.0, 10_000.0) as f32;
-                        let pan_y = pan
-                            .and_then(|pan| pan.get(1))
-                            .and_then(serde_json::Value::as_f64)
-                            .filter(|value| value.is_finite())
-                            .unwrap_or(0.0)
-                            .clamp(-10_000.0, 10_000.0) as f32;
-                        Some((
-                            node,
-                            WebCanvasViewport {
-                                zoom,
-                                pan: (pan_x, pan_y),
-                            },
-                        ))
-                    })
-                    .collect::<HashMap<_, _>>()
-            })
-            .unwrap_or_default();
         let loaded_texts = vault
             .text_entries()
             .map(|(node, _)| node)
@@ -212,7 +170,6 @@ impl WebWorkspace {
             );
         });
         let pdf = cx.new(PdfView::new);
-        let graph = cx.new(GraphView::new);
         let group_id = model.active_group;
         let mut group_views = HashMap::new();
         for group in model.groups.iter().filter(|group| group.id != group_id) {
@@ -225,8 +182,7 @@ impl WebWorkspace {
                 );
             });
             let pdf = cx.new(PdfView::new);
-            let graph = cx.new(GraphView::new);
-            if let Some(tab) = group.active() {
+                if let Some(tab) = group.active() {
                 let path = tab.path.clone().unwrap_or_default();
                 let text = tab
                     .node
@@ -241,7 +197,7 @@ impl WebWorkspace {
                     editor.reveal_offset(offset, cx);
                 });
             }
-            group_views.insert(group.id, GroupViews { editor, pdf, graph });
+            group_views.insert(group.id, GroupViews { editor, pdf });
         }
         let search_input = cx.new(|cx| TextInput::new("Search vault…", cx));
         let switcher = cx.new(tft_app::quick_switcher::QuickSwitcher::new);
@@ -388,10 +344,6 @@ impl WebWorkspace {
             ),
         );
         let mut view = Self {
-            radial_trees: HashMap::new(),
-            radial_tree_active: HashSet::new(),
-            pending_radial_open: None,
-            graph_refresh_generation: 0,
             group_views,
             embed_source,
             title_editing: WebTitleEditing {
@@ -443,15 +395,6 @@ impl WebWorkspace {
             media_previews: HashMap::new(),
             media_preview_loading: HashSet::new(),
             media_preview_errors: HashMap::new(),
-            canvas_scenes: HashMap::new(),
-            canvas_origin: std::rc::Rc::new(std::cell::Cell::new((0.0, 0.0))),
-            canvas_viewports,
-            canvas_background_drag: None,
-            canvas_loading: HashSet::new(),
-            canvas_errors: HashMap::new(),
-            canvas_saving: HashSet::new(),
-            canvas_drag: None,
-            canvas_card_editor: None,
             audio_ticking: HashSet::new(),
             pdf_loading: HashSet::new(),
             pdf_loaded: HashSet::new(),
@@ -502,7 +445,7 @@ impl WebWorkspace {
             }
         }
         cx.bind_keys(custom_bindings);
-        view.register_group_views(group_id, editor, pdf, graph, window, cx);
+        view.register_group_views(group_id, editor, pdf, window, cx);
         let other_groups = view
             .group_views
             .keys()
@@ -511,9 +454,6 @@ impl WebWorkspace {
             .collect::<Vec<_>>();
         for id in other_groups {
             view.attach_group_view_subscriptions(id, window, cx);
-        }
-        for id in view.group_views.keys().copied().collect::<Vec<_>>() {
-            view.sync_graph_view(id, cx);
         }
         let active_image_nodes = view
             .model
@@ -545,21 +485,6 @@ impl WebWorkspace {
             .collect::<Vec<_>>();
         for node in active_pdf_nodes {
             view.load_pdf(node, cx);
-        }
-        let active_canvas_nodes = view
-            .model
-            .groups
-            .iter()
-            .filter_map(|group| group.active().and_then(|tab| tab.node))
-            .filter(|node| {
-                matches!(
-                    view.vault.node(*node).map(|entry| &entry.kind),
-                    Some(NodeKind::File(meta)) if meta.kind == tft_formats::FileKind::Canvas
-                )
-            })
-            .collect::<Vec<_>>();
-        for node in active_canvas_nodes {
-            view.load_canvas(node, cx);
         }
         view.publish_test_state();
         view

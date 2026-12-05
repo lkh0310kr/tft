@@ -297,23 +297,10 @@ impl WebWorkspace {
                         theme,
                         cx,
                     )),
-                tft_shared_ui::specific::workspace::workspace_view_header_tools(("pane-tools", group_id))
-                    .when(mode == PaneKind::GRAPH, |tools| {
-                        tools.child(
-                            tft_shared_ui::specific::workspace::workspace_graph_engine_button(
-                                SharedString::from(format!("pane-radial-tree-{group_id}")),
-                                SharedString::from(format!("pane-radial-tree-{group_id}")),
-                                true,
-                                self.radial_tree_active.contains(&group_id),
-                                theme,
-                            )
-                            .on_click(cx.listener(
-                                move |this, _, window, cx| {
-                                    this.show_radial_tree(group_id, window, cx);
-                                },
-                            )),
-                        )
-                    })
+                tft_shared_ui::specific::workspace::workspace_view_header_tools((
+                    "pane-tools",
+                    group_id,
+                ))
                     .when(
                         self.model.groups.len() == 1
                             && tft_app::workspace::workspace_can_split(self.model.groups.len()),
@@ -441,33 +428,6 @@ impl WebWorkspace {
                         .into_any_element()
                     } else {
                         match tab.mode {
-                            PaneKind::GRAPH
-                                if plugins::supports(PaneKind::GRAPH)
-                                    && self.radial_tree_active.contains(group_id) =>
-                            {
-                                self.radial_trees
-                                    .get(group_id)
-                                    .map(|tree| tree.view.clone().into_any_element())
-                                    .or_else(|| {
-                                        self.group_views
-                                            .get(group_id)
-                                            .map(|views| views.graph.clone().into_any_element())
-                                    })
-                                    .unwrap_or_else(|| div().into_any_element())
-                            }
-                            PaneKind::GRAPH if plugins::supports(PaneKind::GRAPH) => self
-                                .group_views
-                                .get(group_id)
-                                .map(|views| views.graph.clone().into_any_element())
-                                .unwrap_or_else(|| div().into_any_element()),
-                            PaneKind::GRAPH => {
-                                tft_shared_ui::specific::workspace::workspace_loading_notice(
-                                    "Graph unavailable on Web",
-                                    "This plugin is not enabled by the Web host.",
-                                    theme,
-                                )
-                                .into_any_element()
-                            }
                             PaneKind::SEARCH => {
                                 tft_shared_ui::specific::workspace::workspace_search_view(
                                     format!("web-search-pane-{group_id}"),
@@ -513,10 +473,7 @@ impl WebWorkspace {
                                 .into_any_element()
                             }
                             _ if tab.path.is_none()
-                                && !matches!(
-                                    tab.mode,
-                                    PaneKind::GRAPH | PaneKind::SEARCH | PaneKind::TERMINAL
-                                ) =>
+                                && !matches!(tab.mode, PaneKind::SEARCH | PaneKind::TERMINAL) =>
                             {
                                 let actions = vec![
                                     tft_shared_ui::specific::workspace::workspace_empty_action(
@@ -532,19 +489,6 @@ impl WebWorkspace {
                                                 parent: String::new(),
                                             },
                                         ));
-                                    }))
-                                    .into_any_element(),
-                                    tft_shared_ui::specific::workspace::workspace_empty_action(
-                                        format!("web-empty-new-canvas-{group_id}"),
-                                        "New canvas",
-                                        None,
-                                        theme,
-                                    )
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.activate_group(id, cx);
-                                        cx.emit(WebWorkspaceEvent::CreateCanvasRequested {
-                                            parent: String::new(),
-                                        });
                                     }))
                                     .into_any_element(),
                                     tft_shared_ui::specific::workspace::workspace_empty_action(

@@ -70,19 +70,18 @@ impl WebWorkspace {
         group_id: u64,
         editor: Entity<Editor>,
         pdf: Entity<PdfView>,
-        graph: Entity<GraphView>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.group_views
-            .insert(group_id, GroupViews { editor, pdf, graph });
+            .insert(group_id, GroupViews { editor, pdf });
         self.attach_group_view_subscriptions(group_id, window, cx);
     }
 
     pub(super) fn attach_group_view_subscriptions(
         &mut self,
         group_id: u64,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(views) = self.group_views.get(&group_id) else {
@@ -183,7 +182,6 @@ impl WebWorkspace {
                     if let Some(path) = this.vault.path(node).map(str::to_owned) {
                         this.sync_document_editors(&editor, node, &path, &contents, cx);
                         this.upsert_search_document(node, path, contents.clone());
-                        this.schedule_graph_rebuild(cx, false);
                     }
                     cx.emit(WebWorkspaceEvent::Edited { node, contents });
                     this.publish_test_state();
@@ -214,52 +212,8 @@ impl WebWorkspace {
                 }
             },
         );
-        let graph_view = views.graph.clone();
-        // The view emits from inside its own `update`; defer the host work so
-        // it does not borrow the same entity again while the event is running.
-        let graph_subscription = cx.subscribe_in(
-            &graph_view,
-            window,
-            move |_, _, event: &GraphEvent, window, cx| match event {
-                GraphEvent::Open(path) => {
-                    let path = path.clone();
-                    cx.defer_in(window, move |this, window, cx| {
-                        if let Ok(node) = this.vault.lookup(&path) {
-                            this.activate_group(group_id, cx);
-                            this.open(node, path, false, window, cx);
-                        }
-                    });
-                }
-                GraphEvent::Hover(hover) => {
-                    let hover = hover.clone();
-                    cx.defer_in(window, move |this, _, cx| match hover {
-                        Some(hover) => {
-                            let node = this.vault.lookup(&hover.path).ok();
-                            this.file_tree_row_hover(
-                                node,
-                                hover.path,
-                                true,
-                                hover.anchor,
-                                hover.modifiers,
-                                tft_app::page_preview::Source::Graph,
-                                cx,
-                            );
-                        }
-                        None => {
-                            this.hovered_preview_file = None;
-                            this.arm_file_preview_hide(cx);
-                        }
-                    });
-                }
-                GraphEvent::Edited => {
-                    cx.defer_in(window, move |this, _, cx| {
-                        this.save_graph_for_group(group_id, cx);
-                    });
-                }
-            },
-        );
         self.group_subscriptions
-            .insert(group_id, vec![editor_subscription, graph_subscription]);
+            .insert(group_id, vec![editor_subscription]);
     }
 }
 

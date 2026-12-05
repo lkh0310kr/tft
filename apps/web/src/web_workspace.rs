@@ -3,10 +3,10 @@
 //! production Editor and document bytes live in `VaultData`.
 
 use gpui::{
-    canvas, div, img, point, prelude::*, px, relative, Action, Animation, AnimationExt, App,
+    canvas, div, img, prelude::*, px, relative, Action, Animation, AnimationExt, App,
     Bounds, ClipboardItem, Context, DragMoveEvent, Entity, EventEmitter, FocusHandle, Focusable,
-    HighlightStyle, HitboxBehavior, KeyBinding, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, ObjectFit, PathBuilder, Pixels, Point, Render, ScrollWheelEvent, SharedString,
+    HighlightStyle, KeyBinding, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    ObjectFit, Pixels, Point, Render, SharedString,
     SharedUri, StyledText, Subscription, Window,
 };
 use std::cell::RefCell;
@@ -16,30 +16,24 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::OnceLock;
 use std::time::Duration;
 use tft_app::{
     BackendObjectId, FileMeta, FileOperationRequest, Layout, NodeId, NodeKind, PaneKind,
     RecentGroupOrder, SortOrder, SplitDirection, Tab, TabGroup, VaultData, WorkspaceModel,
 };
 use tft_cache::LinkResolver;
-use tft_canvas_plugin::tft_canvas;
 use tft_document_ui::editor::Editor;
 use tft_document_ui::render as document_render;
 use tft_document_ui::render::{DocumentEvent, DocumentView, EmbedSource};
 use tft_file_tree::FileTree;
 #[cfg(feature = "browser-test")]
 use tft_formats::files::VaultFile;
-use tft_graph_plugin::{GraphEvent, GraphView};
 use tft_pdf_plugin::PdfView;
-use tft_radial_tree_plugin::{RadialTree, RadialTreeEvent, TreeViewOptions};
 use tft_shared_ui::component::text_input::{InputEvent, TextInput};
 use tft_shared_ui::foundation::theme::Theme;
 
 #[path = "boot.rs"]
 mod boot;
-#[path = "canvas.rs"]
-mod canvas;
 #[path = "commands.rs"]
 mod commands;
 #[path = "document.rs"]
@@ -52,8 +46,6 @@ mod drive;
 mod embed_source;
 #[path = "focus.rs"]
 mod focus;
-#[path = "graph.rs"]
-mod graph;
 #[path = "groups.rs"]
 mod groups;
 #[path = "input.rs"]
@@ -117,10 +109,6 @@ pub struct NoteDocument {
 }
 
 pub struct WebWorkspace {
-    radial_trees: HashMap<u64, WebRadialTree>,
-    radial_tree_active: HashSet<u64>,
-    pending_radial_open: Option<(u64, String)>,
-    graph_refresh_generation: u64,
     group_views: HashMap<u64, GroupViews>,
     /// the Editor widgets (tables, Mermaid, embeds) are built only when the
     /// Editor has an embed source, so every Web editor shares this snapshot.
@@ -180,15 +168,6 @@ pub struct WebWorkspace {
     media_previews: HashMap<NodeId, String>,
     media_preview_loading: HashSet<NodeId>,
     media_preview_errors: HashMap<NodeId, String>,
-    canvas_scenes: HashMap<NodeId, tft_canvas::Scene>,
-    canvas_origin: std::rc::Rc<std::cell::Cell<(f32, f32)>>,
-    canvas_viewports: HashMap<NodeId, WebCanvasViewport>,
-    canvas_background_drag: Option<(NodeId, Point<Pixels>)>,
-    canvas_loading: HashSet<NodeId>,
-    canvas_errors: HashMap<NodeId, String>,
-    canvas_saving: HashSet<NodeId>,
-    canvas_drag: Option<WebCanvasDrag>,
-    canvas_card_editor: Option<WebCanvasCardEditor>,
     audio_ticking: HashSet<NodeId>,
     pdf_loading: HashSet<NodeId>,
     pdf_loaded: HashSet<NodeId>,
@@ -231,27 +210,12 @@ pub enum WebWorkspaceEvent {
     },
     WorkspaceStateChanged(String),
     FileOperationRequested(FileOperationRequest),
-    CreateCanvasRequested {
-        parent: String,
-    },
-    CreateGraphRequested {
-        parent: String,
-    },
-    GraphConfigChanged {
-        node: NodeId,
-        contents: String,
-    },
     PagePreviewConfigChanged(tft_formats::config::PagePreviewConfig),
     AppearanceConfigChanged(tft_formats::config::AppearanceConfig),
     AppConfigChanged(tft_formats::config::AppConfig),
     CreateLinkPathRequested {
         path: String,
         kind: tft_formats::FileKind,
-    },
-    CanvasEdgeLabelRequested {
-        file: NodeId,
-        edge_id: String,
-        label: String,
     },
     SaveRequested,
     SwitchVaultRequested,

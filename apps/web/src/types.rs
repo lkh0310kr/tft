@@ -78,36 +78,8 @@ pub(super) struct SplitResizeDrag {
     pub(super) before: usize,
 }
 
-#[derive(Clone)]
-pub(super) struct WebCanvasDrag {
-    pub(super) file: NodeId,
-    pub(super) node_id: String,
-    pub(super) last: Point<Pixels>,
-    pub(super) scale: f64,
-    pub(super) resize_handle: Option<tft_canvas::Handle>,
-}
 
-#[derive(Clone, Copy)]
-pub(super) struct WebCanvasViewport {
-    pub(super) zoom: f32,
-    pub(super) pan: (f32, f32),
-}
 
-impl Default for WebCanvasViewport {
-    fn default() -> Self {
-        Self {
-            zoom: 1.0,
-            pan: (0.0, 0.0),
-        }
-    }
-}
-
-pub(super) struct WebCanvasCardEditor {
-    pub(super) file: NodeId,
-    pub(super) id: String,
-    pub(super) editor: Entity<Editor>,
-    pub(super) _subscription: Subscription,
-}
 
 #[derive(Clone)]
 pub(super) struct WebFilePreview {
@@ -179,16 +151,9 @@ impl Render for TabDragPreview {
 pub(super) struct GroupViews {
     pub(super) editor: Entity<Editor>,
     pub(super) pdf: Entity<PdfView>,
-    pub(super) graph: Entity<GraphView>,
 }
 
 pub(super) use tft_shared_ui::component::inline_field::{
     TitleEdit as WebTitleEdit, TitleEditing as WebTitleEditing,
 };
 
-pub(super) struct WebRadialTree {
-    pub(super) view: Entity<RadialTree>,
-    pub(super) _subscription: Subscription,
-}
-
-pub(super) static RADIAL_TREE_FONTS_REGISTERED: OnceLock<()> = OnceLock::new();

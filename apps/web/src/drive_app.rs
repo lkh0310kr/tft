@@ -10,7 +10,6 @@ use tft_drive_web::{self as drive, IndexedFile, VaultIndex};
 use tft_formats::config::{
     AppConfig, AppearanceConfig, Hotkeys, PagePreviewConfig, SwitcherConfig,
 };
-use tft_graph_plugin::tft_graph;
 use tft_shared_ui::component::controls;
 use tft_shared_ui::component::text_input::TextInput;
 use tft_shared_ui::foundation::theme::Theme;
@@ -55,10 +54,6 @@ enum PendingDrivePrompt {
     },
     CreateFolder {
         parent: String,
-    },
-    CanvasEdgeLabel {
-        file: NodeId,
-        edge_id: String,
     },
     RenameInput {
         from: String,
@@ -497,14 +492,6 @@ impl DriveApp {
             Some(PendingDrivePrompt::CreateFolder { parent }) => {
                 self.create_folder_named(&parent, name, cx)
             }
-            Some(PendingDrivePrompt::CanvasEdgeLabel { file, edge_id }) => {
-                if let Some(workspace) = self.workspace.as_ref() {
-                    workspace.update(cx, |workspace, cx| {
-                        workspace.set_canvas_edge_label(file, edge_id, name, cx)
-                    });
-                }
-                self.pending_drive_prompt = None;
-            }
             Some(PendingDrivePrompt::RenameInput { from }) => {
                 self.pending_drive_prompt = None;
                 let value = name.trim();
@@ -740,12 +727,23 @@ impl DriveApp {
             }
         };
         let update_automatically = workspace.read(cx).always_update_links();
-        if rewrites.is_empty() || update_automatically {
-            self.finish_drive_rename(from.to_owned(), to.to_owned(), rewrites, true, cx);
-            return;
-        }
         let link_count = rewrites.iter().map(|rewrite| rewrite.links).sum::<usize>();
         let file_count = rewrites.len();
+        match tft_app::file_operation::link_update_decision(
+            update_automatically,
+            file_count,
+            link_count,
+        ) {
+            tft_app::file_operation::LinkUpdateDecision::Update => {
+                self.finish_drive_rename(from.to_owned(), to.to_owned(), rewrites, true, cx);
+                return;
+            }
+            tft_app::file_operation::LinkUpdateDecision::Skip => {
+                self.finish_drive_rename(from.to_owned(), to.to_owned(), rewrites, false, cx);
+                return;
+            }
+            tft_app::file_operation::LinkUpdateDecision::Ask { .. } => {}
+        }
         self.pending_drive_prompt = Some(PendingDrivePrompt::Rename {
             from: from.to_owned(),
             to: to.to_owned(),
@@ -858,22 +856,43 @@ impl DriveApp {
                 workspace.always_update_links(),
             )
         };
-        if rewrites.is_empty() || update_automatically {
-            self.finish_drive_move(
-                from,
-                to,
-                destination,
-                file_id,
-                source_parent_id,
-                destination_parent_id,
-                rewrites,
-                true,
-                cx,
-            );
-            return;
-        }
         let link_count = rewrites.iter().map(|rewrite| rewrite.links).sum::<usize>();
         let file_count = rewrites.len();
+        match tft_app::file_operation::link_update_decision(
+            update_automatically,
+            file_count,
+            link_count,
+        ) {
+            tft_app::file_operation::LinkUpdateDecision::Update => {
+                self.finish_drive_move(
+                    from,
+                    to,
+                    destination,
+                    file_id,
+                    source_parent_id,
+                    destination_parent_id,
+                    rewrites,
+                    true,
+                    cx,
+                );
+                return;
+            }
+            tft_app::file_operation::LinkUpdateDecision::Skip => {
+                self.finish_drive_move(
+                    from,
+                    to,
+                    destination,
+                    file_id,
+                    source_parent_id,
+                    destination_parent_id,
+                    rewrites,
+                    false,
+                    cx,
+                );
+                return;
+            }
+            tft_app::file_operation::LinkUpdateDecision::Ask { .. } => {}
+        }
         self.pending_drive_prompt = Some(PendingDrivePrompt::MoveConfirm {
             from: from.clone(),
             to,
@@ -1064,7 +1083,7 @@ impl DriveApp {
         cx.spawn(async move |this, cx| {
             let result = async {
                 let copied = drive::duplicate_entry(&source_id, &vault_id, &name).await?;
-                let contents = if matches!(kind, tft_formats::FileKind::Markdown | tft_formats::FileKind::Canvas) {
+                let contents = if kind == tft_formats::FileKind::Markdown {
                     match drive::read_file(&copied.id).await {
                         Ok(contents) => Some(contents),
                         Err(error) => {
@@ -1466,105 +1485,6 @@ impl DriveApp {
             )
         });
         cx.notify();
-    }
-
-    fn create_canvas(&mut self, parent_path: &str, cx: &mut Context<Self>) {
-        if self.busy {
-            return;
-        }
-        let Some(workspace) = self.workspace.as_ref() else {
-            return;
-        };
-        let (parent, name, path) = {
-            let workspace = workspace.read(cx);
-            let Some(parent) = workspace.drive_folder_id(parent_path) else {
-                self.status = format!("Could not find Drive folder: {parent_path}");
-                cx.notify();
-                return;
-            };
-            let name = workspace.available_name(parent_path, "Untitled", "canvas");
-            let path = if parent_path.is_empty() {
-                name.clone()
-            } else {
-                format!("{parent_path}/{name}")
-            };
-            (parent, name, path)
-        };
-        self.busy = true;
-        self.status = format!("Creating {path} in Drive…");
-        cx.notify();
-        cx.spawn(async move |this, cx| {
-            let result = drive::create_empty_file_with_id(&parent, &name).await;
-            this.update(cx, |app, cx| {
-                app.busy = false;
-                match result {
-                    Ok(id) => {
-                        app.pending_note = Some(CreatedDriveNote {
-                            id,
-                            name: name.clone(),
-                            path: path.clone(),
-                            contents: String::new(),
-                            kind: tft_formats::FileKind::Canvas,
-                        });
-                        app.status = format!("Created {} in Drive.", path);
-                    }
-                    Err(error) => app.status = format!("Could not create canvas: {error}"),
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    fn create_graph(&mut self, parent_path: &str, cx: &mut Context<Self>) {
-        if self.busy {
-            return;
-        }
-        let Some(workspace) = self.workspace.as_ref() else {
-            return;
-        };
-        let (parent, name, path) = {
-            let workspace = workspace.read(cx);
-            let Some(parent) = workspace.drive_folder_id(parent_path) else {
-                self.status = format!("Could not find Drive folder: {parent_path}");
-                cx.notify();
-                return;
-            };
-            let name = workspace.available_name(parent_path, "Graph", "graph");
-            let path = if parent_path.is_empty() {
-                name.clone()
-            } else {
-                format!("{parent_path}/{name}")
-            };
-            (parent, name, path)
-        };
-        let contents = tft_graph::GraphDocument::default().to_json();
-        self.busy = true;
-        self.status = format!("Creating {path} in Drive…");
-        cx.notify();
-        cx.spawn(async move |this, cx| {
-            let result = drive::create_empty_file_with_id(&parent, &name).await;
-            this.update(cx, |app, cx| {
-                app.busy = false;
-                match result {
-                    Ok(id) => {
-                        app.pending_note = Some(CreatedDriveNote {
-                            id,
-                            name: name.clone(),
-                            path: path.clone(),
-                            contents,
-                            kind: tft_formats::FileKind::Graph,
-                        });
-                        app.status = format!("Created {} in Drive.", path);
-                    }
-                    Err(error) => app.status = format!("Could not create graph: {error}"),
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
     }
 
     fn create_folder_named(&mut self, parent_path: &str, name: String, cx: &mut Context<Self>) {
@@ -2112,15 +2032,6 @@ impl Render for DriveApp {
                         WebWorkspaceEvent::FileOperationRequested(
                             FileOperationRequest::CreateFolder { parent },
                         ) => this.create_folder(parent, window, cx),
-                        WebWorkspaceEvent::CreateCanvasRequested { parent } => {
-                            this.create_canvas(parent, cx)
-                        }
-                        WebWorkspaceEvent::CreateGraphRequested { parent } => {
-                            this.create_graph(parent, cx)
-                        }
-                        WebWorkspaceEvent::GraphConfigChanged { node, contents } => {
-                            this.schedule_auto_save(*node, contents.clone(), cx)
-                        }
                         WebWorkspaceEvent::PagePreviewConfigChanged(config) => {
                             this.save_page_preview_config(config.clone(), cx)
                         }
@@ -2132,30 +2043,6 @@ impl Render for DriveApp {
                         }
                         WebWorkspaceEvent::CreateLinkPathRequested { path, kind } => {
                             this.create_link_path(path.clone(), *kind, cx)
-                        }
-                        WebWorkspaceEvent::CanvasEdgeLabelRequested {
-                            file,
-                            edge_id,
-                            label,
-                        } => {
-                            this.pending_drive_prompt = Some(PendingDrivePrompt::CanvasEdgeLabel {
-                                file: *file,
-                                edge_id: edge_id.clone(),
-                            });
-                            this.prompt_open = true;
-                            this.prompt.update(cx, |prompt, cx| {
-                                prompt.open(
-                                    PromptSpec {
-                                        title: "Canvas edge label".into(),
-                                        input: Some(label.clone()),
-                                        placeholder: "Label".into(),
-                                        confirm: "Save".into(),
-                                        ..PromptSpec::default()
-                                    },
-                                    window,
-                                    cx,
-                                )
-                            });
                         }
                         WebWorkspaceEvent::RenameFileRequested { from, to } => {
                             this.start_drive_rename(from, to, window, cx)
@@ -2327,31 +2214,15 @@ impl Render for DriveApp {
 
         if let Some(note) = self.pending_note.take() {
             if let Some(workspace) = self.workspace.clone() {
-                let result = workspace.update(cx, |workspace, cx| match note.kind {
-                    tft_formats::FileKind::Canvas => workspace.insert_drive_canvas(
+                let result = workspace.update(cx, |workspace, cx| {
+                    workspace.insert_drive_note(
                         note.id.clone(),
                         note.name.clone(),
                         note.path.clone(),
                         note.contents.clone(),
                         window,
                         cx,
-                    ),
-                    tft_formats::FileKind::Graph => workspace.insert_drive_graph(
-                        note.id.clone(),
-                        note.name.clone(),
-                        note.path.clone(),
-                        note.contents.clone(),
-                        window,
-                        cx,
-                    ),
-                    _ => workspace.insert_drive_note(
-                        note.id.clone(),
-                        note.name.clone(),
-                        note.path.clone(),
-                        note.contents.clone(),
-                        window,
-                        cx,
-                    ),
+                    )
                 });
                 match result {
                     Ok(node) => {

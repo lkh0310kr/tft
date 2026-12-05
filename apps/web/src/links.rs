@@ -33,7 +33,6 @@ impl WebWorkspace {
             let mode = PaneKind::EDITOR;
             self.stash_group_view_state(group_id, cx);
             self.model.navigate_node(group_id, node, path.clone(), mode);
-            self.radial_tree_active.remove(&group_id);
             let text = document_text(&self.vault, node);
             self.active_editor().update(cx, |editor, cx| {
                 editor.set_workspace_document(path, text, cx)
@@ -77,16 +76,12 @@ impl WebWorkspace {
                             | tft_formats::FileKind::Pdf
                     )
                 {
-                    let kind = tft_formats::FileKind::from_path(resolved.link.path);
-                    let kind = if kind == tft_formats::FileKind::Canvas {
-                        kind
-                    } else {
-                        tft_formats::FileKind::Markdown
-                    };
                     let parent = self.new_note_parent_for(&source_path);
-                    let Some(path) =
-                        tft_app::file_actions::linked_note_path(resolved.link.path, &parent, kind)
-                    else {
+                    let Some(path) = tft_app::file_actions::linked_note_path(
+                        resolved.link.path,
+                        &parent,
+                        tft_formats::FileKind::Markdown,
+                    ) else {
                         return;
                     };
                     // The link is followed from `render` (the pending link is
@@ -97,7 +92,10 @@ impl WebWorkspace {
                         if new_tab {
                             this.new_tab(window, cx);
                         }
-                        cx.emit(WebWorkspaceEvent::CreateLinkPathRequested { path, kind });
+                        cx.emit(WebWorkspaceEvent::CreateLinkPathRequested {
+                            path,
+                            kind: tft_formats::FileKind::Markdown,
+                        });
                     });
                 }
             }

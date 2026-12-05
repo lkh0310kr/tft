@@ -5,14 +5,6 @@ impl Render for WebWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(debug_assertions)]
         self.publish_web_debug(cx);
-        if let Some((group_id, path)) = self.pending_radial_open.take() {
-            if self.model.group(group_id).is_some() {
-                self.activate_group(group_id, cx);
-                if let Ok(node) = self.vault.lookup(&path) {
-                    self.open(node, path, false, window, cx);
-                }
-            }
-        }
         if self.pending_quick_switcher_focus_restore {
             self.pending_quick_switcher_focus_restore = false;
             self.focus_editor(window, cx);
@@ -37,25 +29,6 @@ impl Render for WebWorkspace {
         let theme = cx.global::<Theme>().clone();
         let tokens = &theme.tokens;
         let mod_key = tft_drive_web::modifier_key_label();
-        let (active_node_before_close, active_is_canvas) = self
-            .model
-            .active()
-            .and_then(|group| group.active())
-            .map(|tab| (tab.node, tab.path.as_deref()))
-            .map(|(node, path)| {
-                (
-                    node,
-                    path.is_some_and(|path| {
-                        tft_formats::FileKind::from_path(path) == tft_formats::FileKind::Canvas
-                    }),
-                )
-            })
-            .unwrap_or((None, false));
-        if self.canvas_card_editor.as_ref().is_some_and(|editor| {
-            Some(editor.file) != active_node_before_close || !active_is_canvas
-        }) {
-            self.close_canvas_card_editor(window, cx);
-        }
         let active_tab = self.model.active().and_then(|group| group.active());
         let active_node = active_tab.and_then(|tab| tab.node);
         let active_index = self.model.active().map_or(0, |group| group.active_tab);
@@ -106,10 +79,8 @@ impl Render for WebWorkspace {
                 )
             })
             .collect::<Vec<_>>();
-        let active_mode = active_tab.map_or(PaneKind::EDITOR, |tab| tab.mode);
         let active_document_is_markdown =
             self.is_markdown_node(active_tab.and_then(|tab| tab.node));
-        let radial_tree_active = self.radial_tree_active.contains(&active_group_id);
         let main_content = self.render_layout_content(
             &self.model.layout.clone(),
             &mut Vec::new(),
@@ -378,7 +349,7 @@ impl Render for WebWorkspace {
                 is_file,
                 target.is_folder,
                 None,
-                tft_app::file_actions::FileActionSupport::DRIVE,
+                tft_app::file_actions::FileActionSupport::WEB,
             );
             let drive_id = target
                 .node
@@ -401,54 +372,27 @@ impl Render for WebWorkspace {
                 }
                 previous_section = Some(row.section);
                 let action = row.action;
-                let available = match action {
-                    tft_app::file_tree_menu::FileTreeMenuAction::NewFile
-                    | tft_app::file_tree_menu::FileTreeMenuAction::NewFolder
-                    | tft_app::file_tree_menu::FileTreeMenuAction::NewCanvas
-                    | tft_app::file_tree_menu::FileTreeMenuAction::NewGraph
-                    | tft_app::file_tree_menu::FileTreeMenuAction::SearchInFolder
-                    | tft_app::file_tree_menu::FileTreeMenuAction::CopyRelativePath
-                    | tft_app::file_tree_menu::FileTreeMenuAction::RevealInSystemExplorer => true,
-                    tft_app::file_tree_menu::FileTreeMenuAction::OpenInNewTab => is_file,
-                    tft_app::file_tree_menu::FileTreeMenuAction::Duplicate
-                    | tft_app::file_tree_menu::FileTreeMenuAction::Move
-                    | tft_app::file_tree_menu::FileTreeMenuAction::Rename => row.enabled,
-                    tft_app::file_tree_menu::FileTreeMenuAction::Delete => target.node.is_some(),
-                    tft_app::file_tree_menu::FileTreeMenuAction::OpenToRight => {
-                        is_file && tft_app::workspace::workspace_can_split(self.model.groups.len())
-                    }
-                    tft_app::file_tree_menu::FileTreeMenuAction::OpenInDefaultApp => {
-                        is_file && drive_id.is_some()
-                    }
-                    _ => false,
-                };
-                let enabled = row.enabled && available;
-                let icon_name = match action {
-                    tft_app::file_tree_menu::FileTreeMenuAction::NewFile
-                    | tft_app::file_tree_menu::FileTreeMenuAction::OpenInNewTab => "file-plus",
-                    tft_app::file_tree_menu::FileTreeMenuAction::NewFolder => "folder-plus",
-                    tft_app::file_tree_menu::FileTreeMenuAction::NewCanvas => "layout-dashboard",
-                    tft_app::file_tree_menu::FileTreeMenuAction::NewGraph => "git-fork",
-                    tft_app::file_tree_menu::FileTreeMenuAction::OpenToRight => {
-                        "separator-vertical"
-                    }
-                    tft_app::file_tree_menu::FileTreeMenuAction::OpenInNewWindow => {
-                        "picture-in-picture-2"
-                    }
-                    tft_app::file_tree_menu::FileTreeMenuAction::Duplicate => "copy",
-                    tft_app::file_tree_menu::FileTreeMenuAction::Move => "folder-tree",
-                    tft_app::file_tree_menu::FileTreeMenuAction::SearchInFolder => "search",
-                    tft_app::file_tree_menu::FileTreeMenuAction::CopyAbsolutePath
-                    | tft_app::file_tree_menu::FileTreeMenuAction::CopyRelativePath => "clipboard",
-                    tft_app::file_tree_menu::FileTreeMenuAction::OpenInDefaultApp => {
-                        "external-link"
-                    }
-                    tft_app::file_tree_menu::FileTreeMenuAction::RevealInSystemExplorer => {
-                        "folder-open"
-                    }
-                    tft_app::file_tree_menu::FileTreeMenuAction::Rename => "pen-line",
-                    tft_app::file_tree_menu::FileTreeMenuAction::Delete => "trash-2",
-                };
+                // The shared row already decided what the target can do;
+                // these are the two Web capabilities it cannot know: a split
+                // needs room in the layout, and only Drive files open in the
+                // system app.
+                let available = row.enabled
+                    && match action {
+                        tft_app::file_tree_menu::FileTreeMenuAction::OpenToRight => {
+                            tft_app::workspace::workspace_can_split(self.model.groups.len())
+                        }
+                        tft_app::file_tree_menu::FileTreeMenuAction::OpenInNewWindow => false,
+                        tft_app::file_tree_menu::FileTreeMenuAction::CopyAbsolutePath => false,
+                        tft_app::file_tree_menu::FileTreeMenuAction::OpenInDefaultApp => {
+                            drive_id.is_some()
+                        }
+                        tft_app::file_tree_menu::FileTreeMenuAction::Delete => {
+                            target.node.is_some()
+                        }
+                        _ => true,
+                    };
+                let enabled = available;
+                let icon_name = row.icon;
                 let label =
                     if action == tft_app::file_tree_menu::FileTreeMenuAction::OpenInDefaultApp {
                         "Open in Google Drive"
@@ -486,24 +430,6 @@ impl Render for WebWorkspace {
                                         parent: parent.clone(),
                                     },
                                 ));
-                            }))
-                        }
-                        tft_app::file_tree_menu::FileTreeMenuAction::NewCanvas => {
-                            let parent = parent.clone();
-                            item.on_click(cx.listener(move |this, _, _, cx| {
-                                this.file_tree_context_menu = None;
-                                cx.emit(WebWorkspaceEvent::CreateCanvasRequested {
-                                    parent: parent.clone(),
-                                });
-                            }))
-                        }
-                        tft_app::file_tree_menu::FileTreeMenuAction::NewGraph => {
-                            let parent = parent.clone();
-                            item.on_click(cx.listener(move |this, _, _, cx| {
-                                this.file_tree_context_menu = None;
-                                cx.emit(WebWorkspaceEvent::CreateGraphRequested {
-                                    parent: parent.clone(),
-                                });
                             }))
                         }
                         tft_app::file_tree_menu::FileTreeMenuAction::OpenInNewTab => {
@@ -670,11 +596,12 @@ impl Render for WebWorkspace {
             };
 
         let settings_overlay = self.settings_open.then(|| {
-            let theme_mode = self.appearance.theme.as_deref();
-            let rows = [
-                ("Theme: System", theme_mode.is_none()),
-                ("Theme: Light", theme_mode == Some("light")),
-                ("Theme: Dark", theme_mode == Some("dark")),
+            let scheme = &tft_app::settings::BASE_COLOR_SCHEME;
+            let selected = scheme.selected(self.appearance.theme.as_deref());
+            let rows = vec![
+                (scheme.label(0), selected == 0),
+                (scheme.label(1), selected == 1),
+                (scheme.label(2), selected == 2),
                 (
                     "Always update links",
                     self.app_config.always_update_links.unwrap_or(false),
@@ -690,10 +617,6 @@ impl Render for WebWorkspace {
                 (
                     "Tab header previews",
                     self.page_preview_config.tab_header.unwrap_or(true),
-                ),
-                (
-                    "Graph previews",
-                    self.page_preview_config.graph.unwrap_or(true),
                 ),
             ];
             let panel = tft_shared_ui::component::controls::menu_panel("web-settings", &theme)
@@ -724,10 +647,12 @@ impl Render for WebWorkspace {
                                     match index {
                                         0..=2 => {
                                             let mut appearance = this.appearance.clone();
-                                            appearance.theme = match index {
-                                                1 => Some("light".into()),
-                                                2 => Some("dark".into()),
-                                                _ => None,
+                                            let value =
+                                                tft_app::settings::BASE_COLOR_SCHEME.value(index);
+                                            appearance.theme = if value == "system" {
+                                                None
+                                            } else {
+                                                Some(value.to_owned())
                                             };
                                             this.set_appearance(appearance, cx);
                                         }
@@ -756,11 +681,7 @@ impl Render for WebWorkspace {
                                                     .unwrap_or(true),
                                             )
                                         }
-                                        _ => {
-                                            this.page_preview_config.graph = Some(
-                                                !this.page_preview_config.graph.unwrap_or(true),
-                                            )
-                                        }
+                                        _ => {}
                                     }
                                     cx.emit(WebWorkspaceEvent::PagePreviewConfigChanged(
                                         this.page_preview_config.clone(),
@@ -794,7 +715,6 @@ impl Render for WebWorkspace {
             let pinned = tab.pinned;
             let path = tab.path.clone();
             let node = tab.node;
-            let mode = tab.mode;
             let is_file = node
                 .and_then(|node| self.vault.node(node))
                 .is_some_and(|node| matches!(&node.kind, NodeKind::File(_)));
@@ -803,6 +723,30 @@ impl Render for WebWorkspace {
                 .is_some_and(|node| matches!(&node.kind, NodeKind::File(meta) if meta.kind == tft_formats::FileKind::Markdown));
             let is_active = group_id == self.model.active_group && group.active_tab == index;
             let viewport = window.bounds().size;
+            let rows = tft_app::tab_menu::tab_menu_items(
+                tft_app::tab_menu::TabMenuContext {
+                    path: path.as_deref(),
+                    index,
+                    tabs: total,
+                    pinned,
+                    active: is_active,
+                    is_file,
+                    is_markdown,
+                },
+                tft_app::tab_menu::TabMenuSupport {
+                    split: tft_app::workspace::workspace_can_split(self.model.groups.len()),
+                    open_in_new_window: false,
+                    duplicate: true,
+                    move_to_window: false,
+                    find_replace: true,
+                    add_property: true,
+                    copy_path: true,
+                    system_apps: false,
+                    drive: true,
+                    reveal: true,
+                    delete: true,
+                },
+            );
             let mut menu = tft_shared_ui::component::controls::menu("web-tab-context-menu", &theme)
                 .absolute()
                 .left(
@@ -816,348 +760,145 @@ impl Render for WebWorkspace {
                         .position
                         .y
                         .min((viewport.height - px(330.)).max(px(0.))),
-                )
-                .child(
-                    tft_shared_ui::component::controls::menu_item("web-tab-close", 0, Some("x"), "Close", false, &theme)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.tab_context_menu = None;
-                            this.activate_group(group_id, cx);
-                            this.close_tab(index, window, cx);
-                        })),
                 );
-            if tft_app::tab_close_action_available(
-                tft_app::TabCloseAction::Others,
-                total,
-                index,
-            ) {
-                menu = menu.child(tft_shared_ui::component::controls::menu_separator(&theme)).child(
-                    tft_shared_ui::component::controls::menu_item(
-                        "web-tab-close-others",
-                        1,
-                        Some("x"),
-                        "Close others",
-                        false,
-                        &theme,
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.tab_context_menu = None;
-                        this.activate_group(group_id, cx);
-                        this.close_tabs_except(
-                            |ix, tab| {
-                                tft_app::tab_close_action_keeps(
-                                    tft_app::TabCloseAction::Others,
-                                    ix,
-                                    index,
-                                    tab,
-                                )
-                            },
-                            window,
-                            cx,
-                        );
-                    })),
-                );
-                if tft_app::tab_close_action_available(
-                    tft_app::TabCloseAction::After,
-                    total,
-                    index,
-                ) {
-                    menu = menu.child(
-                        tft_shared_ui::component::controls::menu_item(
-                            "web-tab-close-after",
-                            2,
-                            Some("x"),
-                            "Close tabs after",
-                            false,
-                            &theme,
-                        )
-                        .on_click(cx.listener(
-                            move |this, _, window, cx| {
-                                this.tab_context_menu = None;
-                                this.activate_group(group_id, cx);
-                                this.close_tabs_except(
-                                    |ix, tab| {
-                                        tft_app::tab_close_action_keeps(
-                                            tft_app::TabCloseAction::After,
-                                            ix,
-                                            index,
-                                            tab,
-                                        )
-                                    },
-                                    window,
-                                    cx,
-                                );
-                            },
-                        )),
-                    );
+            let mut previous = None;
+            for (row_index, row) in rows.into_iter().enumerate() {
+                if previous.is_some_and(|section| section != row.section) {
+                    menu = menu.child(tft_shared_ui::component::controls::menu_separator(&theme));
                 }
+                previous = Some(row.section);
+                let action = row.action;
+                let row_path = path.clone();
                 menu = menu.child(
                     tft_shared_ui::component::controls::menu_item(
-                        "web-tab-close-all",
-                        3,
-                        Some("x"),
-                        "Close all",
-                        false,
+                        "web-tab-row",
+                        row_index,
+                        Some(row.icon),
+                        row.label,
+                        row.checked,
                         &theme,
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.tab_context_menu = None;
                         this.activate_group(group_id, cx);
-                        this.close_tabs_except(
-                            |ix, tab| {
-                                tft_app::tab_close_action_keeps(
-                                    tft_app::TabCloseAction::All,
-                                    ix,
-                                    index,
-                                    tab,
-                                )
-                            },
-                            window,
-                            cx,
-                        );
-                    })),
-                );
-            }
-            menu = menu
-                .child(tft_shared_ui::component::controls::menu_separator(&theme))
-                .child(
-                    tft_shared_ui::component::controls::menu_item(
-                        "web-tab-toggle-pin",
-                        4,
-                        Some("pin"),
-                        if pinned { "Unpin" } else { "Pin" },
-                        pinned,
-                        &theme,
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.tab_context_menu = None;
-                        this.activate_group(group_id, cx);
-                        this.toggle_tab_pin(index, cx);
-                    })),
-                )
-                .child(tft_shared_ui::component::controls::menu_separator(&theme))
-                .child(
-                    tft_shared_ui::component::controls::menu_item(
-                        "web-tab-duplicate",
-                        5,
-                        Some("copy"),
-                        "Duplicate",
-                        false,
-                        &theme,
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.tab_context_menu = None;
-                        this.activate_group(group_id, cx);
-                        this.duplicate_tab(index, window, cx);
-                    })),
-                );
-            if is_active
-                && tft_app::workspace::workspace_can_split(self.model.groups.len())
-            {
-                menu = menu
-                    .child(tft_shared_ui::component::controls::menu_separator(&theme))
-                    .child(
-                        tft_shared_ui::component::controls::menu_item(
-                            "web-tab-split-right",
-                            6,
-                            Some("separator-vertical"),
-                            "Split right",
-                            false,
-                            &theme,
-                        )
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.tab_context_menu = None;
-                            this.activate_group(group_id, cx);
-                            this.activate_tab(index, window, cx);
-                            this.split_active_group(SplitDirection::Vertical, window, cx);
-                        })),
-                    )
-                    .child(
-                        tft_shared_ui::component::controls::menu_item(
-                            "web-tab-split-down",
-                            7,
-                            Some("separator-horizontal"),
-                            "Split down",
-                            false,
-                            &theme,
-                        )
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.tab_context_menu = None;
-                            this.activate_group(group_id, cx);
-                            this.activate_tab(index, window, cx);
-                            this.split_active_group(SplitDirection::Horizontal, window, cx);
-                        })),
-                    );
-            }
-            if is_active && is_file {
-                menu = menu.child(tft_shared_ui::component::controls::menu_separator(&theme)).child(
-                    tft_shared_ui::component::controls::menu_item(
-                        "web-tab-rename",
-                        11,
-                        Some("pen-line"),
-                        "Rename...",
-                        false,
-                        &theme,
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.tab_context_menu = None;
-                        this.activate_group(group_id, cx);
-                        this.activate_tab(index, window, cx);
-                        this.edit_active_title(window, cx);
-                    })),
-                );
-                let move_path = path.clone().unwrap_or_default();
-                menu = menu.child(
-                    tft_shared_ui::component::controls::menu_item(
-                        "web-tab-move-file",
-                        15,
-                        Some("folder-tree"),
-                        "Move file to...",
-                        false,
-                        &theme,
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.tab_context_menu = None;
-                        this.activate_group(group_id, cx);
-                        this.activate_tab(index, window, cx);
-                        cx.emit(WebWorkspaceEvent::MoveFilePromptRequested {
-                            path: move_path.clone(),
-                        });
-                    })),
-                );
-                if is_markdown && mode.is_editing() {
-                    menu = menu
-                        .child(
-                            tft_shared_ui::component::controls::menu_item(
-                                "web-tab-find",
-                                12,
-                                Some("search"),
-                                "Find...",
-                                false,
-                                &theme,
-                            )
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.tab_context_menu = None;
-                                this.activate_group(group_id, cx);
+                        match action {
+                            tft_app::tab_menu::TabMenuAction::Close => {
+                                this.close_tab(index, window, cx)
+                            }
+                            tft_app::tab_menu::TabMenuAction::CloseOthers => this.close_tabs_except(
+                                |ix, tab| {
+                                    tft_app::tab_close_action_keeps(
+                                        tft_app::TabCloseAction::Others,
+                                        ix,
+                                        index,
+                                        tab,
+                                    )
+                                },
+                                window,
+                                cx,
+                            ),
+                            tft_app::tab_menu::TabMenuAction::CloseAfter => this.close_tabs_except(
+                                |ix, tab| {
+                                    tft_app::tab_close_action_keeps(
+                                        tft_app::TabCloseAction::After,
+                                        ix,
+                                        index,
+                                        tab,
+                                    )
+                                },
+                                window,
+                                cx,
+                            ),
+                            tft_app::tab_menu::TabMenuAction::CloseAll => this.close_tabs_except(
+                                |ix, tab| {
+                                    tft_app::tab_close_action_keeps(
+                                        tft_app::TabCloseAction::All,
+                                        ix,
+                                        index,
+                                        tab,
+                                    )
+                                },
+                                window,
+                                cx,
+                            ),
+                            tft_app::tab_menu::TabMenuAction::TogglePin => {
+                                this.toggle_tab_pin(index, cx)
+                            }
+                            tft_app::tab_menu::TabMenuAction::Duplicate => {
+                                this.duplicate_tab(index, window, cx)
+                            }
+                            tft_app::tab_menu::TabMenuAction::SplitRight => {
+                                this.activate_tab(index, window, cx);
+                                this.split_active_group(SplitDirection::Vertical, window, cx)
+                            }
+                            tft_app::tab_menu::TabMenuAction::SplitDown => {
+                                this.activate_tab(index, window, cx);
+                                this.split_active_group(SplitDirection::Horizontal, window, cx)
+                            }
+                            tft_app::tab_menu::TabMenuAction::Rename => {
+                                this.activate_tab(index, window, cx);
+                                this.edit_active_title(window, cx)
+                            }
+                            tft_app::tab_menu::TabMenuAction::MoveFile => {
+                                this.activate_tab(index, window, cx);
+                                if let Some(path) = row_path.clone() {
+                                    cx.emit(WebWorkspaceEvent::MoveFilePromptRequested { path });
+                                }
+                            }
+                            tft_app::tab_menu::TabMenuAction::Find => {
                                 this.activate_tab(index, window, cx);
                                 this.active_editor().update(cx, |editor, cx| {
                                     editor.open_find("", false, window, cx)
-                                });
-                            })),
-                        )
-                        .child(
-                            tft_shared_ui::component::controls::menu_item(
-                                "web-tab-replace",
-                                13,
-                                Some("search"),
-                                "Replace...",
-                                false,
-                                &theme,
-                            )
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.tab_context_menu = None;
-                                this.activate_group(group_id, cx);
+                                })
+                            }
+                            tft_app::tab_menu::TabMenuAction::Replace => {
                                 this.activate_tab(index, window, cx);
                                 this.active_editor().update(cx, |editor, cx| {
                                     editor.open_find("", true, window, cx)
-                                });
-                            })),
-                        )
-                        .child(
-                            tft_shared_ui::component::controls::menu_item(
-                                "web-tab-add-property",
-                                14,
-                                Some("circle-plus"),
-                                "Add file property",
-                                false,
-                                &theme,
-                            )
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.tab_context_menu = None;
-                                this.activate_group(group_id, cx);
+                                })
+                            }
+                            tft_app::tab_menu::TabMenuAction::AddFileProperty => {
                                 this.activate_tab(index, window, cx);
                                 this.run_metadata_command(
                                     "markdown:add-metadata-property",
                                     window,
                                     cx,
-                                );
-                            })),
-                        );
-                }
-            }
-            if let Some(path) = path {
-                let reveal_path = path.clone();
-                menu = menu.child(
-                    tft_shared_ui::component::controls::menu_item(
-                        "web-tab-reveal",
-                        9,
-                        Some("folder-open"),
-                        "Reveal in navigation",
-                        false,
-                        &theme,
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.tab_context_menu = None;
-                        this.activate_group(group_id, cx);
-                        this.tree.reveal(&reveal_path);
-                        this.tree_focused_key = this
-                            .tree
-                            .visible_index(&reveal_path)
-                            .and_then(|index| this.tree.row(index).map(|row| row.key.clone()));
-                        this.set_sidebar_visible(true, cx);
-                    })),
-                );
-                if let Some(node) = node {
-                    menu = menu.child(
-                        tft_shared_ui::component::controls::menu_item(
-                            "web-tab-open-drive",
-                            8,
-                            Some("arrow-up-right"),
-                            "Open in Google Drive",
-                            false,
-                            &theme,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(BackendObjectId::Drive(id)) = this.vault.backend(node) {
-                                tft_drive_web::open_drive_file(id);
+                                )
                             }
-                            this.tab_context_menu = None;
-                            cx.notify();
-                        })),
-                    );
-                }
-                let delete_path = path.clone();
-                menu = menu.child(
-                    tft_shared_ui::component::controls::menu_item(
-                        "web-tab-copy-path",
-                        10,
-                        Some("clipboard"),
-                        "Copy path",
-                        false,
-                        &theme,
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.activate_group(group_id, cx);
-                        cx.write_to_clipboard(ClipboardItem::new_string(path.clone()));
-                        this.tab_context_menu = None;
-                        cx.notify();
-                    })),
-                );
-                menu = menu.child(
-                    tft_shared_ui::component::controls::menu_item(
-                        "web-tab-delete-file",
-                        16,
-                        Some("trash-2"),
-                        "Delete file",
-                        false,
-                        &theme,
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.tab_context_menu = None;
-                        this.activate_group(group_id, cx);
-                        this.activate_tab(index, window, cx);
-                        cx.emit(WebWorkspaceEvent::DeleteFileRequested {
-                            path: delete_path.clone(),
-                        });
+                            tft_app::tab_menu::TabMenuAction::CopyPath => {
+                                if let Some(path) = row_path.clone() {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(path));
+                                }
+                            }
+                            tft_app::tab_menu::TabMenuAction::OpenInDrive => {
+                                if let Some(id) = node.and_then(|node| {
+                                    this.vault.backend(node).and_then(|backend| match backend {
+                                        BackendObjectId::Drive(id) => Some(id.clone()),
+                                        BackendObjectId::Local(_) => None,
+                                    })
+                                }) {
+                                    tft_drive_web::open_drive_file(&id);
+                                }
+                            }
+                            tft_app::tab_menu::TabMenuAction::RevealInNavigation => {
+                                if let Some(path) = row_path.clone() {
+                                    this.tree.reveal(&path);
+                                    this.tree_focused_key = this
+                                        .tree
+                                        .visible_index(&path)
+                                        .and_then(|index| {
+                                            this.tree.row(index).map(|row| row.key.clone())
+                                        });
+                                    this.set_sidebar_visible(true, cx);
+                                }
+                            }
+                            tft_app::tab_menu::TabMenuAction::DeleteFile => {
+                                if let Some(path) = row_path.clone() {
+                                    cx.emit(WebWorkspaceEvent::DeleteFileRequested { path });
+                                }
+                            }
+                            _ => {}
+                        }
                     })),
                 );
             }
@@ -1380,11 +1121,6 @@ impl Render for WebWorkspace {
                             cx.notify();
                         }
                     }
-                    "canvas:new-file" => {
-                        cx.emit(WebWorkspaceEvent::CreateCanvasRequested {
-                            parent: String::new(),
-                        });
-                    }
                     "app:switch-vault" => {
                         cx.emit(WebWorkspaceEvent::SwitchVaultRequested);
                     }
@@ -1442,16 +1178,9 @@ impl Render for WebWorkspace {
                         || id == "workspace:goto-last-tab" =>
                     {
                         let count = this.model.active().map_or(0, |group| group.tabs.len());
-                        let index = if id == "workspace:goto-last-tab" {
-                            count.checked_sub(1)
-                        } else {
-                            id.rsplit('-')
-                                .next()
-                                .and_then(|number| number.parse::<usize>().ok())
-                                .and_then(|number| number.checked_sub(1))
-                                .filter(|index| *index < count)
-                        };
-                        if let Some(index) = index {
+                        if let Some(index) =
+                            tft_app::workspace::goto_tab_target(id, count)
+                        {
                             this.activate_tab(index, window, cx);
                         }
                     }
@@ -1483,7 +1212,6 @@ impl Render for WebWorkspace {
                     id if tft_text::table::TableCommand::from_id(id).is_some() => {
                         this.run_table_command(id, window, cx)
                     }
-                    "graph:open" => this.open_graph_document(window, cx),
                     "editor:save-file" => cx.emit(WebWorkspaceEvent::SaveRequested),
                     "editor:open-search" => this
                         .active_editor()
@@ -1818,28 +1546,6 @@ impl Render for WebWorkspace {
                                     tft_shared_ui::specific::workspace::workspace_view_header_tools(
                                             "web-document-header-tools",
                                         )
-                                        .when(active_mode != PaneKind::TERMINAL, |tools| {
-                                            tools
-                                                .child(
-                                                    tft_shared_ui::specific::workspace::workspace_graph_engine_button(
-                                                        "web-radial-tree",
-                                                        "web-radial-tree",
-                                                        true,
-                                                        active_mode == PaneKind::GRAPH
-                                                            && radial_tree_active,
-                                                        &theme,
-                                                    )
-                                                    .on_click(cx.listener(
-                                                                move |this, _, window, cx| {
-                                                                    this.show_radial_tree(
-                                                                        active_group_id,
-                                                                        window,
-                                                                        cx,
-                                                                    );
-                                                                },
-                                                    )),
-                                                )
-                                        })
                                         .when(drive_controls && active_document_is_markdown, |tools| {
                                             tools.child(
                                             tft_shared_ui::component::controls::header_button(

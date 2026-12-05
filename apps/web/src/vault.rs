@@ -1,5 +1,4 @@
 use super::*;
-use tft_app::PaneKind;
 
 impl WebWorkspace {
     pub fn current_document(&self, cx: &App) -> Option<(NodeId, String)> {
@@ -156,7 +155,7 @@ impl WebWorkspace {
     }
 
     /// Best-effort text stream: read a note before the user opens it so the
-    /// local search index and graph fill in without blocking the tree.
+    /// local search index fills in without blocking the tree.
     pub fn ingest_text(
         &mut self,
         node: NodeId,
@@ -198,8 +197,7 @@ impl WebWorkspace {
             });
         }
         self.refresh_embed_source(cx);
-        self.schedule_graph_rebuild(cx, false);
-        cx.notify();
+                cx.notify();
     }
 
     /// Applies one folder's direct children fetched on expansion.
@@ -293,7 +291,11 @@ impl WebWorkspace {
         let tab = self.model.active()?.active()?;
         let node = tab.node?;
         let path = tab.path.clone()?;
-        (tab.mode != PaneKind::GRAPH && !self.has_text(node)).then_some((node, path))
+        let is_markdown = matches!(
+            self.vault.node(node).map(|entry| &entry.kind),
+            Some(NodeKind::File(meta)) if meta.kind == tft_formats::FileKind::Markdown
+        );
+        (is_markdown && !self.has_text(node)).then_some((node, path))
     }
 
     /// The Drive object id behind the active tab, for the actions that hand

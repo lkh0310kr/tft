@@ -134,29 +134,19 @@ impl WebWorkspace {
         // A split or a restored history entry can expose a tab that was never
         // active, so its lazy body or media has not been requested yet.
         if let Some(node) = node {
-            match self.vault.node(node).map(|entry| &entry.kind) {
-                Some(NodeKind::File(meta)) if meta.kind == tft_formats::FileKind::Markdown => {
-                    if !path.is_empty() && !self.has_text(node) {
-                        self.request_note_text(node, &path, cx);
+            if let Some(NodeKind::File(meta)) = self.vault.node(node).map(|entry| &entry.kind) {
+                match tft_app::file_actions::document_activation(meta.kind) {
+                    tft_app::file_actions::DocumentActivation::Text => {
+                        if !path.is_empty() && !self.has_text(node) {
+                            self.request_note_text(node, &path, cx);
+                        }
                     }
+                    tft_app::file_actions::DocumentActivation::Media => {
+                        self.load_image_preview(node, cx);
+                    }
+                    tft_app::file_actions::DocumentActivation::Pdf => self.load_pdf(node, cx),
+                    _ => {}
                 }
-                Some(NodeKind::File(meta))
-                    if matches!(
-                        meta.kind,
-                        tft_formats::FileKind::Image
-                            | tft_formats::FileKind::Audio
-                            | tft_formats::FileKind::Video
-                    ) =>
-                {
-                    self.load_image_preview(node, cx);
-                }
-                Some(NodeKind::File(meta)) if meta.kind == tft_formats::FileKind::Pdf => {
-                    self.load_pdf(node, cx);
-                }
-                Some(NodeKind::File(meta)) if meta.kind == tft_formats::FileKind::Canvas => {
-                    self.load_canvas(node, cx);
-                }
-                _ => {}
             }
         }
         let contents = node.map_or_else(String::new, |node| document_text(&self.vault, node));
@@ -184,7 +174,6 @@ impl WebWorkspace {
                 }
             }
         });
-        self.sync_graph_view(group_id, cx);
     }
 
     pub(super) fn tab_drag_over_group(
@@ -514,7 +503,6 @@ impl WebWorkspace {
         let editor = cx.new(|cx| Editor::new(window, cx));
         self.install_embed_source(&editor, cx);
         let pdf = cx.new(PdfView::new);
-        let graph = cx.new(GraphView::new);
         let path = tab.path.clone().unwrap_or_default();
         let text = tab
             .node
@@ -522,8 +510,7 @@ impl WebWorkspace {
         editor.update(cx, |editor, cx| {
             editor.set_workspace_document(path.clone(), text.clone(), cx)
         });
-        self.register_group_views(group_id, editor.clone(), pdf, graph, window, cx);
-        self.sync_graph_view(group_id, cx);
+        self.register_group_views(group_id, editor.clone(), pdf, window, cx);
         if let Some(node) = tab.node {
             if matches!(
                 self.vault.node(node).map(|node| &node.kind),

@@ -215,8 +215,7 @@ impl WebWorkspace {
                 contents,
             });
         }
-        self.schedule_graph_rebuild(cx, false);
-        self.rerun_search(cx);
+                self.rerun_search(cx);
         self.emit_workspace_state(cx);
         self.publish_test_state();
         cx.notify();
@@ -351,7 +350,6 @@ impl WebWorkspace {
                 });
             }
         }
-        self.schedule_graph_rebuild(cx, true);
         self.emit_workspace_state(cx);
         self.publish_test_state();
         cx.notify();
@@ -373,46 +371,6 @@ impl WebWorkspace {
             path,
             contents,
             tft_formats::FileKind::Markdown,
-            window,
-            cx,
-        )
-    }
-
-    pub fn insert_drive_canvas(
-        &mut self,
-        id: String,
-        name: String,
-        path: String,
-        contents: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Result<NodeId, String> {
-        self.insert_drive_file(
-            id,
-            name,
-            path,
-            contents,
-            tft_formats::FileKind::Canvas,
-            window,
-            cx,
-        )
-    }
-
-    pub fn insert_drive_graph(
-        &mut self,
-        id: String,
-        name: String,
-        path: String,
-        contents: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Result<NodeId, String> {
-        self.insert_drive_file(
-            id,
-            name,
-            path,
-            contents,
-            tft_formats::FileKind::Graph,
             window,
             cx,
         )
@@ -466,9 +424,8 @@ impl WebWorkspace {
             self.upsert_search_document(node, path.clone(), document_text(&self.vault, node));
         }
         self.refresh_embed_source(cx);
-        self.schedule_graph_rebuild(cx, false);
-        // A canvas or graph created while a document is open gets its own tab,
-        // as Desktop's new-file commands do; a new note still replaces the
+                // A new file created while a document is open gets its own tab, as
+        // Desktop's new-file commands do; a new note still replaces the
         // active document.
         let has_open_document = self
             .model
@@ -548,8 +505,7 @@ impl WebWorkspace {
         self.tree_selection.retain_in(&tree);
         self.tree = tree;
         self.refresh_embed_source(cx);
-        self.schedule_graph_rebuild(cx, false);
-        self.emit_workspace_state(cx);
+                self.emit_workspace_state(cx);
         self.publish_test_state();
         Ok(node)
     }
@@ -628,11 +584,6 @@ impl WebWorkspace {
             self.loaded_folders.remove(removed_node);
             self.requested_folders.remove(removed_node);
             self.loading_folders.remove(removed_node);
-            self.canvas_scenes.remove(removed_node);
-            self.canvas_viewports.remove(removed_node);
-            self.canvas_loading.remove(removed_node);
-            self.canvas_errors.remove(removed_node);
-            self.canvas_saving.remove(removed_node);
             self.media_previews.remove(removed_node);
             self.media_preview_loading.remove(removed_node);
             self.media_preview_errors.remove(removed_node);
@@ -648,8 +599,7 @@ impl WebWorkspace {
             self.sync_group_document(*group_id, cx);
         }
         self.refresh_embed_source(cx);
-        self.schedule_graph_rebuild(cx, false);
-        self.emit_workspace_state(cx);
+                self.emit_workspace_state(cx);
         self.publish_test_state();
         cx.notify();
         Ok(())

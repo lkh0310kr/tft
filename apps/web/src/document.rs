@@ -18,17 +18,26 @@ impl WebWorkspace {
         cx: &mut Context<Self>,
     ) {
         self.hide_file_preview(cx);
-        self.radial_tree_active.remove(&self.model.active_group);
+        if matches!(
+            self.vault.node(node).map(|node| &node.kind),
+            Some(NodeKind::File(meta))
+                if matches!(
+                    meta.kind,
+                    tft_formats::FileKind::Graph | tft_formats::FileKind::Canvas
+                )
+        ) {
+            self.report(
+                "Graph and canvas views are available in Desktop TFT.",
+                cx,
+            );
+            return;
+        }
         self.recent_files.retain(|recent| recent != &path);
         self.recent_files.insert(0, path.clone());
         self.recent_files.truncate(50);
         let is_markdown = matches!(
             self.vault.node(node).map(|node| &node.kind),
             Some(NodeKind::File(meta)) if meta.kind == tft_formats::FileKind::Markdown
-        );
-        let is_graph = matches!(
-            self.vault.node(node).map(|node| &node.kind),
-            Some(NodeKind::File(meta)) if meta.kind == tft_formats::FileKind::Graph
         );
         if is_markdown && !self.has_text(node) {
             self.request_note_text(node, &path, cx);
@@ -49,14 +58,6 @@ impl WebWorkspace {
             )
         {
             self.load_pdf(node, cx);
-        }
-        if !is_markdown
-            && matches!(
-                self.vault.node(node).map(|node| &node.kind),
-                Some(NodeKind::File(meta)) if meta.kind == tft_formats::FileKind::Canvas
-            )
-        {
-            self.load_canvas(node, cx);
         }
         if !new_tab {
             let existing = self
@@ -79,7 +80,7 @@ impl WebWorkspace {
         let active_path = active.and_then(|tab| tab.path.as_deref());
         let plan = tft_app::workspace::plan_document_open(
             is_markdown,
-            is_graph,
+            false,
             new_tab,
             false,
             active_path,

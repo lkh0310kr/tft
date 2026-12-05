@@ -7,11 +7,7 @@
 use gpui::App;
 use tft_plugin_api::{PaneFactory, PaneKind, PaneScope, PaneSpec, Plugin};
 
-const WEB_PLUGINS: [Plugin<PaneFactory>; 3] = [
-    tft_graph_plugin::PLUGIN,
-    tft_pdf_plugin::PLUGIN,
-    tft_radial_tree_plugin::PLUGIN,
-];
+const WEB_PLUGINS: [Plugin<PaneFactory>; 1] = [tft_pdf_plugin::PLUGIN];
 
 pub(super) fn supports(kind: PaneKind) -> bool {
     WEB_PLUGINS.iter().any(|plugin| {

@@ -89,8 +89,6 @@ pub(super) fn is_web_openable_file(kind: tft_formats::FileKind) -> bool {
     matches!(
         kind,
         tft_formats::FileKind::Markdown
-            | tft_formats::FileKind::Canvas
-            | tft_formats::FileKind::Graph
             | tft_formats::FileKind::Pdf
             | tft_formats::FileKind::Image
             | tft_formats::FileKind::Audio

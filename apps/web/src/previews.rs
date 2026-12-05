@@ -200,8 +200,7 @@ impl WebWorkspace {
                 self.vault.set_text(node, contents.clone());
                 self.sync_document_editors(editor, node, &path, &contents, cx);
                 self.upsert_search_document(node, path, contents.clone());
-                self.schedule_graph_rebuild(cx, false);
-                cx.emit(WebWorkspaceEvent::Edited { node, contents });
+                                cx.emit(WebWorkspaceEvent::Edited { node, contents });
                 self.publish_test_state();
                 cx.notify();
             }
@@ -254,8 +253,7 @@ impl WebWorkspace {
             self.vault.set_text(node, contents.clone());
             self.sync_document_editors(&editor, node, &path, &contents, cx);
             self.upsert_search_document(node, path, contents.clone());
-            self.schedule_graph_rebuild(cx, false);
-            cx.emit(WebWorkspaceEvent::Edited { node, contents });
+                        cx.emit(WebWorkspaceEvent::Edited { node, contents });
         }
         self.preview_editors
             .retain(|preview_depth, _| *preview_depth < depth);

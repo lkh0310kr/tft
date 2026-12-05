@@ -196,17 +196,6 @@ impl WebWorkspace {
                 })
                 .collect::<Vec<_>>()
         };
-        let canvas_viewports = self
-            .canvas_viewports
-            .iter()
-            .filter_map(|(node, viewport)| {
-                let path = self.vault.path(*node)?;
-                Some((
-                    path.to_owned(),
-                    serde_json::json!({ "zoom": viewport.zoom, "pan": viewport.pan }),
-                ))
-            })
-            .collect::<serde_json::Map<_, _>>();
         let state = serde_json::json!({
             "version": 2,
             "tabs": tabs_value(group),
@@ -223,7 +212,6 @@ impl WebWorkspace {
             "sortOrder": self.tree.sort().as_str(),
             "recentFiles": self.recent_files,
             "expandedFolders": self.tree.expanded_folders(),
-            "canvasViewports": canvas_viewports,
         });
         cx.emit(WebWorkspaceEvent::WorkspaceStateChanged(state.to_string()));
     }
