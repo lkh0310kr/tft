@@ -586,7 +586,7 @@ impl SearchPane {
         let name = StyledText::new(SharedString::from(file.name.clone())).with_highlights(
             search_highlights(&file.name_ranges, SearchHighlight::Name, theme),
         );
-        let count: SharedString = file.matches.len().to_string().into();
+        let count: SharedString = file.results().to_string().into();
         div()
             .id(("search-file", row_ix))
             .relative()
