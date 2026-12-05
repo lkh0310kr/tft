@@ -14,13 +14,12 @@
 
 use gpui::{
     anchored, deferred, div, list, prelude::*, px, relative, Anchor, App, ClickEvent, Context,
-    Entity, EventEmitter, FocusHandle, Focusable, HighlightStyle, ListAlignment, ListState,
-    MouseButton, MouseDownEvent, Pixels, Point, SharedString, StyledText, Subscription, Window,
+    Entity, EventEmitter, FocusHandle, Focusable, ListAlignment, ListState, MouseButton,
+    MouseDownEvent, Pixels, Point, SharedString, StyledText, Subscription, Window,
 };
 use rayon::prelude::*;
 use serde_json::{json, Value};
 use std::collections::HashSet;
-use std::ops::Range;
 use std::sync::Arc;
 mod capability;
 pub use capability::{SearchCapability, SearchDocument, SearchSnapshot};
@@ -34,6 +33,7 @@ use tft_shared_ui::component::controls::{focus_ring, menu, menu_item, toggle, to
 use tft_shared_ui::component::text_input::{InputEvent, TextInput};
 use tft_shared_ui::foundation::assets::icon;
 use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
+use tft_shared_ui::specific::workspace::{search_highlights, SearchHighlight};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Row {
@@ -47,15 +47,6 @@ impl Row {
             Row::File { ix } | Row::Match { ix, .. } => ix,
         }
     }
-}
-
-/// How a row's text is highlighted. `Name` is a file title's (13 px text
-/// colour kept), `Match` a context line's; both carry only the background,
-/// as Obsidian's `search-result-file-matched-text` does.
-#[derive(Clone, Copy)]
-enum Highlight {
-    Name,
-    Match,
 }
 
 /// `.search-result-container` padding, and the row metrics inside it.
@@ -612,8 +603,9 @@ impl SearchPane {
         let file = &self.results[ix];
         let collapsed = self.is_collapsed(&file.path);
         let path = file.path.clone();
-        let name = StyledText::new(SharedString::from(file.name.clone()))
-            .with_highlights(highlights(&file.name_ranges, Highlight::Name, theme));
+        let name = StyledText::new(SharedString::from(file.name.clone())).with_highlights(
+            search_highlights(&file.name_ranges, SearchHighlight::Name, theme),
+        );
         let count: SharedString = file.matches.len().to_string().into();
         div()
             .id(("search-file", row_ix))
@@ -708,8 +700,9 @@ impl SearchPane {
         let offset = line.offset;
         let first = m == 0;
         let last = m + 1 == file.matches.len();
-        let text = StyledText::new(SharedString::from(shown.snippet.clone()))
-            .with_highlights(highlights(&shown.ranges, Highlight::Match, theme));
+        let text = StyledText::new(SharedString::from(shown.snippet.clone())).with_highlights(
+            search_highlights(&shown.ranges, SearchHighlight::Match, theme),
+        );
         // A hovered match: `--text-selection`.
         let wash = theme.tokens.text_selection;
         let light = !theme.dark;
@@ -1120,32 +1113,6 @@ pub fn run_search(search: &Search, snapshot: &SearchSnapshot) -> Vec<FileResult>
 /// switched.
 pub fn sort_results(results: &mut [FileResult], order: SortOrder) {
     tft_plugin_api::tft_search::sort_file_results(results, order);
-}
-
-/// Obsidian's `search-result-file-matched-text`: the highlight behind the
-/// text, the weight unchanged; a match row's text brightens to the normal
-/// colour under the highlight while the rest of the row stays muted.
-fn highlights(
-    ranges: &[Range<usize>],
-    kind: Highlight,
-    theme: &Theme,
-) -> Vec<(Range<usize>, HighlightStyle)> {
-    ranges
-        .iter()
-        .map(|r| {
-            (
-                r.clone(),
-                HighlightStyle {
-                    background_color: Some(theme.tokens.highlight_background),
-                    color: match kind {
-                        Highlight::Name => None,
-                        Highlight::Match => Some(theme.tokens.text_normal),
-                    },
-                    ..HighlightStyle::default()
-                },
-            )
-        })
-        .collect()
 }
 
 /// Zero-based line of a byte offset, like Obsidian's `Pos`. `None` when the

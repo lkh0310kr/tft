@@ -508,18 +508,11 @@ impl WebWorkspace {
                 let path = hit.path.clone();
                 let collapsed = self.search_settings.folds.is_collapsed(&path);
                 let name = StyledText::new(SharedString::from(hit.name.clone())).with_highlights(
-                    hit.name_ranges
-                        .iter()
-                        .map(|range| {
-                            (
-                                range.clone(),
-                                HighlightStyle {
-                                    background_color: Some(tokens.highlight_background),
-                                    ..HighlightStyle::default()
-                                },
-                            )
-                        })
-                        .collect::<Vec<_>>(),
+                    tft_shared_ui::specific::workspace::search_highlights(
+                        &hit.name_ranges,
+                        tft_shared_ui::specific::workspace::SearchHighlight::Name,
+                        theme,
+                    ),
                 );
                 let title_path = path.clone();
                 let context_path = path.clone();
@@ -581,21 +574,11 @@ impl WebWorkspace {
                                     let snippet_path = path.clone();
                                     let text = StyledText::new(SharedString::from(line.snippet))
                                         .with_highlights(
-                                            line.ranges
-                                                .iter()
-                                                .map(|range| {
-                                                    (
-                                                        range.clone(),
-                                                        HighlightStyle {
-                                                            background_color: Some(
-                                                                tokens.highlight_background,
-                                                            ),
-                                                            color: Some(tokens.text_normal),
-                                                            ..HighlightStyle::default()
-                                                        },
-                                                    )
-                                                })
-                                                .collect::<Vec<_>>(),
+                                            tft_shared_ui::specific::workspace::search_highlights(
+                                                &line.ranges,
+                                                tft_shared_ui::specific::workspace::SearchHighlight::Match,
+                                                theme,
+                                            ),
                                         );
                                     div()
                                         .id(SharedString::from(format!(

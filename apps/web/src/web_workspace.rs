@@ -5,7 +5,7 @@
 use gpui::{
     canvas, div, img, prelude::*, px, relative, Action, Animation, AnimationExt, App,
     Bounds, ClipboardItem, Context, DragMoveEvent, Entity, EventEmitter, FocusHandle, Focusable,
-    HighlightStyle, KeyBinding, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    KeyBinding, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
     ObjectFit, Pixels, Point, Render, SharedString,
     SharedUri, StyledText, Subscription, Window,
 };

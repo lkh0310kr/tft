@@ -5,8 +5,9 @@ use crate::foundation::assets::icon;
 use crate::foundation::theme::{Theme, FONT_UI_MEDIUM, FONT_UI_SMALL, HEADER_HEIGHT, ICON_SIZE};
 use gpui::{
     anchored, deferred, div, point, prelude::*, px, relative, Animation, AnimationExt, AnyElement,
-    Bounds, Div, ElementId, Pixels, SharedString, Stateful,
+    Bounds, Div, ElementId, HighlightStyle, Pixels, SharedString, Stateful,
 };
+use std::ops::Range;
 use std::time::Duration;
 use tft_workspace::SplitDirection;
 
@@ -927,4 +928,37 @@ pub fn sort_order_label(order: tft_workspace::SortOrder) -> &'static str {
         SortOrder::ByCreatedTime => "Created time (new to old)",
         SortOrder::ByCreatedTimeReverse => "Created time (old to new)",
     }
+}
+
+/// Which search text a result is highlighting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchHighlight {
+    Name,
+    Match,
+}
+
+/// Obsidian's `search-result-file-matched-text`: the highlight behind the
+/// text, the weight unchanged; a match row's text brightens to the normal
+/// colour under the highlight while the rest of the row stays muted.
+pub fn search_highlights(
+    ranges: &[Range<usize>],
+    kind: SearchHighlight,
+    theme: &Theme,
+) -> Vec<(Range<usize>, HighlightStyle)> {
+    ranges
+        .iter()
+        .map(|range| {
+            (
+                range.clone(),
+                HighlightStyle {
+                    background_color: Some(theme.tokens.highlight_background),
+                    color: match kind {
+                        SearchHighlight::Name => None,
+                        SearchHighlight::Match => Some(theme.tokens.text_normal),
+                    },
+                    ..HighlightStyle::default()
+                },
+            )
+        })
+        .collect()
 }
