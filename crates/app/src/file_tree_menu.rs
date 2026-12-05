@@ -35,6 +35,8 @@ pub enum FileTreeMenuAction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileTreeMenuItem {
     pub label: &'static str,
+    /// The icon hosts that draw icons use for this row.
+    pub icon: &'static str,
     pub section: FileTreeMenuSection,
     pub action: FileTreeMenuAction,
     pub enabled: bool,
@@ -87,34 +89,94 @@ pub fn file_tree_menu_items_with_support(
     let can_move = is_file || (is_folder && support.folder_move);
     let can_rename = is_file || (is_folder && support.folder_rename);
     let mut items = vec![
-        ("New File", S::Create, A::NewFile, true),
-        ("New folder", S::Create, A::NewFolder, true),
-        ("New canvas", S::Create, A::NewCanvas, true),
-        ("New Graph", S::Create, A::NewGraph, true),
-        ("Open in new tab", S::Open, A::OpenInNewTab, is_file),
-        ("Open to the right", S::Open, A::OpenToRight, is_file),
-        ("Open in new window", S::Open, A::OpenInNewWindow, is_file),
-        ("Duplicate", S::Organize, A::Duplicate, can_duplicate),
-        ("Move to...", S::Organize, A::Move, can_move),
-        ("Search in folder", S::Organize, A::SearchInFolder, has_path),
-        ("Copy Path", S::Path, A::CopyAbsolutePath, has_path),
-        ("Copy Relative Path", S::Path, A::CopyRelativePath, has_path),
+        ("New File", "file-plus", S::Create, A::NewFile, true),
+        ("New folder", "folder-plus", S::Create, A::NewFolder, true),
+    ];
+    if support.canvas_graph {
+        items.push((
+            "New canvas",
+            "layout-dashboard",
+            S::Create,
+            A::NewCanvas,
+            true,
+        ));
+        items.push(("New Graph", "git-fork", S::Create, A::NewGraph, true));
+    }
+    items.extend([
+        (
+            "Open in new tab",
+            "file-plus",
+            S::Open,
+            A::OpenInNewTab,
+            is_file,
+        ),
+        (
+            "Open to the right",
+            "separator-vertical",
+            S::Open,
+            A::OpenToRight,
+            is_file,
+        ),
+        (
+            "Open in new window",
+            "picture-in-picture-2",
+            S::Open,
+            A::OpenInNewWindow,
+            is_file,
+        ),
+        (
+            "Duplicate",
+            "copy",
+            S::Organize,
+            A::Duplicate,
+            can_duplicate,
+        ),
+        ("Move to...", "folder-tree", S::Organize, A::Move, can_move),
+        (
+            "Search in folder",
+            "search",
+            S::Organize,
+            A::SearchInFolder,
+            has_path,
+        ),
+        (
+            "Copy Path",
+            "clipboard",
+            S::Path,
+            A::CopyAbsolutePath,
+            has_path,
+        ),
+        (
+            "Copy Relative Path",
+            "clipboard",
+            S::Path,
+            A::CopyRelativePath,
+            has_path,
+        ),
         (
             "Open in default app",
+            "external-link",
             S::System,
             A::OpenInDefaultApp,
             is_file,
         ),
-    ];
+    ]);
     if let Some(reveal_label) = reveal_label {
-        items.push((reveal_label, S::System, A::RevealInSystemExplorer, has_path));
+        items.push((
+            reveal_label,
+            "folder-open",
+            S::System,
+            A::RevealInSystemExplorer,
+            has_path,
+        ));
     }
-    items.push(("Rename...", S::Danger, A::Rename, can_rename));
-    items.push(("Delete", S::Danger, A::Delete, has_path));
+    items.push(("Rename...", "pen-line", S::Danger, A::Rename, can_rename));
+    items.push(("Delete", "trash-2", S::Danger, A::Delete, has_path));
     items
         .into_iter()
-        .map(|(label, section, action, enabled)| FileTreeMenuItem {
+        .map(|(label, icon, section, action, enabled)| FileTreeMenuItem {
             label,
+            icon,
             section,
             action,
             enabled,
@@ -165,6 +227,17 @@ mod tests {
                 "file={is_file} folder={is_folder}"
             );
         }
+    }
+
+    #[test]
+    fn the_web_menu_leaves_out_views_the_host_cannot_open() {
+        let rows = file_tree_menu_items_with_support(false, false, None, FileActionSupport::WEB);
+        assert!(rows.iter().all(|row| !matches!(
+            row.action,
+            FileTreeMenuAction::NewCanvas | FileTreeMenuAction::NewGraph
+        )));
+        // Every remaining row has an icon the Web host can draw.
+        assert!(rows.iter().all(|row| !row.icon.is_empty()));
     }
 
     #[test]

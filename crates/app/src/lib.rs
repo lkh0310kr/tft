@@ -5,6 +5,7 @@ pub use tft_document_ui::{editor, fold, gutter, math, mermaid, properties, rende
 pub mod editor_menu;
 pub mod effect;
 pub mod file_actions;
+pub mod file_operation;
 pub mod file_switcher;
 pub mod file_tree_menu;
 pub mod link;
@@ -18,8 +19,10 @@ pub mod prompts;
 #[cfg(feature = "gpui-ui")]
 pub mod quick_switcher;
 pub mod save_queue;
+pub mod settings;
 #[cfg(feature = "gpui-ui")]
 pub mod suggestion_source;
+pub mod tab_menu;
 pub mod tree_keys;
 #[cfg(feature = "gpui-ui")]
 pub mod vault_state;
@@ -35,11 +38,11 @@ pub use tft_domain::{
     BackendInstanceId, BackendObjectId, FileMeta, InvariantError, LookupError, NameConflict,
     NodeId, NodeKind, RenameError, ScannedNode, VaultData, VaultEvent, VaultNode,
 };
-pub use tft_workspace::{DocumentBinding, DocumentState, SortOrder};
+pub use tft_workspace::{DocumentBinding, DocumentState, SortOrder, WriteOutcome};
 pub use workspace::{
-    current_history_entry_mut, cycle_tab_index, history_step, insert_tab_at_boundary,
-    normalized_split_position, place_new_tab, plan_document_open, push_history_entry,
-    rename_tab_paths, restore_closed_tab, split_dimensions_at, subpath_offset,
+    current_history_entry_mut, cycle_tab_index, goto_tab_target, history_step,
+    insert_tab_at_boundary, normalized_split_position, place_new_tab, plan_document_open,
+    push_history_entry, rename_tab_paths, restore_closed_tab, split_dimensions_at, subpath_offset,
     tab_close_action_available, tab_close_action_keeps, tab_close_restorable, tab_focus,
     transfer_tab_between_strips, update_history_entry_state, ClosedTab, ClosedTabHistory,
     FileOperationRequest, HistoryDirection, HistoryEntry, Layout, PaneKind, PaneScope,

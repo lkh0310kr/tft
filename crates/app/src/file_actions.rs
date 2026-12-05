@@ -16,6 +16,9 @@ pub struct FileActionSupport {
     pub folder_rename: bool,
     pub folder_move: bool,
     pub folder_duplicate: bool,
+    /// The host has Canvas and Graph panes, so the Files menu offers to
+    /// create those files.
+    pub canvas_graph: bool,
 }
 
 impl FileActionSupport {
@@ -23,19 +26,48 @@ impl FileActionSupport {
         folder_rename: true,
         folder_move: true,
         folder_duplicate: true,
+        canvas_graph: true,
     };
 
     /// Google Drive can rename and move a folder, but has no folder copy.
     pub const DRIVE: Self = Self {
-        folder_rename: true,
-        folder_move: true,
         folder_duplicate: false,
+        ..Self::ALL
+    };
+
+    /// The Web host: Drive-backed, and with no Canvas or Graph pane.
+    pub const WEB: Self = Self {
+        canvas_graph: false,
+        ..Self::DRIVE
     };
 }
 
 impl Default for FileActionSupport {
     fn default() -> Self {
         Self::ALL
+    }
+}
+
+/// Which view a file kind activates. Hosts still own how that view is
+/// created and focused; the classification is shared.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocumentActivation {
+    Text,
+    Graph,
+    Canvas,
+    Pdf,
+    Media,
+    Other,
+}
+
+pub fn document_activation(kind: FileKind) -> DocumentActivation {
+    match kind {
+        FileKind::Markdown => DocumentActivation::Text,
+        FileKind::Graph => DocumentActivation::Graph,
+        FileKind::Canvas => DocumentActivation::Canvas,
+        FileKind::Pdf => DocumentActivation::Pdf,
+        FileKind::Image | FileKind::Audio | FileKind::Video => DocumentActivation::Media,
+        FileKind::RadialTree | FileKind::Other => DocumentActivation::Other,
     }
 }
 
@@ -195,6 +227,31 @@ mod tests {
             "Folder/Note 1.md"
         );
         assert_eq!(duplicate_target(&vault, "Folder"), "Folder 1");
+    }
+
+    #[test]
+    fn file_kinds_map_to_the_view_that_activates_them() {
+        assert_eq!(
+            document_activation(FileKind::Markdown),
+            DocumentActivation::Text
+        );
+        assert_eq!(
+            document_activation(FileKind::Graph),
+            DocumentActivation::Graph
+        );
+        assert_eq!(
+            document_activation(FileKind::Canvas),
+            DocumentActivation::Canvas
+        );
+        assert_eq!(document_activation(FileKind::Pdf), DocumentActivation::Pdf);
+        assert_eq!(
+            document_activation(FileKind::Image),
+            DocumentActivation::Media
+        );
+        assert_eq!(
+            document_activation(FileKind::Other),
+            DocumentActivation::Other
+        );
     }
 
     #[test]

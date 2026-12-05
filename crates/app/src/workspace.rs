@@ -484,6 +484,19 @@ pub fn plan_document_open(
     }
 }
 
+/// The zero-based tab a goto command names, or `None` when the command is
+/// for another tab or the strip has no such tab.
+pub fn goto_tab_target(id: &str, tab_count: usize) -> Option<usize> {
+    if id == "workspace:goto-last-tab" {
+        return tab_count.checked_sub(1);
+    }
+    let number = id
+        .strip_prefix("workspace:goto-tab-")?
+        .parse::<usize>()
+        .ok()?;
+    number.checked_sub(1).filter(|index| *index < tab_count)
+}
+
 /// Applies a rename to every tab path and navigation-history path. Editors,
 /// fold stores and Vault indexes are host effects and stay with the host.
 pub fn rename_tab_paths<'a>(
@@ -1570,6 +1583,16 @@ mod tests {
         assert_eq!(closed[0].tab.path.as_deref(), Some("A.md"));
         assert!(model.group(group).is_none());
         assert!(model.take_group(1).is_none(), "the last group stays");
+    }
+
+    #[test]
+    fn goto_commands_name_a_zero_based_tab_within_the_strip() {
+        assert_eq!(goto_tab_target("workspace:goto-tab-1", 3), Some(0));
+        assert_eq!(goto_tab_target("workspace:goto-tab-3", 3), Some(2));
+        assert_eq!(goto_tab_target("workspace:goto-tab-4", 3), None);
+        assert_eq!(goto_tab_target("workspace:goto-last-tab", 3), Some(2));
+        assert_eq!(goto_tab_target("workspace:goto-last-tab", 0), None);
+        assert_eq!(goto_tab_target("workspace:new-tab", 3), None);
     }
 
     #[test]

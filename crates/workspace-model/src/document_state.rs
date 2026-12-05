@@ -16,3 +16,12 @@ pub trait DocumentState {
     /// The workspace wrote the document: `on_disk` is what the file holds.
     fn mark_saved(&mut self, on_disk: &str);
 }
+
+/// The result every backend reports for a document save. Revisions are
+/// opaque host tokens (a local file has none; Drive has an ETag).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WriteOutcome {
+    Saved { revision: Option<String> },
+    Conflict,
+    Missing,
+}

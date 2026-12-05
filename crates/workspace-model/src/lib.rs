@@ -7,7 +7,7 @@
 mod document;
 mod document_state;
 pub use document::DocumentBinding;
-pub use document_state::DocumentState;
+pub use document_state::{DocumentState, WriteOutcome};
 
 /// A shared ordering choice used by vault file and search result views.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
