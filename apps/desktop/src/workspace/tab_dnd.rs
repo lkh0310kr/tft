@@ -289,14 +289,10 @@ impl Workspace {
         ix: usize,
         cx: &mut Context<Self>,
     ) -> Option<Tab> {
-        let group = &mut self.groups[from_ix];
-        let active = group.state.active_tab;
-        let tab = tft_app::workspace::remove_tab_at(
-            &mut group.state.tabs,
-            &mut group.state.active_tab,
-            ix,
-        )?;
-        if group.state.tabs.is_empty() {
+        let group = &mut self.state.model.groups[from_ix];
+        let active = group.active_tab;
+        let tab = tft_app::workspace::remove_tab_at(&mut group.tabs, &mut group.active_tab, ix)?;
+        if group.tabs.is_empty() {
             return Some(tab);
         }
         if ix == active {
@@ -311,13 +307,13 @@ impl Workspace {
     /// an empty tab, as `move-to-new-window` leaves it (observed). Every group must be
     /// stashed; says whether it stays.
     pub(super) fn keep_last_main_group(&mut self, ix: usize, cx: &mut Context<Self>) -> bool {
-        let id = self.groups[ix].state.id;
+        let id = self.state.model.groups[ix].id;
         if self.window_of_group(id).is_some() || self.main_group_count() > 1 {
             return false;
         }
         let empty = Tab::empty(self.default_mode());
-        self.groups[ix].state.tabs.push(empty);
-        self.groups[ix].state.active_tab = 0;
+        self.state.model.groups[ix].tabs.push(empty);
+        self.state.model.groups[ix].active_tab = 0;
         self.load_group(ix, cx);
         self.load_tab(cx);
         self.stash_active_group(cx);
@@ -344,14 +340,12 @@ impl Workspace {
         if from_ix == to_ix {
             // Pixel hit testing stays in the host, but the reorder transition
             // is shared with Web so both strips use the same boundary rules.
-            let group = &mut self.groups[to_ix];
-            let shown = group.state.tabs.get(group.state.active_tab).cloned();
-            let boundary = at
-                .unwrap_or(group.state.tabs.len())
-                .min(group.state.tabs.len());
+            let group = &mut self.state.model.groups[to_ix];
+            let shown = group.tabs.get(group.active_tab).cloned();
+            let boundary = at.unwrap_or(group.tabs.len()).min(group.tabs.len());
             let Some(_) = tft_app::workspace::move_tab_to_boundary(
-                &mut group.state.tabs,
-                &mut group.state.active_tab,
+                &mut group.tabs,
+                &mut group.active_tab,
                 drag.source.tab_index,
                 boundary,
             ) else {
@@ -366,27 +360,28 @@ impl Workspace {
         }
         let at = at.unwrap_or(usize::MAX);
         // What the target's views show now: the tab that was active there, if any.
-        let target = &mut self.groups[to_ix];
-        let shown = target.state.tabs.get(target.state.active_tab).cloned();
-        let source_was_active = self.groups[from_ix].state.active_tab == drag.source.tab_index;
+        let target = &mut self.state.model.groups[to_ix];
+        let shown = target.tabs.get(target.active_tab).cloned();
+        let source_was_active =
+            self.state.model.groups[from_ix].active_tab == drag.source.tab_index;
         let transfer = if from_ix < to_ix {
-            let (before_target, target_and_after) = self.groups.split_at_mut(to_ix);
+            let (before_target, target_and_after) = self.state.model.groups.split_at_mut(to_ix);
             tft_app::workspace::transfer_tab_between_strips(
-                &mut before_target[from_ix].state.tabs,
-                &mut before_target[from_ix].state.active_tab,
+                &mut before_target[from_ix].tabs,
+                &mut before_target[from_ix].active_tab,
                 drag.source.tab_index,
-                &mut target_and_after[0].state.tabs,
-                &mut target_and_after[0].state.active_tab,
+                &mut target_and_after[0].tabs,
+                &mut target_and_after[0].active_tab,
                 at,
             )
         } else {
-            let (before_source, source_and_after) = self.groups.split_at_mut(from_ix);
+            let (before_source, source_and_after) = self.state.model.groups.split_at_mut(from_ix);
             tft_app::workspace::transfer_tab_between_strips(
-                &mut source_and_after[0].state.tabs,
-                &mut source_and_after[0].state.active_tab,
+                &mut source_and_after[0].tabs,
+                &mut source_and_after[0].active_tab,
                 drag.source.tab_index,
-                &mut before_source[to_ix].state.tabs,
-                &mut before_source[to_ix].state.active_tab,
+                &mut before_source[to_ix].tabs,
+                &mut before_source[to_ix].active_tab,
                 at,
             )
         };
@@ -429,7 +424,7 @@ impl Workspace {
         let Some(from_ix) = self.group_ix(drag.source.group_id) else {
             return;
         };
-        if drag.source.group_id == beside && self.groups[from_ix].state.tabs.len() <= 1 {
+        if drag.source.group_id == beside && self.state.model.groups[from_ix].tabs.len() <= 1 {
             return;
         }
         if self.group_ix(beside).is_none() {
@@ -438,15 +433,15 @@ impl Workspace {
         let Some(tab) = self.take_tab(from_ix, drag.source.tab_index, cx) else {
             return;
         };
-        let empty =
-            self.groups[from_ix].state.tabs.is_empty() && !self.keep_last_main_group(from_ix, cx);
+        let empty = self.state.model.groups[from_ix].tabs.is_empty()
+            && !self.keep_last_main_group(from_ix, cx);
         let id = self.new_group(tab.mode, window, cx);
         self.place_beside(beside, id, direction, after);
         let Some(ix) = self.group_ix(id) else {
             return;
         };
-        self.groups[ix].state.tabs = vec![tab];
-        self.groups[ix].state.active_tab = 0;
+        self.state.model.groups[ix].tabs = vec![tab];
+        self.state.model.groups[ix].active_tab = 0;
         self.load_group(ix, cx);
         self.load_tab(cx);
         if empty {

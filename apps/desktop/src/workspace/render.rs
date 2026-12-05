@@ -93,7 +93,7 @@ impl Workspace {
     /// while it shows the pane, else the first that does.
     fn pane_group(&self, kind: PaneKind, cx: &App) -> Option<u64> {
         let mut order = Vec::new();
-        self.layout_tree.groups(&mut order);
+        self.state.model.layout.groups(&mut order);
         order.into_iter().find(|id| {
             self.group_ix(*id)
                 .is_some_and(|ix| self.group_main_view(&self.group_view(ix), cx) == kind)
@@ -185,10 +185,10 @@ impl Workspace {
 
     /// What one group's rendering reads: live fields for the active group, stashed for others.
     pub(super) fn group_view(&self, ix: usize) -> GroupView {
-        let g = &self.groups[ix];
-        if ix == self.active_group {
+        let g = &self.state.model.groups[ix];
+        if ix == self.active_group_ix() {
             return GroupView {
-                id: g.state.id,
+                id: g.id,
                 active: true,
                 tabs: self.tab_snapshots(),
                 active_tab: self.active_tab,
@@ -200,18 +200,18 @@ impl Workspace {
                 editor: self.active_editor().clone(),
             };
         }
-        let tab = g.state.tabs.get(g.state.active_tab);
+        let tab = g.tabs.get(g.active_tab);
         GroupView {
-            id: g.state.id,
+            id: g.id,
             active: false,
-            tabs: g.state.tabs.clone(),
-            active_tab: g.state.active_tab,
+            tabs: g.tabs.clone(),
+            active_tab: g.active_tab,
             current: tab.and_then(|t| t.path.clone()),
             mode: tab.map(|t| t.mode).unwrap_or(PaneKind::EDITOR),
             history_len: tab.map(|t| t.history.len()).unwrap_or(0),
             history_ix: tab.map(|t| t.history_ix).unwrap_or(0),
-            detached: g.state.detached.clone().map(Into::into),
-            editor: g.editor.clone(),
+            detached: g.detached.clone().map(Into::into),
+            editor: self.groups[ix].editor.clone(),
         }
     }
 
@@ -430,16 +430,11 @@ impl Workspace {
     /// The file group `id` shows, wherever that group's fields live.
     fn group_current(&self, id: u64) -> Option<&str> {
         let ix = self.group_ix(id)?;
-        if ix == self.active_group {
+        if ix == self.active_group_ix() {
             return self.current();
         }
-        let group = &self.groups[ix];
-        group
-            .state
-            .tabs
-            .get(group.state.active_tab)?
-            .path
-            .as_deref()
+        let group = &self.state.model.groups[ix];
+        group.tabs.get(group.active_tab)?.path.as_deref()
     }
 
     /// What a group's area paints, by [`Workspace::main_view`]'s rule. There is one
@@ -618,13 +613,13 @@ impl Render for Workspace {
         // The active leaf's name, which is the window title's first part:
         // "New tab" with nothing open, as Obsidian's reads
         // (`New tab - <vault> - Obsidian 1.14.5`).
-        let title = self.window_leaf_title(&self.layout_tree);
+        let title = self.window_leaf_title(&self.state.model.layout);
 
         // The shell draws at once: the folder walk installs the vault, and
         // notes fill in behind it with progress in the sidebar rather than a
         // splash that hides the workspace.
         let main_body: gpui::AnyElement = {
-            let tree = self.layout_tree.clone();
+            let tree = self.state.model.layout.clone();
             self.render_layout(&tree, &mut Vec::new(), None, frame, &theme, cx)
         };
 

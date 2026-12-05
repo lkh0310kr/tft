@@ -354,9 +354,9 @@ impl Workspace {
         let Some(gix) = self.group_ix(id) else {
             return;
         };
-        let active = gix == self.active_group && ix == self.groups[gix].state.active_tab;
-        let group = &self.groups[gix];
-        let Some(tab) = group.state.tabs.get(ix) else {
+        let active = gix == self.active_group_ix() && ix == self.state.model.groups[gix].active_tab;
+        let group = &self.state.model.groups[gix];
+        let Some(tab) = group.tabs.get(ix) else {
             return;
         };
         self.file_menu_state.menu = Some(file_menu::Menu {
@@ -367,7 +367,7 @@ impl Workspace {
                 group: id,
                 ix,
                 path: tab.path.clone().unwrap_or_default(),
-                tabs: group.state.tabs.len(),
+                tabs: group.tabs.len(),
                 pinned: tab.pinned,
                 active,
             },

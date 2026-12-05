@@ -61,8 +61,8 @@ impl Workspace {
             }
         };
         apply(&mut self.tabs);
-        for group in self.groups.iter_mut() {
-            apply(&mut group.state.tabs);
+        for group in self.state.model.groups.iter_mut() {
+            apply(&mut group.tabs);
         }
         cx.notify();
     }
@@ -153,8 +153,8 @@ impl Workspace {
             }
         };
         apply(&mut self.tabs);
-        for group in self.groups.iter_mut() {
-            apply(&mut group.state.tabs);
+        for group in self.state.model.groups.iter_mut() {
+            apply(&mut group.tabs);
         }
         cx.notify();
     }

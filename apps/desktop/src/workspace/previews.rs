@@ -21,13 +21,13 @@ impl Workspace {
             .groups
             .iter()
             .position(|g| g.editor.entity_id() == view)?;
-        let group = &self.groups[ix];
-        let path = if ix == self.active_group {
+        let group = &self.state.model.groups[ix];
+        let path = if ix == self.active_group_ix() {
             self.tabs.get(self.active_tab)?.path.clone()
         } else {
-            group.state.tabs.get(group.state.active_tab)?.path.clone()
+            group.tabs.get(group.active_tab)?.path.clone()
         }?;
-        Some((self.window_of_group(group.state.id), path))
+        Some((self.window_of_group(group.id), path))
     }
 
     /// A link in the main document view may raise a preview. Links inside a

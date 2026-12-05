@@ -36,7 +36,7 @@ use focus::WorkspaceFocusState;
 mod group_layout;
 use group_layout::DividerDragState;
 mod groups;
-use groups::{GroupRegistryState, TabGroup};
+use groups::{new_group_state, TabGroup};
 mod layout_docks;
 mod layout_persistence;
 use layout_persistence::WorkspacePersistenceState;
@@ -167,8 +167,6 @@ pub struct Workspace {
     /// "Export to PDF", filled each time it opens.
     /// Current overlay and the window that owns its focus/presentation lifecycle.
     overlay: OverlayState,
-    /// Shared quick-switcher open state (independent of which other modal is up).
-    switcher_state: tft_app::quick_switcher::QuickSwitcherState,
     /// Session command history and transient command-invocation context.
     /// The notes' fold records, kept outside the vault and opened on first use.
     fold_store: FoldStoreState,
@@ -180,20 +178,16 @@ pub struct Workspace {
     panes: PaneRegistry,
     /// The feature plugins and which are on.
     plugins: Plugins,
-    /// Tabs eligible for session-local close/restore, with the history limit enforced.
-    closed_tab_history: tft_app::ClosedTabHistory,
-    /// Every tab group, the active one's slot holding what it last stashed.
+    /// The shared workspace model: tab groups, main layout, closed tabs,
+    /// recent groups, quick-switcher and settings state.
+    state: tft_app::workspace_state::WorkspaceState,
+    /// GPUI editor views, aligned index-for-index with `state.model.groups`.
     groups: Vec<TabGroup>,
-    active_group: usize,
-    /// How the groups are split, as `workspace.json`'s `main` records it.
-    layout_tree: Layout,
-    /// The popout windows `floating` records; their groups are in `groups` but not `layout_tree`.
+    /// The popout windows `floating` records; their groups are in the model but not its main layout.
     windows: Vec<WindowNode>,
-    /// The main window: where `layout_tree`'s groups are, and where the keyboard goes for them.
+    /// The main window: where the model's main-layout groups are, and where the keyboard goes for them.
     /// Also owns its native handle, persisted zoom level and displayed title.
     main_window: MainWindowState,
-    /// Shared group/window id allocation and most-recently-active group order.
-    group_registry: GroupRegistryState,
     /// Cross-window tab drag state, read by Workspace painting and drag handlers.
     tab_drag_state: TabDragState,
     /// The split divider being dragged, for its accent while held.
@@ -219,13 +213,14 @@ impl std::ops::Deref for Workspace {
     type Target = tft_app::TabGroup;
 
     fn deref(&self) -> &Self::Target {
-        &self.groups[self.active_group].state
+        &self.state.model.groups[self.active_group_ix()]
     }
 }
 
 impl std::ops::DerefMut for Workspace {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.groups[self.active_group].state
+        let ix = self.active_group_ix();
+        &mut self.state.model.groups[ix]
     }
 }
 
@@ -246,7 +241,17 @@ impl Workspace {
         let subscriptions = workspace_subscriptions(
             &files, &switcher, &chooser, &settings, &prompt, &editor, window, cx,
         );
-        let groups = vec![TabGroup::new(0, editor.clone(), PaneKind::EDITOR)];
+        let groups = vec![TabGroup::new(editor.clone())];
+        let model = tft_app::WorkspaceModel {
+            groups: vec![new_group_state(0, PaneKind::EDITOR)],
+            layout: desktop_split(SplitDirection::Vertical, vec![Layout::Group(0)]),
+            active_group: 0,
+            sidebar: Default::default(),
+        };
+        let state = tft_app::workspace_state::WorkspaceState::new(
+            model,
+            tft_app::RecentGroupOrder::new([0]),
+        );
         // Closing the window must not lose edits waiting for the autosave.
         let this = cx.entity().downgrade();
         window.on_window_should_close(cx, move |_, cx| {
@@ -279,18 +284,14 @@ impl Workspace {
             render_requests: RenderRequests::default(),
             prompt: PromptState::new(prompt.clone()),
             overlay: OverlayState::default(),
-            switcher_state: tft_app::quick_switcher::QuickSwitcherState::default(),
             fold_store: FoldStoreState::default(),
             sidebar: SidebarState::new(cx.focus_handle()),
             panes,
             plugins,
-            closed_tab_history: tft_app::ClosedTabHistory::default(),
+            state,
             groups,
-            active_group: 0,
-            layout_tree: desktop_split(SplitDirection::Vertical, vec![Layout::Group(0)]),
             windows: Vec::new(),
             main_window: MainWindowState::new(window.window_handle()),
-            group_registry: GroupRegistryState::new(),
             tab_drag_state: TabDragState::default(),
             divider_drag_state: DividerDragState::default(),
             title_editing: TitleEditingState::new(cx.focus_handle()),

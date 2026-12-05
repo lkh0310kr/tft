@@ -168,7 +168,7 @@ impl Workspace {
             // The popout window the active group is in, `null` for the
             // main window: the window the socket's input goes to.
             "active_window": self.window_of_group(self.active_group_id()),
-            "layout": self.layout_tree_json(&self.layout_tree),
+            "layout": self.layout_tree_json(&self.state.model.layout),
             // The popout windows the layout holds; `open` says whether a
             // gpui window is showing one (a restored popout has none yet).
             "windows": self
@@ -192,15 +192,17 @@ impl Workspace {
                 })
                 .collect::<Vec<Value>>(),
             "items": self
+                .state
+                .model
                 .groups
                 .iter()
                 .enumerate()
-                .map(|(ix, g)| {
+                .map(|(ix, group)| {
                     let view = self.group_view(ix);
                     json!({
-                        "id": g.state.id,
+                        "id": group.id,
                         "active_tab": view.active_tab,
-                        "dimension": g.dimension(),
+                        "dimension": self.group_dimension(ix),
                         "tabs": view.tabs.iter().map(tab_json).collect::<Vec<Value>>(),
                     })
                 })
@@ -336,7 +338,7 @@ impl Workspace {
         let mut modal = Map::new();
         modal.insert(
             "kind".into(),
-            json!(if self.switcher_state.is_open() {
+            json!(if self.state.switcher.is_open() {
                 "switcher"
             } else {
                 match self.overlay.modal {
@@ -355,7 +357,7 @@ impl Workspace {
         modal.insert("selected".into(), Value::Null);
         modal.insert("error".into(), Value::Null);
         modal.insert("rows".into(), Value::Array(Vec::new()));
-        let view = if self.switcher_state.is_open() {
+        let view = if self.state.switcher.is_open() {
             Some(self.switcher.read(cx).describe(rows, cx))
         } else {
             match self.overlay.modal {

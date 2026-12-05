@@ -47,13 +47,13 @@ impl Workspace {
         window
             .and_then(|id| self.windows.iter().find(|w| w.id == id))
             .map(|w| &w.tree)
-            .unwrap_or(&self.layout_tree)
+            .unwrap_or(&self.state.model.layout)
     }
 
     pub(super) fn tree_mut(&mut self, window: Option<u64>) -> &mut Layout {
         match window.and_then(|id| self.windows.iter().position(|w| w.id == id)) {
             Some(wix) => &mut self.windows[wix].tree,
-            None => &mut self.layout_tree,
+            None => &mut self.state.model.layout,
         }
     }
 
@@ -116,7 +116,8 @@ impl Workspace {
         let mut in_window = Vec::new();
         self.tree(win).groups(&mut in_window);
         let Some(group) = self
-            .group_registry
+            .state
+            .recent_groups
             .most_recent_matching(|g| in_window.contains(&g))
             .or_else(|| in_window.first().copied())
         else {
@@ -314,7 +315,8 @@ impl Workspace {
         let mut order = Vec::new();
         tree.groups(&mut order);
         let group = self
-            .group_registry
+            .state
+            .recent_groups
             .most_recent_matching(|g| order.contains(&g))
             .or_else(|| order.first().copied());
         group
@@ -332,20 +334,20 @@ impl Workspace {
     pub(super) fn move_to_new_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.flush_save(cx);
         self.stash_active_group(cx);
-        let from_ix = self.active_group;
+        let from_ix = self.active_group_ix();
         let from_id = self.active_group_id();
-        let at = self.groups[from_ix].state.active_tab;
+        let at = self.state.model.groups[from_ix].active_tab;
         let Some(tab) = self.take_tab(from_ix, at, cx) else {
             return;
         };
-        let emptied = self.groups[from_ix].state.tabs.is_empty();
+        let emptied = self.state.model.groups[from_ix].tabs.is_empty();
         let main_only =
             emptied && self.window_of_group(from_id).is_none() && self.main_group_count() == 1;
         if main_only {
             // Its views still show the tab that left.
             let mode = self.default_mode();
-            self.groups[from_ix].state.tabs.push(Tab::empty(mode));
-            self.groups[from_ix].state.active_tab = 0;
+            self.state.model.groups[from_ix].tabs.push(Tab::empty(mode));
+            self.state.model.groups[from_ix].active_tab = 0;
             self.load_group(from_ix, cx);
             self.load_tab(cx);
             self.stash_active_group(cx);
@@ -356,12 +358,12 @@ impl Workspace {
         {
             // No group, no move: the tab goes back where it was.
             if main_only {
-                self.groups[from_ix].state.tabs.clear();
+                self.state.model.groups[from_ix].tabs.clear();
             }
-            let group = &mut self.groups[from_ix];
-            let at = at.min(group.state.tabs.len());
-            group.state.tabs.insert(at, tab);
-            group.state.active_tab = at;
+            let group = &mut self.state.model.groups[from_ix];
+            let at = at.min(group.tabs.len());
+            group.tabs.insert(at, tab);
+            group.active_tab = at;
             self.load_group(from_ix, cx);
             self.load_tab(cx);
             return;
@@ -476,11 +478,11 @@ impl Workspace {
             .map(|t| t.mode)
             .unwrap_or_else(|| self.default_mode());
         let (inner_w, inner_h) = crate::popout::INNER_SIZE;
-        let window_id = self.group_registry.allocate_id();
         let id = self.new_group(mode, window, cx);
+        let window_id = self.next_id();
         let ix = self.group_ix(id)?;
-        self.groups[ix].state.tabs = tabs;
-        self.groups[ix].state.active_tab = active_tab;
+        self.state.model.groups[ix].tabs = tabs;
+        self.state.model.groups[ix].active_tab = active_tab;
         self.windows.push(WindowNode::new(
             window_id,
             desktop_split(SplitDirection::Vertical, vec![Layout::Group(id)]),

@@ -59,7 +59,8 @@ impl Workspace {
                 }
             }
         }
-        self.groups[self.active_group].state.set_mode(mode);
+        let active_ix = self.active_group_ix();
+        self.state.model.groups[active_ix].set_mode(mode);
         self.focus_main(window, cx);
         cx.notify();
     }
@@ -170,7 +171,8 @@ impl Workspace {
             .is_some_and(|spec| spec.reuses_tab_for_document)
         {
             let mode = self.default_mode();
-            self.groups[self.active_group].state.set_mode(mode);
+            let active_ix = self.active_group_ix();
+            self.state.model.groups[active_ix].set_mode(mode);
         }
         if plan.push_history {
             self.flush_save(cx);
@@ -235,7 +237,8 @@ impl Workspace {
         };
         self.flush_save(cx);
         // Obsidian's history carries the view state, so back/forward restore the note's mode too.
-        self.groups[self.active_group].state.set_mode(entry.mode);
+        let active_ix = self.active_group_ix();
+        self.state.model.groups[active_ix].set_mode(entry.mode);
         self.show_file(&entry.path, &state, cx);
         if entry.offset > 0 {
             self.reveal_offset(entry.offset, cx);
@@ -296,12 +299,15 @@ impl Workspace {
     pub(super) fn flush_all_saves(&mut self, cx: &mut Context<Self>) -> bool {
         let mut saved = self.flush_save(cx);
         let editors = self
+            .state
+            .model
             .groups
             .iter()
-            .map(|group| {
+            .enumerate()
+            .map(|(ix, group)| {
                 (
-                    group.editor.clone(),
-                    group.state.active().and_then(|tab| tab.path.clone()),
+                    self.groups[ix].editor.clone(),
+                    group.active().and_then(|tab| tab.path.clone()),
                 )
             })
             .collect::<Vec<_>>();

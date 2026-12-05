@@ -112,17 +112,18 @@ impl Workspace {
             // The groups the file describes replace the window's placeholder, whose views were empty.
             let placeholder = self.active_group_id();
             let tree = self.materialize(spec, &mut leaf_ids, window, cx);
-            self.layout_tree = tree;
+            self.state.model.layout = tree;
             if let Some(ix) = self.group_ix(placeholder) {
                 self.groups.remove(ix);
-                self.group_registry.remove(placeholder);
+                self.state.model.groups.remove(ix);
+                self.state.recent_groups.remove(placeholder);
             }
         }
         // The popouts' groups; each window's gpui window opens once this vault window is up.
         let main_leaves = leaf_ids.len();
         for spec in windows {
             let tree = self.materialize(spec.tree, &mut leaf_ids, window, cx);
-            let id = self.group_registry.allocate_id();
+            let id = self.next_id();
             self.windows
                 .push(WindowNode::from_node(id, tree, spec.node));
         }
@@ -138,35 +139,35 @@ impl Workspace {
                     main_leaf_ids
                         .iter()
                         .find(|(_, g, t)| {
-                            self.group_ix(*g)
-                                .is_some_and(|ix| self.groups[ix].state.tabs[*t].path.is_some())
+                            self.group_ix(*g).is_some_and(|ix| {
+                                self.state.model.groups[ix].tabs[*t].path.is_some()
+                            })
                         })
                         .map(|(_, g, t)| (*g, Some(*t)))
                 })
                 .or_else(|| main_leaf_ids.first().map(|(_, g, _)| (*g, None)))
-                .unwrap_or((self.groups[0].state.id, None));
+                .unwrap_or((self.state.model.groups[0].id, None));
             if let (Some(ix), Some(tab)) = (self.group_ix(group), tab) {
-                self.groups[ix].state.active_tab = tab;
+                self.state.model.groups[ix].active_tab = tab;
             }
             // Every group's views filled, the active one last so its note is what the
             // Files and graph follow.
             let mut order = Vec::new();
-            self.layout_tree.groups(&mut order);
+            self.state.model.layout.groups(&mut order);
             for w in &self.windows {
                 w.tree.groups(&mut order);
             }
             for &id in order.iter().filter(|id| **id != group).chain([&group]) {
                 if let Some(ix) = self.group_ix(id) {
-                    self.active_group = ix;
                     self.load_group(ix, cx);
                     self.load_tab(cx);
                     self.stash_active_group(cx);
                 }
             }
             // The most recently used order Obsidian would have: the active group first.
-            self.group_registry.replace_recent(
-                std::iter::once(group).chain(order.into_iter().filter(|g| *g != group)),
-            );
+            self.state
+                .recent_groups
+                .replace(std::iter::once(group).chain(order.into_iter().filter(|g| *g != group)));
             self.focus.refocus_main = true;
             self.open_restored_popouts(cx);
         }
@@ -214,10 +215,10 @@ impl Workspace {
                 for (tab_ix, (leaf, _)) in group.tabs.iter().enumerate() {
                     leaf_ids.push((leaf.clone(), id, tab_ix));
                 }
-                let g = &mut self.groups[ix];
-                g.state.tabs = group.tabs.into_iter().map(|(_, t)| t).collect();
-                g.state.active_tab = group.active_tab.min(g.state.tabs.len().saturating_sub(1));
-                g.state.node = group.node;
+                let g = &mut self.state.model.groups[ix];
+                g.tabs = group.tabs.into_iter().map(|(_, t)| t).collect();
+                g.active_tab = group.active_tab.min(g.tabs.len().saturating_sub(1));
+                g.node = group.node;
                 Layout::Group(id)
             }
             LayoutSpec::Split {
@@ -260,7 +261,7 @@ impl Workspace {
             object.insert("left".into(), json);
         }
         let mut active_id = Value::Null;
-        let main = self.layout_node_json(&self.layout_tree, &mut active_id);
+        let main = self.layout_node_json(&self.state.model.layout, &mut active_id);
         // `main` keeps its place in a file that had one.
         match object.get_mut("main") {
             Some(slot) => *slot = main,
@@ -349,13 +350,13 @@ impl Workspace {
                 let Some(ix) = self.group_ix(*id) else {
                     return Value::Null;
                 };
-                let active = ix == self.active_group;
+                let active = ix == self.active_group_ix();
                 let (tabs, active_tab) = if active {
                     (self.tab_snapshots(), self.active_tab)
                 } else {
                     (
-                        self.groups[ix].state.tabs.clone(),
-                        self.groups[ix].state.active_tab,
+                        self.state.model.groups[ix].tabs.clone(),
+                        self.state.model.groups[ix].active_tab,
                     )
                 };
                 let leaves: Vec<Value> = tabs
@@ -375,7 +376,7 @@ impl Workspace {
                         .cloned()
                         .unwrap_or(Value::Null);
                 }
-                tabs_node_json(self.groups[ix].state.node.clone(), leaves, active_tab)
+                tabs_node_json(self.state.model.groups[ix].node.clone(), leaves, active_tab)
             }
             Layout::Split {
                 direction,

@@ -135,7 +135,7 @@ impl Workspace {
 
     /// [`Self::leave_vault`] less the writes: every group and popout closed, the vault's state dropped.
     pub(super) fn forget_vault(&mut self, cx: &mut Context<Self>) {
-        let ids: Vec<u64> = self.groups.iter().map(|g| g.state.id).collect();
+        let ids: Vec<u64> = self.state.model.groups.iter().map(|g| g.id).collect();
         for id in ids {
             self.close_group(id, false, cx);
         }
@@ -144,7 +144,7 @@ impl Workspace {
         self.panes.clear_tabs(PaneKind::TERMINAL);
         self.panes.clear_tabs(PaneKind::CANVAS);
         self.windows.clear();
-        self.closed_tab_history.clear();
+        self.state.closed_tabs.clear();
         self.detached = None;
         self.layout_persistence.clear_vault_layout();
         self.vault_session.watcher = None;

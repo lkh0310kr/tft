@@ -59,17 +59,26 @@ impl Workspace {
         }
         // A view of a group that is no longer active is painted, but the keyboard
         // belongs with the active group's note.
-        self.groups.iter().enumerate().any(|(ix, g)| {
-            ix != self.active_group
-                && (g.editor.read(cx).focus_handle_ref().is_focused(window)
-                    || g.state.tabs.iter().any(|tab| {
-                        [PaneKind::CANVAS, PaneKind::PDF].iter().any(|kind| {
-                            self.panes
-                                .focus_tab(*kind, tab.id, cx)
-                                .is_some_and(|handle| handle.is_focused(window))
-                        })
-                    }))
-        })
+        self.state
+            .model
+            .groups
+            .iter()
+            .enumerate()
+            .any(|(ix, group)| {
+                ix != self.active_group_ix()
+                    && (self.groups[ix]
+                        .editor
+                        .read(cx)
+                        .focus_handle_ref()
+                        .is_focused(window)
+                        || group.tabs.iter().any(|tab| {
+                            [PaneKind::CANVAS, PaneKind::PDF].iter().any(|kind| {
+                                self.panes
+                                    .focus_tab(*kind, tab.id, cx)
+                                    .is_some_and(|handle| handle.is_focused(window))
+                            })
+                        }))
+            })
     }
 
     /// Puts the keyboard on whatever the main area paints; a handle on an absent view reaches nothing.

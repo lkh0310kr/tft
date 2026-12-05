@@ -110,9 +110,9 @@ pub(super) fn workspace_subscriptions(
             switcher,
             window,
             |this, _, event: &QuickSwitcherEvent, window, cx| {
-                let mut state = std::mem::take(&mut this.switcher_state);
+                let mut state = std::mem::take(&mut this.state.switcher);
                 tft_app::quick_switcher::handle_event(&mut state, event, this, window, cx);
-                this.switcher_state = state;
+                this.state.switcher = state;
                 cx.notify();
             },
         ),
@@ -249,7 +249,8 @@ impl Workspace {
                 let source = *source;
                 match hover {
                     Some(hover) => {
-                        let where_ = self.window_of_group(self.groups[self.active_group].state.id);
+                        let where_ = self
+                            .window_of_group(self.state.model.groups[self.active_group_ix()].id);
                         self.row_hover(
                             source,
                             where_,

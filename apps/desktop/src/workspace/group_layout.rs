@@ -27,14 +27,14 @@ impl Workspace {
     /// How many groups the main area holds (`groups` also counts popouts').
     pub(super) fn main_group_count(&self) -> usize {
         let mut order = Vec::new();
-        self.layout_tree.groups(&mut order);
+        self.state.model.layout.groups(&mut order);
         order.len()
     }
 
     /// The `dimension` of a layout node: a group's on the group, a split's on the split.
     pub(super) fn dimension_of(&self, node: &Layout) -> Option<f64> {
         match node {
-            Layout::Group(id) => self.groups[self.group_ix(*id)?].dimension(),
+            Layout::Group(id) => self.group_dimension(self.group_ix(*id)?),
             Layout::Split { node, .. } => node.get("dimension").and_then(Value::as_f64),
         }
     }
@@ -50,7 +50,7 @@ impl Workspace {
             Some(Layout::Group(id)) => {
                 let id = *id;
                 if let Some(ix) = self.group_ix(id) {
-                    self.groups[ix].set_dimension(dimension);
+                    self.set_group_dimension(ix, dimension);
                 }
             }
             Some(Layout::Split { node, .. }) => set_dimension(node, dimension),
@@ -153,7 +153,7 @@ impl Workspace {
         let candidates = self
             .tree(self.window_of_group(active))
             .neighbors(active, direction, forward);
-        let target = self.group_registry.first_among(&candidates);
+        let target = self.state.recent_groups.first_among(&candidates);
         if let Some(target) = target {
             self.activate_group(target, cx);
         }

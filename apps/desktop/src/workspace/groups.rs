@@ -7,86 +7,37 @@ use crate::editor::Editor;
 use gpui::{AppContext, Context, Entity, Window};
 use serde_json::{json, Value};
 use std::sync::Arc;
-use tft_app::{RecentGroupOrder, Tab};
+use tft_app::Tab;
 use tft_markdown::Subpath;
 
-/// Shared id allocation for groups/windows and MRU ordering for live groups.
-pub(super) struct GroupRegistryState {
-    next_id: u64,
-    recent: RecentGroupOrder,
-}
-
-impl GroupRegistryState {
-    pub(super) fn new() -> Self {
-        Self {
-            next_id: 1,
-            recent: RecentGroupOrder::new([0]),
-        }
-    }
-
-    pub(super) fn allocate_id(&mut self) -> u64 {
-        let id = self.next_id;
-        self.next_id += 1;
-        id
-    }
-
-    pub(super) fn activate(&mut self, id: u64) {
-        self.recent.activate(id);
-    }
-
-    pub(super) fn remove(&mut self, id: u64) {
-        self.recent.remove(id);
-    }
-
-    pub(super) fn replace_recent(&mut self, recent: impl IntoIterator<Item = u64>) {
-        self.recent.replace(recent);
-    }
-
-    pub(super) fn most_recent(&self) -> Option<u64> {
-        self.recent.most_recent()
-    }
-
-    pub(super) fn most_recent_matching(&self, matches: impl FnMut(u64) -> bool) -> Option<u64> {
-        self.recent.most_recent_matching(matches)
-    }
-
-    pub(super) fn first_among(&self, candidates: &[u64]) -> Option<u64> {
-        self.recent.first_among(candidates)
-    }
-}
-
-/// The active group is the shared `tft_app::TabGroup`; Desktop only adds
-/// the GPUI tab-group views around it.
-/// One tab group owns its GPUI views. The active tab/navigation fields are live on
-/// Workspace while this group's `tft_app` model holds the stashed snapshot.
+/// One tab group's GPUI views. The group's model state lives in
+/// `WorkspaceState.model`; this only owns the editor entity that paints it.
 pub(super) struct TabGroup {
-    pub(super) state: tft_app::TabGroup,
     pub(super) editor: Entity<Editor>,
 }
 
 impl TabGroup {
-    pub(super) fn new(id: u64, editor: Entity<Editor>, mode: PaneKind) -> TabGroup {
-        let mut state = tft_app::TabGroup::new(id, mode);
-        state.node.insert("id".into(), json!(leaf_id()));
-        state.node.insert("type".into(), json!("tabs"));
-        TabGroup { state, editor }
+    pub(super) fn new(editor: Entity<Editor>) -> TabGroup {
+        TabGroup { editor }
     }
+}
 
-    /// The group's share of its split, Obsidian's `dimension` (a percentage).
-    pub(super) fn dimension(&self) -> Option<f64> {
-        self.state.node.get("dimension").and_then(Value::as_f64)
-    }
-
-    pub(super) fn set_dimension(&mut self, dimension: Option<f64>) {
-        set_dimension(&mut self.state.node, dimension);
-    }
+pub(super) fn new_group_state(id: u64, mode: PaneKind) -> tft_app::TabGroup {
+    let mut state = tft_app::TabGroup::new(id, mode);
+    state.node.insert("id".into(), json!(leaf_id()));
+    state.node.insert("type".into(), json!("tabs"));
+    state
 }
 
 impl Workspace {
     /// The active group's GPUI views live in its `TabGroup`; don't mirror their
     /// entity handles on Workspace, where group switches could stale the aliases.
     pub(super) fn active_editor(&self) -> &Entity<Editor> {
-        &self.groups[self.active_group].editor
+        &self.groups[self.active_group_ix()].editor
+    }
+
+    pub(super) fn active_group_ix(&self) -> usize {
+        self.group_ix(self.state.model.active_group).unwrap_or(0)
     }
 
     pub(super) fn active_tab_id(&self) -> Option<u64> {
@@ -100,12 +51,25 @@ impl Workspace {
 
     /// The view mode of the active group.
     pub fn mode(&self) -> PaneKind {
-        self.groups[self.active_group].state.mode()
+        self.state.model.groups[self.active_group_ix()].mode()
     }
 
     /// The active group's current vault-relative document path, if any.
     pub fn current(&self) -> Option<&str> {
-        self.groups[self.active_group].state.current()
+        self.state.model.groups[self.active_group_ix()].current()
+    }
+
+    pub(super) fn group_dimension(&self, ix: usize) -> Option<f64> {
+        self.state.model.groups[ix]
+            .node
+            .get("dimension")
+            .and_then(Value::as_f64)
+    }
+
+    pub(super) fn set_group_dimension(&mut self, ix: usize, dimension: Option<f64>) {
+        if let Some(group) = self.state.model.groups.get_mut(ix) {
+            set_dimension(&mut group.node, dimension);
+        }
     }
 
     /// Puts `tabs[active_tab]` on screen: its note in its mode, or the empty state.
@@ -311,10 +275,12 @@ impl Workspace {
             default_mode: self.default_mode(),
         };
         let outcome = {
-            let group = &mut self.groups[self.active_group].state;
+            let active_ix = self.active_group_ix();
+            let state = &mut self.state;
+            let group = &mut state.model.groups[active_ix];
             tft_app::tab_lifecycle::close_tab(
                 group,
-                &mut self.closed_tab_history,
+                &mut state.closed_tabs,
                 ix,
                 tft_app::tab_lifecycle::CloseTabRequest::Close,
                 tool,
@@ -354,7 +320,7 @@ impl Workspace {
 
     pub(super) fn remember_closed(&mut self, ix: usize, tab: Tab) {
         let tool = self.panes.spec(tab.mode).is_some_and(|spec| spec.tool);
-        self.closed_tab_history.remember_tab(ix, tab, tool);
+        self.state.closed_tabs.remember_tab(ix, tab, tool);
     }
 
     /// `workspace:close-others`: every tab but the active one and the
@@ -387,10 +353,12 @@ impl Workspace {
             default_mode: self.default_mode(),
         };
         let outcome = {
-            let group = &mut self.groups[self.active_group].state;
+            let active_ix = self.active_group_ix();
+            let state = &mut self.state;
+            let group = &mut state.model.groups[active_ix];
             tft_app::tab_lifecycle::close_tabs(
                 group,
-                &mut self.closed_tab_history,
+                &mut state.closed_tabs,
                 action,
                 selected,
                 |tab| self.panes.spec(tab.mode).is_some_and(|spec| spec.tool),
@@ -421,8 +389,10 @@ impl Workspace {
         self.flush_save(cx);
         self.stash_active_tab(cx);
         let restored = {
-            let group = &mut self.groups[self.active_group].state;
-            tft_app::tab_lifecycle::undo_close(group, &mut self.closed_tab_history)
+            let active_ix = self.active_group_ix();
+            let state = &mut self.state;
+            let group = &mut state.model.groups[active_ix];
+            tft_app::tab_lifecycle::undo_close(group, &mut state.closed_tabs)
         };
         if restored.is_some() {
             self.load_tab(cx);
@@ -431,12 +401,29 @@ impl Workspace {
 
     // ----- tab groups --------------------------------------------------------------
 
+    /// The next id for a group or popout window. Both share one namespace so a
+    /// window id can never name a group (and the other way around).
+    pub(super) fn next_id(&self) -> u64 {
+        let group = self.state.model.groups.iter().map(|g| g.id).max();
+        let window = self.windows.iter().map(|w| w.id).max();
+        group.max(window).unwrap_or(0) + 1
+    }
+
     pub(super) fn active_group_id(&self) -> u64 {
-        self.groups[self.active_group].state.id
+        self.state.model.active_group
     }
 
     pub(super) fn group_ix(&self, id: u64) -> Option<usize> {
-        self.groups.iter().position(|g| g.state.id == id)
+        debug_assert_eq!(
+            self.groups.len(),
+            self.state.model.groups.len(),
+            "group views must stay aligned with the model"
+        );
+        self.state
+            .model
+            .groups
+            .iter()
+            .position(|group| group.id == id)
     }
 
     /// Records the active tab's view state before the live group is left.
@@ -449,16 +436,17 @@ impl Workspace {
     /// active note is pointed at it, and a vanished note is let go.
     pub(super) fn load_group(&mut self, ix: usize, cx: &mut Context<Self>) {
         self.reset_preview(cx);
-        self.active_group = ix;
-        let id = self.groups[ix].state.id;
-        if self.groups[ix].state.tabs.is_empty() {
+        let id = self.state.model.groups[ix].id;
+        self.state.model.active_group = id;
+        if self.state.model.groups[ix].tabs.is_empty() {
             let mode = self.default_mode();
-            self.groups[ix].state.tabs.push(Tab::empty(mode));
-            self.groups[ix].state.active_tab = 0;
+            self.state.model.groups[ix].tabs.push(Tab::empty(mode));
+            self.state.model.groups[ix].active_tab = 0;
         }
-        let len = self.groups[ix].state.tabs.len();
-        self.groups[ix].state.active_tab = self.groups[ix].state.active_tab.min(len - 1);
-        self.group_registry.activate(id);
+        let len = self.state.model.groups[ix].tabs.len();
+        self.state.model.groups[ix].active_tab =
+            self.state.model.groups[ix].active_tab.min(len - 1);
+        self.state.recent_groups.activate(id);
         self.pending_write.cancel();
         match (
             self.current().map(str::to_owned),
@@ -485,7 +473,7 @@ impl Workspace {
         let Some(ix) = self.group_ix(id) else {
             return;
         };
-        if ix == self.active_group {
+        if ix == self.active_group_ix() {
             return;
         }
         self.flush_save(cx);
@@ -502,11 +490,12 @@ impl Workspace {
     ) -> u64 {
         let editor = cx.new(|cx| crate::new_editor(window, cx));
         self._subscriptions.extend(view_subscriptions(&editor, cx));
-        let id = self.group_registry.allocate_id();
+        let id = self.next_id();
         if let Some(state) = self.vault_session.state.clone() {
             Self::give_editor_the_vault(&editor, &state, cx);
         }
-        self.groups.push(TabGroup::new(id, editor, mode));
+        self.state.model.groups.push(new_group_state(id, mode));
+        self.groups.push(TabGroup::new(editor));
         if let Some(state) = self.vault_session.state.clone() {
             self.apply_app_config(&state, cx);
         }
@@ -560,8 +549,8 @@ impl Workspace {
         let Some(ix) = self.group_ix(id) else {
             return;
         };
-        self.groups[ix].state.tabs = vec![tab];
-        self.groups[ix].state.active_tab = 0;
+        self.state.model.groups[ix].tabs = vec![tab];
+        self.state.model.groups[ix].active_tab = 0;
         self.load_group(ix, cx);
         // The new group's views are empty: put the note in them.
         if let (Some(path), Some(state)) = (
@@ -592,7 +581,7 @@ impl Workspace {
         let Some(from_ix) = self.group_ix(from) else {
             return;
         };
-        let dimension = self.groups[from_ix].dimension();
+        let dimension = self.group_dimension(from_ix);
         // The tree `from` is in: a popout's groups split inside their own
         // window.
         let window = self.window_of_group(from);
@@ -605,14 +594,14 @@ impl Workspace {
         ) {
             Some(false) => {
                 if let Some(d) = dimension {
-                    self.groups[from_ix].set_dimension(Some(d / 2.0));
+                    self.set_group_dimension(from_ix, Some(d / 2.0));
                     if let Some(new_ix) = self.group_ix(new) {
-                        self.groups[new_ix].set_dimension(Some(d / 2.0));
+                        self.set_group_dimension(new_ix, Some(d / 2.0));
                     }
                 }
             }
             Some(true) => {
-                self.groups[from_ix].set_dimension(None);
+                self.set_group_dimension(from_ix, None);
                 let tree = self.tree_mut(window);
                 if let Some(mut path) = tree.path_to(from) {
                     path.pop();
@@ -654,7 +643,7 @@ impl Workspace {
             self.load_tab(cx);
             return;
         }
-        let was_active = ix == self.active_group;
+        let was_active = ix == self.active_group_ix();
         let active_id = self.active_group_id();
         // Nothing paints this group's header again, so its title's shaped line goes with it.
         self.title_editing.layouts.borrow_mut().remove(&id);
@@ -662,7 +651,7 @@ impl Workspace {
             self.flush_save(cx);
             self.stash_active_group(cx);
         }
-        let group_tabs = self.groups[ix].state.tabs.clone();
+        let group_tabs = self.state.model.groups[ix].tabs.clone();
         for tab in &group_tabs {
             self.panes.remove_tab(PaneKind::MEDIA, tab.id);
             self.panes.remove_tab(PaneKind::CANVAS, tab.id);
@@ -678,7 +667,8 @@ impl Workspace {
         parent.pop();
         self.tree_mut(window).remove(id);
         self.groups.remove(ix);
-        self.group_registry.remove(id);
+        self.state.model.groups.remove(ix);
+        self.state.recent_groups.remove(id);
         let mut left = Vec::new();
         self.tree(window).groups(&mut left);
         if let (Some(wix), true) = (in_window, left.is_empty()) {
@@ -707,13 +697,14 @@ impl Workspace {
         }
         if was_active {
             let next = self
-                .group_registry
+                .state
+                .recent_groups
                 .most_recent()
                 .and_then(|g| self.group_ix(g))
                 .unwrap_or(0);
             self.load_group(next, cx);
         } else {
-            self.active_group = self.group_ix(active_id).unwrap_or(0);
+            self.state.model.active_group = active_id;
             cx.notify();
         }
     }
@@ -724,13 +715,14 @@ impl Workspace {
     /// own fields.
     pub(super) fn stashed_tabs_mut(&mut self) -> impl Iterator<Item = &mut Tab> {
         let active_tab = self.active_tab;
-        let active_group = self.active_group;
-        self.groups
+        let active_group = self.active_group_ix();
+        self.state
+            .model
+            .groups
             .iter_mut()
             .enumerate()
             .flat_map(move |(gx, group)| {
                 group
-                    .state
                     .tabs
                     .iter_mut()
                     .enumerate()

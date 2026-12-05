@@ -267,7 +267,7 @@ update/effect 패턴**입니다. 전역 Elm 앱이 아니라, 호스트 entity �
 
 공유 코어 후보:
 
-- `crates/app/src/workspace_state.rs` — workspace 상태의 단일 소유자 (Web 적용)
+- `crates/app/src/workspace_state.rs` — workspace 상태의 단일 소유자 (Desktop/Web 적용)
 - `crates/app/src/workspace_session.rs` — tab navigation intent/effect
 - `crates/app/src/tab_lifecycle.rs` — tab close/undo/close-all, group close 정책
 - `crates/app/src/save_queue.rs` — 저장 generation과 in-flight/pending 큐
@@ -287,8 +287,8 @@ update/effect 패턴**입니다. 전역 Elm 앱이 아니라, 호스트 entity �
 
 현재 남은 큰 구조 작업:
 
-- Desktop의 `WorkspaceState`/`WorkspaceModel` 이관
-- Desktop save/quit 경로의 `SaveSession` 적용
+- Desktop의 sidebar/settings host wrapper 정리 (`WorkspaceState` 안의 모델과 중복)
+- Desktop save/quit 경로의 `SaveSession` 적용 (현재는 `WriteOutcome`만 공유)
 - 그룹/popout/포커스 수명의 effect 경계 정리
 - 웹 전용 lazy vault와 Drive load의 코어 정책 분리
 

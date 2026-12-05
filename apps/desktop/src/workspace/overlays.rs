@@ -39,7 +39,7 @@ impl Workspace {
     ) {
         self.prompt.pending = Some(op);
         self.close_editor_suggest(cx);
-        self.switcher_state.close();
+        self.state.switcher.close();
         self.overlay.modal = Modal::Prompt;
         self.prompt
             .view
@@ -155,7 +155,7 @@ impl Workspace {
         if self.overlay_home() != here {
             return None;
         }
-        if self.switcher_state.is_open() {
+        if self.state.switcher.is_open() {
             return Some(tft_app::quick_switcher::overlay(self.switcher.clone()));
         }
         if !self.modal_open() {
@@ -189,8 +189,8 @@ impl Workspace {
     }
 
     pub(super) fn close_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let had_switcher = self.switcher_state.is_open();
-        self.switcher_state.close();
+        let had_switcher = self.state.switcher.is_open();
+        self.state.switcher.close();
         if self.overlay.modal != Modal::None || had_switcher {
             self.overlay.modal = Modal::None;
             let mode = self.mode();
@@ -200,6 +200,6 @@ impl Workspace {
 
     /// Any modal or the quick switcher owns the keyboard.
     pub(super) fn modal_open(&self) -> bool {
-        self.overlay.modal != Modal::None || self.switcher_state.is_open()
+        self.overlay.modal != Modal::None || self.state.switcher.is_open()
     }
 }

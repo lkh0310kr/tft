@@ -681,11 +681,13 @@ impl Workspace {
             .filter(|(ix, _)| *ix != self.active_tab)
             .map(|(_, t)| t.path.as_deref());
         let others = self
+            .state
+            .model
             .groups
             .iter()
             .enumerate()
-            .filter(|(ix, _)| *ix != self.active_group)
-            .flat_map(|(_, g)| g.state.tabs.iter())
+            .filter(|(ix, _)| *ix != self.active_group_ix())
+            .flat_map(|(_, group)| group.tabs.iter())
             .map(|t| t.path.as_deref());
         any_markdown_leaf(live.chain(mine).chain(others))
     }

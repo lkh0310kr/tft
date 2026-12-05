@@ -1446,7 +1446,7 @@ impl WorkspaceModel {
 
     /// Activates a group only when it is present in both the model and layout.
     pub fn activate_group(&mut self, group: u64) -> bool {
-        if self.group(group).is_none() || !self.layout.contains(group) {
+        if self.group(group).is_none() {
             return false;
         }
         self.active_group = group;
@@ -1525,11 +1525,17 @@ impl WorkspaceModel {
         self.group_mut(group)?.toggle_pin(ix)
     }
 
+    /// The id the next group gets. Hosts that allocate ids for popouts use
+    /// this so every group in the model stays distinct.
+    pub fn next_group_id(&self) -> u64 {
+        self.groups.iter().map(|g| g.id).max().unwrap_or(0) + 1
+    }
+
     pub fn split(&mut self, group: u64, direction: SplitDirection, after: bool) -> Option<u64> {
         if !workspace_can_split(self.groups.len()) {
             return None;
         }
-        let new = self.groups.iter().map(|g| g.id).max().unwrap_or(0) + 1;
+        let new = self.next_group_id();
         let before = self.group(group)?.active()?.mode;
         self.layout.insert_beside(group, new, direction, after)?;
         self.groups.push(TabGroup::new(new, before));
@@ -1596,15 +1602,19 @@ impl WorkspaceModel {
             return None;
         }
         let index = self.groups.iter().position(|g| g.id == group)?;
-        if !self.layout.remove(group) {
-            return None;
-        }
+        // A popout's group is not in the main layout; removing it there is a
+        // no-op and the group still leaves the model.
+        self.layout.remove(group);
         let mut removed = self.groups.remove(index);
         let closed = removed.drain_tabs();
         if self.active_group == group {
             let mut ids = Vec::new();
             self.layout.groups(&mut ids);
-            self.active_group = ids.first().copied().unwrap_or(1);
+            self.active_group = ids
+                .first()
+                .copied()
+                .or_else(|| self.groups.first().map(|group| group.id))
+                .unwrap_or(1);
         }
         Some(closed)
     }

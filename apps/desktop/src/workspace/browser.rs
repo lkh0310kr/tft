@@ -103,12 +103,11 @@ impl super::Workspace {
     /// its active tab. That group paints the shared Chromium surface.
     fn another_group_shows_browser(&self) -> bool {
         let current = self.active_group_id();
-        self.groups.iter().any(|group| {
-            group.state.id != current
+        self.state.model.groups.iter().any(|group| {
+            group.id != current
                 && group
-                    .state
                     .tabs
-                    .get(group.state.active_tab)
+                    .get(group.active_tab)
                     .is_some_and(|tab| tab.mode == super::PaneKind::BROWSER)
         })
     }

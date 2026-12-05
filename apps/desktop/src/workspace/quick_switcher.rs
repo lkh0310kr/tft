@@ -16,7 +16,7 @@ impl Workspace {
         let recent = self.layout_persistence.recent_files().to_vec();
         tft_app::quick_switcher::open(
             &self.switcher,
-            &mut self.switcher_state,
+            &mut self.state.switcher,
             candidates,
             recent,
             query,
