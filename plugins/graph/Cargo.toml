@@ -11,18 +11,12 @@ publish.workspace = true
 name = "tft_graph_plugin"
 
 [dependencies]
-app = { workspace = true, features = ["gpui-ui"] }
+document-ui.workspace = true
+shared-ui.workspace = true
 plugin-api.workspace = true
 graph.workspace = true
-cache.workspace = true
-formats.workspace = true
-search.workspace = true
-vault.workspace = true
 gpui.workspace = true
 serde_json.workspace = true
-
-[dev-dependencies]
-tempfile.workspace = true
 
 [lints]
 workspace = true

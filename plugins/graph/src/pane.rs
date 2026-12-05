@@ -11,17 +11,15 @@ use gpui::{
 };
 use serde_json::Value;
 
-use super::source::GraphSource;
 use super::view::{GraphEvent, GraphView};
-use tft_app::vault_state::VaultState;
+use super::{GraphCapability, GraphSnapshot};
 use tft_plugin_api::{PaneDocument, PaneEvent, PaneHost, PaneHover, PaneInstance, PaneKind};
 
-use tft_app::DocumentState;
+use tft_document_ui::DocumentState;
 
 pub struct GraphPane {
     view: Entity<GraphView>,
-    source: Option<Arc<dyn GraphSource>>,
-    vault: Option<Arc<VaultState>>,
+    capability: Option<Arc<dyn GraphCapability>>,
     save_task: Option<Task<()>>,
     _subscription: Subscription,
 }
@@ -67,15 +65,17 @@ impl PaneInstance for GraphPaneInstance {
     }
 
     fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App) {
-        let Some(state) = host.vault else {
+        let Some(state) = host
+            .capability::<dyn GraphCapability>()
+            .map(|capability| capability.0.clone())
+        else {
             return;
         };
         // The pane owns its document: read it from the vault rather than
         // requiring every pane's host to carry a graph-specific string.
-        let document =
-            PaneDocument::path(self, cx).and_then(|path| state.vault().read_text(&path).ok());
+        let document = PaneDocument::path(self, cx).and_then(|path| state.read_text(&path));
         self.pane.update(cx, |pane, cx| {
-            pane.set_state(state.clone(), state.clone(), document.as_deref(), cx)
+            pane.set_state(state.clone(), state.snapshot(), document.as_deref(), cx)
         });
     }
 
@@ -127,7 +127,7 @@ impl GraphPane {
                 mode: tft_plugin_api::OpenPathMode::CurrentTab,
             }),
             GraphEvent::Hover(Some(hover)) => cx.emit(PaneEvent::Hover {
-                source: tft_app::page_preview::Source::Graph,
+                source: tft_plugin_api::PagePreviewSource::Graph,
                 hover: Some(PaneHover {
                     path: hover.path.clone(),
                     anchor: hover.anchor,
@@ -135,15 +135,14 @@ impl GraphPane {
                 }),
             }),
             GraphEvent::Hover(None) => cx.emit(PaneEvent::Hover {
-                source: tft_app::page_preview::Source::Graph,
+                source: tft_plugin_api::PagePreviewSource::Graph,
                 hover: None,
             }),
             GraphEvent::Edited => this.schedule_save(cx),
         });
         Self {
             view,
-            source: None,
-            vault: None,
+            capability: None,
             save_task: None,
             _subscription: subscription,
         }
@@ -151,15 +150,14 @@ impl GraphPane {
 
     pub fn set_state(
         &mut self,
-        state: Arc<dyn GraphSource>,
-        vault: Arc<VaultState>,
+        capability: Arc<dyn GraphCapability>,
+        snapshot: GraphSnapshot,
         document: Option<&str>,
         cx: &mut Context<Self>,
     ) {
-        self.source = Some(state.clone());
-        self.vault = Some(vault);
+        self.capability = Some(capability);
         self.view
-            .update(cx, |view, cx| view.set_state(state, document, cx));
+            .update(cx, |view, cx| view.set_state(snapshot, document, cx));
     }
 
     /// Writes the graph document a beat after the last change, so a dragged
@@ -176,7 +174,7 @@ impl GraphPane {
 
     fn flush_save(&mut self, cx: &mut Context<Self>) {
         self.save_task = None;
-        let Some(vault) = self.vault.clone() else {
+        let Some(capability) = self.capability.clone() else {
             return;
         };
         let Some(path) = self.document_path(cx) else {
@@ -186,19 +184,23 @@ impl GraphPane {
             return;
         }
         let text = self.text_to_write(cx);
-        let result = vault.vault().write_if_unchanged_by(
+        let result = capability.write_if_unchanged_by(
             &path,
-            |on_disk| self.unchanged(cx, on_disk),
+            &|on_disk| self.unchanged(cx, on_disk),
             text.as_bytes(),
         );
         match result {
-            Ok(tft_vault::WriteStatus::Written) => DocumentState::mark_saved(self, cx, &text),
-            Ok(tft_vault::WriteStatus::ChangedOnDisk) => cx.emit(PaneEvent::Report(format!(
-                "{path} changed on disk; not overwritten, your graph settings are still here"
-            ))),
-            Ok(tft_vault::WriteStatus::Missing) => cx.emit(PaneEvent::Report(format!(
-                "{path} is no longer on disk; your graph settings are kept but not saved"
-            ))),
+            Ok(tft_plugin_api::tft_vault::WriteStatus::Written) => {
+                DocumentState::mark_saved(self, cx, &text)
+            }
+            Ok(tft_plugin_api::tft_vault::WriteStatus::ChangedOnDisk) => {
+                cx.emit(PaneEvent::Report(format!(
+                    "{path} changed on disk; not overwritten, your graph settings are still here"
+                )))
+            }
+            Ok(tft_plugin_api::tft_vault::WriteStatus::Missing) => cx.emit(PaneEvent::Report(
+                format!("{path} is no longer on disk; your graph settings are kept but not saved"),
+            )),
             Err(err) => cx.emit(PaneEvent::Report(format!("{path} not saved: {err}"))),
         }
     }

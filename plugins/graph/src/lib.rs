@@ -1,10 +1,14 @@
 //! Graph view: notes as nodes, resolved links as edges.
 
+mod capability;
 mod pane;
-mod source;
 mod view;
 
 use pane::{GraphPane, GraphPaneInstance};
+
+pub use capability::{GraphCapability, GraphSnapshot};
+pub use tft_graph;
+pub use view::{bind_keys, GraphEvent, GraphHover, GraphView};
 
 use gpui::AppContext;
 use tft_plugin_api::{PaneContribution, PluginManifest};
@@ -27,6 +31,6 @@ pub const PLUGIN: tft_plugin_api::Plugin<tft_plugin_api::PaneFactory> = tft_plug
             spec: PaneSpec::new(PaneScope::Singleton).leaf_icon("lucide-git-fork"),
             factory: Some(create_pane),
         }],
-        bind_keys: Some(view::bind_keys),
+        bind_keys: Some(bind_keys),
     },
 };
