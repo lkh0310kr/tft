@@ -505,6 +505,7 @@ impl WebWorkspace {
                 self.load_pdf(node, cx);
             }
         }
+        self.sync_group_document(group_id, cx);
         self.focus_active_tab(window, cx);
         cx.notify();
         self.publish_test_state();

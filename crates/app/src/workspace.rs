@@ -1509,8 +1509,7 @@ impl WorkspaceModel {
         direction: SplitDirection,
         after: bool,
     ) -> Option<u64> {
-        let mut active = self.group(group)?.active()?.clone();
-        active.id = next_tab_id();
+        let active = self.group(group)?.copy_of_active_tab();
         let new = self.split(group, direction, after)?;
         let target = self.group_mut(new)?;
         target.tabs = vec![active];
@@ -1747,6 +1746,24 @@ mod tests {
         assert_eq!(tab_command("workspace:goto-tab-4", 3), None);
         assert_eq!(tab_command("workspace:goto-last-tab", 0), None);
         assert_eq!(tab_command("workspace:copy-path", 3), None);
+    }
+
+    #[test]
+    fn a_split_copies_the_active_tab_without_its_node() {
+        let mut model = WorkspaceModel::new(PaneKind::EDITOR);
+        let group = model.active_mut().unwrap();
+        group.tabs = vec![Tab::unloaded("A.md".into(), PaneKind::EDITOR)];
+        group.tabs[0].node = Some(tft_domain::NodeId(7));
+        group.active_tab = 0;
+        let original_id = group.tabs[0].id;
+        let new = model
+            .split_with_active_tab(1, SplitDirection::Vertical, true)
+            .unwrap();
+        let copy = model.group(new).unwrap().active().unwrap();
+        assert_ne!(copy.id, original_id);
+        assert_eq!(copy.path.as_deref(), Some("A.md"));
+        assert_eq!(copy.node, None);
+        assert_eq!(copy.history.len(), 1);
     }
 
     #[test]
