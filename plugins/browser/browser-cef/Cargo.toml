@@ -12,7 +12,7 @@ publish = false
 name = "tft_browser_cef"
 
 [dependencies]
-app = { workspace = true, features = ["gpui-ui"] }
+shared-ui = { workspace = true }
 browser.workspace = true
 gpui.workspace = true
 image.workspace = true

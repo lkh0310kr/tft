@@ -14,13 +14,13 @@ use gpui::{
     ObjectFit, PathPromptOptions, Pixels, Render, RenderImage, ScrollDelta, ScrollWheelEvent,
     SharedString, Subscription, UTF16Selection, Window,
 };
-use tft_app::text_input::{InputEvent as TextInputEvent, TextInput};
-use tft_app::theme::Theme;
 use tft_browser::ipc::{
     Command as HostCommand, ContextMenu, CursorKind, EditKind, ImeKind, MouseKind,
     State as HostState, Target,
 };
 use tft_browser::{normalize_input, BrowserState};
+use tft_shared_ui::text_input::{InputEvent as TextInputEvent, TextInput};
+use tft_shared_ui::theme::Theme;
 
 use crate::client::BrowserClient;
 use crate::frame::FrameReader;
@@ -1667,7 +1667,7 @@ impl BrowserView {
         theme: &Theme,
         disabled: bool,
     ) -> gpui::Stateful<gpui::Div> {
-        let button = tft_app::ui::icon_button_with_id(
+        let button = tft_shared_ui::ui::icon_button_with_id(
             SharedString::from(format!("browser-{}-{}", self.id, id)),
             SharedString::from(format!("browser-{}-{}", self.id, id)),
             name,
@@ -1834,7 +1834,7 @@ impl Render for BrowserView {
         let toolbar = div()
             // Same row geometry as a note's document header (no Browser header
             // is drawn, so this toolbar is the row that must line up with it).
-            .h(px(tft_app::theme::HEADER_HEIGHT))
+            .h(px(tft_shared_ui::theme::HEADER_HEIGHT))
             .min_w_0()
             .flex()
             .items_center()
@@ -1875,11 +1875,11 @@ impl Render for BrowserView {
                     .w(px(18.))
                     .flex()
                     .justify_center()
-                    .child(tft_app::assets::icon(
+                    .child(tft_shared_ui::assets::icon(
                         security_icon(&self.state.url),
                         14.,
                         if self.state.url.starts_with("http://") {
-                            tokens.text_accent
+                            tokens.interactive_accent
                         } else {
                             tokens.text_muted
                         },
@@ -1904,7 +1904,7 @@ impl Render for BrowserView {
                     })),
             );
         let find_popover = self.find_open.then(|| {
-            tft_app::ui::find_panel(("browser-find", self.id), &theme)
+            tft_shared_ui::ui::find_panel(("browser-find", self.id), &theme)
                 .top(px(46.))
                 .child(
                     div()
@@ -2079,7 +2079,7 @@ impl Render for BrowserView {
                             .px_3()
                             .py_1()
                             .rounded_md()
-                            .bg(tokens.text_accent)
+                            .bg(tokens.interactive_accent)
                             .text_color(tokens.text_on_accent)
                             .cursor_pointer()
                             .on_click(cx.listener(|view, _, _, cx| view.accept_dialog(cx)))
@@ -2404,7 +2404,7 @@ impl Render for BrowserView {
                             div()
                                 .h_full()
                                 .w(gpui::relative(self.progress.clamp(0.0, 1.0) as f32))
-                                .bg(tokens.text_accent),
+                                .bg(tokens.interactive_accent),
                         ),
                 )
             },

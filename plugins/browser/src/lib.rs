@@ -6,15 +6,14 @@ use gpui::{
     IntoElement, Render, Subscription, Window,
 };
 use serde_json::Value;
-use tft_app::Tab;
 use tft_browser_cef::{BrowserEvent, BrowserView};
 use tft_plugin_api::{
     PaneContribution, PaneEvent, PaneFactory, PaneFactoryContext, PaneHost, PaneInstance, PaneKind,
-    PaneRequest, PaneScope, PaneSpec, Plugin, PluginManifest,
+    PaneRequest, PaneScope, PaneSpec, PaneTab, Plugin, PluginManifest,
 };
 
 /// The URL a browser tab should show.
-fn browser_url(tab: &Tab) -> String {
+fn browser_url(tab: &PaneTab) -> String {
     tab.view_state
         .as_ref()
         .and_then(|state| state.get("url"))
@@ -101,7 +100,7 @@ impl Render for BrowserPane {
         match self.view.clone() {
             Some(view) => view.into_any_element(),
             None => {
-                let theme = cx.global::<tft_app::theme::Theme>();
+                let theme = cx.global::<tft_shared_ui::theme::Theme>();
                 div()
                     .size_full()
                     .flex()
@@ -161,7 +160,7 @@ impl PaneInstance for BrowserPaneInstance {
 
     fn refresh(&mut self, _host: &PaneHost<'_>, _cx: &mut App) {}
 
-    fn sync_tab(&mut self, tab: Option<&Tab>, _host: &PaneHost<'_>, cx: &mut App) {
+    fn sync_tab(&mut self, tab: Option<&PaneTab>, _host: &PaneHost<'_>, cx: &mut App) {
         let Some(tab) = tab.filter(|tab| tab.mode == PaneKind::BROWSER) else {
             self.pane.update(cx, |pane, cx| pane.hide(cx));
             return;
