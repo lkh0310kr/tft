@@ -65,7 +65,7 @@ impl Workspace {
         {
             return;
         }
-        self.preview_state.model.generation += 1;
+        self.preview_state.model.schedule.cancel();
         let pending = hover.and_then(|h| {
             self.preview_state.model.modifiers = h.modifiers;
             let LinkTarget::Internal(target) = h.target else {
@@ -120,7 +120,7 @@ impl Workspace {
                 return;
             }
         }
-        self.preview_state.model.generation += 1;
+        self.preview_state.model.schedule.cancel();
         self.preview_state.model.modifiers = modifiers;
         let pending = over.then_some(crate::hover_preview::Pending {
             window,
@@ -146,7 +146,7 @@ impl Workspace {
             .as_ref()
             .is_some_and(|p| p.source == source && p.depth == 0)
         {
-            self.preview_state.model.generation += 1;
+            self.preview_state.model.schedule.cancel();
             self.set_preview_pending(None, cx);
         }
     }
@@ -159,7 +159,7 @@ impl Workspace {
             && crate::hover_preview::mod_held(&modifiers)
             && self.preview_state.model.pending.is_some()
         {
-            self.preview_state.model.generation += 1;
+            self.preview_state.model.schedule.cancel();
             self.arm_preview_show(cx);
         }
     }
@@ -181,13 +181,13 @@ impl Workspace {
         ) {
             return;
         }
-        let generation = self.preview_state.model.generation;
+        let generation = self.preview_state.model.schedule.show_generation();
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(tft_app::page_preview::SHOW_DELAY)
                 .await;
             this.update(cx, |this, cx| {
-                if this.preview_state.model.generation == generation {
+                if this.preview_state.model.schedule.show_is(generation) {
                     this.show_preview(cx);
                 }
             })
@@ -202,11 +202,15 @@ impl Workspace {
         if self.preview_state.model.shown.is_empty() {
             return;
         }
+        let generation = self.preview_state.model.schedule.begin_hide();
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(tft_app::page_preview::HIDE_DELAY)
                 .await;
             this.update(cx, |this, cx| {
+                if !this.preview_state.model.schedule.hide_is(generation) {
+                    return;
+                }
                 let kept = this.preview_state.model.kept();
                 this.truncate_previews(kept, cx);
             })
@@ -292,7 +296,7 @@ impl Workspace {
         if hp.pending.is_none() && hp.shown.is_empty() {
             return;
         }
-        hp.generation += 1;
+        hp.schedule.cancel();
         hp.pending = None;
         let kept = hp
             .shown
@@ -312,7 +316,7 @@ impl Workspace {
         };
         shown.over = over;
         if !over {
-            self.preview_state.model.generation += 1;
+            self.preview_state.model.schedule.cancel();
             self.arm_preview_hide(cx);
         }
     }
@@ -517,7 +521,7 @@ impl Workspace {
             .get(ix)
             .is_some_and(|s| s.editing.is_some())
         {
-            self.preview_state.model.generation += 1;
+            self.preview_state.model.schedule.cancel();
             self.truncate_previews(ix, cx);
             // The ones under it go too, unless the pointer is over them.
             self.arm_preview_hide(cx);

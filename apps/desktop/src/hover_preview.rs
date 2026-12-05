@@ -169,8 +169,9 @@ pub struct HoverPreview {
     /// The popover raised from a view or pane. Links inside it navigate but
     /// do not open another preview.
     pub shown: Vec<Shown>,
-    /// Bumped by every change; a timer acts only if it is unchanged.
-    pub generation: u64,
+    /// Timer guards shared with Web: a show invalidates both timers, a hide
+    /// only older hides.
+    pub schedule: tft_app::page_preview::PreviewSchedule,
     /// The modifiers last seen, from a move or a modifiers-changed event.
     pub modifiers: Modifiers,
 }

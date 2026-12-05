@@ -33,6 +33,52 @@ pub fn note_preview(path: String, target: &str) -> Option<NotePreview> {
     })
 }
 
+/// Timer guards for one page-preview source. A show invalidates older show
+/// and hide timers; a hide invalidates only older hide timers.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PreviewSchedule {
+    show: u64,
+    hide: u64,
+}
+
+impl PreviewSchedule {
+    pub fn begin_show(&mut self) -> u64 {
+        self.show = self.show.wrapping_add(1);
+        self.hide = self.hide.wrapping_add(1);
+        self.show
+    }
+
+    pub fn begin_hide(&mut self) -> u64 {
+        self.hide = self.hide.wrapping_add(1);
+        self.hide
+    }
+
+    pub fn invalidate_show(&mut self) {
+        self.show = self.show.wrapping_add(1);
+    }
+
+    pub fn cancel(&mut self) {
+        self.show = self.show.wrapping_add(1);
+        self.hide = self.hide.wrapping_add(1);
+    }
+
+    pub fn show_generation(&self) -> u64 {
+        self.show
+    }
+
+    pub fn hide_generation(&self) -> u64 {
+        self.hide
+    }
+
+    pub fn show_is(&self, generation: u64) -> bool {
+        self.show == generation
+    }
+
+    pub fn hide_is(&self, generation: u64) -> bool {
+        self.hide == generation
+    }
+}
+
 /// The popover box inside its border, the space between it and the
 /// hovered element, and the margin kept from the window edge.
 pub const POPOVER_WIDTH: f32 = 450.;
@@ -130,6 +176,25 @@ mod tests {
         assert_eq!(preview.path, "Folder/Note.md");
         assert_eq!(preview.subpath, "#Heading");
         assert!(note_preview("Paper.pdf".into(), "Paper").is_none());
+    }
+
+    #[test]
+    fn a_show_invalidates_both_timers_and_a_hide_only_older_hides() {
+        let mut schedule = PreviewSchedule::default();
+        let show = schedule.begin_show();
+        let hide = schedule.begin_hide();
+        assert!(schedule.show_is(show));
+        assert!(schedule.hide_is(hide));
+
+        let next_show = schedule.begin_show();
+        assert!(schedule.show_is(next_show));
+        assert!(!schedule.show_is(show));
+        assert!(!schedule.hide_is(hide));
+
+        let next_hide = schedule.begin_hide();
+        assert!(schedule.show_is(next_show));
+        assert!(!schedule.hide_is(hide));
+        assert!(schedule.hide_is(next_hide));
     }
 
     #[test]

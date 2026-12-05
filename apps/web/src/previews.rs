@@ -263,8 +263,7 @@ impl WebWorkspace {
         pending: WebFilePreview,
         cx: &mut Context<Self>,
     ) {
-        self.file_preview_generation = self.file_preview_generation.wrapping_add(1);
-        self.file_preview_hide_generation = self.file_preview_hide_generation.wrapping_add(1);
+        self.preview_schedule.cancel();
         self.file_preview_pointer_over.truncate(pending.depth + 1);
         while self.file_preview_pointer_over.len() < WEB_PREVIEW_POOL_SIZE {
             self.file_preview_pointer_over.push(false);
@@ -280,14 +279,14 @@ impl WebWorkspace {
         for preview in self.file_previews.iter_mut().skip(pending.depth) {
             *preview = None;
         }
-        let generation = self.file_preview_generation;
+        let generation = self.preview_schedule.show_generation();
         self.file_preview_pending = Some(pending.clone());
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(tft_app::page_preview::SHOW_DELAY)
                 .await;
             this.update(cx, |this, cx| {
-                if this.file_preview_generation != generation
+                if !this.preview_schedule.show_is(generation)
                     || this.file_preview_pending.as_ref().is_none_or(|item| {
                         item.node != pending.node
                             || item.path != pending.path
@@ -333,15 +332,14 @@ impl WebWorkspace {
             *pointer_over = over;
         }
         if over {
-            self.file_preview_hide_generation = self.file_preview_hide_generation.wrapping_add(1);
+            self.preview_schedule.begin_hide();
         } else {
             self.arm_file_preview_hide(cx);
         }
     }
 
     pub(super) fn hide_file_preview(&mut self, cx: &mut Context<Self>) {
-        self.file_preview_generation = self.file_preview_generation.wrapping_add(1);
-        self.file_preview_hide_generation = self.file_preview_hide_generation.wrapping_add(1);
+        self.preview_schedule.cancel();
         self.flush_preview_editors_from(0, cx);
         self.file_preview_pending = None;
         self.file_previews.fill(None);
@@ -364,7 +362,7 @@ impl WebWorkspace {
             .as_ref()
             .is_some_and(|pending| pending.depth >= depth)
         {
-            self.file_preview_generation = self.file_preview_generation.wrapping_add(1);
+            self.preview_schedule.invalidate_show();
             self.file_preview_pending = None;
         }
         cx.notify();
@@ -374,20 +372,19 @@ impl WebWorkspace {
     /// pending slot and generation are the show timer's guard.
     pub(super) fn cancel_pending_file_preview(&mut self) {
         if self.file_preview_pending.is_some() {
-            self.file_preview_generation = self.file_preview_generation.wrapping_add(1);
+            self.preview_schedule.invalidate_show();
             self.file_preview_pending = None;
         }
     }
 
     pub(super) fn arm_file_preview_hide(&mut self, cx: &mut Context<Self>) {
-        self.file_preview_hide_generation = self.file_preview_hide_generation.wrapping_add(1);
-        let generation = self.file_preview_hide_generation;
+        let generation = self.preview_schedule.begin_hide();
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(tft_app::page_preview::HIDE_DELAY)
                 .await;
             this.update(cx, |this, cx| {
-                if this.file_preview_hide_generation != generation {
+                if !this.preview_schedule.hide_is(generation) {
                     return;
                 }
                 let pending_depth = this
@@ -410,7 +407,7 @@ impl WebWorkspace {
                     .collect::<Vec<_>>();
                 let keep = tft_app::page_preview::kept_layers(&layers, pending_depth);
                 if keep == 0 {
-                    this.file_preview_generation = this.file_preview_generation.wrapping_add(1);
+                    this.preview_schedule.invalidate_show();
                     this.file_preview_pending = None;
                     this.file_previews.fill(None);
                 } else {

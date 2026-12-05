@@ -118,8 +118,7 @@ pub struct WebWorkspace {
     file_preview_pending: Option<WebFilePreview>,
     file_previews: Vec<Option<WebFilePreview>>,
     preview_editors: HashMap<usize, WebPreviewEditor>,
-    file_preview_generation: u64,
-    file_preview_hide_generation: u64,
+    preview_schedule: tft_app::page_preview::PreviewSchedule,
     file_preview_pointer_over: Vec<bool>,
     hovered_preview_link: Option<(
         document_render::LinkHover,
