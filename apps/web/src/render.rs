@@ -445,8 +445,7 @@ impl Render for WebWorkspace {
                             let path = target.path.clone();
                             item.on_click(cx.listener(move |this, _, window, cx| {
                                 this.file_tree_context_menu = None;
-                                this.split_active_group(SplitDirection::Vertical, window, cx);
-                                this.open(node, path.clone(), false, window, cx);
+                                this.open_to_right(node, path.clone(), window, cx);
                             }))
                         }
                         tft_app::file_tree_menu::FileTreeMenuAction::SearchInFolder => {

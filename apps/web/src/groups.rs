@@ -428,6 +428,42 @@ impl WebWorkspace {
         self.emit_workspace_state(cx);
     }
 
+    /// "Open to the right": a fresh tab in a new split, with no history, as
+    /// Desktop's `split_beside(Some(path))` leaves it.
+    pub(super) fn open_to_right(
+        &mut self,
+        node: NodeId,
+        path: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.split_active_group(SplitDirection::Vertical, window, cx);
+        let group_id = self.model.active_group;
+        let is_markdown = self.is_markdown_node(Some(node));
+        let mode =
+            tft_app::workspace::plan_document_open(is_markdown, false, false, false, None, &path)
+                .mode;
+        let mut tab = Tab::unloaded(path.clone(), mode);
+        tab.node = Some(node);
+        tab.history = vec![tft_app::workspace::HistoryEntry::with_node(
+            node,
+            path,
+            mode,
+            0,
+        )];
+        tab.history_ix = 1;
+        let Some(group) = self.model.group_mut(group_id) else {
+            return;
+        };
+        group.tabs = vec![tab];
+        group.active_tab = 0;
+        self.sync_group_document(group_id, cx);
+        self.focus_active_tab(window, cx);
+        cx.notify();
+        self.publish_test_state();
+        self.emit_workspace_state(cx);
+    }
+
     pub(super) fn split_active_group(
         &mut self,
         direction: SplitDirection,
@@ -513,6 +549,7 @@ impl WebWorkspace {
     ) {
         self.stash_group_view_state(group_id, cx);
         let last_group = self.model.groups.len() <= 1;
+        let was_active = self.model.active_group == group_id;
         let closed = if last_group {
             let Some(group) = self.model.group_mut(group_id) else {
                 return;
@@ -538,6 +575,16 @@ impl WebWorkspace {
             if let Some(group) = self.model.group_mut(group_id) {
                 group.tabs.push(Tab::empty(PaneKind::EDITOR));
                 group.active_tab = 0;
+            }
+        } else if was_active {
+            // Desktop hands the keyboard to the most recently used surviving
+            // group, not the first one the layout walks to.
+            let next = self
+                .recent_group_order
+                .most_recent_matching(|id| self.model.group(id).is_some());
+            if let Some(next) = next {
+                self.model.activate_group(next);
+                self.recent_group_order.activate(next);
             }
         }
         let active_group = self.model.active_group;

@@ -219,9 +219,13 @@ impl WebWorkspace {
         cx.notify();
     }
 
-    pub(super) fn request_new_note(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        // A new note replaces the active document, as Desktop's does; only a
-        // canvas or graph gets a tab of its own.
+    pub(super) fn request_new_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Obsidian's "Create new note" goes to a new tab unless the active
+        // one is empty, as Desktop's command does. The Files toolbar's own
+        // button replaces the active document instead.
+        if self.current_path().is_some() {
+            self.new_tab(window, cx);
+        }
         cx.emit(WebWorkspaceEvent::FileOperationRequested(
             FileOperationRequest::CreateNote {
                 parent: String::new(),

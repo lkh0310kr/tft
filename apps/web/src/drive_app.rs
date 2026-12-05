@@ -49,9 +49,6 @@ struct CreatedDriveFolder {
 
 #[derive(Clone)]
 enum PendingDrivePrompt {
-    CreateNote {
-        parent: String,
-    },
     CreateFolder {
         parent: String,
     },
@@ -94,6 +91,9 @@ pub struct DriveApp {
     busy: bool,
     pending: Option<PendingVault>,
     pending_note: Option<CreatedDriveNote>,
+    /// Whether the note just created should open with its title selected, as
+    /// Desktop's New note does.
+    edit_title_after_insert: bool,
     pending_folder: Option<CreatedDriveFolder>,
     pending_open: Option<(NodeId, String)>,
     workspace: Option<Entity<WebWorkspace>>,
@@ -151,6 +151,7 @@ impl DriveApp {
             busy: false,
             pending: None,
             pending_note: None,
+            edit_title_after_insert: false,
             pending_folder: None,
             pending_open: None,
             workspace: None,
@@ -486,9 +487,6 @@ impl DriveApp {
     fn submit_drive_prompt(&mut self, name: String, cx: &mut Context<Self>) {
         self.prompt_open = false;
         match self.pending_drive_prompt.clone() {
-            Some(PendingDrivePrompt::CreateNote { parent }) => {
-                self.create_note_named(&parent, name, cx)
-            }
             Some(PendingDrivePrompt::CreateFolder { parent }) => {
                 self.create_folder_named(&parent, name, cx)
             }
@@ -1278,27 +1276,11 @@ impl DriveApp {
             .as_ref()
             .map(|workspace| workspace.read(cx).available_note_name(parent_path))
             .unwrap_or_else(|| "Untitled".to_owned());
-        self.create_note_with_initial(parent_path, &initial, window, cx);
-    }
-
-    fn create_note_with_initial(
-        &mut self,
-        parent_path: &str,
-        initial: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.busy {
-            return;
-        }
-        self.pending_drive_prompt = Some(PendingDrivePrompt::CreateNote {
-            parent: parent_path.to_owned(),
-        });
-        self.prompt_open = true;
-        self.prompt.update(cx, |prompt, cx| {
-            prompt.open(tft_app::prompts::new_note(initial), window, cx)
-        });
-        cx.notify();
+        // Desktop creates the note first and renames it inline. Web's async
+        // Drive create follows the same shape instead of asking first.
+        self.edit_title_after_insert = true;
+        self.create_note_named(parent_path, initial, cx);
+        let _ = window;
     }
 
     /// Creates the folders a dangling link names, then the note itself. This
@@ -1384,7 +1366,10 @@ impl DriveApp {
                         });
                         app.status = format!("Created {path} in Drive.");
                     }
-                    Err(error) => app.status = format!("Could not create {status_path}: {error}"),
+                    Err(error) => {
+                        app.edit_title_after_insert = false;
+                        app.status = format!("Could not create {status_path}: {error}");
+                    }
                 }
                 cx.notify();
             })
@@ -2234,6 +2219,12 @@ impl Render for DriveApp {
                             etag: None,
                         });
                         self.status = format!("Created and opened {}.", note.name);
+                        if self.edit_title_after_insert {
+                            self.edit_title_after_insert = false;
+                            workspace.update(cx, |workspace, cx| {
+                                workspace.edit_active_title(window, cx)
+                            });
+                        }
                     }
                     Err(error) => {
                         self.status = format!("Could not open new note: {error}");

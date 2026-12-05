@@ -125,7 +125,7 @@ impl WebWorkspace {
         }
     }
 
-    pub(super) fn edit_active_title(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn edit_active_title(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((group, path, node)) = self.model.active().and_then(|group| {
             group
                 .active()
