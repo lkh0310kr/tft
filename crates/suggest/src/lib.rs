@@ -20,3 +20,26 @@ pub use insert::{file_link, insert, Accept, Insertion, Options};
 /// The Excluded files rules a [`Vault`] carries, from `search`.
 pub use tft_search::ExcludeFilters;
 pub use trigger::{trigger, Kind, Triggered};
+
+/// An edit produced when a host suggestion is accepted in a document editor.
+#[derive(Debug, Clone)]
+pub struct SuggestionInsertion {
+    pub text: Insertion,
+    pub own_note: Option<blocks::IdInsertion>,
+}
+
+/// The host-provided source for editor completion rows and accepted edits.
+pub trait SuggestionSource: Send + Sync {
+    fn suggestions(&self, trigger: &Triggered<'_>, source: &str) -> Vec<Suggestion>;
+
+    fn insert(
+        &self,
+        trigger: &Triggered<'_>,
+        item: &Item,
+        accept: Accept,
+        source: &str,
+        current_text: &str,
+        options: Options,
+        crlf: bool,
+    ) -> Result<SuggestionInsertion, String>;
+}
