@@ -76,8 +76,6 @@ pub fn workspace_tab(
         .text_size(px(FONT_UI_SMALL))
         .text_color(if active && group_active {
             theme.tokens.text_normal
-        } else if active {
-            theme.tokens.text_muted
         } else {
             theme.tokens.text_muted
         })
