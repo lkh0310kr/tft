@@ -257,8 +257,11 @@ fn every_handled_id_is_runnable() {
     }
     // A floor, so that a change to the match's shape shows up as a
     // failure here rather than as a test that quietly checks nothing.
+    // The Markdown editing arms now dispatch through
+    // `Editor::is_markdown_command`; their ids are held in `EDITOR_ONLY`,
+    // which `every_editor_only_id_is_runnable` checks against `RUNNABLE`.
     assert!(
-        handled.len() >= 95,
+        handled.len() >= 60,
         "only {} arms found; the reader above has stopped matching \
              run_command's match",
         handled.len()

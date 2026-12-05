@@ -1,21 +1,21 @@
 //! The page-preview popover: delays, measurements, content and drawing.
 //! The workspace owns its state and timers.
 
-use crate::render::model::{EmbedKind, RBlock, each_embed};
+use crate::render::model::{each_embed, EmbedKind, RBlock};
 use crate::render::view::{
-    DocumentHost, DocumentRenderer, HoverHost, LINE_HEIGHT, LinkHandler, ToggleHandler,
+    DocumentHost, DocumentRenderer, HoverHost, LinkHandler, ToggleHandler, LINE_HEIGHT,
 };
-use crate::render::{BuildOptions, EmbedSource, build_with};
+use crate::render::{build_with, BuildOptions, EmbedSource};
 use gpui::{
-    AnyElement, App, Bounds, Div, Modifiers, Pixels, Point, ScrollHandle, SharedString, Stateful,
-    Window, anchored, canvas, deferred, div, point, prelude::*, px,
+    anchored, canvas, deferred, div, point, prelude::*, px, AnyElement, App, Bounds, Div,
+    Modifiers, Pixels, Point, ScrollHandle, SharedString, Stateful, Window,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
-use tft_formats::FileKind;
 use tft_formats::config::PropertyTypes;
 use tft_formats::properties::PropertiesInDocument;
+use tft_formats::FileKind;
 use tft_shared_ui::foundation::theme::Theme;
 
 /// `--popover-width` and `--popover-height`: the box inside its border.
@@ -305,14 +305,12 @@ pub fn render(
     let t = &theme.tokens;
     let base = theme.base_font_size;
     let body: Vec<AnyElement> = match &shown.content {
-        Content::Missing(line) => vec![
-            div()
-                .w_full()
-                .text_center()
-                .text_color(t.text_muted)
-                .child(SharedString::from(line.clone()))
-                .into_any_element(),
-        ],
+        Content::Missing(line) => vec![div()
+            .w_full()
+            .text_center()
+            .text_color(t.text_muted)
+            .child(SharedString::from(line.clone()))
+            .into_any_element()],
         Content::Blocks { blocks } => {
             let toggled = shown.toggled.borrow();
             let on_toggle: ToggleHandler = Rc::new({

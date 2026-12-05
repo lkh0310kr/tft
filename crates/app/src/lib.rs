@@ -29,11 +29,11 @@ pub use tft_workspace::{DocumentBinding, DocumentState, SortOrder};
 pub use workspace::{
     current_history_entry_mut, cycle_tab_index, history_step, insert_tab_at_boundary,
     normalized_split_position, place_new_tab, push_history_entry, split_dimensions_at,
-    subpath_offset, tab_close_action_available, tab_close_action_keeps,
+    subpath_offset, tab_close_action_available, tab_close_action_keeps, tab_close_restorable,
     transfer_tab_between_strips, update_history_entry_state, ClosedTabHistory,
-    FileOperationRequest, HistoryDirection, HistoryEntry, Layout, PaneKind, PaneScope, SidebarTab,
-    SplitDirection, Tab, TabCloseAction, TabDragSource, TabGroup, TabTransferOutcome,
-    WorkspaceModel, WorkspaceSidebarState,
+    FileOperationRequest, HistoryDirection, HistoryEntry, Layout, PaneKind, PaneScope,
+    RecentGroupOrder, SidebarTab, SplitDirection, Tab, TabCloseAction, TabDragSource, TabGroup,
+    TabTransferOutcome, WorkspaceModel, WorkspaceSidebarState,
 };
 
 pub use tft_cache as cache;

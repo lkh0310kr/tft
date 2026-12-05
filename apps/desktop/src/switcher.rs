@@ -4,53 +4,20 @@
 
 use crate::workspace::VaultState;
 use gpui::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, HighlightStyle,
-    ScrollStrategy, SharedString, StyledText, Subscription, UniformListScrollHandle, Window, div,
-    prelude::*, px, uniform_list,
+    prelude::*, px, uniform_list, App, Context, Entity, EventEmitter, FocusHandle, Focusable,
+    ScrollStrategy, SharedString, Subscription, UniformListScrollHandle, Window,
 };
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::ops::Range;
 use std::sync::Arc;
 use tft_cache::frontmatter_aliases;
 use tft_formats::FileKind;
-use tft_formats::config::SwitcherConfig;
 use tft_shared_ui::component::text_input::{InputEvent, TextInput};
 use tft_shared_ui::foundation::theme::Theme;
 
-const MAX_RESULTS: usize = 50;
-
-/// Whether `switcher.json` lets a file of this kind be offered.
-///
-/// "Show attachments" off hides images, audio, video and PDFs and leaves
-/// notes and canvases. "Show all file types" is the switcher's own
-/// gate on the kinds Obsidian cannot open, and it sits behind the
-/// vault-wide "Show all file types" in Files and links: a file the vault
-/// does not list at all cannot be offered here either.
-fn offers(kind: FileKind, show_unsupported: bool, switcher: &SwitcherConfig) -> bool {
-    tft_app::file_switcher::offers(kind, show_unsupported, switcher)
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum ItemKind {
-    File,
-    Alias,
-}
-
-#[derive(Debug, Clone)]
-struct Candidate {
-    /// Vault path.
-    path: String,
-    /// What is matched and shown: the file name without `.md`, or the alias.
-    label: String,
-    kind: ItemKind,
-    /// Under Excluded files: listed after every other match, in the muted
-    /// colour (`mod-downranked`), and left out of the recent files.
-    downranked: bool,
-}
-
 #[derive(Debug, Clone)]
 struct Item {
-    candidate: Candidate,
+    candidate: tft_app::file_switcher::QuickSwitcherCandidate,
     ranges: Vec<Range<usize>>,
 }
 
@@ -58,19 +25,13 @@ struct Item {
 /// every fuzzy match best first. Excluded files are not among the recent
 /// files and come after every other match, as in Obsidian 1.15.1 (observed
 /// 2026-11-16, `excluded-files.mjs` steps s03 and s10).
-fn rank(candidates: &[Candidate], recent: &[String], query: &str) -> Vec<Item> {
-    let shared = candidates
-        .iter()
-        .map(|candidate| tft_app::file_switcher::SwitchCandidate {
-            path: &candidate.path,
-            label: &candidate.label,
-            alias: candidate.kind == ItemKind::Alias,
-            downranked: candidate.downranked,
-        })
-        .collect::<Vec<_>>();
-    tft_app::file_switcher::rank_candidates(&shared, recent, query)
+fn rank(
+    candidates: &[tft_app::file_switcher::QuickSwitcherCandidate],
+    recent: &[String],
+    query: &str,
+) -> Vec<Item> {
+    tft_app::file_switcher::quick_switcher_results(candidates, recent, query)
         .into_iter()
-        .take(MAX_RESULTS)
         .map(|ranked| Item {
             candidate: candidates[ranked.candidate_index].clone(),
             ranges: ranked.ranges,
@@ -86,7 +47,7 @@ pub enum SwitcherEvent {
 pub struct QuickSwitcher {
     input: Entity<TextInput>,
     state: Option<Arc<VaultState>>,
-    candidates: Vec<Candidate>,
+    candidates: Vec<tft_app::file_switcher::QuickSwitcherCandidate>,
     recent: Vec<String>,
     items: Vec<Item>,
     selected: usize,
@@ -117,8 +78,8 @@ impl QuickSwitcher {
                     InputEvent::Changed => this.refresh(cx),
                     InputEvent::Submit => this.open_selected(cx),
                     InputEvent::Cancel => cx.emit(SwitcherEvent::Close),
-                    InputEvent::Up => this.select(this.selected.saturating_sub(1), cx),
-                    InputEvent::Down => this.select(this.selected + 1, cx),
+                    InputEvent::Up => this.step_selection(-1, cx),
+                    InputEvent::Down => this.step_selection(1, cx),
                 }),
             ];
         QuickSwitcher {
@@ -140,28 +101,23 @@ impl QuickSwitcher {
         let vault = state.vault();
         let cache = state.cache();
         for file in vault.files() {
-            if !offers(file.kind, show_unsupported, &switcher) {
+            if !tft_app::file_switcher::offers(file.kind, show_unsupported, &switcher) {
                 continue;
             }
-            let name = file.path.rsplit('/').next().unwrap_or(&file.path);
-            let label = if file.kind == FileKind::Markdown {
-                tft_file_tree::display_name(name).to_owned()
-            } else {
-                name.to_string()
-            };
+            let label = tft_app::file_switcher::quick_switcher_file_label(&file.path);
             let downranked = state.is_excluded(&file.path);
-            candidates.push(Candidate {
+            candidates.push(tft_app::file_switcher::QuickSwitcherCandidate {
                 path: file.path.clone(),
                 label,
-                kind: ItemKind::File,
+                alias: false,
                 downranked,
             });
             if let Some(meta) = cache.file(&file.path) {
                 for alias in frontmatter_aliases(meta) {
-                    candidates.push(Candidate {
+                    candidates.push(tft_app::file_switcher::QuickSwitcherCandidate {
                         path: file.path.clone(),
                         label: alias,
-                        kind: ItemKind::Alias,
+                        alias: true,
                         downranked,
                     });
                 }
@@ -209,7 +165,7 @@ impl QuickSwitcher {
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
-        let query = self.input.read(cx).text().trim().to_string();
+        let query = self.input.read(cx).text().to_string();
         self.items = rank(&self.candidates, &self.recent, &query);
         self.selected = 0;
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
@@ -224,6 +180,17 @@ impl QuickSwitcher {
         self.scroll
             .scroll_to_item(self.selected, ScrollStrategy::Center);
         cx.notify();
+    }
+
+    fn step_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
+        if let Some(next) = tft_shared_ui::component::selection::selection_step(
+            Some(self.selected),
+            self.items.len(),
+            delta,
+            true,
+        ) {
+            self.select(next, cx);
+        }
     }
 
     fn open_selected(&mut self, cx: &mut Context<Self>) {
@@ -246,38 +213,12 @@ impl QuickSwitcher {
                 let item = self.items.get(ix)?;
                 let selected = ix == self.selected;
                 let c = &item.candidate;
-                let highlights: Vec<_> = item
-                    .ranges
-                    .iter()
-                    .map(|r| {
-                        (
-                            r.clone(),
-                            HighlightStyle {
-                                font_weight: Some(FontWeight::BOLD),
-                                ..HighlightStyle::default()
-                            },
-                        )
-                    })
-                    .collect();
-                let label = StyledText::new(SharedString::from(c.label.clone()))
-                    .with_highlights(highlights);
-                let detail: Option<SharedString> = match c.kind {
-                    ItemKind::File => c
-                        .path
-                        .rsplit_once('/')
-                        .map(|(dir, _)| dir.to_string().into()),
-                    ItemKind::Alias => Some(
-                        format!(
-                            "alias of {}",
-                            c.path
-                                .rsplit('/')
-                                .next()
-                                .unwrap_or(&c.path)
-                                .trim_end_matches(".md")
-                        )
-                        .into(),
-                    ),
-                };
+                let label = tft_shared_ui::component::controls::palette_highlighted_label(
+                    SharedString::from(c.label.clone()),
+                    &item.ranges,
+                );
+                let detail = tft_app::file_switcher::quick_switcher_detail(&c.path, c.alias)
+                    .map(SharedString::from);
                 let recent = self.recent.iter().any(|path| path == &c.path);
                 let file_icon = match FileKind::from_path(&c.path) {
                     FileKind::Canvas => "layout-dashboard",
@@ -300,31 +241,12 @@ impl QuickSwitcher {
                         16.,
                         theme.tokens.text_muted,
                     ))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .text_size(px(14.))
-                            .text_color(if c.downranked {
-                                theme.tokens.text_muted
-                            } else {
-                                theme.tokens.text_normal
-                            })
-                            .whitespace_nowrap()
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .child(label),
-                    )
-                    .children(detail.map(|d| {
-                        div()
-                            .max_w(px(220.))
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .flex_shrink_0()
-                            .text_size(px(11.))
-                            .text_color(theme.tokens.text_muted)
-                            .child(d)
-                    }))
+                    .child(tft_shared_ui::component::controls::palette_result_text(
+                        label,
+                        detail,
+                        c.downranked,
+                        &theme,
+                    ))
                     .when(recent, |d| {
                         d.child(tft_shared_ui::foundation::assets::icon(
                             "clock",
@@ -361,14 +283,10 @@ impl Render for QuickSwitcher {
             .when(count == 0 && !self.input.read(cx).text().is_empty(), |d| {
                 d.child(
                     tft_shared_ui::component::controls::palette_results_slot().child(
-                        div()
-                            .h(px(38.))
-                            .px(px(10.))
-                            .flex()
-                            .items_center()
-                            .text_size(px(12.))
-                            .text_color(theme.tokens.text_muted)
-                            .child("No matching files."),
+                        tft_shared_ui::component::controls::palette_empty_state(
+                            "No matching files.",
+                            &theme,
+                        ),
                     ),
                 )
             })
@@ -378,6 +296,7 @@ impl Render for QuickSwitcher {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tft_formats::config::SwitcherConfig;
 
     fn config(attachments: bool, all_types: bool) -> SwitcherConfig {
         SwitcherConfig {
@@ -392,11 +311,15 @@ mod tests {
     #[test]
     fn the_defaults_match_a_vault_with_no_switcher_json() {
         let d = SwitcherConfig::default();
-        assert!(offers(FileKind::Markdown, false, &d));
-        assert!(offers(FileKind::Canvas, false, &d));
-        assert!(offers(FileKind::Image, false, &d));
-        assert!(offers(FileKind::Pdf, false, &d));
-        assert!(!offers(FileKind::Other, true, &d));
+        assert!(tft_app::file_switcher::offers(
+            FileKind::Markdown,
+            false,
+            &d
+        ));
+        assert!(tft_app::file_switcher::offers(FileKind::Canvas, false, &d));
+        assert!(tft_app::file_switcher::offers(FileKind::Image, false, &d));
+        assert!(tft_app::file_switcher::offers(FileKind::Pdf, false, &d));
+        assert!(!tft_app::file_switcher::offers(FileKind::Other, true, &d));
     }
 
     #[test]
@@ -408,28 +331,46 @@ mod tests {
             FileKind::Video,
             FileKind::Pdf,
         ] {
-            assert!(!offers(kind, true, &c), "{kind:?} was still offered");
+            assert!(
+                !tft_app::file_switcher::offers(kind, true, &c),
+                "{kind:?} was still offered"
+            );
         }
-        assert!(offers(FileKind::Markdown, true, &c));
-        assert!(offers(FileKind::Canvas, true, &c));
+        assert!(tft_app::file_switcher::offers(FileKind::Markdown, true, &c));
+        assert!(tft_app::file_switcher::offers(FileKind::Canvas, true, &c));
     }
 
     /// The switcher's own "Show all file types" has to be on *and* the
     /// vault has to be listing unsupported files at all.
     #[test]
     fn an_unknown_extension_needs_both_gates() {
-        assert!(!offers(FileKind::Other, false, &config(true, false)));
-        assert!(!offers(FileKind::Other, true, &config(true, false)));
-        assert!(!offers(FileKind::Other, false, &config(true, true)));
-        assert!(offers(FileKind::Other, true, &config(true, true)));
+        assert!(!tft_app::file_switcher::offers(
+            FileKind::Other,
+            false,
+            &config(true, false)
+        ));
+        assert!(!tft_app::file_switcher::offers(
+            FileKind::Other,
+            true,
+            &config(true, false)
+        ));
+        assert!(!tft_app::file_switcher::offers(
+            FileKind::Other,
+            false,
+            &config(true, true)
+        ));
+        assert!(tft_app::file_switcher::offers(
+            FileKind::Other,
+            true,
+            &config(true, true)
+        ));
     }
 
-    fn file(path: &str, downranked: bool) -> Candidate {
-        let name = path.rsplit('/').next().unwrap().trim_end_matches(".md");
-        Candidate {
+    fn file(path: &str, downranked: bool) -> tft_app::file_switcher::QuickSwitcherCandidate {
+        tft_app::file_switcher::QuickSwitcherCandidate {
             path: path.into(),
-            label: name.into(),
-            kind: ItemKind::File,
+            label: tft_app::file_switcher::quick_switcher_file_label(path),
+            alias: false,
             downranked,
         }
     }

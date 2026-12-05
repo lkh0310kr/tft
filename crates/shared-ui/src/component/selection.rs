@@ -29,3 +29,15 @@ pub fn selection_step(
         Some(index) => Some((index + 1).min(item_count - 1)),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::selection_step;
+
+    #[test]
+    fn wrapped_selection_uses_both_ends_and_ignores_empty_lists() {
+        assert_eq!(selection_step(Some(0), 3, -1, true), Some(2));
+        assert_eq!(selection_step(Some(2), 3, 1, true), Some(0));
+        assert_eq!(selection_step(Some(0), 0, -1, true), None);
+    }
+}

@@ -153,10 +153,7 @@ impl Workspace {
         let candidates = self
             .tree(self.window_of_group(active))
             .neighbors(active, direction, forward);
-        let target = self
-            .group_registry
-            .most_recent_matching(|g| candidates.contains(&g))
-            .or_else(|| candidates.first().copied());
+        let target = self.group_registry.first_among(&candidates);
         if let Some(target) = target {
             self.activate_group(target, cx);
         }

@@ -339,11 +339,10 @@ impl WebWorkspace {
         else {
             return;
         };
-        let restorable = closed.path.is_some()
-            || matches!(
-                closed.mode,
-                PaneKind::GRAPH | PaneKind::SEARCH | PaneKind::TERMINAL
-            );
+        let restorable = tft_app::tab_close_restorable(
+            &closed,
+            plugins::spec(closed.mode).is_some_and(|spec| spec.tool),
+        );
         // The tab's close button is a split pane's only close button: closing
         // its last tab closes the pane, as Desktop's does. The main area's sole
         // group keeps itself with an empty tab.
@@ -461,11 +460,10 @@ impl WebWorkspace {
             })
             .unwrap_or_default();
         for (index, tab) in closed.into_iter().rev() {
-            let restorable = tab.path.is_some()
-                || matches!(
-                    tab.mode,
-                    PaneKind::GRAPH | PaneKind::SEARCH | PaneKind::TERMINAL
-                );
+            let restorable = tft_app::tab_close_restorable(
+                &tab,
+                plugins::spec(tab.mode).is_some_and(|spec| spec.tool),
+            );
             self.closed_tab_history.remember(index, tab, restorable);
         }
         for index in remove.into_iter().rev() {
@@ -568,8 +566,7 @@ impl WebWorkspace {
         if !self.model.activate_group(group_id) {
             return;
         }
-        self.recent_group_order.retain(|group| *group != group_id);
-        self.recent_group_order.insert(0, group_id);
+        self.recent_group_order.activate(group_id);
         self.emit_workspace_state(cx);
         self.publish_test_state();
         cx.notify();
@@ -589,6 +586,7 @@ impl WebWorkspace {
         if !self.model.close_group(group_id) {
             return;
         }
+        self.recent_group_order.remove(group_id);
         self.group_views.remove(&group_id);
         self.group_subscriptions.remove(&group_id);
         let focus = self.active_editor().read(cx).focus_handle_ref().clone();

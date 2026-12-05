@@ -2,6 +2,14 @@ use super::*;
 use tft_app::PaneKind;
 
 impl WebWorkspace {
+    pub(crate) fn path_is_folder(&self, path: &str) -> bool {
+        self.vault
+            .lookup(path)
+            .ok()
+            .and_then(|node| self.vault.node(node))
+            .is_some_and(|node| matches!(node.kind, NodeKind::Folder))
+    }
+
     pub(super) fn open(
         &mut self,
         node: NodeId,

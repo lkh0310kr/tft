@@ -7,7 +7,9 @@ use crate::editor::Editor;
 use gpui::{AppContext, Context, Entity, SharedString, Window};
 use serde_json::{json, Value};
 use std::sync::Arc;
-use tft_app::{place_new_tab, ClosedTabHistory as SharedClosedTabHistory, HistoryEntry, Tab};
+use tft_app::{
+    place_new_tab, ClosedTabHistory as SharedClosedTabHistory, HistoryEntry, RecentGroupOrder, Tab,
+};
 use tft_markdown::Subpath;
 
 /// Session-local undo history for closed tabs, oldest first.
@@ -33,14 +35,14 @@ impl ClosedTabHistory {
 /// Shared id allocation for groups/windows and MRU ordering for live groups.
 pub(super) struct GroupRegistryState {
     next_id: u64,
-    recent: Vec<u64>,
+    recent: RecentGroupOrder,
 }
 
 impl GroupRegistryState {
     pub(super) fn new() -> Self {
         Self {
             next_id: 1,
-            recent: vec![0],
+            recent: RecentGroupOrder::new([0]),
         }
     }
 
@@ -51,24 +53,27 @@ impl GroupRegistryState {
     }
 
     pub(super) fn activate(&mut self, id: u64) {
-        self.recent.retain(|recent| *recent != id);
-        self.recent.insert(0, id);
+        self.recent.activate(id);
     }
 
     pub(super) fn remove(&mut self, id: u64) {
-        self.recent.retain(|recent| *recent != id);
+        self.recent.remove(id);
     }
 
     pub(super) fn replace_recent(&mut self, recent: impl IntoIterator<Item = u64>) {
-        self.recent = recent.into_iter().collect();
+        self.recent.replace(recent);
     }
 
     pub(super) fn most_recent(&self) -> Option<u64> {
-        self.recent.first().copied()
+        self.recent.most_recent()
     }
 
-    pub(super) fn most_recent_matching(&self, mut matches: impl FnMut(u64) -> bool) -> Option<u64> {
-        self.recent.iter().copied().find(|id| matches(*id))
+    pub(super) fn most_recent_matching(&self, matches: impl FnMut(u64) -> bool) -> Option<u64> {
+        self.recent.most_recent_matching(matches)
+    }
+
+    pub(super) fn first_among(&self, candidates: &[u64]) -> Option<u64> {
+        self.recent.first_among(candidates)
     }
 }
 
@@ -481,8 +486,8 @@ impl Workspace {
     }
 
     pub(super) fn remember_closed(&mut self, ix: usize, tab: Tab) {
-        let restorable =
-            tab.path.is_some() || self.panes.spec(tab.mode).is_some_and(|spec| spec.tool);
+        let tool = self.panes.spec(tab.mode).is_some_and(|spec| spec.tool);
+        let restorable = tft_app::tab_close_restorable(&tab, tool);
         self.closed_tab_history.remember(ix, tab, restorable);
     }
 

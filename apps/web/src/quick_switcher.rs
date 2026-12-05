@@ -12,8 +12,9 @@ impl WebWorkspace {
     }
 
     pub(super) fn quick_switcher_results(&self, cx: &App) -> Vec<QuickSwitcherHit> {
-        let query = self.quick_switcher_input.read(cx).text().trim().to_owned();
-        let mut rows = Vec::new();
+        let query = self.quick_switcher_input.read(cx).text().to_owned();
+        let mut candidate_nodes = Vec::new();
+        let mut candidates = Vec::new();
         let documents = self
             .search_documents
             .iter()
@@ -28,41 +29,39 @@ impl WebWorkspace {
                 continue;
             }
             let downranked = self.excluded.is_excluded(&file.path);
-            let name =
-                tft_file_tree::display_name(file.path.rsplit('/').next().unwrap_or(&file.path))
-                    .to_owned();
-            rows.push((node, file.path.clone(), name, false, downranked));
-            if !query.is_empty() {
+            let name = tft_app::file_switcher::quick_switcher_file_label(&file.path);
+            candidate_nodes.push(node);
+            candidates.push(tft_app::file_switcher::QuickSwitcherCandidate {
+                path: file.path.clone(),
+                label: name,
+                alias: false,
+                downranked,
+            });
+            if !query.trim().is_empty() {
                 if let Some(document) = documents.get(&node) {
                     for alias in tft_cache::frontmatter_aliases(&document.metadata) {
-                        rows.push((node, file.path.clone(), alias, true, downranked));
+                        candidate_nodes.push(node);
+                        candidates.push(tft_app::file_switcher::QuickSwitcherCandidate {
+                            path: file.path.clone(),
+                            label: alias,
+                            alias: true,
+                            downranked,
+                        });
                     }
                 }
             }
         }
-        let candidates = rows
-            .iter()
-            .map(
-                |(_, path, label, alias, downranked)| tft_app::file_switcher::SwitchCandidate {
-                    path,
-                    label,
-                    alias: *alias,
-                    downranked: *downranked,
-                },
-            )
-            .collect::<Vec<_>>();
-        tft_app::file_switcher::rank_candidates(&candidates, &self.recent_files, &query)
+        tft_app::file_switcher::quick_switcher_results(&candidates, &self.recent_files, &query)
             .into_iter()
-            .take(50)
             .map(|ranked| {
-                let (node, path, label, alias, downranked) = &rows[ranked.candidate_index];
+                let candidate = &candidates[ranked.candidate_index];
                 QuickSwitcherHit {
-                    node: *node,
-                    path: path.clone(),
-                    label: label.clone(),
-                    alias: *alias,
+                    node: candidate_nodes[ranked.candidate_index],
+                    path: candidate.path.clone(),
+                    label: candidate.label.clone(),
+                    alias: candidate.alias,
                     ranges: ranked.ranges,
-                    downranked: *downranked,
+                    downranked: candidate.downranked,
                 }
             })
             .collect()

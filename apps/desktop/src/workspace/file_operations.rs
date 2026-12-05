@@ -12,7 +12,7 @@ use tft_app::prompt::Prompt;
 use tft_app::prompt::{PromptAction, PromptButton, PromptSpec};
 use tft_app::DocumentState;
 use tft_app::FileOperationRequest;
-use tft_formats::{validate_renamed_file, FileKind};
+use tft_formats::FileKind;
 use tft_vault::{TrashOption, VaultError, WriteStatus};
 
 /// Obsidian's "Update links" modal, to the drag pass that caught it
@@ -89,25 +89,7 @@ impl PromptState {
 /// its name, or why the filesystem would refuse it. A field holds the stem, so both
 /// the stem and the full name are validated; one validator for both rename paths.
 pub(super) fn renamed_path(from: &str, value: &str, is_folder: bool) -> Result<String, String> {
-    let folder = from.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
-    let name = from.rsplit('/').next().unwrap_or(from);
-    let ext = if is_folder {
-        None
-    } else {
-        name.rsplit_once('.')
-            .map(|(_, e)| e)
-            .filter(|_| basename(name) != name)
-    };
-    validate_renamed_file(value, ext).map_err(|err| err.to_string())?;
-    let new_name = match ext {
-        Some(ext) => format!("{value}.{ext}"),
-        None => value.to_string(),
-    };
-    Ok(if folder.is_empty() {
-        new_name
-    } else {
-        format!("{folder}/{new_name}")
-    })
+    tft_formats::paths::rename_target(from, value, is_folder).map_err(str::to_string)
 }
 
 /// A new `.graph` file's contents. The folder scope lives in Display, so the

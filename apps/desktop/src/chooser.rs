@@ -6,11 +6,11 @@
 //! picks from a given list rather than from the vault.
 
 use gpui::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, HighlightStyle,
-    ScrollStrategy, SharedString, StyledText, Subscription, UniformListScrollHandle, Window, div,
-    prelude::*, px, uniform_list,
+    div, prelude::*, px, uniform_list, App, Context, Entity, EventEmitter, FocusHandle, Focusable,
+    FontWeight, HighlightStyle, ScrollStrategy, SharedString, StyledText, Subscription,
+    UniformListScrollHandle, Window,
 };
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::ops::Range;
 use tft_search::fuzzy_match;
 use tft_shared_ui::component::text_input::{InputEvent, TextInput};

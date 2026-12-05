@@ -35,8 +35,8 @@ use tft_formats::properties::{self as props, PropertiesInDocument};
 use tft_markdown::highlight::{flatten, highlight_lines, HighlightKind, HighlightSpan};
 use tft_markdown::{Block, BlockKind, Document};
 use tft_shared_ui::component::inline_field;
-use tft_shared_ui::foundation::keymap;
 use tft_shared_ui::component::text_input::{InputEvent, TextInput};
+use tft_shared_ui::foundation::keymap;
 use tft_shared_ui::foundation::theme::Theme;
 use tft_suggest::{self as suggest, Accept};
 use tft_text::table::{self, TableCommand};
@@ -863,6 +863,97 @@ pub struct Editor {
 
 impl EventEmitter<EditorEvent> for Editor {}
 
+/// The Markdown editing commands a host may run by Obsidian's command id.
+/// The ids and what each does live together so every host maps them alike.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MarkdownCommand {
+    Wrap(&'static str),
+    Highlight,
+    Checklist,
+    DeleteParagraph,
+    Link(LinkSyntax),
+    LinePrefix(LinePrefix),
+    AddCursor(bool),
+    ClearFormatting,
+    InsertTable,
+    InsertBlock(BlockInsert),
+    SetHeading(u8),
+    Indent(bool),
+    SwapLines(bool),
+    ToggleFold,
+    FoldAll,
+    UnfoldAll,
+    FoldStep(bool),
+}
+
+impl MarkdownCommand {
+    fn from_id(id: &str) -> Option<Self> {
+        Some(match id {
+            "editor:toggle-bold" => Self::Wrap("**"),
+            "editor:toggle-italics" => Self::Wrap("*"),
+            "editor:toggle-strikethrough" => Self::Wrap("~~"),
+            "editor:toggle-highlight" => Self::Highlight,
+            "editor:toggle-code" => Self::Wrap("`"),
+            "editor:toggle-inline-math" => Self::Wrap("$"),
+            "editor:toggle-comments" => Self::Wrap("%%"),
+            "editor:toggle-checklist-status" => Self::Checklist,
+            "editor:delete-paragraph" => Self::DeleteParagraph,
+            "editor:insert-link" => Self::Link(LinkSyntax::Markdown),
+            "editor:insert-wikilink" => Self::Link(LinkSyntax::Wikilink),
+            "editor:insert-embed" => Self::Link(LinkSyntax::Embed),
+            "editor:toggle-bullet-list" => Self::LinePrefix(LinePrefix::Bullet),
+            "editor:toggle-numbered-list" => Self::LinePrefix(LinePrefix::Ordered),
+            "editor:toggle-blockquote" => Self::LinePrefix(LinePrefix::Quote),
+            "editor:add-cursor-above" => Self::AddCursor(true),
+            "editor:add-cursor-below" => Self::AddCursor(false),
+            "editor:clear-formatting" => Self::ClearFormatting,
+            "editor:insert-table" => Self::InsertTable,
+            "editor:insert-callout"
+            | "editor:insert-codeblock"
+            | "editor:insert-mathblock"
+            | "editor:insert-horizontal-rule"
+            | "editor:insert-tag"
+            | "editor:insert-footnote" => Self::InsertBlock(BlockInsert::from_id(id)?),
+            "editor:set-heading-1" => Self::SetHeading(1),
+            "editor:set-heading-2" => Self::SetHeading(2),
+            "editor:set-heading-3" => Self::SetHeading(3),
+            "editor:set-heading-4" => Self::SetHeading(4),
+            "editor:indent-list" => Self::Indent(true),
+            "editor:unindent-list" => Self::Indent(false),
+            "editor:swap-line-up" => Self::SwapLines(true),
+            "editor:swap-line-down" => Self::SwapLines(false),
+            "editor:toggle-fold" => Self::ToggleFold,
+            "editor:fold-all" => Self::FoldAll,
+            "editor:unfold-all" => Self::UnfoldAll,
+            "editor:fold-more" => Self::FoldStep(true),
+            "editor:fold-less" => Self::FoldStep(false),
+            _ => return None,
+        })
+    }
+
+    fn run(self, editor: &mut Editor, window: &mut Window, cx: &mut Context<Editor>) {
+        match self {
+            Self::Wrap(marker) => editor.toggle_wrap(marker, window, cx),
+            Self::Highlight => editor.toggle_highlight(None, window, cx),
+            Self::Checklist => editor.toggle_checklist(window, cx),
+            Self::DeleteParagraph => editor.delete_paragraph(window, cx),
+            Self::Link(kind) => editor.insert_link(kind, window, cx),
+            Self::LinePrefix(kind) => editor.toggle_line_prefix(kind, window, cx),
+            Self::AddCursor(above) => editor.add_cursor(above, window, cx),
+            Self::ClearFormatting => editor.clear_formatting(window, cx),
+            Self::InsertTable => editor.insert_table(window, cx),
+            Self::InsertBlock(kind) => editor.insert_block(kind, window, cx),
+            Self::SetHeading(level) => editor.set_heading(level, window, cx),
+            Self::Indent(indent) => editor.indent_list(indent, window, cx),
+            Self::SwapLines(up) => editor.swap_lines(up, window, cx),
+            Self::ToggleFold => editor.toggle_fold(cx),
+            Self::FoldAll => editor.fold_all(cx),
+            Self::UnfoldAll => editor.unfold_all(cx),
+            Self::FoldStep(more) => editor.fold_step(more, cx),
+        }
+    }
+}
+
 impl Editor {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Editor {
         let query = cx.new(|cx| TextInput::new("Find", cx));
@@ -1493,6 +1584,28 @@ impl Editor {
         if moved {
             self.after_edit(Some(window), cx);
         }
+    }
+
+    /// Whether `id` is one of the Markdown editing commands that
+    /// [`Self::run_markdown_command`] runs.
+    pub fn is_markdown_command(id: &str) -> bool {
+        MarkdownCommand::from_id(id).is_some()
+    }
+
+    /// Runs the Markdown editing command with Obsidian's `id` against this
+    /// editor. Returns whether the id is one of them; the host decides when
+    /// the editor may run it and how a refusal is reported.
+    pub fn run_markdown_command(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(command) = MarkdownCommand::from_id(id) else {
+            return false;
+        };
+        command.run(self, window, cx);
+        true
     }
 
     /// The link under the cursor, for a caller that opens it somewhere else.
@@ -7259,7 +7372,8 @@ impl Element for EditorElement {
             editor.title_hit.set(None);
             if scroll_line == 0 {
                 if let Some(title) = title {
-                    let (scale, weight, line_height) = tft_shared_ui::foundation::theme::heading_style(1);
+                    let (scale, weight, line_height) =
+                        tft_shared_ui::foundation::theme::heading_style(1);
                     let h1 = font_size * scale;
                     let origin = point(column_x, y + px(crate::render::view::HEADER_TOP));
                     let mut element = match editor.title_edit.clone() {
@@ -7440,7 +7554,9 @@ impl Element for EditorElement {
                                     // Over the toolbar's New: a press on the
                                     // button must not reach the button under it.
                                     .occlude()
-                                    .tooltip(tft_shared_ui::component::controls::tooltip("Edit this block"))
+                                    .tooltip(tft_shared_ui::component::controls::tooltip(
+                                        "Edit this block",
+                                    ))
                                     .child(tft_shared_ui::foundation::assets::icon(
                                         "code-xml",
                                         16.,
@@ -7673,7 +7789,11 @@ impl Element for EditorElement {
                             .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                                 entity.update(cx, |e, cx| e.toggle_fold_at(line, cx));
                             })
-                            .child(tft_shared_ui::foundation::assets::icon(glyph, 14., palette.muted))
+                            .child(tft_shared_ui::foundation::assets::icon(
+                                glyph,
+                                14.,
+                                palette.muted,
+                            ))
                             .into_any_element();
                         element.layout_as_root(
                             size(AvailableSpace::MinContent, AvailableSpace::MinContent),
@@ -8336,6 +8456,60 @@ fn caret_menu_point(left: f32, top: f32, bottom: f32) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn markdown_command_ids_map_to_the_same_editor_operations() {
+        for id in [
+            "editor:toggle-bold",
+            "editor:toggle-italics",
+            "editor:toggle-strikethrough",
+            "editor:toggle-highlight",
+            "editor:toggle-code",
+            "editor:toggle-inline-math",
+            "editor:toggle-comments",
+            "editor:toggle-checklist-status",
+            "editor:delete-paragraph",
+            "editor:insert-link",
+            "editor:insert-wikilink",
+            "editor:insert-embed",
+            "editor:toggle-bullet-list",
+            "editor:toggle-numbered-list",
+            "editor:toggle-blockquote",
+            "editor:add-cursor-above",
+            "editor:add-cursor-below",
+            "editor:clear-formatting",
+            "editor:insert-table",
+            "editor:insert-callout",
+            "editor:insert-codeblock",
+            "editor:insert-mathblock",
+            "editor:insert-horizontal-rule",
+            "editor:insert-tag",
+            "editor:insert-footnote",
+            "editor:set-heading-1",
+            "editor:set-heading-2",
+            "editor:set-heading-3",
+            "editor:set-heading-4",
+            "editor:indent-list",
+            "editor:unindent-list",
+            "editor:swap-line-up",
+            "editor:swap-line-down",
+            "editor:toggle-fold",
+            "editor:fold-all",
+            "editor:unfold-all",
+            "editor:fold-more",
+            "editor:fold-less",
+        ] {
+            assert!(Editor::is_markdown_command(id), "{id}");
+        }
+        for id in [
+            "editor:set-heading",
+            "editor:set-heading-5",
+            "editor:follow-link",
+            "markdown:add-alias",
+        ] {
+            assert!(!Editor::is_markdown_command(id), "{id}");
+        }
+    }
 
     /// The probe's five carets (`coordsAtPos` left, top and bottom) and the
     /// menu corner each gave, in rendered editing.

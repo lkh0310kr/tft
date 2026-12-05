@@ -55,7 +55,9 @@ COMMANDS = [
         "cargo", "depgraph", "--manifest-path", "apps/web/Cargo.toml",
         "--root", "web", "--all-deps", "--dedup-transitive-deps",
         "--include",
-        "web,drive-web,app,formats,canvas,graph,pdf-view,cache,markdown,search,radial-tree-explorer",
+        "web,drive-web,file-tree,document-ui,app,shared-ui,formats,commands,text,"
+        "canvas-plugin,canvas,graph-plugin,graph,pdf-plugin,pdf-view,pdf,"
+        "plugin-api,cache,markdown,search,radial-tree-plugin,radial-tree-explorer",
     ],
 ]
 

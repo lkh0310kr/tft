@@ -522,20 +522,20 @@ impl DriveApp {
             }
             Some(PendingDrivePrompt::RenameInput { from }) => {
                 self.pending_drive_prompt = None;
-                let name = name.trim();
-                if !name.is_empty() {
-                    let (parent, file_name) = from.rsplit_once('/').unwrap_or(("", &from));
-                    let renamed = match file_name.rsplit_once('.') {
-                        Some((_, extension)) => format!("{name}.{extension}"),
-                        None => name.to_owned(),
-                    };
-                    let to = if parent.is_empty() {
-                        renamed
-                    } else {
-                        format!("{parent}/{renamed}")
-                    };
-                    if to != from {
-                        self.pending_rename_start = Some((from, to));
+                let value = name.trim();
+                if value.is_empty() {
+                    return;
+                }
+                let is_folder = self
+                    .workspace
+                    .as_ref()
+                    .is_some_and(|workspace| workspace.read(cx).path_is_folder(&from));
+                match tft_formats::paths::rename_target(&from, value, is_folder) {
+                    Ok(to) if to != from => self.pending_rename_start = Some((from, to)),
+                    Ok(_) => {}
+                    Err(error) => {
+                        self.status = error.to_owned();
+                        cx.notify();
                     }
                 }
             }

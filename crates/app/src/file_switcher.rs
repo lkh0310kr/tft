@@ -5,11 +5,35 @@ use std::ops::Range;
 
 use crate::search::{fuzzy_match, simple_search};
 
-/// One file or alias offered by a host's switcher. `alias` rows match only
-/// their label; file rows may also match a Vault-relative path.
-pub struct SwitchCandidate<'a> {
-    pub path: &'a str,
-    pub label: &'a str,
+/// Maximum number of ranked rows shown by the Desktop and Web quick switchers.
+pub const QUICK_SWITCHER_MAX_RESULTS: usize = 50;
+
+/// The label shared by file rows in both quick switchers.
+pub fn quick_switcher_file_label(path: &str) -> String {
+    crate::file_tree::display_name(path.rsplit('/').next().unwrap_or(path)).to_owned()
+}
+
+/// Builds the secondary label shown under a file or alias in the quick switcher.
+pub fn quick_switcher_detail(path: &str, alias: bool) -> Option<String> {
+    if alias {
+        Some(format!(
+            "alias of {}",
+            path.rsplit('/')
+                .next()
+                .unwrap_or(path)
+                .trim_end_matches(".md")
+        ))
+    } else {
+        path.rsplit_once('/').map(|(parent, _)| parent.to_owned())
+    }
+}
+
+/// One file or alias offered by a host's Quick Switcher. `alias` rows match
+/// only their label; file rows may also match a Vault-relative path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuickSwitcherCandidate {
+    pub path: String,
+    pub label: String,
     pub alias: bool,
     pub downranked: bool,
 }
@@ -25,8 +49,8 @@ pub struct RankedMatch {
 /// Ranks file switcher entries for a query. Empty queries show recent files
 /// in their supplied order and omit excluded files; non-empty queries match
 /// file names, aliases and file paths, with excluded files sorted last.
-pub fn rank_candidates(
-    candidates: &[SwitchCandidate<'_>],
+fn rank_candidates(
+    candidates: &[QuickSwitcherCandidate],
     recent: &[String],
     query: &str,
 ) -> Vec<RankedMatch> {
@@ -38,7 +62,7 @@ pub fn rank_candidates(
                 candidates
                     .iter()
                     .position(|candidate| {
-                        !candidate.alias && !candidate.downranked && candidate.path == path
+                        !candidate.alias && !candidate.downranked && candidate.path == path.as_str()
                     })
                     .map(|candidate_index| RankedMatch {
                         candidate_index,
@@ -53,9 +77,9 @@ pub fn rank_candidates(
         .iter()
         .enumerate()
         .filter_map(|(candidate_index, candidate)| {
-            let by_label = label_match(query, candidate.label);
+            let by_label = label_match(query, &candidate.label);
             let by_path = (!candidate.alias)
-                .then(|| label_match(query, candidate.path))
+                .then(|| label_match(query, &candidate.path))
                 .flatten()
                 .map(|(score, _)| (10_000.0 + 9_000.0 * score / (score + 50_000.0), Vec::new()));
             let best = match (by_label, by_path) {
@@ -73,8 +97,8 @@ pub fn rank_candidates(
                 candidate_index,
                 score,
                 best.1,
-                candidate.label,
-                candidate.path,
+                &candidate.label,
+                &candidate.path,
                 candidate.downranked,
             ))
         })
@@ -83,14 +107,14 @@ pub fn rank_candidates(
         compare_results(
             ResultKey {
                 score: a.1,
-                label: a.3,
-                path: a.4,
+                label: &a.3,
+                path: &a.4,
                 downranked: a.5,
             },
             ResultKey {
                 score: b.1,
-                label: b.3,
-                path: b.4,
+                label: &b.3,
+                path: &b.4,
                 downranked: b.5,
             },
         )
@@ -103,6 +127,64 @@ pub fn rank_candidates(
             ranges,
         })
         .collect()
+}
+
+/// Compiles a quick-switcher query, ranks its candidates and applies the
+/// shared result limit. Hosts retain candidate collection and row payloads.
+pub fn quick_switcher_results(
+    candidates: &[QuickSwitcherCandidate],
+    recent: &[String],
+    query: &str,
+) -> Vec<RankedMatch> {
+    rank_candidates(candidates, recent, query.trim())
+        .into_iter()
+        .take(QUICK_SWITCHER_MAX_RESULTS)
+        .collect()
+}
+
+#[cfg(test)]
+mod quick_switcher_tests {
+    use super::*;
+
+    #[test]
+    fn quick_switcher_results_trim_queries_and_apply_the_shared_limit() {
+        let candidates = (0..60)
+            .map(|index| QuickSwitcherCandidate {
+                path: format!("Notes/Note {index:02}.md"),
+                label: format!("Note {index:02}"),
+                alias: false,
+                downranked: false,
+            })
+            .collect::<Vec<_>>();
+
+        let plain = quick_switcher_results(&candidates, &[], "Note 00");
+        let padded = quick_switcher_results(&candidates, &[], "  Note 00  ");
+        assert_eq!(
+            plain.first().map(|matched| matched.candidate_index),
+            padded.first().map(|matched| matched.candidate_index)
+        );
+        assert_eq!(
+            plain.first().map(|matched| &matched.ranges),
+            padded.first().map(|m| &m.ranges)
+        );
+
+        let all = quick_switcher_results(&candidates, &[], "Note");
+        assert_eq!(all.len(), QUICK_SWITCHER_MAX_RESULTS);
+    }
+
+    #[test]
+    fn quick_switcher_labels_and_details_share_filename_rules() {
+        assert_eq!(quick_switcher_file_label("Folder/Note.md"), "Note");
+        assert_eq!(quick_switcher_file_label("Folder/Image.png"), "Image.png");
+        assert_eq!(
+            quick_switcher_detail("Folder/Note.md", true).as_deref(),
+            Some("alias of Note")
+        );
+        assert_eq!(
+            quick_switcher_detail("Folder/Note.md", false).as_deref(),
+            Some("Folder")
+        );
+    }
 }
 
 /// Whether a file kind is available to the file switcher under the vault's

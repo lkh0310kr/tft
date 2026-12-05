@@ -23,14 +23,13 @@ mod workspace;
 mod zoom;
 
 use gpui::{
-    App, Bounds, Focusable, KeyBinding, TitlebarOptions, WindowAppearance,
-    WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, actions, point,
-    prelude::*, px, size,
+    actions, point, prelude::*, px, size, App, Bounds, Focusable, KeyBinding, TitlebarOptions,
+    WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions,
 };
 use std::fmt::Write as _;
 use std::sync::Arc;
 use tft_commands::CommandRegistry;
-use tft_desktop_cli::{Args, Forward, Target, instance};
+use tft_desktop_cli::{instance, Args, Forward, Target};
 use tft_shared_ui::{
     component::text_input,
     foundation::{assets, theme},

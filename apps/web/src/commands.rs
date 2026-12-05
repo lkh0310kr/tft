@@ -32,47 +32,7 @@ impl WebWorkspace {
     }
 
     pub(super) fn is_markdown_editor_command(id: &str) -> bool {
-        matches!(
-            id,
-            "editor:toggle-bold"
-                | "editor:toggle-italics"
-                | "editor:toggle-strikethrough"
-                | "editor:toggle-highlight"
-                | "editor:toggle-code"
-                | "editor:toggle-inline-math"
-                | "editor:toggle-comments"
-                | "editor:toggle-checklist-status"
-                | "editor:delete-paragraph"
-                | "editor:insert-link"
-                | "editor:insert-wikilink"
-                | "editor:insert-embed"
-                | "editor:toggle-bullet-list"
-                | "editor:toggle-numbered-list"
-                | "editor:toggle-blockquote"
-                | "editor:add-cursor-above"
-                | "editor:add-cursor-below"
-                | "editor:clear-formatting"
-                | "editor:insert-table"
-                | "editor:insert-callout"
-                | "editor:insert-codeblock"
-                | "editor:insert-mathblock"
-                | "editor:insert-horizontal-rule"
-                | "editor:insert-tag"
-                | "editor:insert-footnote"
-                | "editor:set-heading-1"
-                | "editor:set-heading-2"
-                | "editor:set-heading-3"
-                | "editor:set-heading-4"
-                | "editor:indent-list"
-                | "editor:unindent-list"
-                | "editor:swap-line-up"
-                | "editor:swap-line-down"
-                | "editor:toggle-fold"
-                | "editor:fold-all"
-                | "editor:unfold-all"
-                | "editor:fold-more"
-                | "editor:fold-less"
-        )
+        Editor::is_markdown_command(id)
     }
 
     pub(super) fn follow_editor_link(
@@ -151,12 +111,7 @@ impl WebWorkspace {
             .model
             .layout
             .neighbors(self.model.active_group, direction, forward);
-        let group_id = self
-            .recent_group_order
-            .iter()
-            .find(|group_id| candidates.contains(group_id))
-            .copied()
-            .or_else(|| candidates.first().copied());
+        let group_id = self.recent_group_order.first_among(&candidates);
         let Some(group_id) = group_id else {
             return;
         };
@@ -174,62 +129,8 @@ impl WebWorkspace {
         if !self.can_edit_active_markdown() {
             return;
         }
-        self.active_editor().update(cx, |editor, cx| match id {
-            "editor:toggle-bold" => editor.toggle_wrap("**", window, cx),
-            "editor:toggle-italics" => editor.toggle_wrap("*", window, cx),
-            "editor:toggle-strikethrough" => editor.toggle_wrap("~~", window, cx),
-            "editor:toggle-highlight" => editor.toggle_highlight(None, window, cx),
-            "editor:toggle-code" => editor.toggle_wrap("`", window, cx),
-            "editor:toggle-inline-math" => editor.toggle_wrap("$", window, cx),
-            "editor:toggle-comments" => editor.toggle_wrap("%%", window, cx),
-            "editor:toggle-checklist-status" => editor.toggle_checklist(window, cx),
-            "editor:delete-paragraph" => editor.delete_paragraph(window, cx),
-            "editor:insert-link" => editor.insert_link(tft_text::LinkSyntax::Markdown, window, cx),
-            "editor:insert-wikilink" => {
-                editor.insert_link(tft_text::LinkSyntax::Wikilink, window, cx)
-            }
-            "editor:insert-embed" => editor.insert_link(tft_text::LinkSyntax::Embed, window, cx),
-            "editor:toggle-bullet-list" => {
-                editor.toggle_line_prefix(tft_text::LinePrefix::Bullet, window, cx)
-            }
-            "editor:toggle-numbered-list" => {
-                editor.toggle_line_prefix(tft_text::LinePrefix::Ordered, window, cx)
-            }
-            "editor:toggle-blockquote" => {
-                editor.toggle_line_prefix(tft_text::LinePrefix::Quote, window, cx)
-            }
-            "editor:add-cursor-above" => editor.add_cursor(true, window, cx),
-            "editor:add-cursor-below" => editor.add_cursor(false, window, cx),
-            "editor:clear-formatting" => editor.clear_formatting(window, cx),
-            "editor:insert-table" => editor.insert_table(window, cx),
-            "editor:insert-callout"
-            | "editor:insert-codeblock"
-            | "editor:insert-mathblock"
-            | "editor:insert-horizontal-rule"
-            | "editor:insert-tag"
-            | "editor:insert-footnote" => {
-                if let Some(kind) = tft_text::BlockInsert::from_id(id) {
-                    editor.insert_block(kind, window, cx);
-                }
-            }
-            "editor:set-heading-1"
-            | "editor:set-heading-2"
-            | "editor:set-heading-3"
-            | "editor:set-heading-4" => {
-                if let Some(level) = id.rsplit('-').next().and_then(|value| value.parse().ok()) {
-                    editor.set_heading(level, window, cx);
-                }
-            }
-            "editor:indent-list" => editor.indent_list(true, window, cx),
-            "editor:unindent-list" => editor.indent_list(false, window, cx),
-            "editor:swap-line-up" => editor.swap_lines(true, window, cx),
-            "editor:swap-line-down" => editor.swap_lines(false, window, cx),
-            "editor:toggle-fold" => editor.toggle_fold(cx),
-            "editor:fold-all" => editor.fold_all(cx),
-            "editor:unfold-all" => editor.unfold_all(cx),
-            "editor:fold-more" => editor.fold_step(true, cx),
-            "editor:fold-less" => editor.fold_step(false, cx),
-            _ => {}
+        self.active_editor().update(cx, |editor, cx| {
+            editor.run_markdown_command(id, window, cx);
         });
     }
 

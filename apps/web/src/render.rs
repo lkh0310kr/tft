@@ -36,7 +36,11 @@ impl Render for WebWorkspace {
         }
         let theme = cx.global::<Theme>().clone();
         let tokens = &theme.tokens;
-        let quick_switcher_results = self.quick_switcher_results(cx);
+        let quick_switcher_results = if self.quick_switcher_open {
+            self.quick_switcher_results(cx)
+        } else {
+            Vec::new()
+        };
         let quick_switcher_input = self.quick_switcher_input.clone();
         let mod_key = tft_drive_web::modifier_key_label();
         let (active_node_before_close, active_is_canvas) = self
@@ -675,33 +679,14 @@ impl Render for WebWorkspace {
                                         tft_formats::FileKind::Pdf => "book-open",
                                         _ => "files",
                                     };
-                                    let highlights: Vec<_> = hit
-                                        .ranges
-                                        .iter()
-                                        .map(|range| {
-                                            (
-                                                range.clone(),
-                                                HighlightStyle {
-                                                    font_weight: Some(FontWeight::BOLD),
-                                                    ..HighlightStyle::default()
-                                                },
-                                            )
-                                        })
-                                        .collect();
                                     let name =
-                                        StyledText::new(SharedString::from(hit.label.clone()))
-                                            .with_highlights(highlights);
-                                    let detail = if hit.alias {
-                                        Some(format!(
-                                            "alias of {}",
-                                            path.rsplit('/')
-                                                .next()
-                                                .unwrap_or(&path)
-                                                .trim_end_matches(".md")
-                                        ))
-                                    } else {
-                                        path.rsplit_once('/').map(|(parent, _)| parent.to_owned())
-                                    };
+                                        tft_shared_ui::component::controls::palette_highlighted_label(
+                                            SharedString::from(hit.label.clone()),
+                                            &hit.ranges,
+                                        );
+                                    let detail = tft_app::file_switcher::quick_switcher_detail(
+                                        &path, hit.alias,
+                                    );
                                     tft_shared_ui::component::controls::palette_result_row(
                                         SharedString::from(format!("web-quick-switcher-{index}")),
                                         index == self.quick_switcher_selected,
@@ -720,32 +705,13 @@ impl Render for WebWorkspace {
                                         theme.tokens.text_muted,
                                     ))
                                     .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .text_size(px(14.))
-                                            .text_color(if hit.downranked {
-                                                theme.tokens.text_muted
-                                            } else {
-                                                theme.tokens.text_normal
-                                            })
-                                            .whitespace_nowrap()
-                                            .overflow_hidden()
-                                            .text_ellipsis()
-                                            .child(name),
+                                        tft_shared_ui::component::controls::palette_result_text(
+                                            name,
+                                            detail.map(SharedString::from),
+                                            hit.downranked,
+                                            &theme,
+                                        ),
                                     )
-                                    .children(detail.map(
-                                        |detail| {
-                                            div()
-                                                .max_w(px(220.))
-                                                .flex_shrink_0()
-                                                .overflow_hidden()
-                                                .text_ellipsis()
-                                                .text_size(px(11.))
-                                                .text_color(theme.tokens.text_muted)
-                                                .child(detail)
-                                        },
-                                    ))
                                 },
                             )),
                     )
@@ -753,14 +719,10 @@ impl Render for WebWorkspace {
                 .when(count == 0, |panel| {
                     panel.child(
                         tft_shared_ui::component::controls::palette_results_slot().child(
-                            div()
-                                .h(px(38.))
-                                .px(px(10.))
-                                .flex()
-                                .items_center()
-                                .text_size(px(12.))
-                                .text_color(theme.tokens.text_muted)
-                                .child("No matching files."),
+                            tft_shared_ui::component::controls::palette_empty_state(
+                                "No matching files.",
+                                &theme,
+                            ),
                         ),
                     )
                 });

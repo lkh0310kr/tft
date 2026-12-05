@@ -10,7 +10,6 @@ use tft_app::SplitDirection;
 use tft_commands::{keystroke, CommandRegistry};
 use tft_formats::FileKind;
 use tft_text::table::TableCommand;
-use tft_text::{BlockInsert, LinePrefix, LinkSyntax};
 
 /// Runs the command with this Obsidian id (bound from the registry's hotkeys).
 #[derive(Debug, Clone, PartialEq, Action)]
@@ -437,146 +436,17 @@ impl Workspace {
                         .update(cx, |e, cx| e.toggle_properties_fold(cx));
                 }
             }
-            // The five fold commands pass their check only with a markdown
-            // view focused in an editing mode, as observed; none has a
-            // default hotkey.
-            "editor:toggle-fold" => {
+            _ if tft_document_ui::editor::Editor::is_markdown_command(id) => {
                 if self.editing_or_report(id, window, cx) {
-                    self.active_editor().update(cx, |e, cx| e.toggle_fold(cx));
-                }
-            }
-            "editor:fold-all" => {
-                if self.editing_or_report(id, window, cx) {
-                    self.active_editor().update(cx, |e, cx| e.fold_all(cx));
-                }
-            }
-            "editor:unfold-all" => {
-                if self.editing_or_report(id, window, cx) {
-                    self.active_editor().update(cx, |e, cx| e.unfold_all(cx));
-                }
-            }
-            "editor:fold-more" | "editor:fold-less" => {
-                if self.editing_or_report(id, window, cx) {
-                    let more = id == "editor:fold-more";
-                    self.active_editor()
-                        .update(cx, |e, cx| e.fold_step(more, cx));
-                }
-            }
-            "editor:insert-table" => {
-                if self.editing_or_report(id, window, cx) {
-                    self.active_editor()
-                        .update(cx, |e, cx| e.insert_table(window, cx));
-                }
-            }
-            // The wrapping toggles write the pair of markers Obsidian's markup uses around the selection.
-            "editor:toggle-bold"
-            | "editor:toggle-italics"
-            | "editor:toggle-strikethrough"
-            | "editor:toggle-highlight"
-            | "editor:toggle-code"
-            | "editor:toggle-inline-math"
-            | "editor:toggle-comments" => {
-                if self.editing_or_report(id, window, cx) {
-                    let marker = match id {
-                        "editor:toggle-bold" => "**",
-                        "editor:toggle-italics" => "*",
-                        "editor:toggle-strikethrough" => "~~",
-                        "editor:toggle-highlight" => "==",
-                        "editor:toggle-code" => "`",
-                        "editor:toggle-inline-math" => "$",
-                        _ => "%%",
-                    };
-                    self.active_editor()
-                        .update(cx, |e, cx| e.toggle_wrap(marker, window, cx));
-                }
-            }
-            "editor:toggle-bullet-list"
-            | "editor:toggle-numbered-list"
-            | "editor:toggle-blockquote" => {
-                if self.editing_or_report(id, window, cx) {
-                    let kind = match id {
-                        "editor:toggle-bullet-list" => LinePrefix::Bullet,
-                        "editor:toggle-numbered-list" => LinePrefix::Ordered,
-                        _ => LinePrefix::Quote,
-                    };
-                    self.active_editor()
-                        .update(cx, |e, cx| e.toggle_line_prefix(kind, window, cx));
-                }
-            }
-            "editor:toggle-checklist-status" => {
-                if self.editing_or_report(id, window, cx) {
-                    self.active_editor()
-                        .update(cx, |e, cx| e.toggle_checklist(window, cx));
-                }
-            }
-            "editor:clear-formatting" => {
-                if self.editing_or_report(id, window, cx) {
-                    self.active_editor()
-                        .update(cx, |e, cx| e.clear_formatting(window, cx));
-                }
-            }
-            "editor:insert-callout"
-            | "editor:insert-codeblock"
-            | "editor:insert-mathblock"
-            | "editor:insert-horizontal-rule"
-            | "editor:insert-tag"
-            | "editor:insert-footnote" => {
-                if self.editing_or_report(id, window, cx) {
-                    if let Some(kind) = BlockInsert::from_id(id) {
-                        self.active_editor()
-                            .update(cx, |e, cx| e.insert_block(kind, window, cx));
-                    }
+                    self.active_editor().update(cx, |e, cx| {
+                        e.run_markdown_command(id, window, cx);
+                    });
                 }
             }
             // "Toggle heading" is a real palette entry whose check passes and
             // changes nothing; doing nothing is parity, not a bug.
             "editor:set-heading" => {
                 self.editing_or_report(id, window, cx);
-            }
-            "editor:set-heading-1"
-            | "editor:set-heading-2"
-            | "editor:set-heading-3"
-            | "editor:set-heading-4" => {
-                if self.editing_or_report(id, window, cx) {
-                    let level = id
-                        .rsplit('-')
-                        .next()
-                        .and_then(|n| n.parse::<u8>().ok())
-                        .unwrap_or(0);
-                    self.active_editor()
-                        .update(cx, |e, cx| e.set_heading(level, window, cx));
-                }
-            }
-            "editor:indent-list" | "editor:unindent-list" => {
-                if self.editing_or_report(id, window, cx) {
-                    let indent = id == "editor:indent-list";
-                    self.active_editor()
-                        .update(cx, |e, cx| e.indent_list(indent, window, cx));
-                }
-            }
-            "editor:delete-paragraph" => {
-                if self.editing_or_report(id, window, cx) {
-                    self.active_editor()
-                        .update(cx, |e, cx| e.delete_paragraph(window, cx));
-                }
-            }
-            "editor:swap-line-up" | "editor:swap-line-down" => {
-                if self.editing_or_report(id, window, cx) {
-                    let up = id == "editor:swap-line-up";
-                    self.active_editor()
-                        .update(cx, |e, cx| e.swap_lines(up, window, cx));
-                }
-            }
-            "editor:insert-link" | "editor:insert-wikilink" | "editor:insert-embed" => {
-                if self.editing_or_report(id, window, cx) {
-                    let kind = match id {
-                        "editor:insert-link" => LinkSyntax::Markdown,
-                        "editor:insert-wikilink" => LinkSyntax::Wikilink,
-                        _ => LinkSyntax::Embed,
-                    };
-                    self.active_editor()
-                        .update(cx, |e, cx| e.insert_link(kind, window, cx));
-                }
             }
             "editor:follow-link" => {
                 if self.editing_or_report(id, window, cx) {

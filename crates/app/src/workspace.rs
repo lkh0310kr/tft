@@ -559,6 +559,12 @@ pub fn tab_close_action_keeps(
     }
 }
 
+/// Whether a closed tab can be restored by undo: a tab with a file reopens
+/// that file, and a tool tab reopens its view.
+pub fn tab_close_restorable(tab: &Tab, tool: bool) -> bool {
+    tab.path.is_some() || tool
+}
+
 pub use tft_workspace::SplitDirection;
 
 /// Converts a pointer coordinate on one split axis to a normalized position.
@@ -610,6 +616,60 @@ pub fn cycle_tab_index(active: usize, tab_count: usize, forward: bool) -> Option
     } else {
         active.checked_sub(1).unwrap_or(tab_count - 1)
     })
+}
+
+/// Most-recently-used first order for workspace groups.
+///
+/// Activating a group moves it to the front; closing one removes it so a
+/// later id allocation cannot inherit the closed group's place in the order.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RecentGroupOrder {
+    ids: Vec<u64>,
+}
+
+impl RecentGroupOrder {
+    pub fn new(ids: impl IntoIterator<Item = u64>) -> Self {
+        Self {
+            ids: ids.into_iter().collect(),
+        }
+    }
+
+    /// Moves `id` to the front, without duplicating it.
+    pub fn activate(&mut self, id: u64) {
+        self.ids.retain(|recent| *recent != id);
+        self.ids.insert(0, id);
+    }
+
+    pub fn remove(&mut self, id: u64) {
+        self.ids.retain(|recent| *recent != id);
+    }
+
+    /// Replaces the order, e.g. when a persisted layout is restored.
+    pub fn replace(&mut self, ids: impl IntoIterator<Item = u64>) {
+        self.ids = ids.into_iter().collect();
+    }
+
+    pub fn most_recent(&self) -> Option<u64> {
+        self.ids.first().copied()
+    }
+
+    pub fn most_recent_matching(&self, mut matches: impl FnMut(u64) -> bool) -> Option<u64> {
+        self.ids.iter().copied().find(|id| matches(*id))
+    }
+
+    /// The first of `candidates` that appears in this order, or the first
+    /// candidate when none does.
+    pub fn first_among(&self, candidates: &[u64]) -> Option<u64> {
+        self.ids
+            .iter()
+            .copied()
+            .find(|id| candidates.contains(id))
+            .or_else(|| candidates.first().copied())
+    }
+
+    pub fn iter(&self) -> std::slice::Iter<'_, u64> {
+        self.ids.iter()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1250,6 +1310,39 @@ mod tests {
         assert_eq!(PaneKind::parse("editing"), Some(PaneKind::EDITOR));
         assert_eq!(PaneKind::parse("source"), None);
         assert_eq!(PaneKind::parse("reading"), None);
+    }
+
+    #[test]
+    fn recent_group_order_moves_activation_to_the_front_once() {
+        let mut order = RecentGroupOrder::new([0, 1, 2]);
+        order.activate(1);
+        assert_eq!(order.iter().copied().collect::<Vec<_>>(), vec![1, 0, 2]);
+        order.activate(1);
+        assert_eq!(order.iter().copied().collect::<Vec<_>>(), vec![1, 0, 2]);
+        assert_eq!(order.most_recent(), Some(1));
+        assert_eq!(order.most_recent_matching(|id| id % 2 == 0), Some(0));
+        assert_eq!(order.first_among(&[2, 3]), Some(2));
+        assert_eq!(order.first_among(&[4, 5]), Some(4));
+        assert_eq!(order.first_among(&[]), None);
+    }
+
+    #[test]
+    fn a_closed_tab_is_restorable_with_a_file_or_a_tool_view() {
+        let mut tab = Tab::empty(PaneKind::EDITOR);
+        assert!(!tab_close_restorable(&tab, false));
+        tab.path = Some("Note.md".into());
+        assert!(tab_close_restorable(&tab, false));
+        assert!(tab_close_restorable(&Tab::empty(PaneKind::EDITOR), true));
+    }
+
+    #[test]
+    fn closing_a_group_forgets_its_place_in_the_order() {
+        let mut order = RecentGroupOrder::new([2, 1, 0]);
+        order.remove(1);
+        assert_eq!(order.iter().copied().collect::<Vec<_>>(), vec![2, 0]);
+        assert_eq!(order.most_recent_matching(|id| id == 1), None);
+        order.replace([5, 4]);
+        assert_eq!(order.most_recent(), Some(5));
     }
 
     #[test]

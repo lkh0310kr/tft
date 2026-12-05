@@ -4,20 +4,20 @@
 
 use crate::file_menu::{self, Menu, Pick, Target};
 use gpui::{
-    App, Bounds, Context, DragMoveEvent, ElementInputHandler, EntityInputHandler, EventEmitter,
-    FocusHandle, Focusable, FontWeight, KeyBinding, MouseButton, MouseDownEvent, Pixels, Point,
-    ScrollStrategy, SharedString, UTF16Selection, UniformListScrollHandle, Window, actions, canvas,
-    div, prelude::*, px, uniform_list,
+    actions, canvas, div, prelude::*, px, uniform_list, App, Bounds, Context, DragMoveEvent,
+    ElementInputHandler, EntityInputHandler, EventEmitter, FocusHandle, Focusable, FontWeight,
+    KeyBinding, MouseButton, MouseDownEvent, Pixels, Point, ScrollStrategy, SharedString,
+    UTF16Selection, UniformListScrollHandle, Window,
 };
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 use tft_shared_ui::component::inline_field;
 use tft_shared_ui::foundation::assets::icon;
-use tft_shared_ui::foundation::theme::{ICON_SIZE, Theme};
+use tft_shared_ui::foundation::theme::{Theme, ICON_SIZE};
 
-pub use tft_file_tree::{FileTree, drop_folder, drop_moves, kind_name, move_into_label};
+pub use tft_file_tree::{drop_folder, drop_moves, kind_name, move_into_label, FileTree};
 
 actions!(
     files,

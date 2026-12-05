@@ -412,13 +412,14 @@ impl WebWorkspace {
 
         let focus = editor.read(cx).focus_handle_ref().clone();
         window.focus(&focus, cx);
-        let mut recent_group_order = vec![model.active_group];
-        recent_group_order.extend(
-            model
-                .groups
-                .iter()
-                .map(|group| group.id)
-                .filter(|group| *group != model.active_group),
+        let recent_group_order = RecentGroupOrder::new(
+            std::iter::once(model.active_group).chain(
+                model
+                    .groups
+                    .iter()
+                    .map(|group| group.id)
+                    .filter(|group| *group != model.active_group),
+            ),
         );
         let mut view = Self {
             radial_trees: HashMap::new(),

@@ -5,10 +5,9 @@
 use gpui::{
     canvas, div, img, point, prelude::*, px, relative, Action, Animation, AnimationExt, App,
     Bounds, ClipboardItem, Context, DragMoveEvent, ElementInputHandler, Entity, EntityInputHandler,
-    EventEmitter, FocusHandle, Focusable, FontWeight, HighlightStyle, HitboxBehavior, KeyBinding,
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit, PathBuilder, Pixels,
-    Point, Render, ScrollWheelEvent, SharedString, SharedUri, StyledText, Subscription,
-    UTF16Selection, Window,
+    EventEmitter, FocusHandle, Focusable, HighlightStyle, HitboxBehavior, KeyBinding, KeyDownEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit, PathBuilder, Pixels, Point, Render,
+    ScrollWheelEvent, SharedString, SharedUri, StyledText, Subscription, UTF16Selection, Window,
 };
 use std::cell::RefCell;
 #[cfg(feature = "browser-test")]
@@ -21,7 +20,8 @@ use std::sync::OnceLock;
 use std::time::Duration;
 use tft_app::{
     BackendObjectId, FileMeta, FileOperationRequest, Layout, NodeId, NodeKind, PaneKind,
-    SidebarTab, SortOrder, SplitDirection, Tab, TabGroup, VaultData, WorkspaceModel,
+    RecentGroupOrder, SidebarTab, SortOrder, SplitDirection, Tab, TabGroup, VaultData,
+    WorkspaceModel,
 };
 use tft_cache::LinkResolver;
 use tft_canvas_plugin::tft_canvas;
@@ -216,7 +216,7 @@ pub struct WebWorkspace {
     pending_link_source: Option<String>,
     #[cfg_attr(not(feature = "browser-test"), allow(dead_code))]
     last_link_event: String,
-    recent_group_order: Vec<u64>,
+    recent_group_order: RecentGroupOrder,
     /// Last workspace action dispatched to the root handler; Web is a good
     /// place to lose key focus, so this makes dispatch testable.
     last_web_action: String,

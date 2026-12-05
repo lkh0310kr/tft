@@ -3,10 +3,11 @@
 use crate::foundation::assets::icon;
 use crate::foundation::theme::{Theme, FONT_UI_SMALL, ICON_SIZE};
 use gpui::{
-    canvas, div, prelude::*, px, AnyView, App, Bounds, Div, ElementId, Modifiers, Pixels, Render,
-    SharedString, Stateful, Window,
+    canvas, div, prelude::*, px, AnyView, App, Bounds, Div, ElementId, FontWeight, HighlightStyle,
+    Modifiers, Pixels, Render, SharedString, Stateful, StyledText, Window,
 };
 use std::cell::Cell;
+use std::ops::Range;
 use std::rc::Rc;
 
 pub fn hover_row(
@@ -411,6 +412,78 @@ pub fn palette_results_slot() -> Div {
     div().w_full().px(px(6.)).py(px(6.))
 }
 
+/// Empty-state row shared by palette result lists.
+pub fn palette_empty_state(message: impl Into<SharedString>, theme: &Theme) -> Div {
+    div()
+        .h(px(38.))
+        .px(px(10.))
+        .flex()
+        .items_center()
+        .text_size(px(12.))
+        .text_color(theme.tokens.text_muted)
+        .child(message.into())
+}
+
+/// Applies the shared bold treatment to file-switcher query matches.
+pub fn palette_highlighted_label(
+    text: impl Into<SharedString>,
+    ranges: &[Range<usize>],
+) -> StyledText {
+    let highlights: Vec<(Range<usize>, HighlightStyle)> = ranges
+        .iter()
+        .map(|range| {
+            (
+                range.clone(),
+                HighlightStyle {
+                    font_weight: Some(FontWeight::BOLD),
+                    ..HighlightStyle::default()
+                },
+            )
+        })
+        .collect();
+    StyledText::new(text.into()).with_highlights(highlights)
+}
+
+/// Shared label and optional detail layout for file-switcher result rows.
+pub fn palette_result_text(
+    label: impl IntoElement,
+    detail: Option<SharedString>,
+    muted: bool,
+    theme: &Theme,
+) -> Div {
+    div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_row()
+        .items_center()
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_size(px(14.))
+                .text_color(if muted {
+                    theme.tokens.text_muted
+                } else {
+                    theme.tokens.text_normal
+                })
+                .whitespace_nowrap()
+                .overflow_hidden()
+                .text_ellipsis()
+                .child(label),
+        )
+        .children(detail.map(|detail| {
+            div()
+                .max_w(px(220.))
+                .flex_shrink_0()
+                .overflow_hidden()
+                .text_ellipsis()
+                .text_size(px(11.))
+                .text_color(theme.tokens.text_muted)
+                .child(detail)
+        }))
+}
+
 /// A palette result row. The caller supplies its contents and click action.
 pub fn palette_result_row(
     id: impl Into<ElementId>,
@@ -463,7 +536,7 @@ pub fn dialog_header(
         .child(
             div()
                 .text_size(px(15.))
-                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.tokens.text_normal)
                 .child(title),
         )

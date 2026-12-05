@@ -1,10 +1,10 @@
 //! The Settings window: Appearance and Editor, read from `.tft/`.
 //! Controls emit [`SettingChange`] and the workspace merges the file.
 
-use crate::workspace::{VaultState, WindowCorners, window_title_row};
+use crate::workspace::{window_title_row, VaultState, WindowCorners};
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding, ScrollHandle,
-    SharedString, Window, actions, deferred, div, prelude::*, px,
+    actions, deferred, div, prelude::*, px, App, Context, EventEmitter, FocusHandle, Focusable,
+    FontWeight, KeyBinding, ScrollHandle, SharedString, Window,
 };
 use std::sync::Arc;
 use tft_formats::config::AppearanceConfig;

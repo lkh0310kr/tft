@@ -157,21 +157,13 @@ impl WebWorkspace {
             return;
         };
         let value = edit.editing.field.text().trim().to_owned();
-        if value.is_empty() || value.contains('/') || value.contains('\\') {
-            self.title_editing.editing = Some(edit);
-            cx.notify();
-            return;
-        }
-        let (parent, file_name) = edit.path.rsplit_once('/').unwrap_or(("", &edit.path));
-        let extension = file_name.rsplit_once('.').map(|(_, extension)| extension);
-        let renamed = match extension {
-            Some(extension) => format!("{value}.{extension}"),
-            None => value,
-        };
-        let to = if parent.is_empty() {
-            renamed
-        } else {
-            format!("{parent}/{renamed}")
+        let to = match tft_formats::paths::rename_target(&edit.path, &value, false) {
+            Ok(to) => to,
+            Err(_) => {
+                self.title_editing.editing = Some(edit);
+                cx.notify();
+                return;
+            }
         };
         if tft_formats::files::validate_relative_path(&to).is_err() {
             self.title_editing.editing = Some(edit);
