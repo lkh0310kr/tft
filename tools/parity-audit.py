@@ -94,8 +94,11 @@ def main() -> int:
         ("tab_command", "tft_app::workspace::tab_command"),
         ("close_tabs_keeping", "close_tabs_keeping"),
         ("editor_settings", "tft_app::editor_settings::apply"),
+        ("editor focus guard", "editor_settings::editor_has_keys"),
+        ("rename validation", "file_actions::renamed_path"),
         ("empty tab actions", "EMPTY_TAB_CORE_ACTIONS"),
         ("preview stack", "PreviewStack"),
+        ("tab close decision", "tab_lifecycle::close_tab_decision"),
         ("preview depth limit", "DEPTH_LIMIT"),
         ("preview placement", "page_preview::popover_left"),
         ("settings surface", "tft_app::settings_ui"),
@@ -123,6 +126,15 @@ def main() -> int:
         return 1
     if "page_preview::is_previewable" not in web_src:
         print("Web preview eligibility is not the shared rule")
+        return 1
+    if "tft_app::tree_keys" not in desktop_src or "tree_keys::intent" not in web_src:
+        print("tree key intents are not the shared rule")
+        return 1
+    if "copy_of_active_tab" not in desktop_src or "split_with_active_tab" not in web_src:
+        print("split tab copy is not the shared rule")
+        return 1
+    if "transfer_tab_between_strips" not in desktop_src or ".transfer_tab(" not in web_src:
+        print("tab transfer is not the shared rule")
         return 1
     if "sort_file_results" not in desktop_src or "compare_file_results" not in web_src:
         print("search result sorting is not the shared rule")

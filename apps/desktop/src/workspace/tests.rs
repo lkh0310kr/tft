@@ -1709,3 +1709,17 @@ fn web_implements_every_shared_workspace_command() {
         );
     }
 }
+
+/// Desktop binds one GPUI action per key, but its Enter/Mod+Enter/F2
+/// semantics must match the shared tree intents Web dispatches through.
+#[test]
+fn desktop_tree_bindings_match_shared_intents() {
+    use tft_app::tree_keys::{intent, parse, TreeIntent};
+    assert_eq!(intent(parse("enter").unwrap(), false), TreeIntent::Rename);
+    assert_eq!(intent(parse("enter").unwrap(), true), TreeIntent::Open);
+    assert_eq!(intent(parse("f2").unwrap(), false), TreeIntent::Rename);
+    assert_eq!(
+        intent(parse("space").unwrap(), false),
+        TreeIntent::ToggleFolder
+    );
+}
