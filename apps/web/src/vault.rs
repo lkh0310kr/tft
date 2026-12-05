@@ -6,9 +6,20 @@ impl WebWorkspace {
         let node = tab.node?;
         // The editor is deliberately empty while a lazy read is in flight;
         // that placeholder must never be written back to Drive.
-        self.loaded_texts
-            .contains(&node)
-            .then(|| (node, self.active_editor().read(cx).file_contents()))
+        if !self.loaded_texts.contains(&node) {
+            return None;
+        }
+        let editor = self.active_editor().read(cx);
+        // A rename can move the tab before the editor's name follows; writing
+        // then would save under the wrong identity, so wait for them to agree.
+        if tab
+            .path
+            .as_deref()
+            .is_some_and(|path| editor.name.as_ref() != path)
+        {
+            return None;
+        }
+        Some((node, editor.file_contents()))
     }
 
     pub fn current_path(&self) -> Option<&str> {
@@ -165,20 +176,34 @@ impl WebWorkspace {
         let requested = self.requested_text.remove(&node);
         self.loaded_texts.insert(node);
         self.vault.set_text(node, contents.clone());
-        self.upsert_search_document(node, path.clone(), contents.clone());
-        // The same note can be open in several split groups; deliver the body
-        // to every group showing it, not only the active one.
-        let targets =
-            self.state.model
-                .groups
-                .iter()
-                .filter_map(|group| {
-                    let tab = group.active()?;
-                    (tab.node == Some(node) && tab.path.as_deref() == Some(path.as_str()))
-                        .then_some((group.id, tab.mode, group.id == self.state.model.active_group))
+        // The note may have been renamed while its body was in flight, so the
+        // path captured at request time can be stale. Deliver by node and use
+        // the tab's current path; keying on the old path would leave the pane
+        // on an empty placeholder that `current_document` then treats as the
+        // real body, and a save would overwrite the note with nothing.
+        let current_path = self
+            .vault
+            .path(node)
+            .map(str::to_owned)
+            .unwrap_or(path);
+        self.upsert_search_document(node, current_path.clone(), contents.clone());
+        let targets = self
+            .state
+            .model
+            .groups
+            .iter()
+            .filter_map(|group| {
+                let tab = group.active()?;
+                (tab.node == Some(node)).then(|| {
+                    (
+                        group.id,
+                        tab.path.clone().unwrap_or_else(|| current_path.clone()),
+                        group.id == self.state.model.active_group,
+                    )
                 })
-                .collect::<Vec<_>>();
-        for (group_id, _mode, is_active) in targets {
+            })
+            .collect::<Vec<_>>();
+        for (group_id, path, is_active) in targets {
             let Some(views) = self.group_views.get(&group_id) else {
                 continue;
             };
