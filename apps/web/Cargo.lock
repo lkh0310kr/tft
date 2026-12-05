@@ -129,8 +129,9 @@ version = "0.7.0"
 dependencies = [
  "anyhow",
  "cache",
- "commands",
+ "document-ui",
  "domain",
+ "file-tree",
  "formats",
  "gpui",
  "highlight",
@@ -142,16 +143,18 @@ dependencies = [
  "mermaid",
  "paste 0.7.0",
  "rayon",
+ "reading-model",
  "search",
  "serde",
  "serde_json",
+ "shared-ui",
  "suggest",
- "text",
  "vault",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
  "web-time",
+ "workspace-model",
 ]
 
 [[package]]
@@ -837,6 +840,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "canvas-plugin"
+version = "0.7.0"
+dependencies = [
+ "canvas",
+ "document-ui",
+ "gpui",
+ "plugin-api",
+ "serde_json",
+ "shared-ui",
+]
+
+[[package]]
 name = "cbc"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1011,6 +1026,10 @@ dependencies = [
  "termcolor",
  "unicode-width",
 ]
+
+[[package]]
+name = "collation"
+version = "0.7.0"
 
 [[package]]
 name = "collections"
@@ -1528,10 +1547,36 @@ dependencies = [
 ]
 
 [[package]]
-name = "domain"
+name = "document-ui"
 version = "0.7.0"
 dependencies = [
  "cache",
+ "formats",
+ "gpui",
+ "highlight",
+ "image",
+ "js-sys",
+ "lyon",
+ "markdown",
+ "math",
+ "mermaid",
+ "paste 0.7.0",
+ "reading-model",
+ "serde",
+ "serde_json",
+ "shared-ui",
+ "suggest",
+ "text",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
+]
+
+[[package]]
+name = "domain"
+version = "0.7.0"
+dependencies = [
  "formats",
  "serde_json",
 ]
@@ -1828,6 +1873,17 @@ name = "fearless_simd"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "629c9d6b6f30b5604089e0980f4d924a013aacb1654a6cdf5d3d852224f68651"
+
+[[package]]
+name = "file-tree"
+version = "0.7.0"
+dependencies = [
+ "collation",
+ "domain",
+ "formats",
+ "serde_json",
+ "workspace-model",
+]
 
 [[package]]
 name = "filedescriptor"
@@ -2654,6 +2710,18 @@ dependencies = [
  "search",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "graph-plugin"
+version = "0.7.0"
+dependencies = [
+ "document-ui",
+ "gpui",
+ "graph",
+ "plugin-api",
+ "serde_json",
+ "shared-ui",
 ]
 
 [[package]]
@@ -4366,14 +4434,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "pdf-plugin"
+version = "0.7.0"
+dependencies = [
+ "gpui",
+ "pdf",
+ "pdf-view",
+ "plugin-api",
+ "serde_json",
+]
+
+[[package]]
 name = "pdf-view"
 version = "0.7.0"
 dependencies = [
- "app",
  "gpui",
  "image",
  "pdf",
  "serde_json",
+ "shared-ui",
 ]
 
 [[package]]
@@ -4512,6 +4591,24 @@ name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
+
+[[package]]
+name = "plugin-api"
+version = "0.7.0"
+dependencies = [
+ "cache",
+ "domain",
+ "file-tree",
+ "formats",
+ "gpui",
+ "markdown",
+ "reading-model",
+ "search",
+ "serde_json",
+ "suggest",
+ "vault",
+ "workspace-model",
+]
 
 [[package]]
 name = "png"
@@ -4776,6 +4873,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "radial-tree-plugin"
+version = "0.7.0"
+dependencies = [
+ "gpui",
+ "plugin-api",
+ "radial-tree-explorer",
+ "serde_json",
+ "shared-ui",
+]
+
+[[package]]
 name = "rand"
 version = "0.8.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5031,6 +5139,17 @@ dependencies = [
  "bytemuck",
  "font-types 0.12.7",
  "once_cell",
+]
+
+[[package]]
+name = "reading-model"
+version = "0.7.0"
+dependencies = [
+ "cache",
+ "formats",
+ "markdown",
+ "mermaid",
+ "serde_json",
 ]
 
 [[package]]
@@ -5377,8 +5496,10 @@ name = "search"
 version = "0.7.0"
 dependencies = [
  "cache",
+ "collation",
  "regex",
  "serde_yaml",
+ "workspace-model",
 ]
 
 [[package]]
@@ -5574,6 +5695,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f40ca3c46823713e0d4209592e8d6e826aa57e928f09752619fc696c499637f6"
 dependencies = [
  "lazy_static",
+]
+
+[[package]]
+name = "shared-ui"
+version = "0.7.0"
+dependencies = [
+ "anyhow",
+ "formats",
+ "gpui",
+ "markdown",
+ "mermaid",
+ "workspace-model",
 ]
 
 [[package]]
@@ -6656,7 +6789,6 @@ dependencies = [
 name = "vault"
 version = "0.7.0"
 dependencies = [
- "cache",
  "domain",
  "formats",
  "indexmap",
@@ -6925,19 +7057,25 @@ version = "0.1.0"
 dependencies = [
  "app",
  "cache",
- "canvas",
+ "canvas-plugin",
+ "commands",
+ "document-ui",
  "drive-web",
+ "file-tree",
  "formats",
  "futures",
  "gpui",
  "gpui_platform",
- "graph",
+ "graph-plugin",
  "js-sys",
  "markdown",
- "pdf-view",
- "radial-tree-explorer",
+ "pdf-plugin",
+ "plugin-api",
+ "radial-tree-plugin",
  "search",
  "serde_json",
+ "shared-ui",
+ "text",
  "wasm-bindgen",
 ]
 
@@ -7576,6 +7714,13 @@ name = "wit-bindgen"
 version = "0.57.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
+
+[[package]]
+name = "workspace-model"
+version = "0.7.0"
+dependencies = [
+ "formats",
+]
 
 [[package]]
 name = "writeable"
