@@ -30,6 +30,30 @@ impl FileResult {
     }
 }
 
+/// The order two file results take under `order`.
+pub fn compare_file_results(a: &FileResult, b: &FileResult, order: SortOrder) -> Ordering {
+    compare_search_results(
+        SearchSortKey {
+            name: &a.name,
+            path: &a.path,
+            modified: a.mtime,
+            created: a.ctime,
+        },
+        SearchSortKey {
+            name: &b.name,
+            path: &b.path,
+            modified: b.mtime,
+            created: b.ctime,
+        },
+        order,
+    )
+}
+
+/// Sorts a result list in place under `order`, as both search views do.
+pub fn sort_file_results(results: &mut [FileResult], order: SortOrder) {
+    results.sort_by(|a, b| compare_file_results(a, b, order));
+}
+
 /// Everything one file contributes to the result list: its display name,
 /// the name highlights, and one line per content match.
 #[derive(Debug, Clone, PartialEq, Eq)]
