@@ -1,20 +1,16 @@
-//! Heading and list folding: which lines fold, what a fold hides, how the
-//! editor and the reading view share one set of folds, and the record kept
-//! outside the vault so a fold survives a reload and a relaunch.
+//! Heading and list folding: which lines fold, what a fold hides, and how the
+//! editor and reading view share one set of folds. The host stores records
+//! outside the vault so folding survives a reload and a relaunch.
 //!
 //! A heading folds through the line before the next heading
 //! of the same or a higher level, trailing blank lines included, and the
 //! last heading folds to the end of the file; a list parent folds its own
 //! lines and not the blank line after them; a heading in a blockquote or a
 //! callout, a setext underline and a heading on the last line of a file with
-//! no trailing newline do not fold. Nothing is written to the note. Obsidian
-//! keeps the record in `localStorage` under `<app id>-note-fold-<path>` as
-//! `{"folds":[{"from","to"}],"lines"}`; TFT keeps the same record in a
-//! file under its own configuration folder.
+//! no trailing newline do not fold. Nothing is written to the note. Fold
+//! record persistence belongs to the host.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 use tft_markdown::{plain_text, walk_blocks, BlockKind, Document, LineIndex};
 
 /// What kind of line a fold starts on.
@@ -375,9 +371,7 @@ pub fn hidden_end(hidden: &[(usize, usize)], line: usize) -> Option<usize> {
         .max()
 }
 
-// ----- the record outside the vault ------------------------------------------
-
-/// One note's record, in Obsidian's shape.
+/// One note's fold record, persisted by the host outside the vault.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Record {
     #[serde(default)]
@@ -392,83 +386,8 @@ pub struct FoldRange {
     pub to: usize,
 }
 
-/// The properties fold's record, which Obsidian keeps as `{0,0}`.
+/// Obsidian's properties fold is persisted as `{0,0}`.
 pub const PROPERTIES_RANGE: FoldRange = FoldRange { from: 0, to: 0 };
-
-/// The fold records of one vault's notes, by vault-relative path, kept in
-/// `note-fold/<vault id>.json` under TFT's configuration folder — the
-/// place `tft.json` lives — and never in the vault.
-#[derive(Debug, Clone, Default)]
-pub struct FoldStore {
-    path: Option<PathBuf>,
-    notes: BTreeMap<String, Record>,
-}
-
-impl FoldStore {
-    /// The store for the vault at `root`, read from disk; a store that has
-    /// nowhere to live (no configuration folder) keeps records for the
-    /// session only.
-    pub fn open(root: &Path) -> FoldStore {
-        let path = tft_vault::registry::config_dir().map(|dir| {
-            dir.join("note-fold")
-                .join(format!("{}.json", vault_id(root)))
-        });
-        let notes = path
-            .as_ref()
-            .and_then(|p| std::fs::read(p).ok())
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
-        FoldStore { path, notes }
-    }
-
-    pub fn get(&self, path: &str) -> Option<&Record> {
-        self.notes.get(path)
-    }
-
-    /// Records `record` for `path` and writes the store; an empty record
-    /// removes the note's entry.
-    pub fn put(&mut self, path: &str, record: Record) {
-        let changed = if record.folds.is_empty() {
-            self.notes.remove(path).is_some()
-        } else {
-            self.notes.get(path) != Some(&record) && {
-                self.notes.insert(path.to_string(), record);
-                true
-            }
-        };
-        if changed {
-            self.write();
-        }
-    }
-
-    /// A rename or move carries the record with the note.
-    pub fn rename(&mut self, from: &str, to: &str) {
-        if let Some(record) = self.notes.remove(from) {
-            self.notes.insert(to.to_string(), record);
-            self.write();
-        }
-    }
-
-    fn write(&self) {
-        let Some(path) = &self.path else {
-            return;
-        };
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Ok(text) = serde_json::to_string_pretty(&self.notes) {
-            let _ = std::fs::write(path, text);
-        }
-    }
-}
-
-/// Sixteen hex digits for a vault folder, the shape of the registry's ids.
-pub fn vault_id(root: &Path) -> String {
-    use std::hash::{Hash, Hasher};
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    root.hash(&mut h);
-    format!("{:016x}", h.finish())
-}
 
 #[cfg(test)]
 mod tests {
@@ -618,35 +537,5 @@ mod tests {
         assert_eq!(keys[0].nth, 0);
         assert_eq!(keys[2].nth, 1);
         assert_eq!(keys[1].kind, FoldKind::Heading(2));
-    }
-
-    #[test]
-    fn the_store_round_trips_a_record_outside_the_vault() {
-        let dir = tempfile::tempdir().expect("a temp dir");
-        std::env::set_var("TFT_CONFIG_DIR", dir.path());
-        let root = dir.path().join("vault");
-        let mut store = FoldStore::open(&root);
-        store.put(
-            "Sub Folder/Fold Probe.md",
-            Record {
-                folds: vec![FoldRange { from: 19, to: 26 }],
-                lines: 33,
-            },
-        );
-        let again = FoldStore::open(&root);
-        assert_eq!(
-            again
-                .get("Sub Folder/Fold Probe.md")
-                .map(|r| r.folds[0].from),
-            Some(19)
-        );
-        // The file is under the configuration folder, not the vault.
-        let files: Vec<PathBuf> = std::fs::read_dir(dir.path().join("note-fold"))
-            .expect("the folder")
-            .map(|e| e.expect("an entry").path())
-            .collect();
-        assert_eq!(files.len(), 1);
-        assert!(!root.exists());
-        std::env::remove_var("TFT_CONFIG_DIR");
     }
 }
