@@ -315,28 +315,31 @@ impl WebWorkspace {
             .model
             .group(group_id)
             .map_or(0, |group| group.tabs.len().saturating_sub(1));
-        if tft_app::tab_lifecycle::close_tab_decision(
+        let decision = tft_app::tab_lifecycle::close_tab_decision(
             remaining,
             self.model.groups.len(),
             false,
-        ) == tft_app::tab_lifecycle::CloseTabDecision::CloseGroup
-        {
-            self.close_group(group_id, window, cx);
-            return;
-        }
+        );
         let Some(closed) = self.model.close_tab(group_id, index) else {
             return;
         };
         self.closed_tab_history
             .remember(closed.index, closed.tab, restorable);
-        if self
-            .model
-            .group(group_id)
-            .is_some_and(|group| group.tabs.is_empty())
-        {
-            if let Some(group) = self.model.group_mut(group_id) {
-                group.tabs.push(Tab::empty(PaneKind::EDITOR));
-                group.active_tab = 0;
+        match decision {
+            tft_app::tab_lifecycle::CloseTabDecision::Reload => {}
+            tft_app::tab_lifecycle::CloseTabDecision::KeepEmpty => {
+                if let Some(group) = self.model.group_mut(group_id) {
+                    group.tabs.push(Tab::empty(PaneKind::EDITOR));
+                    group.active_tab = 0;
+                }
+            }
+            tft_app::tab_lifecycle::CloseTabDecision::CloseGroup => {
+                if let Some(group) = self.model.group_mut(group_id) {
+                    group.tabs.push(Tab::empty(PaneKind::EDITOR));
+                    group.active_tab = 0;
+                }
+                self.close_group(group_id, false, window, cx);
+                return;
             }
         }
         self.sync_group_document(group_id, cx);
@@ -583,12 +586,13 @@ impl WebWorkspace {
 
     pub(super) fn close_active_group(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let group_id = self.model.active_group;
-        self.close_group(group_id, window, cx);
+        self.close_group(group_id, true, window, cx);
     }
 
     pub(super) fn close_group(
         &mut self,
         group_id: u64,
+        remember: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -609,12 +613,14 @@ impl WebWorkspace {
             self.group_subscriptions.remove(&group_id);
             closed
         };
-        for tft_app::ClosedTab { index, tab } in closed.into_iter().rev() {
-            let restorable = tft_app::tab_close_restorable(
-                &tab,
-                plugins::spec(tab.mode).is_some_and(|spec| spec.tool),
-            );
-            self.closed_tab_history.remember(index, tab, restorable);
+        if remember {
+            for tft_app::ClosedTab { index, tab } in closed.into_iter().rev() {
+                let restorable = tft_app::tab_close_restorable(
+                    &tab,
+                    plugins::spec(tab.mode).is_some_and(|spec| spec.tool),
+                );
+                self.closed_tab_history.remember(index, tab, restorable);
+            }
         }
         if last_group {
             if let Some(group) = self.model.group_mut(group_id) {
