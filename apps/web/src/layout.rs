@@ -8,8 +8,10 @@ pub(super) fn restore_web_tabs(vault: &VaultData, items: &[serde_json::Value]) -
                 .get("mode")
                 .and_then(serde_json::Value::as_str)
                 .and_then(PaneKind::parse)
-                .filter(|mode| is_web_pane(*mode))
                 .unwrap_or(PaneKind::EDITOR);
+            if !is_web_pane(mode) {
+                return None;
+            }
             let mut history = item
                 .get("history")
                 .and_then(serde_json::Value::as_array)
@@ -30,8 +32,10 @@ pub(super) fn restore_web_tabs(vault: &VaultData, items: &[serde_json::Value]) -
                         .get("mode")
                         .and_then(serde_json::Value::as_str)
                         .and_then(PaneKind::parse)
-                        .filter(|mode| is_web_pane(*mode))
                         .unwrap_or(mode);
+                    if !is_web_pane(entry_mode) {
+                        return None;
+                    }
                     let offset = entry
                         .get("offset")
                         .and_then(serde_json::Value::as_u64)
@@ -87,8 +91,8 @@ pub(super) fn restore_web_tabs(vault: &VaultData, items: &[serde_json::Value]) -
         .collect()
 }
 
-/// Tabs the Web host can paint. Terminal and Browser exist only in Desktop,
-/// so a restored layout that names them falls back to the editor.
+/// Tabs the Web host can paint. Terminal and Browser exist only in Desktop;
+/// a restored tab that names one is left out rather than translated.
 pub(super) fn is_web_pane(mode: PaneKind) -> bool {
     matches!(mode, PaneKind::EDITOR | PaneKind::SEARCH | PaneKind::PDF)
 }
