@@ -1870,21 +1870,17 @@ impl Render for BrowserView {
                     }
                 })),
             )
-            .child(
-                div()
-                    .w(px(18.))
-                    .flex()
-                    .justify_center()
-                    .child(tft_shared_ui::foundation::assets::icon(
-                        security_icon(&self.state.url),
-                        14.,
-                        if self.state.url.starts_with("http://") {
-                            tokens.interactive_accent
-                        } else {
-                            tokens.text_muted
-                        },
-                    )),
-            )
+            .child(div().w(px(18.)).flex().justify_center().child(
+                tft_shared_ui::foundation::assets::icon(
+                    security_icon(&self.state.url),
+                    14.,
+                    if self.state.url.starts_with("http://") {
+                        tokens.interactive_accent
+                    } else {
+                        tokens.text_muted
+                    },
+                ),
+            ))
             .child(
                 div()
                     .flex_1()

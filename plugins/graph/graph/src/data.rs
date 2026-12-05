@@ -1,10 +1,10 @@
 //! Shared graph construction from the vault's canonical metadata and links.
 use std::collections::{HashMap, HashSet};
-use tft_cache::{MetadataCache, all_tags};
+use tft_cache::{all_tags, MetadataCache};
 use tft_domain::VaultData;
 use tft_formats::{
-    FileKind,
     config::{GraphColor, GraphConfig},
+    FileKind,
 };
 use tft_search::{ExcludeFilters, Search, SearchFile};
 

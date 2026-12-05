@@ -9,8 +9,8 @@
 
 use crate::candidates::{Item, Vault};
 use crate::trigger::{Kind, Triggered};
+use tft_cache::links::{basename, link_path, LinkFormat};
 use tft_cache::LinkResolver;
-use tft_cache::links::{LinkFormat, basename, link_path};
 use tft_formats::FileKind;
 use tft_markdown::parse_linktext;
 

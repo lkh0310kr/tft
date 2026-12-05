@@ -36,12 +36,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tft_pdf::{OutlineItem, PageSize, Selection, TextItem, Theming};
-use tft_shared_ui::foundation::assets::icon;
-use tft_shared_ui::foundation::keymap;
-use tft_shared_ui::component::text_input::{InputEvent, TextInput};
-use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
 use tft_shared_ui::component::controls::tooltip;
 use tft_shared_ui::component::controls::{menu, menu_item};
+use tft_shared_ui::component::text_input::{InputEvent, TextInput};
+use tft_shared_ui::foundation::assets::icon;
+use tft_shared_ui::foundation::keymap;
+use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
 
 // ---- pdf.js's constants ---------------------------------------------------------
 
@@ -2190,7 +2190,8 @@ impl PdfView {
         // `.thumbnail.selected` and `:hover` colour the 8 px border with the
         // hover wash; the image is framed by `--pdf-thumbnail-shadow`.
         let selected: Hsla = theme.tokens.background_modifier_hover;
-        let frame = tft_shared_ui::foundation::theme::box_shadows(&theme.tokens.pdf_thumbnail_shadow);
+        let frame =
+            tft_shared_ui::foundation::theme::box_shadows(&theme.tokens.pdf_thumbnail_shadow);
         let mut column = div()
             .flex()
             .flex_col()

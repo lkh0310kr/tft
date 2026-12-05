@@ -642,4 +642,3 @@ mod tests {
         assert_eq!(editing.marked, None);
     }
 }
-
