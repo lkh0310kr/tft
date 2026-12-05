@@ -13,9 +13,9 @@
 //! Search state remains in this session and is not restored from workspace layout.
 
 use gpui::{
-    anchored, deferred, div, list, prelude::*, px, relative, Anchor, App, ClickEvent, Context,
-    Entity, EventEmitter, FocusHandle, Focusable, ListAlignment, ListState, MouseButton,
-    MouseDownEvent, Pixels, Point, SharedString, StyledText, Subscription, Window,
+    anchored, deferred, div, list, prelude::*, px, Anchor, App, ClickEvent, Context, Entity,
+    EventEmitter, FocusHandle, Focusable, ListAlignment, ListState, MouseButton, MouseDownEvent,
+    Pixels, Point, SharedString, StyledText, Subscription, Window,
 };
 use rayon::prelude::*;
 use serde_json::{json, Value};
@@ -29,31 +29,17 @@ use tft_plugin_api::{PaneContribution, Plugin, PluginManifest};
 use tft_plugin_api::{
     PaneEvent, PaneFactory, PaneHost, PaneInstance, PaneKind, PaneScope, PaneSpec,
 };
-use tft_shared_ui::component::controls::{focus_ring, menu, menu_item, toggle, tooltip};
+use tft_shared_ui::component::controls::{menu, menu_item, toggle, tooltip};
 use tft_shared_ui::component::text_input::{InputEvent, TextInput};
 use tft_shared_ui::foundation::assets::icon;
 use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
+use tft_shared_ui::specific::search_results::{search_file_row, search_match_row};
 use tft_shared_ui::specific::workspace::{search_highlights, SearchHighlight};
 
 use tft_plugin_api::tft_search::{search_rows, SearchRow as Row};
 
 /// `.search-result-container` padding, and the row metrics inside it.
 const CONTAINER_PAD: f32 = 12.;
-const FILE_ROW_HEIGHT: f32 = 25.;
-const FILE_ROW_RADIUS: f32 = 8.;
-const FILE_ROW_GAP: f32 = 2.;
-const FILE_ROW_LEFT_PAD: f32 = 24.;
-const FILE_ROW_RIGHT_PAD: f32 = 8.;
-const FILE_ROW_CHEVRON_INSET: f32 = 4.;
-const FILE_ROW_CHEVRON_SLOT: f32 = 16.;
-const FILE_ROW_CHEVRON_SIZE: f32 = 10.;
-const FILE_ROW_COUNT_GAP: f32 = 8.;
-const MATCH_TOP: f32 = 4.;
-const MATCH_BOTTOM: f32 = 8.;
-const MATCH_RADIUS: f32 = 4.;
-const MATCH_PAD_X: f32 = 12.;
-const MATCH_PAD_Y: f32 = 8.;
-const MATCH_LINE_HEIGHT: f32 = 1.3;
 /// The accent at a third: Obsidian's match-row hover wash.
 /// The accent at a tenth: the wash behind an active header button.
 const ACTIVE_ALPHA: f32 = 0.1;
@@ -587,80 +573,31 @@ impl SearchPane {
             search_highlights(&file.name_ranges, SearchHighlight::Name, theme),
         );
         let count: SharedString = file.results().to_string().into();
-        div()
-            .id(("search-file", row_ix))
-            .relative()
-            .w_full()
-            .h(px(FILE_ROW_HEIGHT))
-            .mb(px(FILE_ROW_GAP))
-            .pl(px(FILE_ROW_LEFT_PAD))
-            .pr(px(FILE_ROW_RIGHT_PAD))
-            .flex()
-            .flex_row()
-            .items_center()
-            .rounded(px(FILE_ROW_RADIUS))
-            .cursor_pointer()
-            .hover(|s| s.bg(theme.tokens.background_modifier_hover))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.focused = Some(row_ix);
-                this.toggle(path.clone(), cx)
-            }))
-            .on_mouse_down(MouseButton::Right, {
-                let path = file.path.clone();
-                cx.listener(move |_, event: &MouseDownEvent, _, cx| {
-                    cx.stop_propagation();
-                    cx.emit(PaneEvent::ContextMenu {
-                        path: path.clone(),
-                        file_row: true,
-                        position: event.position,
-                    });
-                })
+        search_file_row(
+            ("search-file", row_ix),
+            name,
+            count,
+            collapsed,
+            focused,
+            false,
+            theme,
+        )
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.focused = Some(row_ix);
+            this.toggle(path.clone(), cx)
+        }))
+        .on_mouse_down(MouseButton::Right, {
+            let path = file.path.clone();
+            cx.listener(move |_, event: &MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                cx.emit(PaneEvent::ContextMenu {
+                    path: path.clone(),
+                    file_row: true,
+                    position: event.position,
+                });
             })
-            .child(
-                // `tree-item-icon collapse-icon`
-                div()
-                    .absolute()
-                    .left(px(FILE_ROW_CHEVRON_INSET))
-                    .top(px(0.))
-                    .w(px(FILE_ROW_CHEVRON_SLOT))
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .opacity(theme.tokens.icon_opacity)
-                    .child(icon(
-                        if collapsed {
-                            "chevron-right"
-                        } else {
-                            "chevron-down"
-                        },
-                        FILE_ROW_CHEVRON_SIZE,
-                        theme.tokens.text_faint,
-                    )),
-            )
-            // `.search-result-file-title`: `--nav-item-color-active`, its
-            // flair `--text-faint` (probe of 2026-11-02).
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .text_size(px(FONT_UI_SMALL))
-                    .text_color(theme.tokens.text_normal)
-                    .whitespace_nowrap()
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .child(name),
-            )
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .pl(px(FILE_ROW_COUNT_GAP))
-                    .text_size(px(FONT_UI_SMALLER))
-                    .text_color(theme.tokens.text_faint)
-                    .child(count),
-            )
-            .children(focused.then(|| focus_ring(8., theme)))
-            .into_any_element()
+        })
+        .into_any_element()
     }
 
     /// One `search-result-file-match` in its file's card.
@@ -675,77 +612,45 @@ impl SearchPane {
     ) -> gpui::AnyElement {
         let file = &self.results[ix];
         let line = &file.matches[m];
-        let shown = line;
         let path = file.path.clone();
         let offset = line.offset;
         let first = m == 0;
         let last = m + 1 == file.matches.len();
-        let text = StyledText::new(SharedString::from(shown.snippet.clone())).with_highlights(
-            search_highlights(&shown.ranges, SearchHighlight::Match, theme),
+        let text = StyledText::new(SharedString::from(line.snippet.clone())).with_highlights(
+            search_highlights(&line.ranges, SearchHighlight::Match, theme),
         );
-        // A hovered match: `--text-selection`.
-        let wash = theme.tokens.text_selection;
-        let light = !theme.dark;
-        div()
-            .id(("search-match", row_ix))
-            .group("search-match")
-            .relative()
-            .w_full()
-            // `.search-result-file-matches`: `--search-result-background`,
-            // the rows parted by `--background-modifier-border`.
-            .bg(theme.tokens.background_primary)
-            .when(first, |d| d.mt(px(MATCH_TOP)).rounded_t(px(MATCH_RADIUS)))
-            .when(last, |d| d.mb(px(MATCH_BOTTOM)).rounded_b(px(MATCH_RADIUS)))
-            // The light theme rings the card with a hairline; the dark one
-            // has only the hairlines between rows.
-            .when(light, |d| {
-                d.border_l_1()
-                    .border_r_1()
-                    .border_color(theme.tokens.background_modifier_border)
+        search_match_row(
+            ("search-match", row_ix),
+            text,
+            first,
+            last,
+            focused,
+            false,
+            theme,
+        )
+        .on_click({
+            let path = path.clone();
+            cx.listener(move |this, _, _, cx| {
+                this.focused = Some(row_ix);
+                cx.emit(PaneEvent::OpenPath {
+                    path: path.clone(),
+                    offset: Some(offset),
+                    mode: tft_plugin_api::OpenPathMode::ExistingOrNewTab,
+                });
             })
-            .when(light && first, |d| d.border_t_1())
-            .when(light && last, |d| d.border_b_1())
-            .when(!first, |d| {
-                d.border_t_1()
-                    .border_color(theme.tokens.background_modifier_border)
-            })
-            .pl(px(MATCH_PAD_X))
-            .pr(px(MATCH_PAD_X))
-            .py(px(MATCH_PAD_Y))
-            .cursor_pointer()
-            .hover(move |s| s.bg(wash))
-            .on_click({
-                let path = path.clone();
-                cx.listener(move |this, _, _, cx| {
-                    this.focused = Some(row_ix);
-                    cx.emit(PaneEvent::OpenPath {
-                        path: path.clone(),
-                        offset: Some(offset),
-                        mode: tft_plugin_api::OpenPathMode::ExistingOrNewTab,
-                    });
-                })
-            })
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(move |_, event: &MouseDownEvent, _, cx| {
-                    cx.stop_propagation();
-                    cx.emit(PaneEvent::ContextMenu {
-                        path: path.clone(),
-                        file_row: false,
-                        position: event.position,
-                    });
-                }),
-            )
-            .child(
-                div()
-                    .text_size(px(FONT_UI_SMALLER))
-                    .line_height(relative(MATCH_LINE_HEIGHT))
-                    .text_color(theme.tokens.text_muted)
-                    .group_hover("search-match", |s| s.text_color(theme.tokens.text_normal))
-                    .child(text),
-            )
-            .children(focused.then(|| focus_ring(MATCH_RADIUS, theme)))
-            .into_any_element()
+        })
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |_, event: &MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                cx.emit(PaneEvent::ContextMenu {
+                    path: path.clone(),
+                    file_row: false,
+                    position: event.position,
+                });
+            }),
+        )
+        .into_any_element()
     }
 
     /// `search-row`: the field with its magnifier, Match case decorator and

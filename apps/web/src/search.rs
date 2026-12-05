@@ -512,20 +512,20 @@ impl WebWorkspace {
                         theme,
                     ),
                 );
+                let selected_file = Some(index) == selected
+                    && selected_match.is_none_or(|(hit_index, _)| hit_index != index);
                 let title_path = path.clone();
                 let context_path = path.clone();
-                tft_shared_ui::specific::file_tree::file_tree_row(
-                    SharedString::from(format!("search-{}", hit.path)),
-                    0,
-                    Some(index) == selected
-                        && selected_match.is_none_or(|(hit_index, _)| hit_index != index),
+                let count: SharedString = hit.result.results().to_string().into();
+                let file = tft_shared_ui::specific::search_results::search_file_row(
+                    SharedString::from(format!("web-search-file-{index}")),
+                    name,
+                    count,
+                    collapsed,
                     false,
-                    false,
+                    selected_file,
                     theme,
                 )
-                .h_auto()
-                .items_start()
-                .py_1()
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.selected_search_hit = Some(index);
                     this.selected_search_match = None;
@@ -545,87 +545,71 @@ impl WebWorkspace {
                         });
                         cx.notify();
                     }),
-                )
-                .child(
+                );
+                let matches = (!collapsed).then(|| {
                     div()
                         .flex()
                         .flex_col()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .child(name)
-                                .child(
-                                    div()
-                                        .text_size(px(10.))
-                                        .text_color(tokens.text_faint)
-                                        .child(hit.result.results().to_string()),
-                                ),
-                        )
-                        .when(!collapsed, |content| {
-                            content.children(hit.matches.iter().cloned().enumerate().map(
-                                |(snippet_index, line)| {
-                                    let offset = line.offset;
-                                    let snippet_node = node;
-                                    let snippet_path = path.clone();
-                                    let text = StyledText::new(SharedString::from(line.snippet))
-                                        .with_highlights(
-                                            tft_shared_ui::specific::workspace::search_highlights(
-                                                &line.ranges,
-                                                tft_shared_ui::specific::workspace::SearchHighlight::Match,
-                                                theme,
-                                            ),
-                                        );
-                                    div()
-                                        .id(SharedString::from(format!(
-                                            "web-search-match-{index}-{offset}"
-                                        )))
-                                        .mt_1()
-                                        .text_size(px(11.))
-                                        .text_color(tokens.text_muted)
-                                        .whitespace_nowrap()
-                                        .overflow_hidden()
-                                        .text_ellipsis()
-                                        .cursor_pointer()
-                                        .when(
-                                            selected_match == Some((index, snippet_index)),
-                                            |row| row.bg(tokens.background_modifier_hover),
-                                        )
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            cx.stop_propagation();
-                                            this.selected_search_hit = Some(index);
-                                            this.selected_search_match =
-                                                Some((index, snippet_index));
-                                            this.pending_search_open = Some((index, Some(offset)));
-                                            if let Some(group_id) = group_id {
-                                                this.activate_group(group_id, cx);
-                                            }
-                                            cx.notify();
-                                        }))
-                                        .on_mouse_down(
-                                            MouseButton::Right,
-                                            cx.listener(
-                                                move |this, event: &MouseDownEvent, _, cx| {
-                                                    cx.stop_propagation();
-                                                    this.file_tree_context_menu =
-                                                        Some(FileTreeContextMenu {
-                                                            position: event.position,
-                                                            node: Some(snippet_node),
-                                                            key: snippet_path.clone(),
-                                                            path: snippet_path.clone(),
-                                                            is_folder: false,
-                                                        });
-                                                    cx.notify();
-                                                },
-                                            ),
-                                        )
-                                        .child(text)
-                                },
-                            ))
-                        }),
-                )
+                        .children(hit.matches.iter().cloned().enumerate().map(
+                            |(snippet_index, line)| {
+                                let offset = line.offset;
+                                let snippet_node = node;
+                                let snippet_path = path.clone();
+                                let text = StyledText::new(SharedString::from(line.snippet))
+                                    .with_highlights(
+                                        tft_shared_ui::specific::workspace::search_highlights(
+                                            &line.ranges,
+                                            tft_shared_ui::specific::workspace::SearchHighlight::Match,
+                                            theme,
+                                        ),
+                                    );
+                                tft_shared_ui::specific::search_results::search_match_row(
+                                    SharedString::from(format!(
+                                        "web-search-match-{index}-{snippet_index}"
+                                    )),
+                                    text,
+                                    snippet_index == 0,
+                                    snippet_index + 1 == hit.matches.len(),
+                                    false,
+                                    selected_match == Some((index, snippet_index)),
+                                    theme,
+                                )
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.selected_search_hit = Some(index);
+                                    this.selected_search_match =
+                                        Some((index, snippet_index));
+                                    this.pending_search_open = Some((index, Some(offset)));
+                                    if let Some(group_id) = group_id {
+                                        this.activate_group(group_id, cx);
+                                    }
+                                    cx.notify();
+                                }))
+                                .on_mouse_down(
+                                    MouseButton::Right,
+                                    cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        this.file_tree_context_menu =
+                                            Some(FileTreeContextMenu {
+                                                position: event.position,
+                                                node: Some(snippet_node),
+                                                key: snippet_path.clone(),
+                                                path: snippet_path.clone(),
+                                                is_folder: false,
+                                            });
+                                        cx.notify();
+                                    }),
+                                )
+                                .into_any_element()
+                            },
+                        ))
+                });
+                div()
+                    .id(SharedString::from(format!("web-search-hit-{index}")))
+                    .flex()
+                    .flex_col()
+                    .child(file)
+                    .children(matches)
             }))
             .into_any_element()
     }
