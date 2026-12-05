@@ -224,8 +224,9 @@ version = "0.7.0"
 dependencies = [
  "anyhow",
  "cache",
- "commands",
+ "document-ui",
  "domain",
+ "file-tree",
  "formats",
  "gpui",
  "highlight",
@@ -237,17 +238,19 @@ dependencies = [
  "mermaid",
  "paste 0.7.0",
  "rayon",
+ "reading-model",
  "search",
  "serde",
  "serde_json",
+ "shared-ui",
  "suggest",
  "tempfile",
- "text",
  "vault",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
  "web-time",
+ "workspace-model",
 ]
 
 [[package]]
@@ -883,12 +886,12 @@ dependencies = [
 name = "browser-cef"
 version = "0.7.0"
 dependencies = [
- "app",
  "browser",
  "gpui",
  "image",
  "memmap2",
  "serde_json",
+ "shared-ui",
  "smallvec",
 ]
 
@@ -896,12 +899,12 @@ dependencies = [
 name = "browser-plugin"
 version = "0.7.0"
 dependencies = [
- "app",
  "browser",
  "browser-cef",
  "gpui",
  "plugin-api",
  "serde_json",
+ "shared-ui",
 ]
 
 [[package]]
@@ -1029,15 +1032,13 @@ dependencies = [
 name = "canvas-plugin"
 version = "0.7.0"
 dependencies = [
- "app",
  "canvas",
- "formats",
+ "document-ui",
  "gpui",
- "markdown",
  "plugin-api",
  "serde_json",
+ "shared-ui",
  "tempfile",
- "vault",
 ]
 
 [[package]]
@@ -1347,6 +1348,10 @@ dependencies = [
  "termcolor",
  "unicode-width",
 ]
+
+[[package]]
+name = "collation"
+version = "0.7.0"
 
 [[package]]
 name = "collections"
@@ -1918,8 +1923,10 @@ dependencies = [
  "commands",
  "desktop-cli",
  "desktop-control",
+ "document-ui",
  "domain",
  "embed-resource",
+ "file-tree",
  "formats",
  "futures",
  "gpui",
@@ -1943,12 +1950,14 @@ dependencies = [
  "radial-tree-plugin",
  "raw-window-handle",
  "rayon",
+ "reading-model",
  "regex",
  "search",
  "search-plugin",
  "serde",
  "serde_json",
  "serde_yaml",
+ "shared-ui",
  "smallvec",
  "suggest",
  "tempfile",
@@ -2075,10 +2084,37 @@ dependencies = [
 ]
 
 [[package]]
-name = "domain"
+name = "document-ui"
 version = "0.7.0"
 dependencies = [
  "cache",
+ "formats",
+ "gpui",
+ "highlight",
+ "image",
+ "js-sys",
+ "lyon",
+ "markdown",
+ "math",
+ "mermaid",
+ "paste 0.7.0",
+ "reading-model",
+ "serde",
+ "serde_json",
+ "shared-ui",
+ "suggest",
+ "tempfile",
+ "text",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
+]
+
+[[package]]
+name = "domain"
+version = "0.7.0"
+dependencies = [
  "formats",
  "serde_json",
 ]
@@ -2402,6 +2438,17 @@ name = "fearless_simd"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "629c9d6b6f30b5604089e0980f4d924a013aacb1654a6cdf5d3d852224f68651"
+
+[[package]]
+name = "file-tree"
+version = "0.7.0"
+dependencies = [
+ "collation",
+ "domain",
+ "formats",
+ "serde_json",
+ "workspace-model",
+]
 
 [[package]]
 name = "filedescriptor"
@@ -3272,16 +3319,12 @@ dependencies = [
 name = "graph-plugin"
 version = "0.7.0"
 dependencies = [
- "app",
- "cache",
- "formats",
+ "document-ui",
  "gpui",
  "graph",
  "plugin-api",
- "search",
  "serde_json",
- "tempfile",
- "vault",
+ "shared-ui",
 ]
 
 [[package]]
@@ -4358,11 +4401,10 @@ dependencies = [
 name = "media-plugin"
 version = "0.7.0"
 dependencies = [
- "app",
- "formats",
  "gpui",
  "media-view",
  "plugin-api",
+ "shared-ui",
 ]
 
 [[package]]
@@ -5295,8 +5337,6 @@ dependencies = [
 name = "pdf-plugin"
 version = "0.7.0"
 dependencies = [
- "app",
- "cache",
  "gpui",
  "pdf",
  "pdf-view",
@@ -5308,11 +5348,11 @@ dependencies = [
 name = "pdf-view"
 version = "0.7.0"
 dependencies = [
- "app",
  "gpui",
  "image",
  "pdf",
  "serde_json",
+ "shared-ui",
 ]
 
 [[package]]
@@ -5521,9 +5561,18 @@ dependencies = [
 name = "plugin-api"
 version = "0.7.0"
 dependencies = [
- "app",
+ "cache",
+ "domain",
+ "file-tree",
+ "formats",
  "gpui",
+ "markdown",
+ "reading-model",
+ "search",
  "serde_json",
+ "suggest",
+ "vault",
+ "workspace-model",
 ]
 
 [[package]]
@@ -5887,11 +5936,11 @@ dependencies = [
 name = "radial-tree-plugin"
 version = "0.7.0"
 dependencies = [
- "app",
  "gpui",
  "plugin-api",
  "radial-tree-explorer",
  "serde_json",
+ "shared-ui",
 ]
 
 [[package]]
@@ -6171,6 +6220,17 @@ dependencies = [
  "bytemuck",
  "font-types 0.12.7",
  "once_cell",
+]
+
+[[package]]
+name = "reading-model"
+version = "0.7.0"
+dependencies = [
+ "cache",
+ "formats",
+ "markdown",
+ "mermaid",
+ "serde_json",
 ]
 
 [[package]]
@@ -6595,23 +6655,21 @@ name = "search"
 version = "0.7.0"
 dependencies = [
  "cache",
+ "collation",
  "regex",
  "serde_yaml",
+ "workspace-model",
 ]
 
 [[package]]
 name = "search-plugin"
 version = "0.7.0"
 dependencies = [
- "app",
- "cache",
- "formats",
  "gpui",
  "plugin-api",
  "rayon",
- "search",
  "serde_json",
- "tempfile",
+ "shared-ui",
 ]
 
 [[package]]
@@ -6818,6 +6876,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f40ca3c46823713e0d4209592e8d6e826aa57e928f09752619fc696c499637f6"
 dependencies = [
  "lazy_static",
+]
+
+[[package]]
+name = "shared-ui"
+version = "0.7.0"
+dependencies = [
+ "anyhow",
+ "formats",
+ "gpui",
+ "markdown",
+ "mermaid",
+ "workspace-model",
 ]
 
 [[package]]
@@ -7115,8 +7185,6 @@ dependencies = [
  "formats",
  "markdown",
  "search",
- "serde_json",
- "text",
 ]
 
 [[package]]
@@ -7545,22 +7613,22 @@ version = "0.7.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
- "app",
  "arboard",
  "flume 0.12.0",
  "gpui",
  "parking_lot",
  "portable-pty",
  "regex",
+ "shared-ui",
 ]
 
 [[package]]
 name = "terminal-plugin"
 version = "0.7.0"
 dependencies = [
- "app",
  "gpui",
  "plugin-api",
+ "shared-ui",
  "terminal",
 ]
 
@@ -8247,7 +8315,6 @@ dependencies = [
 name = "vault"
 version = "0.7.0"
 dependencies = [
- "cache",
  "domain",
  "formats",
  "indexmap",
@@ -9288,6 +9355,13 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
+]
+
+[[package]]
+name = "workspace-model"
+version = "0.7.0"
+dependencies = [
+ "formats",
 ]
 
 [[package]]

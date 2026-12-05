@@ -5,6 +5,12 @@ members = [
     "apps/desktop/cli",
     "apps/desktop/control",
     "crates/app",
+    "crates/shared-ui",
+    "crates/collation",
+    "crates/file-tree",
+    "crates/workspace-model",
+    "crates/document-ui",
+    "crates/reading-model",
     "crates/plugin-api",
     "crates/domain",
     "crates/vault",
@@ -51,6 +57,12 @@ publish = false
 
 [workspace.dependencies]
 app = { path = "crates/app" }
+shared-ui = { path = "crates/shared-ui" }
+collation = { path = "crates/collation" }
+file-tree = { path = "crates/file-tree" }
+workspace-model = { path = "crates/workspace-model" }
+document-ui = { path = "crates/document-ui" }
+reading-model = { path = "crates/reading-model" }
 plugin-api = { path = "crates/plugin-api" }
 desktop-cli = { path = "apps/desktop/cli" }
 desktop-control = { path = "apps/desktop/control" }
