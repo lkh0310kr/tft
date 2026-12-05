@@ -507,6 +507,44 @@ impl WebWorkspace {
         cx.notify();
     }
 
+    /// Applies a shared workspace intent after recording the active tab's
+    /// view state, then runs the host effects it returned.
+    pub(super) fn apply_workspace_intent(
+        &mut self,
+        intent: tft_app::workspace_session::WorkspaceIntent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.stash_group_view_state(self.state.model.active_group, cx);
+        let effects = tft_app::workspace_session::apply(&mut self.state, intent);
+        self.apply_workspace_effects(effects, window, cx);
+    }
+
+    pub(super) fn apply_workspace_effects(
+        &mut self,
+        effects: Vec<tft_app::workspace_session::WorkspaceEffect>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        for effect in effects {
+            match effect {
+                tft_app::workspace_session::WorkspaceEffect::SyncGroup(group) => {
+                    self.sync_group_document(group, cx)
+                }
+                tft_app::workspace_session::WorkspaceEffect::FocusActiveTab => {
+                    self.focus_active_tab(window, cx)
+                }
+                tft_app::workspace_session::WorkspaceEffect::Notify => cx.notify(),
+                tft_app::workspace_session::WorkspaceEffect::PublishState => {
+                    self.publish_test_state()
+                }
+                tft_app::workspace_session::WorkspaceEffect::EmitState => {
+                    self.emit_workspace_state(cx)
+                }
+            }
+        }
+    }
+
     pub(super) fn run_tab_command(
         &mut self,
         command: tft_app::workspace::TabCommand,
@@ -515,7 +553,11 @@ impl WebWorkspace {
     ) {
         use tft_app::workspace::TabCommand;
         match command {
-            TabCommand::NewTab => self.new_tab(window, cx),
+            TabCommand::NewTab => self.apply_workspace_intent(
+                tft_app::workspace_session::WorkspaceIntent::NewTab(PaneKind::EDITOR),
+                window,
+                cx,
+            ),
             TabCommand::Close => {
                 let index = self.state.model.active().map(|group| group.active_tab);
                 if let Some(index) = index {
@@ -546,16 +588,21 @@ impl WebWorkspace {
                     self.toggle_tab_pin(index, cx);
                 }
             }
-            TabCommand::Next | TabCommand::Previous => {
-                let forward = command == TabCommand::Next;
-                let next = self.state.model.active().and_then(|group| {
-                    tft_app::cycle_tab_index(group.active_tab, group.tabs.len(), forward)
-                });
-                if let Some(index) = next {
-                    self.activate_tab(index, window, cx);
-                }
-            }
-            TabCommand::Goto(index) => self.activate_tab(index, window, cx),
+            TabCommand::Next => self.apply_workspace_intent(
+                tft_app::workspace_session::WorkspaceIntent::NextTab,
+                window,
+                cx,
+            ),
+            TabCommand::Previous => self.apply_workspace_intent(
+                tft_app::workspace_session::WorkspaceIntent::PreviousTab,
+                window,
+                cx,
+            ),
+            TabCommand::Goto(index) => self.apply_workspace_intent(
+                tft_app::workspace_session::WorkspaceIntent::GotoTab(index),
+                window,
+                cx,
+            ),
             TabCommand::SplitVertical => {
                 self.split_active_group(SplitDirection::Vertical, window, cx)
             }

@@ -1774,9 +1774,10 @@ mod tests {
 
     #[test]
     fn a_fresh_tab_starts_with_no_history_on_both_hosts() {
-        let tab = fresh_tab("A.md".into(), PaneKind::EDITOR, Some(tft_domain::NodeId(7)));
+        use tft_domain::NodeId;
+        let tab = fresh_tab("A.md".into(), PaneKind::EDITOR, Some(NodeId(7)));
         assert_eq!(tab.path.as_deref(), Some("A.md"));
-        assert_eq!(tab.node, Some(tft_domain::NodeId(7)));
+        assert_eq!(tab.node, Some(NodeId(7)));
         assert!(tab.history.is_empty());
         assert_eq!(tab.history_ix, 0);
     }
@@ -1810,10 +1811,11 @@ mod tests {
 
     #[test]
     fn a_split_copies_the_active_tab_without_its_node() {
+        use tft_domain::NodeId;
         let mut model = WorkspaceModel::new(PaneKind::EDITOR);
         let group = model.active_mut().unwrap();
         group.tabs = vec![Tab::unloaded("A.md".into(), PaneKind::EDITOR)];
-        group.tabs[0].node = Some(tft_domain::NodeId(7));
+        group.tabs[0].node = Some(NodeId(7));
         group.active_tab = 0;
         let original_id = group.tabs[0].id;
         let new = model
