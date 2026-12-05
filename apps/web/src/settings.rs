@@ -1,5 +1,12 @@
 use super::*;
 
+/// What a settings row's click changes.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum SettingsPick {
+    Scheme(usize),
+    Toggle(tft_app::settings::Toggle),
+}
+
 impl WebWorkspace {
     pub(super) fn set_appearance(
         &mut self,

@@ -129,12 +129,16 @@ impl ToggleKey {
         Self::ALL.iter().position(|key| *key == self).unwrap_or(0)
     }
 
+    fn from_key(key: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|toggle| toggle.shared().key == key)
+    }
+
     fn read(self, state: &VaultState) -> bool {
         match self {
             Self::AlwaysUpdateLinks => state.app().always_update_links.unwrap_or(false),
-            Self::PreviewEditor => state.page_preview().editor.unwrap_or(true),
-            Self::PreviewFiles => state.page_preview().files.unwrap_or(true),
-            Self::PreviewTabHeader => state.page_preview().tab_header.unwrap_or(true),
+            _ => self.shared().preview_value(&state.page_preview()),
         }
     }
 
@@ -145,19 +149,9 @@ impl ToggleKey {
                 app.always_update_links = Some(on);
                 SettingChange::App(app)
             }
-            Self::PreviewEditor => {
+            _ => {
                 let mut preview = state.page_preview().clone();
-                preview.editor = Some(on);
-                SettingChange::PagePreview(preview)
-            }
-            Self::PreviewFiles => {
-                let mut preview = state.page_preview().clone();
-                preview.files = Some(on);
-                SettingChange::PagePreview(preview)
-            }
-            Self::PreviewTabHeader => {
-                let mut preview = state.page_preview().clone();
-                preview.tab_header = Some(on);
+                self.shared().set_preview(&mut preview, on);
                 SettingChange::PagePreview(preview)
             }
         }
@@ -212,18 +206,13 @@ fn heading(name: &str) -> Item {
     }
 }
 
-fn toggle(state: &VaultState, key: ToggleKey) -> Item {
-    let shared = key.shared();
+fn toggle_row(toggle: tft_app::settings::Toggle, on: bool) -> Item {
+    let Some(key) = ToggleKey::from_key(toggle.key) else {
+        return item(toggle.name, toggle.desc, Control::None);
+    };
     Item {
         typed: None,
-        ..item(
-            shared.name,
-            shared.desc,
-            Control::Toggle {
-                key,
-                on: key.read(state),
-            },
-        )
+        ..item(toggle.name, toggle.desc, Control::Toggle { key, on })
     }
 }
 
@@ -237,13 +226,7 @@ fn item(name: &str, desc: &str, control: Control) -> Item {
     }
 }
 
-/// A dropdown that writes: what it shows and what a pick writes both come
-/// from `typed`, so a row cannot show one key and write another.
-fn choice(name: &str, desc: &str, state: &VaultState, typed: Typed) -> Item {
-    choice_at(name, desc, typed, typed.selected(state))
-}
-
-/// [`choice`] showing option `ix`, for a dropdown whose selection is not
+/// A dropdown showing option `ix`, for a selection that is not
 /// only the file's: a local option is picked, not stored.
 fn choice_at(name: &str, desc: &str, typed: Typed, ix: usize) -> Item {
     Item {
@@ -355,14 +338,15 @@ impl SettingsView {
     /// dark, or the system's own, with no theme, snippet, accent or font
     /// customization.
     fn appearance_items(state: &VaultState) -> Vec<Item> {
-        let mut items = vec![choice(
-            tft_app::settings::BASE_COLOR_SCHEME.name,
-            tft_app::settings::BASE_COLOR_SCHEME.desc,
-            state,
-            BASE_COLOR_SCHEME,
-        )];
-        items.extend(ToggleKey::ALL.into_iter().map(|key| toggle(state, key)));
-        items
+        tft_app::settings::rows(&state.appearance(), &state.app(), &state.page_preview())
+            .into_iter()
+            .map(|row| match row {
+                tft_app::settings::SettingRow::Choice { choice, selected } => {
+                    choice_at(choice.name, choice.desc, BASE_COLOR_SCHEME, selected)
+                }
+                tft_app::settings::SettingRow::Toggle { toggle, on } => toggle_row(toggle, on),
+            })
+            .collect()
     }
 
     fn render_control(

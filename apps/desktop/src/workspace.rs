@@ -181,7 +181,7 @@ pub struct Workspace {
     /// Live tabs and navigation state for the active group, separate from its stashed snapshot.
     active_group_state: ActiveGroupState,
     /// Tabs eligible for session-local close/restore, with the history limit enforced.
-    closed_tab_history: groups::ClosedTabHistory,
+    closed_tab_history: tft_app::ClosedTabHistory,
     /// Every tab group, the active one's slot holding what it last stashed.
     groups: Vec<TabGroup>,
     active_group: usize,
@@ -271,7 +271,7 @@ impl Workspace {
             panes,
             plugins,
             active_group_state: groups::new_active_group(PaneKind::EDITOR),
-            closed_tab_history: groups::ClosedTabHistory::default(),
+            closed_tab_history: tft_app::ClosedTabHistory::default(),
             groups,
             active_group: 0,
             layout_tree: desktop_split(SplitDirection::Vertical, vec![Layout::Group(0)]),

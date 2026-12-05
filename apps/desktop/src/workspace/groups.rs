@@ -7,28 +7,8 @@ use crate::editor::Editor;
 use gpui::{AppContext, Context, Entity, Window};
 use serde_json::{json, Value};
 use std::sync::Arc;
-use tft_app::{ClosedTabHistory as SharedClosedTabHistory, RecentGroupOrder, Tab};
+use tft_app::{RecentGroupOrder, Tab};
 use tft_markdown::Subpath;
-
-/// Session-local undo history for closed tabs, oldest first.
-#[derive(Default)]
-pub(super) struct ClosedTabHistory {
-    shared: SharedClosedTabHistory,
-}
-
-impl ClosedTabHistory {
-    fn remember(&mut self, ix: usize, tab: Tab, restorable: bool) {
-        self.shared.remember(ix, tab, restorable);
-    }
-
-    fn take_last(&mut self) -> Option<(usize, Tab)> {
-        self.shared.take_last()
-    }
-
-    pub(super) fn clear(&mut self) {
-        self.shared.clear();
-    }
-}
 
 /// Shared id allocation for groups/windows and MRU ordering for live groups.
 pub(super) struct GroupRegistryState {

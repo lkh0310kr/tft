@@ -77,6 +77,75 @@ pub const BASE_COLOR_SCHEME: Choice = Choice {
 
 pub const CHOICES: &[Choice] = &[BASE_COLOR_SCHEME];
 
+impl Toggle {
+    /// Whether the page-preview key this toggle names is on; absent means on.
+    pub fn preview_value(self, config: &tft_formats::config::PagePreviewConfig) -> bool {
+        match self.key {
+            "editor" => config.editor.unwrap_or(true),
+            "files" => config.files.unwrap_or(true),
+            "tab-header" => config.tab_header.unwrap_or(true),
+            _ => true,
+        }
+    }
+
+    /// Writes the page-preview key this toggle names.
+    pub fn set_preview(self, config: &mut tft_formats::config::PagePreviewConfig, on: bool) {
+        match self.key {
+            "editor" => config.editor = Some(on),
+            "files" => config.files = Some(on),
+            "tab-header" => config.tab_header = Some(on),
+            _ => {}
+        }
+    }
+}
+
+/// The page-preview switches, in the order both settings surfaces show them.
+pub const PAGE_PREVIEW_TOGGLES: [Toggle; 3] = [
+    PAGE_PREVIEW_EDITOR,
+    PAGE_PREVIEW_FILES,
+    PAGE_PREVIEW_TAB_HEADER,
+];
+
+/// One row a settings surface lists. Values are read here so Desktop and Web
+/// cannot show different states for the same config.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingRow {
+    Choice {
+        choice: &'static Choice,
+        selected: usize,
+    },
+    Toggle {
+        toggle: Toggle,
+        on: bool,
+    },
+}
+
+/// Every setting, in one order. Hosts decide how a choice is drawn; the rows,
+/// their order and the values they show come from here.
+pub fn rows(
+    appearance: &tft_formats::config::AppearanceConfig,
+    app: &tft_formats::config::AppConfig,
+    preview: &tft_formats::config::PagePreviewConfig,
+) -> Vec<SettingRow> {
+    let mut rows = vec![SettingRow::Choice {
+        choice: &BASE_COLOR_SCHEME,
+        selected: BASE_COLOR_SCHEME.selected(appearance.theme.as_deref()),
+    }];
+    rows.push(SettingRow::Toggle {
+        toggle: ALWAYS_UPDATE_LINKS,
+        on: app.always_update_links.unwrap_or(false),
+    });
+    rows.extend(
+        PAGE_PREVIEW_TOGGLES
+            .into_iter()
+            .map(|toggle| SettingRow::Toggle {
+                toggle,
+                on: toggle.preview_value(preview),
+            }),
+    );
+    rows
+}
+
 impl Choice {
     /// The option's index for `value`, defaulting to the first option.
     pub fn selected(&self, value: Option<&str>) -> usize {
@@ -103,6 +172,54 @@ impl Choice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rows_read_the_choice_and_toggles_in_one_order() {
+        let appearance = tft_formats::config::AppearanceConfig {
+            theme: Some("dark".to_owned()),
+            ..tft_formats::config::AppearanceConfig::default()
+        };
+        let app = tft_formats::config::AppConfig {
+            always_update_links: Some(true),
+            ..tft_formats::config::AppConfig::default()
+        };
+        let preview = tft_formats::config::PagePreviewConfig {
+            editor: Some(false),
+            files: None,
+            tab_header: Some(false),
+            ..tft_formats::config::PagePreviewConfig::default()
+        };
+        let rows = rows(&appearance, &app, &preview);
+        assert!(matches!(rows[0], SettingRow::Choice { selected: 2, .. }));
+        assert!(matches!(
+            rows[1],
+            SettingRow::Toggle {
+                toggle: ALWAYS_UPDATE_LINKS,
+                on: true
+            }
+        ));
+        assert!(matches!(
+            rows[2],
+            SettingRow::Toggle {
+                toggle: PAGE_PREVIEW_EDITOR,
+                on: false
+            }
+        ));
+        assert!(matches!(
+            rows[3],
+            SettingRow::Toggle {
+                toggle: PAGE_PREVIEW_FILES,
+                on: true
+            }
+        ));
+        assert!(matches!(
+            rows[4],
+            SettingRow::Toggle {
+                toggle: PAGE_PREVIEW_TAB_HEADER,
+                on: false
+            }
+        ));
+    }
 
     #[test]
     fn the_base_color_scheme_uses_the_shared_labels_and_values() {
