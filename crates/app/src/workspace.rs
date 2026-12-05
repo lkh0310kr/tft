@@ -12,121 +12,9 @@ pub enum FileOperationRequest {
     CreateFolder { parent: String },
 }
 
-/// A tool pane's stable identity. The shell stores this in a tab and a
-/// layout leaf instead of a closed enum arm.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct PaneKind(&'static str);
+pub use tft_workspace::{PaneKind, PaneScope};
 
-/// How many instances a pane has.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PaneScope {
-    /// One view shared by every tab, painted in one group at a time.
-    Singleton,
-    /// One view per tab.
-    PerTab,
-}
-
-impl PaneKind {
-    pub const EMPTY: PaneKind = PaneKind("empty");
-    pub const EDITOR: PaneKind = PaneKind("editor");
-    pub const PREVIEW: PaneKind = PaneKind("preview");
-    pub const CANVAS: PaneKind = PaneKind("canvas");
-    pub const PDF: PaneKind = PaneKind("pdf");
-    pub const GRAPH: PaneKind = PaneKind("graph");
-    pub const RADIAL_TREE: PaneKind = PaneKind("radial-tree");
-    pub const SEARCH: PaneKind = PaneKind("search");
-    pub const TERMINAL: PaneKind = PaneKind("terminal");
-    pub const BROWSER: PaneKind = PaneKind("browser");
-
-    pub const fn as_str(self) -> &'static str {
-        self.0
-    }
-
-    pub fn is_editing(self) -> bool {
-        self == Self::EDITOR
-    }
-
-    pub fn parse(name: &str) -> Option<PaneKind> {
-        match name {
-            "editing" => Some(Self::EDITOR),
-            "empty" => Some(Self::EMPTY),
-            "editor" => Some(Self::EDITOR),
-            "preview" => Some(Self::PREVIEW),
-            "canvas" => Some(Self::CANVAS),
-            "pdf" => Some(Self::PDF),
-            "graph" => Some(Self::GRAPH),
-            "radial-tree" => Some(Self::RADIAL_TREE),
-            "search" => Some(Self::SEARCH),
-            "terminal" => Some(Self::TERMINAL),
-            "browser" => Some(Self::BROWSER),
-            _ => None,
-        }
-    }
-}
-
-/// The tab-level facts every host reads from a pane kind. They sit beside
-/// [`PaneKind`] because the shared tab model uses them; a host's pane
-/// registry adds its own host-only facts on top.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PaneTraits {
-    /// The tab shows a tool with no file of its own.
-    pub tool: bool,
-    /// A note opened from this view goes to a fresh tab.
-    pub link_opens_new_tab: bool,
-    /// A note opened into this view replaces the tool in the same tab.
-    pub reuses_tab_for_document: bool,
-    /// The tab's name while it has no path.
-    pub untitled: &'static str,
-}
-
-impl PaneKind {
-    pub fn traits(self) -> PaneTraits {
-        match self {
-            Self::GRAPH => PaneTraits {
-                tool: true,
-                link_opens_new_tab: false,
-                reuses_tab_for_document: true,
-                untitled: "Graph view",
-            },
-            Self::RADIAL_TREE => PaneTraits {
-                tool: true,
-                link_opens_new_tab: false,
-                reuses_tab_for_document: true,
-                untitled: "Radial tree",
-            },
-            Self::SEARCH => PaneTraits {
-                tool: true,
-                link_opens_new_tab: false,
-                reuses_tab_for_document: true,
-                untitled: "Search",
-            },
-            Self::TERMINAL => PaneTraits {
-                tool: true,
-                link_opens_new_tab: true,
-                reuses_tab_for_document: false,
-                untitled: "Terminal",
-            },
-            Self::BROWSER => PaneTraits {
-                tool: true,
-                link_opens_new_tab: true,
-                reuses_tab_for_document: false,
-                untitled: "Browser",
-            },
-            Self::EMPTY | Self::EDITOR => PaneTraits {
-                tool: false,
-                link_opens_new_tab: false,
-                reuses_tab_for_document: false,
-                untitled: "New tab",
-            },
-            other => PaneTraits {
-                tool: false,
-                link_opens_new_tab: false,
-                reuses_tab_for_document: false,
-                untitled: other.as_str(),
-            },
-        }
-    }
-}
+pub use tft_workspace::PaneTraits;
 
 /// Pane limit used by workspace split controls and command availability.
 pub const MAX_WORKSPACE_GROUPS: usize = 8;
@@ -146,8 +34,8 @@ pub fn tab_display_name(file_name: &str) -> &str {
                 || ext.eq_ignore_ascii_case("radial-tree")
                 || ext.eq_ignore_ascii_case("pdf")
                 || matches!(
-                    crate::formats::FileKind::from_extension(&ext.to_ascii_lowercase()),
-                    crate::formats::FileKind::Audio | crate::formats::FileKind::Video
+                    tft_formats::FileKind::from_extension(&ext.to_ascii_lowercase()),
+                    tft_formats::FileKind::Audio | tft_formats::FileKind::Video
                 ))
                 && !stem.is_empty() =>
         {
@@ -673,27 +561,7 @@ pub fn tab_close_action_keeps(
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SplitDirection {
-    Vertical,
-    Horizontal,
-}
-
-impl SplitDirection {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            SplitDirection::Vertical => "vertical",
-            SplitDirection::Horizontal => "horizontal",
-        }
-    }
-
-    pub fn parse(name: Option<&str>) -> Self {
-        match name {
-            Some("horizontal") => SplitDirection::Horizontal,
-            _ => SplitDirection::Vertical,
-        }
-    }
-}
+pub use tft_workspace::SplitDirection;
 
 /// Converts a pointer coordinate on one split axis to a normalized position.
 /// Returns `None` for invalid geometry so a host can ignore a stale drag.

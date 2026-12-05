@@ -1,0 +1,17 @@
+[package]
+name = "workspace-model"
+description = "UI-independent workspace model types shared by TFT hosts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+[lib]
+name = "tft_workspace"
+
+[dependencies]
+formats.workspace = true
+
+[lints]
+workspace = true
