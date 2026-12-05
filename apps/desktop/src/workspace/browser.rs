@@ -140,10 +140,7 @@ impl super::Workspace {
                 return;
             }
         }
-        let host = crate::pane::PaneHost {
-            vault: None,
-            requests: None,
-        };
+        let host = crate::pane::pane_host(None, None);
         self.panes
             .sync_tab(super::PaneKind::BROWSER, tab.as_ref(), &host, cx);
     }

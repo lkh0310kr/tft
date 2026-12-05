@@ -655,7 +655,7 @@ impl Render for Workspace {
             .state
             .as_ref()
             .and_then(|state| state.index_progress());
-        let dock_width = tft_app::ui::workspace_sidebar_width_for_viewport(
+        let dock_width = tft_shared_ui::ui::workspace_sidebar_width_for_viewport(
             self.sidebar.width as f32,
             f32::from(window.bounds().size.width),
         );

@@ -65,7 +65,7 @@ pub(super) fn measure_for_drag(
     .size_full()
 }
 
-pub(super) use tft_app::ui::WorkspaceDropZone as DropZone;
+pub(super) use tft_shared_ui::ui::WorkspaceDropZone as DropZone;
 
 /// Where a tab dragged over a strip would land: before tab `at` at the nearest
 /// boundary, with an accent bar that slides there from `from`.
