@@ -1,6 +1,6 @@
 {
   "layers": {
-    "core": [
+    "shared": [
       "domain",
       "formats",
       "vault",
@@ -11,17 +11,31 @@
       "highlight",
       "mermaid",
       "commands",
-      "paste"
+      "paste",
+      "collation",
+      "shared-ui"
     ],
     "engines": [
       "search",
+      "suggest",
+      "file-tree",
+      "workspace-model",
+      "reading-model"
+    ],
+    "plugin-engines": [
       "canvas",
       "pdf",
+      "terminal",
       "browser",
-      "suggest"
+      "browser-cef",
+      "graph",
+      "radial-tree-explorer",
+      "pdf-view",
+      "audio",
+      "media-view"
     ],
-    "shared-ui": [
-      "app"
+    "feature-ui": [
+      "document-ui"
     ],
     "plugin-api": [
       "plugin-api"
@@ -37,82 +51,83 @@
       "pdf-plugin",
       "media-plugin"
     ],
+    "application": [
+      "app"
+    ],
     "host": [
       "desktop",
       "desktop-cli",
       "desktop-control"
     ],
     "apps": [
+      "drive-web",
       "web"
     ],
     "tools": [
       "bench"
-    ],
-    "plugin-engines": [
-      "terminal",
-      "browser",
-      "browser-cef",
-      "graph",
-      "radial-tree-explorer",
-      "pdf-view",
-      "audio",
-      "media-view"
     ]
   },
   "allowed": {
-    "core": [
-      "core"
-    ],
-    "engines": [
-      "core",
+    "shared": [
+      "shared",
       "engines"
     ],
-    "shared-ui": [
-      "core",
-      "engines",
-      "shared-ui"
-    ],
-    "plugin-api": [
-      "core",
-      "engines",
-      "shared-ui",
-      "plugin-api"
-    ],
-    "plugins": [
-      "core",
-      "engines",
-      "shared-ui",
-      "plugin-api",
-      "plugin-engines"
-    ],
-    "host": [
-      "core",
-      "engines",
-      "host",
-      "plugin-api",
-      "plugin-engines",
-      "plugins",
-      "shared-ui"
-    ],
-    "apps": [
-      "apps",
-      "core",
-      "engines",
-      "host",
-      "plugin-api",
-      "plugin-engines",
-      "plugins",
-      "shared-ui"
-    ],
-    "tools": [
-      "core",
+    "engines": [
+      "shared",
       "engines"
     ],
     "plugin-engines": [
-      "core",
+      "shared",
       "engines",
-      "shared-ui",
       "plugin-engines"
+    ],
+    "feature-ui": [
+      "shared",
+      "engines",
+      "feature-ui"
+    ],
+    "plugin-api": [
+      "shared",
+      "engines",
+      "feature-ui",
+      "plugin-api"
+    ],
+    "plugins": [
+      "plugin-api",
+      "plugin-engines",
+      "shared",
+      "feature-ui"
+    ],
+    "application": [
+      "shared",
+      "engines",
+      "application",
+      "feature-ui"
+    ],
+    "host": [
+      "shared",
+      "engines",
+      "host",
+      "plugin-api",
+      "plugin-engines",
+      "plugins",
+      "application",
+      "feature-ui"
+    ],
+    "apps": [
+      "apps",
+      "shared",
+      "engines",
+      "host",
+      "plugin-api",
+      "plugin-engines",
+      "plugins",
+      "application",
+      "feature-ui"
+    ],
+    "tools": [
+      "shared",
+      "engines"
     ]
   }
 }
