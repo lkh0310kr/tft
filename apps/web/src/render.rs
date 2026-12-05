@@ -666,17 +666,9 @@ impl Render for WebWorkspace {
                 },
                 tft_app::tab_menu::TabMenuSupport {
                     split: tft_app::workspace::workspace_can_split(self.model.groups.len()),
-                    open_in_new_window: false,
-                    duplicate: false,
-                    move_to_window: false,
-                    find_replace: true,
-                    add_property: true,
-                    copy_path: true,
-                    system_apps: false,
-                    drive: true,
-                    reveal: true,
-                    delete: true,
+                    ..tft_app::tab_menu::TabMenuSupport::WEB
                 },
+
             );
             let mut menu = tft_shared_ui::component::controls::menu("web-tab-context-menu", &theme)
                 .absolute()

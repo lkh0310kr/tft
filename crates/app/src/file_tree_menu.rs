@@ -241,6 +241,16 @@ mod tests {
     }
 
     #[test]
+    fn web_differs_from_desktop_only_on_folder_copy_and_special_views() {
+        let desktop = FileActionSupport::ALL;
+        let web = FileActionSupport::WEB;
+        assert_eq!(desktop.folder_rename, web.folder_rename);
+        assert_eq!(desktop.folder_move, web.folder_move);
+        assert!(desktop.folder_duplicate && !web.folder_duplicate);
+        assert!(desktop.canvas_graph && !web.canvas_graph);
+    }
+
+    #[test]
     fn the_model_keeps_two_separators_above_danger() {
         assert_eq!(
             separators_above(

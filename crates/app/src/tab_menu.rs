@@ -69,6 +69,40 @@ pub struct TabMenuSupport {
     pub delete: bool,
 }
 
+impl TabMenuSupport {
+    /// Desktop's captured tab menu. Operations the host does not implement
+    /// stay off rather than drawing a dead row.
+    pub const DESKTOP: Self = Self {
+        split: true,
+        open_in_new_window: true,
+        duplicate: false,
+        move_to_window: true,
+        find_replace: true,
+        add_property: true,
+        copy_path: true,
+        system_apps: true,
+        drive: false,
+        reveal: true,
+        delete: true,
+    };
+
+    /// Web has no separate windows or OS app launcher, and its vault is
+    /// Drive-backed. Everything else is Desktop's menu.
+    pub const WEB: Self = Self {
+        split: true,
+        open_in_new_window: false,
+        duplicate: false,
+        move_to_window: false,
+        find_replace: true,
+        add_property: true,
+        copy_path: true,
+        system_apps: false,
+        drive: true,
+        reveal: true,
+        delete: true,
+    };
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct TabMenuContext<'a> {
     pub path: Option<&'a str>,
@@ -248,6 +282,24 @@ mod tests {
             is_file: true,
             is_markdown: true,
         }
+    }
+
+    #[test]
+    fn web_and_desktop_differ_only_on_platform_capabilities() {
+        let desktop = TabMenuSupport::DESKTOP;
+        let web = TabMenuSupport::WEB;
+        assert_eq!(desktop.split, web.split);
+        assert_eq!(desktop.duplicate, web.duplicate);
+        assert_eq!(desktop.find_replace, web.find_replace);
+        assert_eq!(desktop.add_property, web.add_property);
+        assert_eq!(desktop.copy_path, web.copy_path);
+        assert_eq!(desktop.reveal, web.reveal);
+        assert_eq!(desktop.delete, web.delete);
+
+        assert!(desktop.open_in_new_window && !web.open_in_new_window);
+        assert!(desktop.move_to_window && !web.move_to_window);
+        assert!(desktop.system_apps && !web.system_apps);
+        assert!(!desktop.drive && web.drive);
     }
 
     #[test]

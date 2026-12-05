@@ -510,19 +510,7 @@ fn tab_items(path: &str, ix: usize, tabs: usize, pinned: bool, active: bool) -> 
             is_file: !path.is_empty(),
             is_markdown,
         },
-        tft_app::tab_menu::TabMenuSupport {
-            split: true,
-            open_in_new_window: true,
-            duplicate: false,
-            move_to_window: true,
-            find_replace: true,
-            add_property: true,
-            copy_path: true,
-            system_apps: true,
-            drive: false,
-            reveal: true,
-            delete: true,
-        },
+        tft_app::tab_menu::TabMenuSupport::DESKTOP,
     )
     .into_iter()
     .filter_map(|row| {

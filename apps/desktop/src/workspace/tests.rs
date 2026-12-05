@@ -1624,3 +1624,37 @@ fn stashing_editor_state_stays_on_the_tab_it_belongs_to() {
     );
     assert!(state.tabs[1].view_state.is_none());
 }
+
+/// Commands that name a Desktop-only surface. Every other runnable command is
+/// shared behavior and must exist in the Web host; WEB_COMMANDS is the Web
+/// host's declaration of what it implements.
+#[test]
+fn web_implements_every_shared_workspace_command() {
+    fn desktop_only(id: &str) -> bool {
+        id.starts_with("graph:")
+            || id.starts_with("radial-tree:")
+            || id.starts_with("canvas:")
+            || id.starts_with("terminal:")
+            || id.starts_with("browser:")
+            || id.starts_with("window:")
+            || matches!(
+                id,
+                "workspace:new-window"
+                    | "workspace:close-window"
+                    | "workspace:move-to-new-window"
+                    | "workspace:open-in-new-window"
+                    | "editor:open-link-in-new-window"
+                    | "editor:attach-file"
+                    | "app:open-file"
+            )
+    }
+    for id in super::commands::RUNNABLE {
+        if desktop_only(id) {
+            continue;
+        }
+        assert!(
+            tft_commands::web_command(id),
+            "Web is missing shared command {id}"
+        );
+    }
+}
