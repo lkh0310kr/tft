@@ -1965,11 +1965,7 @@ impl<'a> Renderer<'a> {
                         .py_1()
                         .when(!last_col, |d| d.border_r_1())
                         .when(!last_row, |d| d.border_b_1())
-                        .border_color(if head && place.rowspan == 1 {
-                            t.tokens.background_modifier_border
-                        } else {
-                            t.tokens.background_modifier_border
-                        })
+                        .border_color(t.tokens.background_modifier_border)
                         .when(head, |d| {
                             d.bg(t.tokens.pill_background)
                                 .font_weight(FontWeight::SEMIBOLD)
