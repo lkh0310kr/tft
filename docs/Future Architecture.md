@@ -267,6 +267,8 @@ update/effect 패턴**입니다. 전역 Elm 앱이 아니라, 호스트 entity �
 - `crates/app/src/workspace_session.rs` — tab navigation intent/effect
 - `crates/app/src/tab_lifecycle.rs` — tab close/undo/close-all, group close 정책
 - `crates/app/src/save_queue.rs` — 저장 generation과 in-flight/pending 큐
+- `crates/app/src/save_session.rs` — dirty 스냅샷, 저장 결과, 최신 스냅샷 재시도,
+  close-after-save 정책 (Web 적용)
 - `crates/app/src/quick_switcher.rs`, `settings_ui.rs`, `search_results.rs`,
   `page_preview.rs` — 공유 상태와 UI 조각
 - `crates/workspace-model`, `crates/text`, `crates/cache`, `crates/search` — GPUI 비의존 엔진
@@ -280,9 +282,9 @@ update/effect 패턴**입니다. 전역 Elm 앱이 아니라, 호스트 entity �
 현재 남은 큰 구조 작업:
 
 - Desktop의 `WorkspaceState`/`WorkspaceModel` 이관
-- 문서 로드/저장 정책의 순수 상태기계화
+- Desktop save/quit 경로의 `SaveSession` 적용
 - 그룹/popout/포커스 수명의 effect 경계 정리
-- 웹 전용 lazy vault와 Drive save의 코어 정책 분리
+- 웹 전용 lazy vault와 Drive load의 코어 정책 분리
 
 ## 10. 열린 결정
 
