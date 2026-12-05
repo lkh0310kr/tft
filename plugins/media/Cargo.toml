@@ -12,9 +12,8 @@ publish.workspace = true
 name = "tft_media_plugin"
 
 [dependencies]
-app = { workspace = true, features = ["gpui-ui"] }
+shared-ui.workspace = true
 plugin-api.workspace = true
-formats.workspace = true
 media-view.workspace = true
 gpui.workspace = true
 

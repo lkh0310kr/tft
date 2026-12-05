@@ -1,7 +1,9 @@
 //! The Media feature plugin: the read-only preview tab for images, audio and
 //! video.
 
+mod capability;
 mod pane;
+pub use capability::MediaCapability;
 
 use gpui::AppContext;
 use pane::{MediaPaneInstance, MediaView};

@@ -3,16 +3,16 @@
 
 use std::path::{Path, PathBuf};
 
+use super::MediaCapability;
 use gpui::{
     div, img, prelude::*, px, AnyElement, App, Context, FocusHandle, Focusable, IntoElement,
     ObjectFit, Render, Window,
 };
-use tft_app::theme::Theme;
-use tft_app::vault_state::VaultState;
-use tft_formats::FileKind;
 use tft_media_view as media;
 use tft_media_view::{MediaEmbed, MediaTheme};
+use tft_plugin_api::tft_formats::FileKind;
 use tft_plugin_api::{PaneHost, PaneInstance, PaneKind};
+use tft_shared_ui::theme::Theme;
 
 pub(crate) struct MediaView {
     focus: FocusHandle,
@@ -42,14 +42,14 @@ impl MediaView {
         cx.notify();
     }
 
-    fn resolve(&mut self, vault: &VaultState, cx: &mut Context<Self>) {
+    fn resolve(&mut self, vault: &dyn MediaCapability, cx: &mut Context<Self>) {
         if self.absolute.is_some() {
             return;
         }
         let Some(path) = self.path.clone() else {
             return;
         };
-        self.absolute = Some(vault.vault().absolute(&path));
+        self.absolute = Some(vault.absolute_path(&path));
         self.kind = Some(FileKind::from_path(&path));
         cx.notify();
     }
@@ -78,7 +78,7 @@ fn media_theme(theme: &Theme) -> MediaTheme {
         background_secondary: t.background_secondary,
         background_modifier_border: t.background_modifier_border,
         background_modifier_hover: t.background_modifier_hover,
-        interactive_normal: t.interactive_normal,
+        interactive_normal: t.dropdown_background,
         interactive_hover: t.interactive_hover,
         text_normal: t.text_normal,
         text_muted: t.text_muted,
@@ -155,16 +155,18 @@ impl PaneInstance for MediaPaneInstance {
     }
 
     fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App) {
-        if let Some(vault) = host.vault {
-            self.view.update(cx, |view, cx| view.resolve(vault, cx));
+        if let Some(vault) = host.capability::<dyn MediaCapability>() {
+            self.view
+                .update(cx, |view, cx| view.resolve(vault.0.as_ref(), cx));
         }
     }
 
     fn open_path(&mut self, path: &str, host: &PaneHost<'_>, cx: &mut App) {
         self.view
             .update(cx, |view, cx| view.show(path.to_string(), cx));
-        if let Some(vault) = host.vault {
-            self.view.update(cx, |view, cx| view.resolve(vault, cx));
+        if let Some(vault) = host.capability::<dyn MediaCapability>() {
+            self.view
+                .update(cx, |view, cx| view.resolve(vault.0.as_ref(), cx));
         }
     }
 
