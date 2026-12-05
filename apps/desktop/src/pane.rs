@@ -4,12 +4,200 @@
 use gpui::{AnyElement, App, FocusHandle, IntoElement};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::sync::Arc;
+use tft_app::vault_state::VaultState;
 
 pub use tft_app::{PaneKind, PaneScope};
+use tft_canvas_plugin::CanvasCapability;
+use tft_graph_plugin::{GraphCapability, GraphSnapshot};
+use tft_media_plugin::MediaCapability;
+use tft_pdf_plugin::PdfCapability;
 pub use tft_plugin_api::{
     OpenPathMode, PaneDocument, PaneEvent, PaneFactory, PaneFactoryContext, PaneHost, PaneInstance,
-    PaneRequest, PaneSpec,
+    PaneRequest, PaneSpec, PaneTab,
 };
+use tft_radial_tree_plugin::{RadialTreeCapability, RadialTreeSnapshot};
+use tft_search_plugin::{SearchCapability, SearchDocument, SearchSnapshot};
+
+struct DesktopVaultCapabilities(Arc<VaultState>);
+
+impl SearchCapability for DesktopVaultCapabilities {
+    fn snapshot(&self) -> SearchSnapshot {
+        let cache = self.0.cache();
+        let vault = self.0.vault();
+        let times = vault
+            .files()
+            .iter()
+            .map(|file| (file.path.clone(), (file.mtime, file.ctime)))
+            .collect::<HashMap<_, _>>();
+        let excluded = self.0.excluded().clone();
+        let documents = cache
+            .files()
+            .filter(|(path, _)| !excluded.is_excluded(path))
+            .filter_map(|(path, metadata)| {
+                Some(SearchDocument {
+                    path: path.to_string(),
+                    metadata: metadata.clone(),
+                    text: self.0.text(path)?.as_ref().clone(),
+                    mtime: times.get(path).map_or(0, |times| times.0),
+                    ctime: times.get(path).map_or(0, |times| times.1),
+                })
+            })
+            .collect();
+        SearchSnapshot {
+            documents,
+            excluded,
+        }
+    }
+
+    fn read_text(&self, path: &str) -> Option<String> {
+        self.0.text(path).map(|text| text.as_ref().clone())
+    }
+}
+
+impl GraphCapability for DesktopVaultCapabilities {
+    fn snapshot(&self) -> GraphSnapshot {
+        GraphSnapshot {
+            data: self.0.data().clone(),
+            cache: self.0.cache().clone(),
+            excluded: self.0.excluded().clone(),
+        }
+    }
+
+    fn read_text(&self, path: &str) -> Option<String> {
+        self.0.vault().read_text(path).ok()
+    }
+
+    fn write_if_unchanged_by(
+        &self,
+        path: &str,
+        unchanged: &dyn Fn(&str) -> bool,
+        bytes: &[u8],
+    ) -> Result<tft_vault::WriteStatus, String> {
+        self.0
+            .vault()
+            .write_if_unchanged_by(path, unchanged, bytes)
+            .map_err(|error| error.to_string())
+    }
+}
+
+impl CanvasCapability for DesktopVaultCapabilities {
+    fn resolve(&self, linktext: &str, source_path: &str) -> Option<String> {
+        tft_reading::EmbedSource::resolve(self.0.as_ref(), linktext, source_path)
+    }
+
+    fn read_text(&self, path: &str) -> Option<String> {
+        self.0.vault().read_text(path).ok()
+    }
+
+    fn absolute_path(&self, path: &str) -> std::path::PathBuf {
+        self.0.vault().absolute(path)
+    }
+
+    fn file_path(&self, path: &str) -> Option<(String, tft_formats::FileKind)> {
+        let vault = self.0.vault();
+        if let Some(file) = vault
+            .files()
+            .iter()
+            .find(|file| file.path.eq_ignore_ascii_case(path))
+        {
+            return Some((file.path.clone(), file.kind));
+        }
+        vault.exists(path).then(|| {
+            let ext = path.rsplit_once('.').map(|(_, ext)| ext).unwrap_or("");
+            (path.to_string(), tft_formats::FileKind::from_extension(ext))
+        })
+    }
+
+    fn exists(&self, path: &str) -> bool {
+        self.0.vault().exists(path)
+    }
+
+    fn build_options(&self) -> tft_reading::BuildOptions {
+        self.0.build_options()
+    }
+
+    fn property_types(&self) -> tft_formats::config::PropertyTypes {
+        self.0.property_types().clone()
+    }
+
+    fn write_if_unchanged_by(
+        &self,
+        path: &str,
+        unchanged: &dyn Fn(&str) -> bool,
+        bytes: &[u8],
+    ) -> Result<tft_vault::WriteStatus, String> {
+        self.0
+            .vault()
+            .write_if_unchanged_by(path, unchanged, bytes)
+            .map_err(|error| error.to_string())
+    }
+
+    fn suggestion_source(&self) -> Arc<dyn tft_suggest::SuggestionSource> {
+        Arc::new(tft_app::suggestion_source::DesktopSuggestionSource::new(
+            self.0.clone(),
+        ))
+    }
+}
+
+impl RadialTreeCapability for DesktopVaultCapabilities {
+    fn snapshot(&self) -> RadialTreeSnapshot {
+        let vault = self.0.vault();
+        RadialTreeSnapshot {
+            name: vault.name(),
+            folders: vault.folders().to_vec(),
+            files: vault.files().to_vec(),
+        }
+    }
+}
+
+impl PdfCapability for DesktopVaultCapabilities {
+    fn absolute_path(&self, path: &str) -> std::path::PathBuf {
+        self.0.vault().absolute(path)
+    }
+
+    fn link_for_path(&self, source_path: &str, target_path: &str) -> String {
+        let cache = self.0.cache();
+        tft_cache::links::link_path(
+            cache.resolver(),
+            source_path,
+            target_path,
+            self.0.link_format(),
+        )
+    }
+}
+
+impl MediaCapability for DesktopVaultCapabilities {
+    fn absolute_path(&self, path: &str) -> std::path::PathBuf {
+        self.0.vault().absolute(path)
+    }
+}
+
+pub fn pane_host<'a>(
+    state: Option<&Arc<VaultState>>,
+    requests: Option<&'a mut Vec<PaneRequest>>,
+) -> PaneHost<'a> {
+    let mut host = PaneHost::new(requests);
+    if let Some(state) = state {
+        let adapter = Arc::new(DesktopVaultCapabilities(state.clone()));
+        host.provide(
+            PaneKind::SEARCH,
+            adapter.clone() as Arc<dyn SearchCapability>,
+        );
+        host.provide(PaneKind::GRAPH, adapter.clone() as Arc<dyn GraphCapability>);
+        host.provide(
+            PaneKind::CANVAS,
+            adapter.clone() as Arc<dyn CanvasCapability>,
+        );
+        host.provide(
+            PaneKind::RADIAL_TREE,
+            adapter.clone() as Arc<dyn RadialTreeCapability>,
+        );
+        host.provide(PaneKind::PDF, adapter.clone() as Arc<dyn PdfCapability>);
+        host.provide(PaneKind::PREVIEW, adapter as Arc<dyn MediaCapability>);
+    }
+    host
+}
 
 #[derive(Clone, Copy)]
 struct PaneRegistration {
@@ -199,10 +387,7 @@ impl PaneRegistry {
         cx: &mut App,
     ) -> Option<Vec<PaneRequest>> {
         let mut requests = Vec::new();
-        let mut host = PaneHost {
-            vault: None,
-            requests: Some(&mut requests),
-        };
+        let mut host = pane_host(None, Some(&mut requests));
         let mut keys: Vec<PaneKey> = self
             .entries
             .keys()
@@ -214,7 +399,8 @@ impl PaneRegistry {
             let Some(pane) = self.entries.get_mut(&key) else {
                 continue;
             };
-            if pane.command(id, &mut host, window, cx) {
+            let mut pane_host = host.for_pane_with_requests(key.kind());
+            if pane.command(id, &mut pane_host, window, cx) {
                 return Some(requests);
             }
         }
@@ -266,7 +452,8 @@ impl PaneRegistry {
         cx: &mut App,
     ) {
         if let Some(pane) = self.entries.get_mut(&PaneKey::Tab(kind, id)) {
-            pane.open_path(path, host, cx);
+            let host = host.for_pane(kind);
+            pane.open_path(path, &host, cx);
         }
     }
 
@@ -289,7 +476,8 @@ impl PaneRegistry {
         cx: &mut App,
     ) {
         if let Some(pane) = self.entries.get_mut(&PaneKey::Tab(kind, id)) {
-            pane.load_document(path, text, view_state, host, cx);
+            let host = host.for_pane(kind);
+            pane.load_document(path, text, view_state, &host, cx);
         }
     }
 
@@ -328,8 +516,9 @@ impl PaneRegistry {
     }
 
     pub fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App) {
-        for pane in self.entries.values_mut() {
-            pane.refresh(host, cx);
+        for (key, pane) in &mut self.entries {
+            let host = host.for_pane(key.kind());
+            pane.refresh(&host, cx);
         }
     }
 
@@ -342,7 +531,13 @@ impl PaneRegistry {
         cx: &mut App,
     ) {
         if let Some(pane) = self.singleton_mut(kind) {
-            pane.sync_tab(tab, host, cx);
+            let host = host.for_pane(kind);
+            let tab = tab.map(|tab| PaneTab {
+                id: tab.id,
+                mode: tab.mode,
+                view_state: tab.view_state.clone(),
+            });
+            pane.sync_tab(tab.as_ref(), &host, cx);
         }
     }
 
@@ -387,9 +582,10 @@ impl PaneRegistry {
     }
 
     pub fn flush(&mut self, host: &PaneHost<'_>, cx: &mut App) {
-        for pane in self.entries.values_mut() {
-            pane.flush_document(host, cx);
-            pane.flush(host, cx);
+        for (key, pane) in &mut self.entries {
+            let host = host.for_pane(key.kind());
+            pane.flush_document(&host, cx);
+            pane.flush(&host, cx);
         }
     }
 

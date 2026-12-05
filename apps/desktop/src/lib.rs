@@ -3,17 +3,18 @@
 //! TFT's GPUI application: a vault, its Files dock, tabs and editor
 //! views. The command line lives in `cli`; `--control` exposes the socket.
 
-pub use tft_app::{assets, keymap, text_input, theme, ui};
 pub use tft_app::{
     editor, fixed, fold, gutter, inline_field, math, mermaid, preview, properties, reading, rtl,
     suggest, title_field,
 };
+pub use tft_shared_ui::{assets, keymap, text_input, theme, ui};
 mod chooser;
 mod clipboard_extra;
 mod control_server;
 mod copy_results;
 mod file_menu;
 mod files;
+mod fold_store;
 mod hover_preview;
 pub(crate) mod pane;
 pub(crate) mod plugin;
