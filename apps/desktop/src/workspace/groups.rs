@@ -399,43 +399,20 @@ impl Workspace {
     ) {
         self.flush_save(cx);
         self.stash_active_tab(cx);
-        let old_active = self.active_tab;
-        let mut kept = Vec::new();
-        let mut closed = Vec::new();
-        let (mut preferred, mut was_active) = (None, None);
-        for (i, tab) in std::mem::take(&mut self.tabs).into_iter().enumerate() {
-            if keep(i, &tab) {
-                if Some(i) == prefer {
-                    preferred = Some(kept.len());
-                }
-                if i == old_active {
-                    was_active = Some(kept.len());
-                }
-                kept.push(tab);
-            } else {
-                closed.push((i, tab));
+        let outcome = self.close_tabs_keeping(keep, prefer);
+        self.close_terminal_tabs(outcome.closed.iter().map(|closed| &closed.tab));
+        for closed in &outcome.closed {
+            self.panes.remove_tab(PaneKind::MEDIA, closed.tab.id);
+            self.panes.remove_tab(PaneKind::CANVAS, closed.tab.id);
+            if closed.tab.mode == PaneKind::BROWSER {
+                self.close_browser_for_tab(closed.tab.id, cx);
             }
         }
-        self.close_terminal_tabs(closed.iter().map(|(_, tab)| tab));
-        for (_, tab) in &closed {
-            self.panes.remove_tab(PaneKind::MEDIA, tab.id);
-            self.panes.remove_tab(PaneKind::CANVAS, tab.id);
-            if tab.mode == PaneKind::BROWSER {
-                self.close_browser_for_tab(tab.id, cx);
-            }
+        for closed in outcome.closed.into_iter().rev() {
+            self.remember_closed(closed.index, closed.tab);
         }
-        for (index, tab) in closed.into_iter().rev() {
-            self.remember_closed(index, tab);
-        }
-        debug_assert!(!kept.is_empty());
-        if kept.is_empty() {
-            kept.push(Tab::empty(self.default_mode()));
-        }
-        self.tabs = kept;
         self.prune_browser_tabs(cx);
-        let active = preferred.or(was_active).unwrap_or(0);
-        self.active_tab = active;
-        if was_active == Some(active) {
+        if outcome.kept_active {
             cx.notify();
         } else {
             self.load_tab(cx);

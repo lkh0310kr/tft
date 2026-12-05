@@ -267,6 +267,13 @@ pub struct ClosedTab {
     pub tab: Tab,
 }
 
+/// What [`TabGroup::close_tabs_keeping`] closed and whether the previously
+/// active tab is still the active one.
+pub struct CloseTabsOutcome {
+    pub closed: Vec<ClosedTab>,
+    pub kept_active: bool,
+}
+
 /// Session-local history for recently closed tabs. Hosts decide whether a
 /// special tab is restorable; the shared history owns ordering and retention.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -1202,6 +1209,44 @@ impl TabGroup {
         Some(ClosedTab { index: ix, tab })
     }
 
+    /// Closes every tab `keep` rejects. The tab that was active stays active
+    /// when it survives; otherwise `prefer` (kept index) wins, then the
+    /// surviving tab that took its place, then the first. An empty result
+    /// leaves one empty editor tab.
+    pub fn close_tabs_keeping(
+        &mut self,
+        keep: impl Fn(usize, &Tab) -> bool,
+        prefer: Option<usize>,
+    ) -> CloseTabsOutcome {
+        let old_active = self.active_tab;
+        let mut kept = Vec::new();
+        let mut closed = Vec::new();
+        let (mut preferred, mut was_active) = (None, None);
+        for (index, tab) in std::mem::take(&mut self.tabs).into_iter().enumerate() {
+            if keep(index, &tab) {
+                if Some(index) == prefer {
+                    preferred = Some(kept.len());
+                }
+                if index == old_active {
+                    was_active = Some(kept.len());
+                }
+                kept.push(tab);
+            } else {
+                closed.push(ClosedTab { index, tab });
+            }
+        }
+        if kept.is_empty() {
+            kept.push(Tab::empty(PaneKind::EDITOR));
+        }
+        self.tabs = kept;
+        let active = preferred.or(was_active).unwrap_or(0);
+        self.active_tab = active;
+        CloseTabsOutcome {
+            closed,
+            kept_active: was_active == Some(active),
+        }
+    }
+
     /// Empties the strip, keeping each tab's index for a group close.
     pub fn drain_tabs(&mut self) -> Vec<ClosedTab> {
         let tabs = std::mem::take(&mut self.tabs);
@@ -1559,6 +1604,46 @@ mod tests {
         group.restore_closed(closed.index, closed.tab);
         assert_eq!(group.active_tab, 1);
         assert_eq!(group.tabs[1].path.as_deref(), Some("A.md"));
+    }
+
+    #[test]
+    fn closing_tabs_but_keeps_the_active_or_preferred_tab() {
+        let mut group = TabGroup::new(1, PaneKind::EDITOR);
+        group.tabs = ["A.md", "B.md", "C.md"]
+            .into_iter()
+            .map(|path| Tab::unloaded(path.into(), PaneKind::EDITOR))
+            .collect();
+        group.active_tab = 1;
+
+        let outcome = group.close_tabs_keeping(|index, _| index != 2, None);
+        assert_eq!(outcome.closed.len(), 1);
+        assert_eq!(outcome.closed[0].index, 2);
+        assert!(outcome.kept_active);
+        assert_eq!(group.active_tab, 1);
+        assert_eq!(group.tabs.len(), 2);
+
+        // The active tab is gone: the first survivor takes over unless a
+        // kept index is preferred.
+        let outcome = group.close_tabs_keeping(|index, _| index == 0, None);
+        assert!(!outcome.kept_active);
+        assert_eq!(group.active_tab, 0);
+        assert_eq!(group.tabs.len(), 1);
+        assert_eq!(group.tabs[0].path.as_deref(), Some("A.md"));
+
+        let mut preferred = TabGroup::new(1, PaneKind::EDITOR);
+        preferred.tabs = ["A.md", "B.md", "C.md"]
+            .into_iter()
+            .map(|path| Tab::unloaded(path.into(), PaneKind::EDITOR))
+            .collect();
+        preferred.active_tab = 0;
+        let outcome = preferred.close_tabs_keeping(|index, _| index != 1, Some(2));
+        assert_eq!(outcome.closed[0].index, 1);
+        assert!(!outcome.kept_active);
+        assert_eq!(preferred.active_tab, 1);
+        assert_eq!(
+            preferred.tabs[preferred.active_tab].path.as_deref(),
+            Some("C.md")
+        );
     }
 
     #[test]

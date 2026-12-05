@@ -364,41 +364,23 @@ impl WebWorkspace {
         cx: &mut Context<Self>,
     ) {
         let group_id = self.model.active_group;
-        let remove = self
+        self.stash_group_view_state(group_id, cx);
+        let Some(outcome) = self
             .model
-            .active()
-            .map(|group| {
-                group
-                    .tabs
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, tab)| (!keep(index, tab)).then_some(index))
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        if remove.is_empty() {
+            .group_mut(group_id)
+            .map(|group| group.close_tabs_keeping(keep, None))
+        else {
+            return;
+        };
+        if outcome.closed.is_empty() {
             return;
         }
-        self.stash_group_view_state(group_id, cx);
-        let closed = self
-            .model
-            .group(group_id)
-            .map(|group| {
-                remove
-                    .iter()
-                    .filter_map(|&index| group.tabs.get(index).cloned().map(|tab| (index, tab)))
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        for (index, tab) in closed.into_iter().rev() {
+        for tft_app::ClosedTab { index, tab } in outcome.closed.into_iter().rev() {
             let restorable = tft_app::tab_close_restorable(
                 &tab,
                 plugins::spec(tab.mode).is_some_and(|spec| spec.tool),
             );
             self.closed_tab_history.remember(index, tab, restorable);
-        }
-        for index in remove.into_iter().rev() {
-            self.model.close(group_id, index);
         }
         if let Some(tab) = self.model.active().and_then(|group| group.active()) {
             let path = tab.path.clone().unwrap_or_default();
