@@ -7,13 +7,10 @@ use super::model::{
     Embed, EmbedKind, HtmlTableExtras, InlineStyle, LinkTarget, Model, RBlock, RItem, RichText,
     Script, Segment, TaskMarker,
 };
-use crate::assets::{callout_icon, icon};
 use crate::fold::{self, FoldKey};
-use crate::keymap;
 use crate::math::{self, FormulaElement, Inline, Overlay, ScriptText, SpaceWidths};
 use crate::properties::{Field, Part, Target};
 use crate::properties::{PROPERTIES_FOLD_ID, PROPERTY_ID_BASE};
-use crate::theme::Theme;
 use gpui::{
     actions, canvas, deferred, div, img, list, prelude::*, px, AnyElement, App, Bounds,
     ClipboardItem, Context, CursorStyle, DispatchPhase, DragMoveEvent, Element, ElementId, Entity,
@@ -34,6 +31,9 @@ use tft_formats::properties::{PropertiesInDocument, Property, PropertyType};
 use tft_formats::FileKind;
 use tft_highlight::{highlight, Paint};
 use tft_markdown::Alignment;
+use tft_shared_ui::assets::{callout_icon, icon};
+use tft_shared_ui::keymap;
+use tft_shared_ui::theme::Theme;
 
 actions!(
     reading,
@@ -126,7 +126,7 @@ pub(crate) fn shown_title(show: bool, path: Option<&str>) -> Option<&str> {
 /// (Obsidian's 1.618em at 700 on a 1.2 line, 0.5em below). The editor reserves
 /// the same, so a mode switch does not move the text.
 pub(crate) fn header_height(base: f32, title: bool) -> f32 {
-    let (size, _, line_height) = crate::theme::heading_style(1);
+    let (size, _, line_height) = tft_shared_ui::theme::heading_style(1);
     let h1 = base * size;
     HEADER_TOP
         + if title {
@@ -816,17 +816,17 @@ fn code_text(text: &str, language: Option<&str>, theme: &Theme) -> AnyElement {
 fn code_colour(paint: Paint, theme: &Theme) -> Hsla {
     let t = &theme.tokens;
     match paint {
-        Paint::Normal => t.code_normal,
-        Paint::Comment => t.code_comment,
-        Paint::Keyword => t.code_keyword,
-        Paint::String => t.code_string,
-        Paint::Function => t.code_function,
-        Paint::Value => t.code_value,
-        Paint::Operator => t.code_operator,
-        Paint::Punctuation => t.code_punctuation,
-        Paint::Property => t.code_property,
-        Paint::Tag => t.code_tag,
-        Paint::Important => t.code_important,
+        Paint::Normal => t.text_normal,
+        Paint::Comment => t.text_faint,
+        Paint::Keyword => t.color_pink,
+        Paint::String => t.color_green,
+        Paint::Function => t.color_yellow,
+        Paint::Value => t.color_purple,
+        Paint::Operator => t.background_modifier_error,
+        Paint::Punctuation => t.text_muted,
+        Paint::Property => t.color_cyan,
+        Paint::Tag => t.background_modifier_error,
+        Paint::Important => t.color_orange,
     }
 }
 
@@ -1458,7 +1458,7 @@ impl ReadingView {
                 {
                     let collapsed = self.folds.contains(&key);
                     let base = theme.base_font_size;
-                    let (size, weight, line_height) = crate::theme::heading_style(*level);
+                    let (size, weight, line_height) = tft_shared_ui::theme::heading_style(*level);
                     let top = match level {
                         1 => 1.0,
                         2 => 2.5,
@@ -1542,7 +1542,7 @@ impl Render for ReadingView {
         let title = self
             .inline_title()
             .map(|t| SharedString::from(t.to_string()));
-        let (size, weight, line_height) = crate::theme::heading_style(1);
+        let (size, weight, line_height) = tft_shared_ui::theme::heading_style(1);
         let h1 = base * size;
         let header = div()
             .w_full()
@@ -1658,7 +1658,7 @@ pub(crate) struct BlockStyle {
 impl BlockStyle {
     /// Obsidian's reading view: h1 1.618em at 700 down to h6 1em at 600 on 1.2 lines.
     pub(crate) const READING: BlockStyle = BlockStyle {
-        headings: crate::theme::HEADINGS,
+        headings: tft_shared_ui::theme::HEADINGS,
         heading_top: [1.0, 2.5, 1.5, 1.5, 1.5, 1.5],
         heading_bottom: 1.0,
         gap: 0.9,
@@ -1966,14 +1966,14 @@ impl<'a> Renderer<'a> {
                         .when(!last_col, |d| d.border_r_1())
                         .when(!last_row, |d| d.border_b_1())
                         .border_color(if head && place.rowspan == 1 {
-                            t.tokens.table_header_border_color
+                            t.tokens.background_modifier_border
                         } else {
-                            t.tokens.table_border_color
+                            t.tokens.background_modifier_border
                         })
                         .when(head, |d| {
-                            d.bg(t.tokens.table_header_background)
+                            d.bg(t.tokens.pill_background)
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(t.tokens.table_header_color)
+                                .text_color(t.tokens.text_normal)
                         })
                         .map(|d| match place.align {
                             Alignment::Center => d.text_center(),
@@ -2004,7 +2004,7 @@ impl<'a> Renderer<'a> {
             .grid()
             .grid_cols_max_content(columns as u16)
             .border_1()
-            .border_color(t.tokens.table_border_color)
+            .border_color(t.tokens.background_modifier_border)
             .rounded_sm()
             .text_size(px(font_size))
             .children(cells)
@@ -2051,7 +2051,7 @@ impl<'a> Renderer<'a> {
                 .my(px(base * 1.5))
                 .h(px(1.))
                 .w_full()
-                .bg(t.tokens.hr_color)
+                .bg(t.tokens.background_modifier_border)
                 .into_any_element(),
             RBlock::Code {
                 id,
@@ -2079,7 +2079,7 @@ impl<'a> Renderer<'a> {
                     .mb(gap)
                     .relative()
                     .group("code-block")
-                    .bg(t.tokens.code_background)
+                    .bg(t.tokens.background_primary_alt)
                     .rounded_md()
                     .py_2()
                     .font_family(t.mono_font.clone())
@@ -2365,10 +2365,10 @@ impl<'a> Renderer<'a> {
                                     .is_some_and(|s| s.axis == TableAxis::Col && s.index == ix),
                             |d| d.border_r_1(),
                         )
-                        .border_color(t.tokens.table_border_color)
+                        .border_color(t.tokens.background_modifier_border)
                         .when(head, |d| {
                             d.font_weight(FontWeight::SEMIBOLD)
-                                .text_color(t.tokens.table_header_color)
+                                .text_color(t.tokens.text_normal)
                         })
                         .map(|d| match align {
                             Alignment::Center => d.text_center(),
@@ -2706,7 +2706,7 @@ impl<'a> Renderer<'a> {
                             .flex()
                             .flex_col()
                             .border_1()
-                            .border_color(t.tokens.table_border_color)
+                            .border_color(t.tokens.background_modifier_border)
                             .rounded_sm()
                             .text_size(px(font_size))
                             // Neither `<thead>` nor `<th>` means no header row.
@@ -2715,9 +2715,9 @@ impl<'a> Renderer<'a> {
                                     div()
                                         .flex()
                                         .flex_row()
-                                        .bg(t.tokens.table_header_background)
+                                        .bg(t.tokens.pill_background)
                                         .border_b_1()
-                                        .border_color(t.tokens.table_header_border_color)
+                                        .border_color(t.tokens.background_modifier_border)
                                         .children(
                                             header
                                                 .iter()
@@ -2731,7 +2731,8 @@ impl<'a> Renderer<'a> {
                                     .flex()
                                     .flex_row()
                                     .when(ri + 1 < rows.len(), |d| {
-                                        d.border_b_1().border_color(t.tokens.table_border_color)
+                                        d.border_b_1()
+                                            .border_color(t.tokens.background_modifier_border)
                                     })
                                     .children(
                                         row.iter()
@@ -2800,16 +2801,16 @@ impl<'a> Renderer<'a> {
                     .rounded_sm()
                     .border_1()
                     .border_color(if checked {
-                        k.checkbox_color
+                        k.interactive_accent
                     } else {
-                        k.checkbox_border_color
+                        k.text_faint
                     })
-                    .when(checked, |d| d.bg(k.checkbox_color))
+                    .when(checked, |d| d.bg(k.interactive_accent))
                     .flex()
                     .items_center()
                     .justify_center()
                     .text_size(px(11.))
-                    .text_color(k.checkbox_marker_color)
+                    .text_color(k.background_primary)
                     .when(checked, |d| d.child("✓"));
                 // Clicking rewrites the line as in Live Preview. An embed's item has no
                 // marker and stays inert: its bytes are another file's.
@@ -2827,13 +2828,10 @@ impl<'a> Renderer<'a> {
             }
             // `li::marker`: `--list-marker-color`, the faint text colour.
             (None, Some(n)) => div()
-                .text_color(k.list_marker_color)
+                .text_color(k.text_faint)
                 .child(SharedString::from(format!("{n}.")))
                 .into_any_element(),
-            (None, None) => div()
-                .text_color(k.list_marker_color)
-                .child("•")
-                .into_any_element(),
+            (None, None) => div().text_color(k.text_faint).child("•").into_any_element(),
         };
         let done = item.task.is_some_and(|c| c != ' ');
         // A right-to-left item keeps its marker on the right (`li` is `dir="auto"`).
@@ -2881,9 +2879,7 @@ impl<'a> Renderer<'a> {
                     .flex()
                     .flex_col()
                     // A done task is dimmed and struck through.
-                    .when(done, |d| {
-                        d.text_color(k.checklist_done_color).line_through()
-                    })
+                    .when(done, |d| d.text_color(k.text_muted).line_through())
                     .relative()
                     .children(guide)
                     .children(self.blocks(&item.children, tight)),
@@ -2988,7 +2984,7 @@ impl<'a> Renderer<'a> {
                             .text_size(px(base * 0.75))
                             .text_color(t.tokens.text_muted)
                             .cursor_pointer()
-                            .hover(|s| s.text_color(t.tokens.link_color))
+                            .hover(|s| s.text_color(t.tokens.interactive_accent))
                             .on_click(move |_, window, cx| {
                                 on_link(LinkTarget::Internal(link.clone()), window, cx)
                             })
@@ -3055,7 +3051,7 @@ impl<'a> Renderer<'a> {
                 div()
                     .id(("embed-file", embed.link.len()))
                     .my_1()
-                    .text_color(t.tokens.link_color)
+                    .text_color(t.tokens.interactive_accent)
                     .cursor_pointer()
                     .on_click(move |_, window, cx| {
                         on_link(LinkTarget::Internal(link.clone()), window, cx)
@@ -3106,7 +3102,7 @@ impl<'a> Renderer<'a> {
             .flex()
             .flex_col()
             .border_b_1()
-            .border_color(t.tokens.metadata_border_color)
+            .border_color(t.tokens.background_modifier_border)
             .pb(px(base * 0.6))
             .text_size(px(base * 0.875))
             .when(!heading, |d| d.mb_0().border_b_0())
@@ -3599,12 +3595,12 @@ impl<'a> Renderer<'a> {
                     // `.multi-select-pill`: `--pill-color` on `--pill-background` in a
                     // `--pill-border-color` line, brightening to the focus ring when selected.
                     .bg(t.tokens.pill_background)
-                    .text_color(t.tokens.pill_color)
+                    .text_color(t.tokens.text_muted)
                     .border_1()
                     .border_color(if selected == Some(ix) {
                         t.tokens.background_modifier_border_focus
                     } else {
-                        t.tokens.pill_border_color
+                        t.tokens.background_modifier_border
                     })
                     .child(self.rich(item))
                     .when_some(on_action.clone(), |d, on_action| {
@@ -4051,8 +4047,8 @@ impl<'a> Renderer<'a> {
         }
         // `<kbd>` wears inline code's look, the box Obsidian themes it with.
         if s.code || s.kbd {
-            h.background_color = Some(k.code_background);
-            h.color = Some(k.code_normal);
+            h.background_color = Some(k.background_primary_alt);
+            h.color = Some(k.text_normal);
         }
         // `<u>`: underlined in the text colour; a link's underline takes over.
         if s.underline {
@@ -4078,20 +4074,20 @@ impl<'a> Renderer<'a> {
             h.color = Some(k.text_muted);
         }
         if s.tag {
-            h.color = Some(k.tag_color);
+            h.color = Some(k.interactive_accent);
         }
         if s.footnote {
-            h.color = Some(k.link_color);
+            h.color = Some(k.interactive_accent);
         }
         if s.link {
             // An unresolved internal link keeps the link colour but fades,
             // as Obsidian's `is-unresolved` does.
             let color = if s.unresolved {
-                let mut color = k.link_color;
+                let mut color = k.interactive_accent;
                 color.a *= 0.5;
                 color
             } else {
-                k.link_color
+                k.interactive_accent
             };
             h.color = Some(color);
             h.underline = Some(UnderlineStyle {
@@ -4338,7 +4334,8 @@ mod tests {
         assert_eq!(r.to_model(6), 4);
         assert_eq!(r.to_model(10), 7);
     }
-    use crate::reading::model::{build, EmbedSource, Model};
+    use crate::reading::model::{EmbedSource, Model};
+    use crate::reading::{build_with, BuildOptions};
     use gpui::{hsla, HighlightStyle};
     use std::ops::Range;
     use std::path::PathBuf;
@@ -4447,7 +4444,7 @@ mod tests {
     }
 
     fn model(text: &str) -> Model {
-        build("Note.md", text, &NoVault)
+        build_with("Note.md", text, &NoVault, BuildOptions::default())
     }
 
     /// The position `offset` bytes into the `n`th run of the note.
