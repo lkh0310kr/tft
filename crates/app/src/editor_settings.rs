@@ -66,6 +66,17 @@ impl EditorSettings {
     }
 }
 
+/// Whether an editor command can run: no modal is up and the editor owns
+/// the keyboard. Hosts differ only in what counts as an open modal.
+pub fn editor_has_keys(
+    editor: &Entity<Editor>,
+    window: &gpui::Window,
+    modal_open: bool,
+    cx: &App,
+) -> bool {
+    !modal_open && editor.read(cx).focus_handle_ref().is_focused(window)
+}
+
 /// Applies every shared editor option in one place, so a host cannot set a
 /// subset and drift from the other.
 pub fn apply(editor: &Entity<Editor>, settings: &EditorSettings, cx: &mut App) {

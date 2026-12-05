@@ -684,12 +684,12 @@ impl Workspace {
     /// True when the note holds the keyboard: no modal and focus on its pane. An editor
     /// hotkey otherwise fires wherever the keyboard is and writes into a note behind it.
     pub(super) fn note_has_keys(&self, window: &Window, cx: &App) -> bool {
-        self.overlay.modal == Modal::None
-            && (self
-                .active_editor()
-                .read(cx)
-                .focus_handle_ref()
-                .is_focused(window))
+        tft_app::editor_settings::editor_has_keys(
+            self.active_editor(),
+            window,
+            self.overlay.modal != Modal::None,
+            cx,
+        )
     }
 
     /// True when an editor command can run. Obsidian hides a failed check callback; TFT

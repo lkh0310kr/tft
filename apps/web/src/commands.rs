@@ -16,10 +16,12 @@ impl WebWorkspace {
     }
 
     pub(super) fn editor_has_keys(&self, window: &Window, cx: &App) -> bool {
-        self.active_editor()
-            .read(cx)
-            .focus_handle_ref()
-            .is_focused(window)
+        tft_app::editor_settings::editor_has_keys(
+            self.active_editor(),
+            window,
+            self.settings_open,
+            cx,
+        )
     }
 
     /// An editor command runs only while the active Markdown editor owns the
