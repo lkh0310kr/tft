@@ -1,8 +1,8 @@
-use crate::editor::{SuggestionInsertion, SuggestionSource};
 use crate::vault_state::VaultState;
 use std::sync::Arc;
 use tft_suggest::blocks;
 use tft_suggest::{self as suggest, Accept, BlockId, Item, Suggestion, Triggered, Vault};
+use tft_suggest::{SuggestionInsertion, SuggestionSource};
 
 /// Adapts the Desktop's live vault/index and safe block-ID writes to the shared editor contract.
 pub struct DesktopSuggestionSource {
@@ -17,7 +17,7 @@ impl DesktopSuggestionSource {
     fn with_vault<R>(&self, source: &str, f: impl FnOnce(&Vault<'_>) -> R) -> R {
         let vault = self.state.vault();
         let cache = self.state.cache();
-        let texts = |path: &str| self.state.texts().get(path).map(|text| text.to_string());
+        let texts = |path: &str| self.state.text(path).map(|text| text.as_ref().clone());
         f(&Vault {
             files: vault.files(),
             cache: &cache,
@@ -57,9 +57,8 @@ impl SuggestionSource for DesktopSuggestionSource {
                 current_text.to_string()
             } else {
                 self.state
-                    .texts()
-                    .get(target)
-                    .map(|text| text.to_string())
+                    .text(target)
+                    .map(|text| text.as_ref().clone())
                     .ok_or_else(|| format!("Could not read {target}"))?
             };
             let cache = self.state.cache();
