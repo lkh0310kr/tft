@@ -51,6 +51,7 @@ impl Workspace {
             false => ("Type name of a note...", "No notes in the vault"),
             true => ("Type name of a file...", "No media in the vault"),
         };
+        self.switcher_state.close();
         self.overlay.modal = Modal::Chooser(ChooserPurpose::CanvasFile { media });
         self.chooser
             .update(cx, |c, cx| c.open(rows, placeholder, empty, window, cx));

@@ -1,5 +1,5 @@
 use super::{
-    FocusFiles, GoBack, GoForward, Modal, OpenGraph, OpenSearch, PaneKind, TreeActivate, TreeDown,
+    FocusFiles, GoBack, GoForward, OpenGraph, OpenSearch, PaneKind, TreeActivate, TreeDown,
     TreeLeft, TreeRight, TreeUp, Workspace,
 };
 use crate::zoom;
@@ -687,7 +687,7 @@ impl Workspace {
         tft_app::editor_settings::editor_has_keys(
             self.active_editor(),
             window,
-            self.overlay.modal != Modal::None,
+            self.modal_open(),
             cx,
         )
     }

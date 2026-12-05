@@ -1,6 +1,6 @@
 //! Desktop Workspace focus and typed-text routing.
 
-use super::{FocusFiles, Modal, Workspace};
+use super::{FocusFiles, Workspace};
 use crate::pane::PaneKind;
 use gpui::{App, Context, FocusHandle, Focusable, Window};
 
@@ -29,10 +29,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.overlay.modal != Modal::None
-            || self.file_menu_state.menu.is_some()
-            || !self.sidebar.visible
-        {
+        if self.modal_open() || self.file_menu_state.menu.is_some() || !self.sidebar.visible {
             return;
         }
         self.leave_search_field(window, cx);

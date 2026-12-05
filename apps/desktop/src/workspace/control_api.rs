@@ -336,11 +336,14 @@ impl Workspace {
         let mut modal = Map::new();
         modal.insert(
             "kind".into(),
-            json!(match self.overlay.modal {
-                Modal::None => "none",
-                Modal::Switcher => "switcher",
-                Modal::Prompt => "prompt",
-                Modal::Chooser(_) => "chooser",
+            json!(if self.switcher_state.is_open() {
+                "switcher"
+            } else {
+                match self.overlay.modal {
+                    Modal::None => "none",
+                    Modal::Prompt => "prompt",
+                    Modal::Chooser(_) => "chooser",
+                }
             }),
         );
         // The popout it draws in, by id, or null for the vault window (and
@@ -352,11 +355,14 @@ impl Workspace {
         modal.insert("selected".into(), Value::Null);
         modal.insert("error".into(), Value::Null);
         modal.insert("rows".into(), Value::Array(Vec::new()));
-        let view = match self.overlay.modal {
-            Modal::Switcher => Some(self.switcher.read(cx).describe(rows, cx)),
-            Modal::Prompt => Some(self.prompt.view.read(cx).describe(rows, cx)),
-            Modal::Chooser(_) => Some(self.chooser.read(cx).describe(rows, cx)),
-            Modal::None => None,
+        let view = if self.switcher_state.is_open() {
+            Some(self.switcher.read(cx).describe(rows, cx))
+        } else {
+            match self.overlay.modal {
+                Modal::Prompt => Some(self.prompt.view.read(cx).describe(rows, cx)),
+                Modal::Chooser(_) => Some(self.chooser.read(cx).describe(rows, cx)),
+                Modal::None => None,
+            }
         };
         if let Some(Value::Object(view)) = view {
             for (key, value) in view {

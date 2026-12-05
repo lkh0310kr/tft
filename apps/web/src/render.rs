@@ -561,7 +561,7 @@ impl Render for WebWorkspace {
             menu.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         });
 
-        let quick_switcher_overlay = self.quick_switcher_open.then(|| {
+        let quick_switcher_overlay = self.quick_switcher.is_open().then(|| {
             div()
                 .occlude()
                 .absolute()

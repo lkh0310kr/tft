@@ -2,7 +2,7 @@ use super::*;
 
 impl WebWorkspace {
     pub(super) fn open_quick_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.quick_switcher_open = true;
+        self.quick_switcher.open();
         let candidates = self.quick_switcher_candidates();
         let recent = self.recent_files.clone();
         self.switcher.update(cx, |switcher, cx| {

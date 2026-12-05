@@ -9,7 +9,6 @@ use tft_shared_ui::foundation::theme::Theme;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Modal {
     None,
-    Switcher,
     Prompt,
     Chooser(ChooserPurpose),
 }
@@ -40,6 +39,7 @@ impl Workspace {
     ) {
         self.prompt.pending = Some(op);
         self.close_editor_suggest(cx);
+        self.switcher_state.close();
         self.overlay.modal = Modal::Prompt;
         self.prompt
             .view
@@ -65,7 +65,7 @@ impl Workspace {
     /// there while it has a node and a handle: reading the handle would
     /// fail inside that window's own render, where its root is leased.
     pub(super) fn overlay_home(&mut self) -> Option<u64> {
-        if self.overlay.modal == Modal::None && self.file_menu_state.menu.is_none() {
+        if !self.modal_open() && self.file_menu_state.menu.is_none() {
             self.overlay.window = None;
             return None;
         }
@@ -155,29 +155,31 @@ impl Workspace {
         if self.overlay_home() != here {
             return None;
         }
-        match self.overlay.modal {
-            Modal::None => None,
-            Modal::Switcher | Modal::Prompt | Modal::Chooser(_) => {
-                let child: gpui::AnyElement = match self.overlay.modal {
-                    Modal::Switcher => self.switcher.clone().into_any_element(),
-                    Modal::Chooser(_) => self.chooser.clone().into_any_element(),
-                    _ => self.prompt.view.clone().into_any_element(),
-                };
-                Some(
-                    div()
-                        .occlude()
-                        .absolute()
-                        .inset_0()
-                        .flex()
-                        .flex_row()
-                        .justify_center()
-                        .items_start()
-                        .pt(px(90.))
-                        .child(child)
-                        .into_any_element(),
-                )
-            }
+        if !self.modal_open() {
+            return None;
         }
+        let child: gpui::AnyElement = if self.switcher_state.is_open() {
+            self.switcher.clone().into_any_element()
+        } else {
+            match self.overlay.modal {
+                Modal::None => return None,
+                Modal::Chooser(_) => self.chooser.clone().into_any_element(),
+                Modal::Prompt => self.prompt.view.clone().into_any_element(),
+            }
+        };
+        Some(
+            div()
+                .occlude()
+                .absolute()
+                .inset_0()
+                .flex()
+                .flex_row()
+                .justify_center()
+                .items_start()
+                .pt(px(90.))
+                .child(child)
+                .into_any_element(),
+        )
     }
 
     /// A modal going up takes the autocompletion popup down with it: the
@@ -188,10 +190,17 @@ impl Workspace {
     }
 
     pub(super) fn close_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.overlay.modal != Modal::None {
+        let had_switcher = self.switcher_state.is_open();
+        self.switcher_state.close();
+        if self.overlay.modal != Modal::None || had_switcher {
             self.overlay.modal = Modal::None;
             let mode = self.mode();
             self.set_mode(mode, window, cx);
         }
+    }
+
+    /// Any modal or the quick switcher owns the keyboard.
+    pub(super) fn modal_open(&self) -> bool {
+        self.overlay.modal != Modal::None || self.switcher_state.is_open()
     }
 }

@@ -167,6 +167,8 @@ pub struct Workspace {
     /// "Export to PDF", filled each time it opens.
     /// Current overlay and the window that owns its focus/presentation lifecycle.
     overlay: OverlayState,
+    /// Shared quick-switcher open state (independent of which other modal is up).
+    switcher_state: tft_app::quick_switcher::QuickSwitcherState,
     /// Session command history and transient command-invocation context.
     /// The notes' fold records, kept outside the vault and opened on first use.
     fold_store: FoldStoreState,
@@ -278,6 +280,7 @@ impl Workspace {
             render_requests: RenderRequests::default(),
             prompt: PromptState::new(prompt.clone()),
             overlay: OverlayState::default(),
+            switcher_state: tft_app::quick_switcher::QuickSwitcherState::default(),
             fold_store: FoldStoreState::default(),
             sidebar: SidebarState::new(cx.focus_handle()),
             panes,

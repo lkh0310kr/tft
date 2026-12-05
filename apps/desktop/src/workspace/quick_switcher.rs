@@ -1,6 +1,6 @@
 //! Workspace transition that opens the note quick switcher.
 
-use super::{Modal, Workspace};
+use super::Workspace;
 use gpui::{Context, Window};
 
 impl Workspace {
@@ -13,7 +13,7 @@ impl Workspace {
             }
         }
         self.close_editor_suggest(cx);
-        self.overlay.modal = Modal::Switcher;
+        self.switcher_state.open();
         self.switcher
             .update(cx, |s, cx| s.open(recent, query, window, cx));
         cx.notify();

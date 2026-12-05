@@ -221,11 +221,11 @@ impl WebWorkspace {
                         if let Ok(node) = this.vault.lookup(path) {
                             this.pending_quick_switcher_open = Some((node, path.clone()));
                         }
-                        this.quick_switcher_open = false;
+                        this.quick_switcher.close();
                         cx.notify();
                     }
                     tft_app::quick_switcher::QuickSwitcherEvent::Close => {
-                        this.quick_switcher_open = false;
+                        this.quick_switcher.close();
                         this.pending_quick_switcher_focus_restore = true;
                         cx.notify();
                     }
@@ -363,7 +363,7 @@ impl WebWorkspace {
             hovered_preview_file: None,
             search_input,
             switcher,
-            quick_switcher_open: false,
+            quick_switcher: tft_app::quick_switcher::QuickSwitcherState::default(),
             pending_quick_switcher_focus_restore: false,
             pending_quick_switcher_open: None,
             search_hits: Vec::new(),

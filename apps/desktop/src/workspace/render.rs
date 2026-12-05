@@ -2,9 +2,7 @@ use super::group_layout::DividerDrag;
 use super::sidebar_controls::SidebarDrag;
 use super::tab_drag::{measure_for_drag, DragPart, DropZone, NoDragPreview, TabDrag};
 use super::window_frame::WindowFrame;
-use super::{
-    client_frame, debug_status, window_controls, window_handle, Modal, PaneKind, Workspace,
-};
+use super::{client_frame, debug_status, window_controls, window_handle, PaneKind, Workspace};
 use crate::editor::Editor;
 use gpui::{
     deferred, div, prelude::*, px, relative, App, Context, DragMoveEvent, Entity, MouseButton,
@@ -598,7 +596,7 @@ impl Render for Workspace {
         // (see `render_popout`), so this window only acts on its own.
         if !self.active_group_in_popout()
             && std::mem::take(&mut self.focus.refocus_main)
-            && self.overlay.modal == Modal::None
+            && !self.modal_open()
             && self.keyboard_is_parked(window, cx)
         {
             self.focus_main(window, cx);
@@ -707,7 +705,7 @@ impl Render for Workspace {
         // child of this div — so the workspace stands its handlers down
         // instead: without them a hotkey can no longer focus a pane behind
         // the modal, or swap the modal out from under its own Escape.
-        let hotkeys_live = self.overlay.modal == Modal::None;
+        let hotkeys_live = !self.modal_open();
         // macOS has the desktop's traffic lights instead.
         let controls = (frameless && !mac)
             .then(|| window_controls(&theme, window, corners, |w, _| w.remove_window()));

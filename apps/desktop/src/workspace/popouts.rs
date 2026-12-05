@@ -4,8 +4,8 @@ use super::tab_drag::TabDrag;
 use super::window_frame::{popout_margin, window_controls, WindowFrame};
 use super::window_node::{WindowBounds, WindowNode};
 use super::{
-    desktop_split, popout_outer_size, popout_placement, Layout, Modal, PaneKind, SplitDirection,
-    Tab, Workspace,
+    desktop_split, popout_outer_size, popout_placement, Layout, PaneKind, SplitDirection, Tab,
+    Workspace,
 };
 use crate::popout::PopoutWindow;
 use crate::render::LinkTarget;
@@ -208,7 +208,7 @@ impl Workspace {
         // The keyboard: only an active group of this window is this window's.
         if self.window_of_group(self.active_group_id()) == Some(id)
             && std::mem::take(&mut self.focus.refocus_main)
-            && self.overlay.modal == Modal::None
+            && !self.modal_open()
             && self.keyboard_is_parked(window, cx)
         {
             self.focus_main(window, cx);
@@ -234,7 +234,7 @@ impl Workspace {
             })
         });
         // The hotkeys stand down behind a modal, in every window.
-        let hotkeys_live = self.overlay.modal == Modal::None;
+        let hotkeys_live = !self.modal_open();
         Some(
             div()
                 .key_context("Workspace")

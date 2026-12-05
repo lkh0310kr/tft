@@ -18,6 +18,27 @@ struct Item {
     ranges: Vec<Range<usize>>,
 }
 
+/// Whether the switcher is open. Hosts keep the candidates and focus
+/// transport; the open state and its exclusivity are shared.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct QuickSwitcherState {
+    open: bool,
+}
+
+impl QuickSwitcherState {
+    pub fn is_open(self) -> bool {
+        self.open
+    }
+
+    pub fn open(&mut self) {
+        self.open = true;
+    }
+
+    pub fn close(&mut self) {
+        self.open = false;
+    }
+}
+
 /// What the switcher asks its host to do. `Open` carries the chosen vault
 /// path; the host maps it to its own node and opens it.
 pub enum QuickSwitcherEvent {
@@ -40,6 +61,21 @@ impl EventEmitter<QuickSwitcherEvent> for QuickSwitcher {}
 impl Focusable for QuickSwitcher {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.input.focus_handle(cx)
+    }
+}
+
+#[cfg(test)]
+mod state_tests {
+    use super::*;
+
+    #[test]
+    fn the_open_state_is_one_shared_switch() {
+        let mut state = QuickSwitcherState::default();
+        assert!(!state.is_open());
+        state.open();
+        assert!(state.is_open());
+        state.close();
+        assert!(!state.is_open());
     }
 }
 

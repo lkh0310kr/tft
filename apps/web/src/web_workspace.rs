@@ -129,7 +129,7 @@ pub struct WebWorkspace {
     hovered_preview_file: Option<(WebFilePreview, bool)>,
     search_input: Entity<TextInput>,
     switcher: Entity<tft_app::quick_switcher::QuickSwitcher>,
-    quick_switcher_open: bool,
+    quick_switcher: tft_app::quick_switcher::QuickSwitcherState,
     pending_quick_switcher_focus_restore: bool,
     pending_quick_switcher_open: Option<(NodeId, String)>,
     search_hits: Vec<SearchHit>,
