@@ -1013,29 +1013,22 @@ impl Render for WebWorkspace {
                     this.run_tab_command(command, window, cx);
                     return;
                 }
+                if let Some(command) = tft_app::workspace::core_command(&action.id) {
+                    this.run_core_command(command, window, cx);
+                    return;
+                }
                 match action.id.as_str() {
                     "web:toggle-sidebar" => this.toggle_sidebar(cx),
                     "web:reload" => {
                         let _ = js_sys::eval("window.location.reload()");
                     }
                     "switcher:open" => this.open_quick_switcher(window, cx),
-                    "workspace:copy-path" => {
-                        if let Some(path) = this.current_path().map(str::to_owned) {
-                            cx.write_to_clipboard(ClipboardItem::new_string(path));
-                            cx.notify();
-                        }
-                    }
                     "app:switch-vault" => {
                         cx.emit(WebWorkspaceEvent::SwitchVaultRequested);
                     }
                     "app:open-settings" => {
                         this.settings_open = true;
                         cx.notify();
-                    }
-                    "files:move-file" => {
-                        if let Some(path) = this.current_path().map(str::to_owned) {
-                            cx.emit(WebWorkspaceEvent::MoveFilePromptRequested { path });
-                        }
                     }
                     "editor:context-menu" => {
                         if this.can_edit_active_markdown(window, cx) {
@@ -1060,12 +1053,6 @@ impl Render for WebWorkspace {
                             tft_drive_web::open_drive_file(&id);
                         }
                     }
-                    "global-search:open" => {
-                        let query = this.search_input.read(cx).text().to_owned();
-                        this.show_search(&query, window, cx);
-                    }
-                    "app:go-back" => this.navigate_history(false, window, cx),
-                    "app:go-forward" => this.navigate_history(true, window, cx),
                     "theme:toggle-light-dark" => {
                         let appearance = this.appearance.clone();
                         let next = tft_app::settings::toggle_light_dark(&appearance)
@@ -1083,7 +1070,6 @@ impl Render for WebWorkspace {
                             });
                         this.set_appearance(next, cx);
                     }
-                    "workspace:edit-file-title" => this.edit_active_title(window, cx),
                     "editor:rename-heading" => this.request_rename_heading(window, cx),
                     "editor:focus-left" => {
                         this.focus_neighbor(SplitDirection::Vertical, false, window, cx)
@@ -1107,9 +1093,6 @@ impl Render for WebWorkspace {
                     id if tft_text::table::TableCommand::from_id(id).is_some() => {
                         this.run_table_command(id, window, cx)
                     }
-                    "editor:save-file" => cx.emit(WebWorkspaceEvent::SaveRequested),
-                    "editor:open-search" => this.open_find(false, window, cx),
-                    "editor:open-search-replace" => this.open_find(true, window, cx),
                     id if Self::is_markdown_editor_command(id) => {
                         this.run_markdown_editor_command(id, window, cx)
                     }
@@ -1119,23 +1102,6 @@ impl Render for WebWorkspace {
                     }
                     "editor:open-link-in-new-split" => {
                         this.follow_editor_link(false, true, window, cx)
-                    }
-                    "files:open" => this.open_files(false, window, cx),
-                    "files:reveal-active-file" => {
-                        this.open_files(true, window, cx)
-                    }
-                    "files:new-file" => this.request_new_note(window, cx),
-                    "files:new-folder" => {
-                        cx.emit(WebWorkspaceEvent::FileOperationRequested(
-                            FileOperationRequest::CreateFolder {
-                                parent: String::new(),
-                            },
-                        ));
-                    }
-                    "app:delete-file" => {
-                        if let Some(path) = this.current_path().map(str::to_owned) {
-                            cx.emit(WebWorkspaceEvent::DeleteFileRequested { path });
-                        }
                     }
                     "app:toggle-left-sidebar" => this.toggle_sidebar(cx),
                     _ => {}

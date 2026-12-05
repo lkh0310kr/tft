@@ -508,6 +508,46 @@ pub enum TabCommand {
     SplitHorizontal,
 }
 
+/// A core editor/workspace command both hosts run. The host owns the
+/// platform effect (a file prompt, a clipboard, a history step).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoreCommand {
+    SaveFile,
+    OpenSearch { replace: bool },
+    Switcher,
+    Search,
+    Back,
+    Forward,
+    CopyPath,
+    DeleteFile,
+    NewFile,
+    NewFolder,
+    MoveFile,
+    OpenFiles { reveal: bool },
+    EditFileTitle,
+}
+
+pub fn core_command(id: &str) -> Option<CoreCommand> {
+    Some(match id {
+        "editor:save-file" => CoreCommand::SaveFile,
+        "editor:open-search" => CoreCommand::OpenSearch { replace: false },
+        "editor:open-search-replace" => CoreCommand::OpenSearch { replace: true },
+        "switcher:open" => CoreCommand::Switcher,
+        "global-search:open" => CoreCommand::Search,
+        "app:go-back" => CoreCommand::Back,
+        "app:go-forward" => CoreCommand::Forward,
+        "workspace:copy-path" => CoreCommand::CopyPath,
+        "app:delete-file" => CoreCommand::DeleteFile,
+        "files:new-file" => CoreCommand::NewFile,
+        "files:new-folder" => CoreCommand::NewFolder,
+        "files:move-file" => CoreCommand::MoveFile,
+        "files:open" => CoreCommand::OpenFiles { reveal: false },
+        "files:reveal-active-file" => CoreCommand::OpenFiles { reveal: true },
+        "workspace:edit-file-title" => CoreCommand::EditFileTitle,
+        _ => return None,
+    })
+}
+
 /// Parses a tab command for a strip of `tab_count` tabs.
 pub fn tab_command(id: &str, tab_count: usize) -> Option<TabCommand> {
     Some(match id {
@@ -1641,6 +1681,28 @@ mod tests {
         group.restore_closed(closed.index, closed.tab);
         assert_eq!(group.active_tab, 1);
         assert_eq!(group.tabs[1].path.as_deref(), Some("A.md"));
+    }
+
+    #[test]
+    fn core_commands_parse_the_same_ids_for_every_host() {
+        assert_eq!(
+            core_command("editor:save-file"),
+            Some(CoreCommand::SaveFile)
+        );
+        assert_eq!(
+            core_command("editor:open-search-replace"),
+            Some(CoreCommand::OpenSearch { replace: true })
+        );
+        assert_eq!(
+            core_command("files:reveal-active-file"),
+            Some(CoreCommand::OpenFiles { reveal: true })
+        );
+        assert_eq!(core_command("app:go-back"), Some(CoreCommand::Back));
+        assert_eq!(
+            core_command("workspace:edit-file-title"),
+            Some(CoreCommand::EditFileTitle)
+        );
+        assert_eq!(core_command("workspace:close"), None);
     }
 
     #[test]

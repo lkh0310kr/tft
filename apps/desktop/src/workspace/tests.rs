@@ -275,6 +275,28 @@ fn every_handled_id_is_runnable() {
         .into_iter()
         .map(str::to_string),
     );
+    // Core commands dispatch through the shared parser too.
+    handled.extend(
+        [
+            "editor:save-file",
+            "editor:open-search",
+            "editor:open-search-replace",
+            "switcher:open",
+            "global-search:open",
+            "app:go-back",
+            "app:go-forward",
+            "workspace:copy-path",
+            "app:delete-file",
+            "files:new-file",
+            "files:new-folder",
+            "files:move-file",
+            "files:open",
+            "files:reveal-active-file",
+            "workspace:edit-file-title",
+        ]
+        .into_iter()
+        .map(str::to_string),
+    );
     // A floor, so that a change to the match's shape shows up as a
     // failure here rather than as a test that quietly checks nothing.
     // The Markdown editing arms now dispatch through

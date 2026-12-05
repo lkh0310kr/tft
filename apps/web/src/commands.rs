@@ -174,6 +174,52 @@ impl WebWorkspace {
         cx.notify();
     }
 
+    pub(super) fn run_core_command(
+        &mut self,
+        command: tft_app::workspace::CoreCommand,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use tft_app::workspace::CoreCommand;
+        match command {
+            CoreCommand::SaveFile => cx.emit(WebWorkspaceEvent::SaveRequested),
+            CoreCommand::OpenSearch { replace } => self.open_find(replace, window, cx),
+            CoreCommand::Switcher => self.open_quick_switcher(window, cx),
+            CoreCommand::Search => {
+                let query = self.search_input.read(cx).text().to_owned();
+                self.show_search(&query, window, cx);
+            }
+            CoreCommand::Back => self.navigate_history(false, window, cx),
+            CoreCommand::Forward => self.navigate_history(true, window, cx),
+            CoreCommand::CopyPath => {
+                if let Some(path) = self.current_path().map(str::to_owned) {
+                    cx.write_to_clipboard(ClipboardItem::new_string(path));
+                    cx.notify();
+                }
+            }
+            CoreCommand::DeleteFile => {
+                if let Some(path) = self.current_path().map(str::to_owned) {
+                    cx.emit(WebWorkspaceEvent::DeleteFileRequested { path });
+                }
+            }
+            CoreCommand::NewFile => self.request_new_note(window, cx),
+            CoreCommand::NewFolder => {
+                cx.emit(WebWorkspaceEvent::FileOperationRequested(
+                    FileOperationRequest::CreateFolder {
+                        parent: String::new(),
+                    },
+                ));
+            }
+            CoreCommand::MoveFile => {
+                if let Some(path) = self.current_path().map(str::to_owned) {
+                    cx.emit(WebWorkspaceEvent::MoveFilePromptRequested { path });
+                }
+            }
+            CoreCommand::OpenFiles { reveal } => self.open_files(reveal, window, cx),
+            CoreCommand::EditFileTitle => self.edit_active_title(window, cx),
+        }
+    }
+
     /// Opens the editor's find panel, switching a Search or other tool tab
     /// back to the editor first, as Desktop's `open_find` does.
     pub(super) fn open_find(

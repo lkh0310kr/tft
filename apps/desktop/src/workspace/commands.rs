@@ -338,6 +338,59 @@ impl Workspace {
         self.run_command(&id, window, cx);
     }
 
+    fn run_core_command(
+        &mut self,
+        command: tft_app::workspace::CoreCommand,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use tft_app::workspace::CoreCommand;
+        match command {
+            CoreCommand::SaveFile => self.flush_save(cx),
+            CoreCommand::OpenSearch { replace } => self.open_find("", replace, window, cx),
+            CoreCommand::Switcher => self.open_switcher("", window, cx),
+            CoreCommand::Search => self.open_search_action(&OpenSearch, window, cx),
+            CoreCommand::Back => self.go_back(&GoBack, window, cx),
+            CoreCommand::Forward => self.go_forward(&GoForward, window, cx),
+            CoreCommand::CopyPath => {
+                if let Some(current) = self.current().map(str::to_owned) {
+                    self.copy_path(&current, cx);
+                    self.report("Copied to your clipboard", cx);
+                }
+            }
+            CoreCommand::DeleteFile => {
+                if let Some(current) = self.current().map(str::to_owned) {
+                    self.start_delete(&current, window, cx);
+                }
+            }
+            CoreCommand::NewFile => {
+                if self.current().is_some() {
+                    self.new_tab(cx);
+                }
+                self.new_note("", window, cx);
+            }
+            CoreCommand::NewFolder => self.start_new_folder("", window, cx),
+            CoreCommand::MoveFile => {
+                if let Some(current) = self.current().map(str::to_owned) {
+                    self.start_move(&current, window, cx);
+                }
+            }
+            CoreCommand::OpenFiles { reveal } => {
+                if reveal {
+                    if let Some(current) = self.current().map(str::to_owned) {
+                        self.reveal_in_navigation(&current, window, cx);
+                        return;
+                    }
+                }
+                self.leave_search_field(window, cx);
+                self.sidebar.show();
+                self.files.update(cx, |e, cx| e.focus_tree(window, cx));
+                cx.notify();
+            }
+            CoreCommand::EditFileTitle => self.begin_title_edit(window, cx),
+        }
+    }
+
     fn run_tab_command(
         &mut self,
         command: tft_app::workspace::TabCommand,
@@ -399,10 +452,11 @@ impl Workspace {
             self.run_tab_command(command, window, cx);
             return;
         }
+        if let Some(command) = tft_app::workspace::core_command(id) {
+            self.run_core_command(command, window, cx);
+            return;
+        }
         match id {
-            "editor:save-file" => self.flush_save(cx),
-            "editor:open-search" => self.open_find("", false, window, cx),
-            "editor:open-search-replace" => self.open_find("", true, window, cx),
             "editor:add-cursor-above" | "editor:add-cursor-below" => {
                 if self.editing_or_report(id, window, cx) {
                     let above = id == "editor:add-cursor-above";
@@ -410,8 +464,6 @@ impl Workspace {
                         .update(cx, |e, cx| e.add_cursor(above, window, cx));
                 }
             }
-            "switcher:open" => self.open_switcher("", window, cx),
-            "global-search:open" => self.open_search_action(&OpenSearch, window, cx),
             "graph:open" => self.open_graph_view(window, cx),
             "radial-tree:open" => self.open_radial_tree(cx),
             "canvas:new-file" => self.new_canvas("", cx),
@@ -506,8 +558,6 @@ impl Workspace {
                     }
                 }
             }
-            "app:go-back" => self.go_back(&GoBack, window, cx),
-            "app:go-forward" => self.go_forward(&GoForward, window, cx),
             "app:open-settings" => self.open_settings_menu_from_button(window, cx),
             "app:toggle-left-sidebar" => {
                 let visible = self.sidebar.toggle();
@@ -523,37 +573,6 @@ impl Workspace {
                 }
                 cx.notify();
             }
-            "files:open" => {
-                self.leave_search_field(window, cx);
-                self.sidebar.show();
-                self.files.update(cx, |e, cx| e.focus_tree(window, cx));
-                cx.notify();
-            }
-            "files:reveal-active-file" => match self.current().map(str::to_owned) {
-                Some(current) => self.reveal_in_navigation(&current, window, cx),
-                None => {
-                    self.leave_search_field(window, cx);
-                    self.sidebar.show();
-                    self.files.update(cx, |e, cx| e.focus_tree(window, cx));
-                    cx.notify();
-                }
-            },
-            "files:new-file" => {
-                // Obsidian's "Create new note" goes to a new tab unless the
-                // active one is empty.
-                if self.current().is_some() {
-                    self.new_tab(cx);
-                }
-                // New notes go to the vault folder.
-                self.new_note("", window, cx);
-            }
-            "files:new-folder" => self.start_new_folder("", window, cx),
-            "files:move-file" => {
-                if let Some(current) = self.current().map(str::to_owned) {
-                    self.start_move(&current, window, cx);
-                }
-            }
-            "workspace:edit-file-title" => self.begin_title_edit(window, cx),
             "workspace:move-to-new-window" => self.move_to_new_window(window, cx),
             "workspace:open-in-new-window" => self.open_in_new_window(window, cx),
             "workspace:new-window" => {
@@ -580,20 +599,9 @@ impl Workspace {
                     }
                 }
             }
-            "app:delete-file" => {
-                if let Some(current) = self.current().map(str::to_owned) {
-                    self.start_delete(&current, window, cx);
-                }
-            }
             // The file menu's rows for the active file: Copy path, Copy full path,
             // Open in default app, Show in system explorer. The menu is silent, but each
             // command reports what it copied.
-            "workspace:copy-path" => {
-                if let Some(current) = self.current().map(str::to_owned) {
-                    self.copy_path(&current, cx);
-                    self.report("Copied to your clipboard", cx);
-                }
-            }
             "open-with-default-app:open" => {
                 if let Some(current) = self.current().map(str::to_owned) {
                     self.open_in_default_app(&current, cx);
