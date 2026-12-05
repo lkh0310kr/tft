@@ -153,7 +153,5 @@ pub(super) struct GroupViews {
     pub(super) pdf: Entity<PdfView>,
 }
 
-pub(super) use tft_shared_ui::component::inline_field::{
-    TitleEdit as WebTitleEdit, TitleEditing as WebTitleEditing,
-};
+pub(super) use tft_shared_ui::component::inline_field::TitleEditing as WebTitleEditing;
 

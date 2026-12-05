@@ -147,6 +147,36 @@ mod quick_switcher_tests {
     use super::*;
 
     #[test]
+    fn file_candidates_keep_the_file_alias_order_and_skip_unoffered_kinds() {
+        let switcher = tft_formats::config::SwitcherConfig::default();
+        let rows = file_candidates(
+            "Folder/Note.md",
+            tft_formats::FileKind::Markdown,
+            vec!["Alias".to_owned()],
+            false,
+            &switcher,
+            true,
+        );
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].label, "Note");
+        assert!(!rows[0].alias);
+        assert!(rows[0].downranked);
+        assert_eq!(rows[1].label, "Alias");
+        assert!(rows[1].alias);
+        assert_eq!(rows[1].path, "Folder/Note.md");
+
+        assert!(file_candidates(
+            "Folder/data.bin",
+            tft_formats::FileKind::Other,
+            Vec::new(),
+            false,
+            &switcher,
+            false,
+        )
+        .is_empty());
+    }
+
+    #[test]
     fn quick_switcher_results_trim_queries_and_apply_the_shared_limit() {
         let candidates = (0..60)
             .map(|index| QuickSwitcherCandidate {
@@ -185,6 +215,36 @@ mod quick_switcher_tests {
             Some("Folder")
         );
     }
+}
+
+/// One file's quick-switcher rows: the file itself, then one row per alias,
+/// in that order. An unoffered kind has no rows. Both hosts build their
+/// candidate lists through this so labels, alias markers and downranking
+/// cannot drift.
+pub fn file_candidates(
+    path: &str,
+    kind: tft_formats::FileKind,
+    aliases: impl IntoIterator<Item = String>,
+    show_unsupported: bool,
+    switcher: &tft_formats::config::SwitcherConfig,
+    downranked: bool,
+) -> Vec<QuickSwitcherCandidate> {
+    if !offers(kind, show_unsupported, switcher) {
+        return Vec::new();
+    }
+    let mut rows = vec![QuickSwitcherCandidate {
+        path: path.to_owned(),
+        label: quick_switcher_file_label(path),
+        alias: false,
+        downranked,
+    }];
+    rows.extend(aliases.into_iter().map(|label| QuickSwitcherCandidate {
+        path: path.to_owned(),
+        label,
+        alias: true,
+        downranked,
+    }));
+    rows
 }
 
 /// Whether a file kind is available to the file switcher under the vault's

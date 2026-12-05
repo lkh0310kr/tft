@@ -15,27 +15,18 @@ pub fn candidates(state: &VaultState) -> Vec<tft_app::file_switcher::QuickSwitch
     let vault = state.vault();
     let cache = state.cache();
     for file in vault.files() {
-        if !tft_app::file_switcher::offers(file.kind, show_unsupported, &switcher) {
-            continue;
-        }
-        let label = tft_app::file_switcher::quick_switcher_file_label(&file.path);
-        let downranked = state.is_excluded(&file.path);
-        candidates.push(tft_app::file_switcher::QuickSwitcherCandidate {
-            path: file.path.clone(),
-            label,
-            alias: false,
-            downranked,
-        });
-        if let Some(meta) = cache.file(&file.path) {
-            for alias in frontmatter_aliases(meta) {
-                candidates.push(tft_app::file_switcher::QuickSwitcherCandidate {
-                    path: file.path.clone(),
-                    label: alias,
-                    alias: true,
-                    downranked,
-                });
-            }
-        }
+        let aliases = cache
+            .file(&file.path)
+            .map(frontmatter_aliases)
+            .unwrap_or_default();
+        candidates.extend(tft_app::file_switcher::file_candidates(
+            &file.path,
+            file.kind,
+            aliases,
+            show_unsupported,
+            &switcher,
+            state.is_excluded(&file.path),
+        ));
     }
     candidates
 }

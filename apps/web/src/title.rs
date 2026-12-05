@@ -43,9 +43,6 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(layout) = self.title_editing.layouts.get(&group_id).cloned() else {
-            return;
-        };
         let Some(node) = self.vault.lookup(&path).ok() else {
             return;
         };
@@ -60,25 +57,8 @@ impl WebWorkspace {
             Some(&path),
             plugins::untitled(PaneKind::EDITOR),
         );
-        let mut edit = match self.title_editing.editing.take() {
-            Some(edit) if edit.group == group_id && edit.path == path => edit,
-            _ => WebTitleEdit {
-                group: group_id,
-                path,
-                editing: tft_shared_ui::component::inline_field::Editing::new(name),
-            },
-        };
-        let Some(offset) = layout.offset_for(event.position, edit.editing.field.text()) else {
-            self.title_editing.editing = None;
-            return;
-        };
-        edit.editing
-            .field
-            .click(offset, event.click_count, event.modifiers.shift);
-        self.title_editing.editing = Some(edit);
-        let focus = self.title_editing.focus.clone();
-        window.focus(&focus, cx);
-        window.on_next_frame(move |window, cx| window.focus(&focus, cx));
+        self.title_editing
+            .click(group_id, path, name, event, window, cx);
         cx.notify();
     }
 
@@ -119,7 +99,7 @@ impl WebWorkspace {
     }
 
     pub(super) fn cancel_title(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.title_editing.editing.take().is_some() {
+        if self.title_editing.cancel() {
             self.focus_editor(window, cx);
             cx.notify();
         }
@@ -143,14 +123,7 @@ impl WebWorkspace {
             Some(&path),
             plugins::untitled(PaneKind::EDITOR),
         );
-        self.title_editing.editing = Some(WebTitleEdit {
-            group,
-            path,
-            editing: tft_shared_ui::component::inline_field::Editing::selected(name),
-        });
-        let focus = self.title_editing.focus.clone();
-        window.focus(&focus, cx);
-        window.on_next_frame(move |window, cx| window.focus(&focus, cx));
+        self.title_editing.begin(group, path, name, window, cx);
         cx.notify();
     }
 }

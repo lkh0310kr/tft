@@ -24,31 +24,18 @@ impl WebWorkspace {
             .map(|document| (document.node, document))
             .collect::<HashMap<_, _>>();
         for (node, file) in self.vault.file_ids() {
-            if !tft_app::file_switcher::offers(
+            let aliases = documents
+                .get(&node)
+                .map(|document| tft_cache::frontmatter_aliases(&document.metadata))
+                .unwrap_or_default();
+            candidates.extend(tft_app::file_switcher::file_candidates(
+                &file.path,
                 file.kind,
+                aliases,
                 tft_formats::defaults::SHOW_UNSUPPORTED_FILES,
                 &self.switcher_config,
-            ) {
-                continue;
-            }
-            let downranked = self.excluded.is_excluded(&file.path);
-            let label = tft_app::file_switcher::quick_switcher_file_label(&file.path);
-            candidates.push(tft_app::file_switcher::QuickSwitcherCandidate {
-                path: file.path.clone(),
-                label,
-                alias: false,
-                downranked,
-            });
-            if let Some(document) = documents.get(&node) {
-                for alias in tft_cache::frontmatter_aliases(&document.metadata) {
-                    candidates.push(tft_app::file_switcher::QuickSwitcherCandidate {
-                        path: file.path.clone(),
-                        label: alias,
-                        alias: true,
-                        downranked,
-                    });
-                }
-            }
+                self.excluded.is_excluded(&file.path),
+            ));
         }
         candidates
     }

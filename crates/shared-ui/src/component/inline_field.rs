@@ -52,6 +52,71 @@ impl TitleEditing {
             layouts: HashMap::new(),
         }
     }
+
+    /// Opens `group`'s title on `path` with the whole stem selected, as a
+    /// command or a newly created note does. The host validates the target
+    /// and supplies the stem; focusing is the same for both hosts.
+    pub fn begin(
+        &mut self,
+        group: u64,
+        path: String,
+        name: String,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.editing = Some(TitleEdit {
+            group,
+            path,
+            editing: Editing::selected(name),
+        });
+        self.focus_field(window, cx);
+    }
+
+    /// A click on a painted title: keeps the open edit for the same target,
+    /// otherwise opens one, and puts the caret where the pointer landed. A
+    /// click past the text closes the field and answers false.
+    pub fn click(
+        &mut self,
+        group: u64,
+        path: String,
+        name: String,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> bool {
+        let Some(layout) = self.layouts.get(&group).cloned() else {
+            return false;
+        };
+        let mut edit = match self.editing.take() {
+            Some(edit) if edit.group == group && edit.path == path => edit,
+            _ => TitleEdit {
+                group,
+                path,
+                editing: Editing::new(name),
+            },
+        };
+        let Some(offset) = layout.offset_for(event.position, edit.editing.field.text()) else {
+            self.editing = None;
+            return false;
+        };
+        edit.editing
+            .field
+            .click(offset, event.click_count, event.modifiers.shift);
+        self.editing = Some(edit);
+        self.focus_field(window, cx);
+        true
+    }
+
+    /// Closes the open title edit, if any.
+    pub fn cancel(&mut self) -> bool {
+        self.editing.take().is_some()
+    }
+
+    fn focus_field(&self, window: &mut Window, cx: &mut App) {
+        window.focus(&self.focus, cx);
+        let focus = self.focus.clone();
+        window.on_next_frame(move |window, cx| window.focus(&focus, cx));
+    }
 }
 
 /// A field open somewhere: the text being typed into and the composition

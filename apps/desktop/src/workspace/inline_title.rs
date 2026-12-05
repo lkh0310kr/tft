@@ -5,9 +5,7 @@ use super::{inline_field, PaneKind, Workspace};
 use gpui::{Context, Hsla, MouseDownEvent, SharedString, Window};
 use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALL, HEADER_HEIGHT};
 
-pub(super) use tft_shared_ui::component::inline_field::{
-    TitleEdit, TitleEditing as TitleEditingState,
-};
+pub(super) use tft_shared_ui::component::inline_field::TitleEditing as TitleEditingState;
 
 impl Workspace {
     /// The view header's title, editable where it stands, so a click starts an edit
@@ -52,34 +50,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(layout) = self.title_editing.layouts.get(&group).cloned() else {
-            return;
-        };
         // A click in another group's header makes that group active first.
         self.activate_group(group, cx);
         // The field holds the name without its extension, the same stem the rename prompt boxes.
         let name = self.leaf_title(Some(&path), PaneKind::EDITOR).to_string();
-        let mut edit = match self.title_editing.editing.take() {
-            Some(edit) if edit.group == group && edit.path == path => edit,
-            _ => TitleEdit {
-                group,
-                path,
-                editing: inline_field::Editing::new(name),
-            },
-        };
-        let Some(at) = layout.offset_for(event.position, edit.editing.field.text()) else {
-            self.title_editing.editing = None;
-            return;
-        };
-        edit.editing
-            .field
-            .click(at, event.click_count, event.modifiers.shift);
-        self.title_editing.editing = Some(edit);
-        // The field's focus handle joins the dispatch tree only with the frame that
-        // paints it; a click landing before that frame takes the keys next frame.
-        let focus = self.title_editing.focus.clone();
-        window.focus(&focus, cx);
-        window.on_next_frame(move |window, cx| window.focus(&focus, cx));
+        self.title_editing
+            .click(group, path, name, event, window, cx);
         cx.notify();
     }
 
@@ -92,14 +68,7 @@ impl Workspace {
         };
         let group = self.active_group_id();
         let name = self.leaf_title(Some(&path), PaneKind::EDITOR).to_string();
-        self.title_editing.editing = Some(TitleEdit {
-            group,
-            path,
-            editing: inline_field::Editing::selected(name),
-        });
-        let focus = self.title_editing.focus.clone();
-        window.focus(&focus, cx);
-        window.on_next_frame(move |window, cx| window.focus(&focus, cx));
+        self.title_editing.begin(group, path, name, window, cx);
         cx.notify();
     }
 
@@ -144,11 +113,10 @@ impl Workspace {
 
     /// Escape in the view-header title: the edit is abandoned, as Obsidian's does.
     fn cancel_title(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.title_editing.editing.take().is_none() {
-            return;
+        if self.title_editing.cancel() {
+            self.focus_main(window, cx);
+            cx.notify();
         }
-        self.focus_main(window, cx);
-        cx.notify();
     }
 }
 
