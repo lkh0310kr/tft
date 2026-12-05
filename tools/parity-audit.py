@@ -102,6 +102,7 @@ def main() -> int:
         ("title editing", "inline_field::TitleEditing"),
         ("search result model", "FileResult"),
         ("search result execution", "file_result"),
+        ("search folds", "SearchFolds"),
     ]
     missing_shared = [
         name

@@ -3,6 +3,7 @@
 //! acceptance test.
 
 pub mod exclude;
+pub mod folds;
 pub mod fuzzy;
 pub mod matcher;
 pub mod query;
@@ -10,6 +11,7 @@ pub mod results;
 pub mod snippet;
 
 pub use exclude::ExcludeFilters;
+pub use folds::SearchFolds;
 pub use fuzzy::{fuzzy_match, simple_search, FuzzyMatch};
 pub use matcher::{MatchSet, Search, SearchError, SearchFile};
 pub use query::{parse, Compare, Field, Query};

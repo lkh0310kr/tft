@@ -85,8 +85,8 @@ pub struct SearchPane {
     results: Vec<FileResult>,
     /// `matchingCase`: the Match case decorator in the field.
     matching_case: bool,
-    /// `collapseAll`: every file row starts folded.
-    collapse_all: bool,
+    /// `collapseAll` plus per-file overrides.
+    folds: tft_plugin_api::tft_search::SearchFolds,
     /// `sortOrder`.
     sort: SortOrder,
     /// Whether the settings section is shown (not serialised).
@@ -94,9 +94,7 @@ pub struct SearchPane {
     /// A non-empty query has run this session: an emptied one then reads
     /// "0 results" rather than nothing, as Obsidian's count does.
     has_run: bool,
-    /// Files whose fold differs from `collapse_all`. Keyed by path so a
     /// re-run over a changed vault leaves the user's folds alone.
-    toggled: HashSet<String>,
     rows: Vec<Row>,
     /// The row the keyboard is on (Obsidian's `has-focus`).
     focused: Option<usize>,
@@ -225,7 +223,7 @@ impl SearchPane {
                     // A new query builds a new result list, the way
                     // Obsidian's startSearch empties its own; only a re-run
                     // over the same query keeps the folds.
-                    this.toggled.clear();
+                    this.folds.clear_toggled();
                     this.focused = None;
                     this.run(cx);
                 }
@@ -247,11 +245,10 @@ impl SearchPane {
             state: None,
             results: Vec::new(),
             matching_case: false,
-            collapse_all: false,
+            folds: tft_plugin_api::tft_search::SearchFolds::default(),
             sort: SortOrder::default(),
             settings_open: false,
             has_run: false,
-            toggled: HashSet::new(),
             rows: Vec::new(),
             focused: None,
             list: ListState::new(0, ListAlignment::Top, px(400.)),
@@ -345,7 +342,7 @@ impl SearchPane {
             "matches": total,
             "count": self.count_text(cx),
             "matching_case": self.matching_case,
-            "collapse_all": self.collapse_all,
+            "collapse_all": self.folds.collapse_all(),
             "sort_order": self.sort.as_str(),
             "settings_open": self.settings_open,
             "focused": focused,
@@ -417,13 +414,13 @@ impl SearchPane {
     }
 
     fn is_collapsed(&self, path: &str) -> bool {
-        self.collapse_all ^ self.toggled.contains(path)
+        self.folds.is_collapsed(path)
     }
 
     fn rebuild_rows(&mut self) {
         // A file the new results dropped forgets its fold state.
         let live: HashSet<&str> = self.results.iter().map(|f| f.path.as_str()).collect();
-        self.toggled.retain(|p| live.contains(p.as_str()));
+        self.folds.retain_live(|path| live.contains(path));
         let old = self.rows.len();
         self.rows.clear();
         for (ix, file) in self.results.iter().enumerate() {
@@ -453,9 +450,7 @@ impl SearchPane {
     // ----- folds, focus, settings ---------------------------------------------
 
     fn toggle(&mut self, path: String, cx: &mut Context<Self>) {
-        if !self.toggled.remove(&path) {
-            self.toggled.insert(path);
-        }
+        self.folds.toggle(&path);
         self.rebuild_rows();
         cx.notify();
     }
@@ -521,8 +516,7 @@ impl SearchPane {
     }
 
     fn set_collapse_all(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.collapse_all = on;
-        self.toggled.clear();
+        self.folds.set_collapse_all(on);
         self.rebuild_rows();
         cx.notify();
     }
@@ -924,7 +918,7 @@ impl SearchPane {
         if !self.settings_open {
             return None;
         }
-        let rows = [("Collapse results", self.collapse_all)];
+        let rows = [("Collapse results", self.folds.collapse_all())];
         Some(
             div()
                 .flex_shrink_0()
