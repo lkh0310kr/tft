@@ -360,19 +360,21 @@ impl WebWorkspace {
         let card_id = id.clone();
         let subscription = cx.subscribe(
             &editor,
-            move |this, editor, event: &tft_app::editor::EditorEvent, cx| match event {
-                tft_app::editor::EditorEvent::Edited => {
+            move |this, editor, event: &tft_document_ui::editor::EditorEvent, cx| match event {
+                tft_document_ui::editor::EditorEvent::Edited => {
                     if let Some(scene) = this.canvas_scenes.get_mut(&file) {
                         scene.set_text(&card_id, editor.read(cx).text());
                     }
                     cx.notify();
                 }
-                tft_app::editor::EditorEvent::OpenLink(target)
-                | tft_app::editor::EditorEvent::OpenLinkInNewTab(target) => match target {
+                tft_document_ui::editor::EditorEvent::OpenLink(target)
+                | tft_document_ui::editor::EditorEvent::OpenLinkInNewTab(target) => match target {
                     reading::LinkTarget::External(url) => cx.open_url(url),
                     _ => {
-                        let new_tab =
-                            matches!(event, tft_app::editor::EditorEvent::OpenLinkInNewTab(_));
+                        let new_tab = matches!(
+                            event,
+                            tft_document_ui::editor::EditorEvent::OpenLinkInNewTab(_)
+                        );
                         this.pending_link_source = None;
                         this.pending_link = Some((target.clone(), new_tab));
                         cx.notify();
