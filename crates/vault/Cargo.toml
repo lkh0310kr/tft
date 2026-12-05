@@ -13,7 +13,6 @@ name = "tft_vault"
 [dependencies]
 domain.workspace = true
 formats.workspace = true
-cache.workspace = true
 markdown.workspace = true
 serde.workspace = true
 serde_json.workspace = true

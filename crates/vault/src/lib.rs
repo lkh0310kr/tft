@@ -10,7 +10,6 @@ pub use ops::{OpError, TrashOption};
 pub use registry::{VaultEntry, VaultRegistry};
 use serde::de::DeserializeOwned;
 use std::path::{Path, PathBuf};
-use tft_cache::LinkResolver;
 use tft_formats::config::{
     merge_config, AppConfig, AppearanceConfig, CanvasConfig, Hotkeys, PagePreviewConfig,
     PropertyTypes, SwitcherConfig, DEFAULT_CONFIG_DIR,
@@ -417,11 +416,6 @@ impl Vault {
         changes
     }
 
-    /// Builds a link resolver over every file currently known.
-    pub fn link_resolver(&self) -> LinkResolver {
-        LinkResolver::new(self.files.iter().map(|f| f.path.as_str()))
-    }
-
     /// Reads `<config_dir>/<name>` as JSON. A missing file is `Ok(None)`;
     /// Obsidian treats every config file as optional.
     pub fn read_config<T: DeserializeOwned>(&self, name: &str) -> Result<Option<T>, VaultError> {
@@ -622,7 +616,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_config_and_resolves_links() {
+    fn reads_config() {
         let dir = sample_vault();
         let vault = Vault::open(dir.path()).unwrap();
         assert_eq!(
@@ -632,8 +626,6 @@ mod tests {
         assert!(vault.hotkeys().unwrap().is_empty());
         assert!(vault.workspace_json().unwrap().is_none());
         assert_eq!(vault.switcher_config().unwrap().show_attachments, None);
-        let r = vault.link_resolver();
-        assert_eq!(r.resolve("plan", "Note.md"), Some("Projects/Plan.md"));
     }
 
     #[test]
