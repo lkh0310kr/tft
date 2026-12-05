@@ -637,7 +637,7 @@ fn index_once(root: &Path) -> Result<IndexRun, String> {
     run.index = index;
 
     let (counts, resolve) = time(|| {
-        let resolver: LinkResolver = vault.link_resolver();
+        let resolver = LinkResolver::new(vault.files().iter().map(|file| file.path.as_str()));
         notes
             .par_iter()
             .zip(metas.par_iter())
