@@ -28,7 +28,7 @@ pub struct Theme {
     /// colour, the label text above a card and inside a group, and the wash
     /// of a group's body and a marquee.
     pub canvas: CanvasColors,
-    /// The registry: every token by Obsidian's name.
+    /// The shared semantic color palette.
     pub tokens: Tokens,
 }
 
@@ -102,7 +102,7 @@ impl Theme {
         use tft_markdown::HighlightColor as C;
         let t = &self.tokens;
         let mut c = match color {
-            C::Red => t.color_red,
+            C::Red => t.background_modifier_error,
             C::Orange => t.color_orange,
             C::Yellow => t.color_yellow,
             C::Green => t.color_green,
@@ -126,7 +126,7 @@ impl Theme {
             "abstract" | "tip" => t.color_cyan,
             "success" => t.color_green,
             "question" | "warning" => t.color_orange,
-            "failure" | "danger" | "bug" => t.color_red,
+            "failure" | "danger" | "bug" => t.background_modifier_error,
             "example" => t.color_purple,
             // Obsidian's grey is a flat value in both themes.
             "quote" => rgb(0x9e9e9e).into(),
@@ -172,8 +172,11 @@ mod tests {
             dark.tokens.background_primary,
             light.tokens.background_primary
         );
-        assert_eq!(dark.canvas.background, registry::dark().canvas_background);
-        assert_eq!(light.canvas.background, registry::light().canvas_background);
+        assert_eq!(dark.canvas.background, registry::dark().background_primary);
+        assert_eq!(
+            light.canvas.background,
+            registry::light().background_primary
+        );
     }
 
     #[test]
