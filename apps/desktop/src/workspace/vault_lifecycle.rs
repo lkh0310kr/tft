@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tft_app::PaneKind;
-use tft_formats::properties::PropertiesInDocument;
 use tft_formats::FileKind;
 use tft_vault::FileChange;
 
@@ -171,56 +170,29 @@ impl Workspace {
     /// Pushes what `app.json` says into the open views; called when the vault loads
     /// and whenever Settings writes.
     pub(super) fn apply_app_config(&mut self, state: &VaultState, cx: &mut Context<Self>) {
-        let readable = tft_formats::defaults::READABLE_LINE_LENGTH;
-        let inline_title = tft_formats::defaults::INLINE_TITLE;
-        let properties = PropertiesInDocument::default();
-        let (smart, use_tab, tab_size) = (
-            tft_formats::defaults::SMART_LISTS,
-            tft_formats::defaults::USE_TAB,
-            tft_formats::defaults::TAB_SIZE,
+        let settings = tft_app::editor_settings::EditorSettings::standard(
+            state.property_types().clone(),
+            state.link_format(),
+            state.build_options(),
         );
-        let build_options = state.build_options();
-        let link_options = tft_suggest::Options {
-            format: state.link_format(),
-            markdown_links: false,
-        };
         let chrome = crate::gutter::Chrome::default();
         // Every group's views, the active one's among them.
         for group in &self.groups {
-            group.editor.update(cx, |e, cx| {
-                e.set_link_options(link_options);
-                e.set_readable_line_length(readable);
-                e.set_show_inline_title(inline_title);
-                e.set_indent_options(smart, use_tab, tab_size);
-                e.set_property_types(state.property_types().clone());
-                e.set_properties_in_document(properties);
-                e.set_build_options(build_options, cx);
-                e.set_chrome(chrome, cx);
-            });
+            tft_app::editor_settings::apply(&group.editor, &settings, cx);
+            group.editor.update(cx, |e, cx| e.set_chrome(chrome, cx));
         }
     }
 
     /// What `app.json` says an editor does, for an editor that is not a group's.
     pub(super) fn configure_editor(editor: &Entity<Editor>, state: &VaultState, cx: &mut App) {
-        let properties = PropertiesInDocument::default();
-        let link_options = tft_suggest::Options {
-            format: state.link_format(),
-            markdown_links: false,
-        };
-        let (smart, use_tab, tab_size) = (
-            tft_formats::defaults::SMART_LISTS,
-            tft_formats::defaults::USE_TAB,
-            tft_formats::defaults::TAB_SIZE,
+        let settings = tft_app::editor_settings::EditorSettings::standard(
+            state.property_types().clone(),
+            state.link_format(),
+            state.build_options(),
         );
-        let build_options = state.build_options();
-        let chrome = crate::gutter::Chrome::default();
+        tft_app::editor_settings::apply(editor, &settings, cx);
         editor.update(cx, |e, cx| {
-            e.set_chrome(chrome, cx);
-            e.set_link_options(link_options);
-            e.set_indent_options(smart, use_tab, tab_size);
-            e.set_property_types(state.property_types().clone());
-            e.set_properties_in_document(properties);
-            e.set_build_options(build_options, cx);
+            e.set_chrome(crate::gutter::Chrome::default(), cx)
         });
     }
 

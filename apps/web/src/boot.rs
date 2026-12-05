@@ -162,6 +162,8 @@ impl WebWorkspace {
             initial_node
         };
         let embed_source = Arc::new(WebEmbedSource::new(&vault));
+        let editor_settings =
+            tft_app::editor_settings::EditorSettings::default_for(property_types.clone());
         let editor = cx.new(|cx| Editor::new(window, cx));
         editor.update(cx, |editor, cx| {
             editor.set_vault(
@@ -169,8 +171,8 @@ impl WebWorkspace {
                 document_render::BuildOptions::default(),
                 cx,
             );
-            editor.set_property_types(property_types.clone());
         });
+        tft_app::editor_settings::apply(&editor, &editor_settings, cx);
         let pdf = cx.new(PdfView::new);
         let group_id = model.active_group;
         let mut group_views = HashMap::new();
@@ -182,8 +184,8 @@ impl WebWorkspace {
                     document_render::BuildOptions::default(),
                     cx,
                 );
-                editor.set_property_types(property_types.clone());
             });
+            tft_app::editor_settings::apply(&editor, &editor_settings, cx);
             let pdf = cx.new(PdfView::new);
                 if let Some(tab) = group.active() {
                 let path = tab.path.clone().unwrap_or_default();

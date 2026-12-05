@@ -159,13 +159,13 @@ impl WebWorkspace {
         let text = document_text(&self.vault, preview.node);
         let editor = cx.new(|cx| Editor::new(window, cx));
         self.install_embed_source(&editor, cx);
-        let property_types = self.property_types.clone();
         editor.update(cx, |editor, cx| {
-            editor.set_readable_line_length(false);
-            editor.set_show_inline_title(false);
-            editor.set_property_types(property_types);
             editor.set_text(preview.path.clone(), text, cx);
         });
+        let settings = tft_app::editor_settings::EditorSettings::preview(
+            &tft_app::editor_settings::EditorSettings::default_for(self.property_types.clone()),
+        );
+        tft_app::editor_settings::apply(&editor, &settings, cx);
         let subscription = cx.subscribe(
             &editor,
             move |this, editor, event: &tft_document_ui::editor::EditorEvent, cx| {
