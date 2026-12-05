@@ -3,9 +3,10 @@
 
 use crate::workspace::{window_title_row, VaultState, WindowCorners};
 use gpui::{
-    actions, deferred, div, prelude::*, px, App, Context, EventEmitter, FocusHandle, Focusable,
-    FontWeight, KeyBinding, ScrollHandle, SharedString, Window,
+    actions, div, prelude::*, px, App, Context, EventEmitter, FocusHandle, Focusable, FontWeight,
+    KeyBinding, ScrollHandle, SharedString, Window,
 };
+use std::rc::Rc;
 use std::sync::Arc;
 use tft_shared_ui::foundation::theme::Theme;
 
@@ -34,22 +35,7 @@ struct Typed {
     write: fn(&VaultState, &str) -> SettingChange,
 }
 
-impl Typed {
-    /// The option the file's value names, or the first, which is Obsidian's
-    /// default for every one of these keys.
-    fn selected(&self, state: &VaultState) -> usize {
-        let value = (self.read)(state);
-        self.options
-            .iter()
-            .position(|(_, v)| *v == value)
-            .unwrap_or(0)
-    }
-
-    /// Option `ix`'s label.
-    fn option_label(&self, ix: usize) -> String {
-        self.options[ix].0.to_string()
-    }
-}
+impl Typed {}
 
 impl PartialEq for Typed {
     fn eq(&self, other: &Self) -> bool {
@@ -90,14 +76,6 @@ pub use tft_app::vault_state::SettingChange;
 
 pub use tft_app::settings::toggle_light_dark;
 
-/// What a control draws.
-#[derive(Debug, Clone, PartialEq)]
-enum Control {
-    None,
-    Dropdown(SharedString),
-    Toggle { key: ToggleKey, on: bool },
-}
-
 /// The on/off settings the shared catalog names. Values read through the
 /// same key they write, so a row cannot show one setting and change another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,21 +103,10 @@ impl ToggleKey {
         }
     }
 
-    fn index(self) -> usize {
-        Self::ALL.iter().position(|key| *key == self).unwrap_or(0)
-    }
-
     fn from_key(key: &str) -> Option<Self> {
         Self::ALL
             .into_iter()
             .find(|toggle| toggle.shared().key == key)
-    }
-
-    fn read(self, state: &VaultState) -> bool {
-        match self {
-            Self::AlwaysUpdateLinks => state.app().always_update_links.unwrap_or(false),
-            _ => self.shared().preview_value(&state.page_preview()),
-        }
     }
 
     fn write(self, state: &VaultState, on: bool) -> SettingChange {
@@ -183,55 +150,6 @@ fn escape_closes(popover_open: bool) -> Escape {
         Escape::Popover
     } else {
         Escape::Modal
-    }
-}
-
-#[derive(Debug, Clone)]
-struct Item {
-    heading: bool,
-    name: SharedString,
-    desc: SharedString,
-    control: Control,
-    /// What a dropdown writes, for the controls that are not toggles.
-    typed: Option<Typed>,
-}
-
-fn heading(name: &str) -> Item {
-    Item {
-        heading: true,
-        name: name.to_string().into(),
-        desc: "".into(),
-        control: Control::None,
-        typed: None,
-    }
-}
-
-fn toggle_row(toggle: tft_app::settings::Toggle, on: bool) -> Item {
-    let Some(key) = ToggleKey::from_key(toggle.key) else {
-        return item(toggle.name, toggle.desc, Control::None);
-    };
-    Item {
-        typed: None,
-        ..item(toggle.name, toggle.desc, Control::Toggle { key, on })
-    }
-}
-
-fn item(name: &str, desc: &str, control: Control) -> Item {
-    Item {
-        heading: false,
-        name: name.to_string().into(),
-        desc: desc.to_string().into(),
-        control,
-        typed: None,
-    }
-}
-
-/// A dropdown showing option `ix`, for a selection that is not
-/// only the file's: a local option is picked, not stored.
-fn choice_at(name: &str, desc: &str, typed: Typed, ix: usize) -> Item {
-    Item {
-        typed: Some(typed),
-        ..item(name, desc, Control::Dropdown(typed.option_label(ix).into()))
     }
 }
 
@@ -322,152 +240,87 @@ impl SettingsView {
         true
     }
 
-    // ----- the single list -----------------------------------------------
+    // ----- the shared settings list --------------------------------------
 
-    /// Every setting, in one list: Appearance, then Editor.
-    fn items(&self) -> Vec<Item> {
+    /// Every setting, in one list: Appearance heading, then the shared rows.
+    fn settings_rows(&self) -> Vec<tft_shared_ui::component::settings::SettingsRow> {
+        use tft_shared_ui::component::settings::{SettingsChoice, SettingsRow, SettingsToggle};
         let Some(state) = self.state.as_ref() else {
-            return vec![item("No vault is open", "", Control::None)];
+            return vec![SettingsRow::Heading("No vault is open".into())];
         };
-        let mut items = vec![heading("Appearance")];
-        items.extend(Self::appearance_items(state));
-        items
+        let mut rows = vec![SettingsRow::Heading("Appearance".into())];
+        rows.extend(
+            tft_app::settings::rows(&state.appearance(), &state.app(), &state.page_preview())
+                .into_iter()
+                .map(|row| match row {
+                    tft_app::settings::SettingRow::Choice { choice, selected } => {
+                        SettingsRow::Choice(SettingsChoice {
+                            key: choice.key,
+                            name: choice.name.into(),
+                            desc: choice.desc.into(),
+                            options: choice
+                                .options
+                                .iter()
+                                .map(|(label, _)| SharedString::from(*label))
+                                .collect(),
+                            selected,
+                            open: self.menu == Some(choice.key),
+                        })
+                    }
+                    tft_app::settings::SettingRow::Toggle { toggle, on } => {
+                        SettingsRow::Toggle(SettingsToggle {
+                            key: toggle.key,
+                            name: toggle.name.into(),
+                            desc: toggle.desc.into(),
+                            on,
+                        })
+                    }
+                }),
+        );
+        rows
     }
 
-    /// The Appearance section. Only the base color scheme remains: light,
-    /// dark, or the system's own, with no theme, snippet, accent or font
-    /// customization.
-    fn appearance_items(state: &VaultState) -> Vec<Item> {
-        tft_app::settings::rows(&state.appearance(), &state.app(), &state.page_preview())
-            .into_iter()
-            .map(|row| match row {
-                tft_app::settings::SettingRow::Choice { choice, selected } => {
-                    choice_at(choice.name, choice.desc, BASE_COLOR_SCHEME, selected)
-                }
-                tft_app::settings::SettingRow::Toggle { toggle, on } => toggle_row(toggle, on),
-            })
-            .collect()
-    }
-
-    fn render_control(
-        &self,
-        item: &Item,
-        theme: &Theme,
+    fn handle_settings_event(
+        &mut self,
+        event: tft_shared_ui::component::settings::SettingsEvent,
+        window: &Window,
         cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
-        match &item.control {
-            Control::None => div().into_any_element(),
-            Control::Dropdown(value) => {
-                let shown = div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .px_2()
-                    .py(px(3.))
-                    .rounded_sm()
-                    // `select.dropdown`: `--text-normal` on
-                    // `--dropdown-background`.
-                    .bg(theme.tokens.dropdown_background)
-                    .border_1()
-                    .border_color(theme.tokens.background_modifier_border)
-                    .text_size(px(12.))
-                    .text_color(theme.tokens.text_normal)
-                    .child(value.clone())
-                    .child(div().text_color(theme.tokens.text_muted).child("▾"));
-                let Some(typed) = item.typed else {
-                    return shown.into_any_element();
-                };
-                let selected = self.selected_of(typed);
-                let open = self.menu == Some(typed.key);
-                div()
-                    .relative()
-                    .child(
-                        div()
-                            .id(SharedString::from(format!("settings-menu-{}", typed.key)))
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                // The root closes whatever is open on any
-                                // click; this one has to survive it, or the
-                                // menu would shut again as the click bubbles.
-                                cx.stop_propagation();
-                                // A click with a popover open is spent
-                                // closing it — this one's own second click
-                                // included, which is how the property type
-                                // menu closes too.
-                                if this.click_dismissed_a_popover(cx) {
-                                    return;
-                                }
-                                this.menu = Some(typed.key);
-                                cx.notify();
-                            }))
-                            .child(shown),
-                    )
-                    .when(open, |d| {
-                        // Deferred, or the rows after this one paint over
-                        // the options: a later sibling wins otherwise.
-                        d.child(deferred(
-                            div()
-                                .absolute()
-                                .top(px(26.))
-                                .right(px(0.))
-                                .min_w(px(200.))
-                                .flex()
-                                .flex_col()
-                                .bg(theme.tokens.background_secondary)
-                                .border_1()
-                                .border_color(theme.tokens.background_modifier_border)
-                                .rounded_md()
-                                .shadow_lg()
-                                .py_1()
-                                .children(typed.options.iter().enumerate().map(|(ix, _)| {
-                                    div()
-                                        .id(SharedString::from(format!(
-                                            "settings-option-{}-{ix}",
-                                            typed.key
-                                        )))
-                                        .px_3()
-                                        .py_1()
-                                        .text_size(px(12.))
-                                        .cursor_pointer()
-                                        .when(ix == selected, |d| {
-                                            d.bg(theme.tokens.background_modifier_hover)
-                                        })
-                                        .hover(|s| s.bg(theme.tokens.background_modifier_hover))
-                                        .text_color(theme.tokens.text_normal)
-                                        .child(SharedString::from(typed.option_label(ix)))
-                                        .on_click(cx.listener(move |this, _, window, cx| {
-                                            cx.stop_propagation();
-                                            this.pick(typed, ix, window, cx)
-                                        }))
-                                })),
-                        ))
-                    })
-                    .into_any_element()
+    ) {
+        use tft_shared_ui::component::settings::SettingsEvent;
+        match event {
+            SettingsEvent::OpenChoice(key) => {
+                // A click with a popover open is spent closing it; a second
+                // click on the same trigger closes it too.
+                if self.click_dismissed_a_popover(cx) {
+                    return;
+                }
+                self.menu = Some(key);
+                cx.notify();
             }
-            Control::Toggle { key, on } => {
-                let key = *key;
-                let on = *on;
-                tft_shared_ui::component::controls::toggle(
-                    ("settings-toggle", key.index()),
-                    on,
-                    theme,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    cx.stop_propagation();
-                    this.pick_toggle(key, window, cx)
-                }))
-                .into_any_element()
+            SettingsEvent::PickChoice(key, option) => {
+                let Some(typed) = TYPED_ALL.iter().find(|typed| typed.key == key).copied() else {
+                    return;
+                };
+                self.pick(typed, option, window, cx);
+            }
+            SettingsEvent::Toggle(key, on) => {
+                if self.click_dismissed_a_popover(cx) {
+                    return;
+                }
+                let Some(key) = ToggleKey::from_key(key) else {
+                    return;
+                };
+                self.pick_toggle(key, on, window, cx);
             }
         }
     }
 
     /// Flips one on/off setting through the same key its row reads.
-    fn pick_toggle(&mut self, key: ToggleKey, _window: &Window, cx: &mut Context<Self>) {
+    fn pick_toggle(&mut self, key: ToggleKey, on: bool, _window: &Window, cx: &mut Context<Self>) {
         let Some(state) = self.state.clone() else {
             return;
         };
-        let change = key.write(&state, !key.read(&state));
+        let change = key.write(&state, on);
         cx.emit(SettingsEvent::Changed(Box::new(change)));
         cx.notify();
     }
@@ -477,10 +330,6 @@ impl SettingsView {
     pub fn open_menu(&mut self, key: &str, cx: &mut Context<Self>) {
         self.menu = TYPED_ALL.iter().find(|t| t.key == key).map(|t| t.key);
         cx.notify();
-    }
-    /// The option a dropdown shows: the one the file names.
-    fn selected_of(&self, typed: Typed) -> usize {
-        self.state.as_ref().map(|s| typed.selected(s)).unwrap_or(0)
     }
 
     /// Writes the option a dropdown's row names. The value comes from the
@@ -500,77 +349,28 @@ impl SettingsView {
         }
         cx.notify();
     }
-
-    fn render_item(&self, item: &Item, theme: &Theme, cx: &mut Context<Self>) -> gpui::AnyElement {
-        if item.heading {
-            return div()
-                .pt_5()
-                .pb_1()
-                .text_size(px(15.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(theme.tokens.text_normal)
-                .child(item.name.clone())
-                .into_any_element();
-        }
-        div()
-            .id(SharedString::from(format!("settings-row-{}", item.name)))
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .gap_6()
-            .py(px(10.))
-            .border_t_1()
-            .border_color(theme.tokens.background_modifier_border)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .min_w_0()
-                    .flex_1()
-                    .child(
-                        div()
-                            .text_size(px(14.))
-                            .text_color(theme.tokens.text_normal)
-                            .child(item.name.clone()),
-                    )
-                    .when(!item.desc.is_empty(), |d| {
-                        d.child(
-                            div()
-                                .text_size(px(12.))
-                                .text_color(theme.tokens.text_muted)
-                                .child(item.desc.clone()),
-                        )
-                    }),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .flex_shrink_0()
-                    .child(self.render_control(item, theme, cx)),
-            )
-            .into_any_element()
-    }
 }
 
 impl Render for SettingsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         self.corners = WindowCorners::of(window);
-        let items = self.items();
-        let mut list = div()
+        let rows = self.settings_rows();
+        let view = cx.entity().downgrade();
+        let on: tft_shared_ui::component::settings::SettingsCallback =
+            Rc::new(move |event, window, cx| {
+                view.update(cx, |this, cx| this.handle_settings_event(event, window, cx))
+                    .ok();
+            });
+        let body = div()
             .id("settings-items")
             .overflow_y_scroll()
             .track_scroll(&self.items_scroll)
-            .size_full();
-        for item in &items {
-            list = list.child(self.render_item(item, &theme, cx));
-        }
-        let body = list.into_any_element();
+            .size_full()
+            .children(tft_shared_ui::component::settings::settings_rows(
+                rows, on, &theme,
+            ))
+            .into_any_element();
         // The title row sits over the content column alone, as the vault
         // manager's does over its splash: the nav runs the full height and
         // meets the top-left corner itself. The row is the content's own

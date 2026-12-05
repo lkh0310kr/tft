@@ -1,5 +1,4 @@
 use super::*;
-use super::settings::SettingsPick;
 use tft_app::PaneKind;
 
 impl Render for WebWorkspace {
@@ -596,27 +595,16 @@ impl Render for WebWorkspace {
             };
 
         let settings_overlay = self.settings_open.then(|| {
-            let mut rows: Vec<(&'static str, bool, SettingsPick)> = Vec::new();
-            for row in tft_app::settings::rows(
-                &self.appearance,
-                &self.app_config,
-                &self.page_preview_config,
-            ) {
-                match row {
-                    tft_app::settings::SettingRow::Choice { choice, selected } => {
-                        for (index, (label, _)) in choice.options.iter().enumerate() {
-                            rows.push((label, index == selected, SettingsPick::Scheme(index)));
-                        }
-                    }
-                    tft_app::settings::SettingRow::Toggle { toggle, on } => {
-                        rows.push((toggle.name, on, SettingsPick::Toggle(toggle)));
-                    }
-                }
-            }
+            let rows = self.settings_rows();
+            let view = cx.entity().downgrade();
+            let on: tft_shared_ui::component::settings::SettingsCallback =
+                std::rc::Rc::new(move |event, window, cx| {
+                    view.update(cx, |this, cx| this.handle_settings_event(event, window, cx))
+                        .ok();
+                });
             let panel = tft_shared_ui::component::controls::menu_panel("web-settings", &theme)
                 .p(px(8.))
-                .w(px(280.))
-                .gap_1()
+                .w(px(420.))
                 .child(
                     div()
                         .px_2()
@@ -624,60 +612,14 @@ impl Render for WebWorkspace {
                         .text_size(px(12.))
                         .child(SharedString::from("Settings")),
                 )
-                .children(
-                    rows.into_iter()
-                        .enumerate()
-                        .map(|(index, (label, checked, pick))| {
-                            tft_shared_ui::component::controls::menu_item(
-                                "web-setting",
-                                index,
-                                None,
-                                label,
-                                checked,
-                                &theme,
-                            )
-                            .on_click(cx.listener(
-                                move |this, _, _, cx| {
-                                    match pick {
-                                        SettingsPick::Scheme(index) => {
-                                            let mut appearance = this.appearance.clone();
-                                            let value =
-                                                tft_app::settings::BASE_COLOR_SCHEME.value(index);
-                                            appearance.theme = if value == "system" {
-                                                None
-                                            } else {
-                                                Some(value.to_owned())
-                                            };
-                                            this.set_appearance(appearance, cx);
-                                        }
-                                        SettingsPick::Toggle(toggle) => {
-                                            if toggle.key
-                                                == tft_app::settings::ALWAYS_UPDATE_LINKS.key
-                                            {
-                                                let always = !this
-                                                    .app_config
-                                                    .always_update_links
-                                                    .unwrap_or(false);
-                                                this.set_always_update_links(always, cx);
-                                            } else {
-                                                let on = !toggle
-                                                    .preview_value(&this.page_preview_config);
-                                                toggle.set_preview(
-                                                    &mut this.page_preview_config,
-                                                    on,
-                                                );
-                                                cx.emit(
-                                                    WebWorkspaceEvent::PagePreviewConfigChanged(
-                                                        this.page_preview_config.clone(),
-                                                    ),
-                                                );
-                                            }
-                                        }
-                                    }
-                                    cx.notify();
-                                },
-                            ))
-                        }),
+                .child(
+                    div()
+                        .id("web-settings-list")
+                        .max_h(px(520.))
+                        .overflow_y_scroll()
+                        .children(tft_shared_ui::component::settings::settings_rows(
+                            rows, on, &theme,
+                        )),
                 );
             div()
                 .occlude()
@@ -689,6 +631,7 @@ impl Render for WebWorkspace {
                 .pt(px(90.))
                 .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                     this.settings_open = false;
+                    this.settings_menu = None;
                     cx.notify();
                 }))
                 .child(panel)

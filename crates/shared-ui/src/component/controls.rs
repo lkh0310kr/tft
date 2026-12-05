@@ -603,6 +603,11 @@ pub fn focus_ring(radius: f32, theme: &Theme) -> Div {
 
 /// Obsidian's 34 by 19 settings toggle.
 pub fn toggle(id: (&'static str, usize), on: bool, theme: &Theme) -> Stateful<Div> {
+    toggle_with_id(id, on, theme)
+}
+
+/// [`toggle`] with an id a settings key can build rather than a static tuple.
+pub fn toggle_with_id(id: impl Into<ElementId>, on: bool, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
         .flex_shrink_0()
