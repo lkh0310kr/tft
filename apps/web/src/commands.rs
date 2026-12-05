@@ -15,11 +15,19 @@ impl WebWorkspace {
         })
     }
 
-    pub(super) fn can_edit_active_markdown(&self) -> bool {
+    /// An editor command runs only while the active Markdown editor owns the
+    /// keyboard, as Desktop's `editing_or_report` requires. The workspace-wide
+    /// bindings would otherwise let Mod+B edit a note from the Files tree.
+    pub(super) fn can_edit_active_markdown(&self, window: &Window, cx: &App) -> bool {
         self.model
             .active()
             .and_then(|group| group.active())
             .is_some_and(|tab| tab.mode.is_editing() && self.is_markdown_node(tab.node))
+            && self
+                .active_editor()
+                .read(cx)
+                .focus_handle_ref()
+                .is_focused(window)
     }
 
     pub(super) fn is_markdown_node(&self, node: Option<NodeId>) -> bool {
@@ -43,7 +51,7 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_edit_active_markdown() {
+        if !self.can_edit_active_markdown(window, cx) {
             return;
         }
         let Some(target) = self.active_editor().read(cx).link_target_at_cursor() else {
@@ -80,8 +88,12 @@ impl WebWorkspace {
         }
     }
 
-    pub(super) fn request_rename_heading(&mut self, cx: &mut Context<Self>) {
-        if !self.can_edit_active_markdown() {
+    pub(super) fn request_rename_heading(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.can_edit_active_markdown(window, cx) {
             return;
         }
         let Some(path) = self.current_path().map(str::to_owned) else {
@@ -127,7 +139,7 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_edit_active_markdown() {
+        if !self.can_edit_active_markdown(window, cx) {
             return;
         }
         self.active_editor().update(cx, |editor, cx| {
@@ -192,7 +204,7 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_edit_active_markdown() {
+        if !self.can_edit_active_markdown(window, cx) {
             return;
         }
         let Some(command) = tft_text::table::TableCommand::from_id(id) else {

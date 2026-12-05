@@ -1130,7 +1130,7 @@ impl Render for WebWorkspace {
                         }
                     }
                     "editor:context-menu" => {
-                        if this.can_edit_active_markdown() {
+                        if this.can_edit_active_markdown(window, cx) {
                             this.active_editor()
                                 .update(cx, |editor, cx| editor.context_menu_at_caret(cx));
                         }
@@ -1215,7 +1215,7 @@ impl Render for WebWorkspace {
                         this.set_appearance(next, cx);
                     }
                     "workspace:edit-file-title" => this.edit_active_title(window, cx),
-                    "editor:rename-heading" => this.request_rename_heading(cx),
+                    "editor:rename-heading" => this.request_rename_heading(window, cx),
                     "editor:focus-left" => {
                         this.focus_neighbor(SplitDirection::Vertical, false, window, cx)
                     }
