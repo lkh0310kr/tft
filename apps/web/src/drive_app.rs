@@ -4,15 +4,16 @@ use crate::web_workspace::{WebWorkspace, WebWorkspaceEvent};
 use gpui::{div, prelude::*, px, App, Context, Entity, Render, SharedString, Subscription, Window};
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
-use tft_app::formats::config::{
-    AppConfig, AppearanceConfig, GraphConfig, Hotkeys, PagePreviewConfig, SwitcherConfig,
-};
 use tft_app::prompt::{Prompt, PromptEvent, PromptSpec};
-use tft_app::text_input::TextInput;
-use tft_app::theme::Theme;
-use tft_app::ui;
 use tft_app::{FileOperationRequest, NodeId, VaultData};
 use tft_drive_web::{self as drive, IndexedFile, VaultIndex};
+use tft_formats::config::{
+    AppConfig, AppearanceConfig, Hotkeys, PagePreviewConfig, SwitcherConfig,
+};
+use tft_graph_plugin::tft_graph;
+use tft_shared_ui::text_input::TextInput;
+use tft_shared_ui::theme::Theme;
+use tft_shared_ui::ui;
 
 /// TFT's default public OAuth client, used when the browser has no saved
 /// configuration. It is a public identifier, not a secret.
@@ -127,6 +128,7 @@ pub struct DriveApp {
     pending_saves: HashMap<NodeId, (u64, String)>,
     dirty_nodes: HashMap<NodeId, String>,
     close_when_saved: bool,
+    pick_vault_after_close: bool,
     pending_workspace_state: Option<String>,
     workspace_saving: bool,
     vault_workspace_epoch: u64,
@@ -184,6 +186,7 @@ impl DriveApp {
             pending_saves: HashMap::new(),
             dirty_nodes: HashMap::new(),
             close_when_saved: false,
+            pick_vault_after_close: false,
             pending_workspace_state: None,
             workspace_saving: false,
             vault_workspace_epoch: 0,
@@ -282,6 +285,20 @@ impl DriveApp {
         .detach();
     }
 
+    fn save_drive_config(&mut self, cx: &mut Context<Self>) {
+        let client_id = self.client_id.read(cx).text().trim().to_owned();
+        let api_key = self.api_key.read(cx).text().trim().to_owned();
+        if client_id.is_empty() {
+            self.status = "Enter the OAuth Client ID before saving the configuration.".into();
+        } else if drive::save_config(&client_id, &api_key) {
+            self.status = "Google Drive configuration saved in this browser.".into();
+        } else {
+            self.status =
+                "Google Drive configuration could not be saved in browser storage.".into();
+        }
+        cx.notify();
+    }
+
     fn pick_vault(&mut self, cx: &mut Context<Self>) {
         if !self.signed_in {
             self.status = "Sign in before choosing a Vault.".into();
@@ -328,6 +345,15 @@ impl DriveApp {
             .ok();
         })
         .detach();
+    }
+
+    fn choose_vault(&mut self, cx: &mut Context<Self>) {
+        if self.workspace.is_some() {
+            self.pick_vault_after_close = true;
+            self.close_vault(cx);
+        } else {
+            self.pick_vault(cx);
+        }
     }
 
     fn open_last_vault(&mut self, cx: &mut Context<Self>) {
@@ -1934,6 +1960,7 @@ impl DriveApp {
     }
 
     fn finish_close_vault(&mut self, cx: &mut Context<Self>) {
+        let pick_vault_after_close = std::mem::take(&mut self.pick_vault_after_close);
         self.vault_epoch = self.vault_epoch.wrapping_add(1);
         self.vault_workspace_epoch = self.vault_workspace_epoch.wrapping_add(1);
         self.pending_workspace_state = None;
@@ -1955,6 +1982,9 @@ impl DriveApp {
         ));
         self.status = "Choose a Drive folder to open another Vault.".into();
         cx.notify();
+        if pick_vault_after_close {
+            self.pick_vault(cx);
+        }
     }
 }
 
@@ -2067,7 +2097,6 @@ impl Render for DriveApp {
                 let app_config = vault.app_config;
                 let switcher_config = vault.switcher_config;
                 let page_preview_config = vault.page_preview_config;
-                let graph_config = GraphConfig::default();
                 let hotkeys = vault.hotkeys;
                 let workspace = cx.new(|cx| {
                     let mut workspace = WebWorkspace::from_vault_with_state(
@@ -2077,7 +2106,6 @@ impl Render for DriveApp {
                         app_config,
                         switcher_config,
                         page_preview_config,
-                        graph_config,
                         hotkeys,
                         window,
                         cx,
@@ -2314,7 +2342,7 @@ impl Render for DriveApp {
                         WebWorkspaceEvent::FolderChildrenRequested { node, path } => {
                             this.load_folder_children(*node, path.clone(), cx)
                         }
-                        WebWorkspaceEvent::ChooseVaultRequested => this.pick_vault(cx),
+                        WebWorkspaceEvent::ChooseVaultRequested => this.choose_vault(cx),
                     },
                 ));
                 // Install the workspace before asking for the restored active
@@ -2466,9 +2494,17 @@ impl Render for DriveApp {
                     .p_6()
                     .child(div().text_size(px(24.)).child("TFT"))
                     .when(!signed_in, |panel| {
-                        panel.child(button("Sign in with Google", &theme).when(!busy, |button| {
-                            button.on_click(cx.listener(|this, _, _, cx| this.sign_in(cx)))
-                        }))
+                        panel
+                            .child(self.client_id.clone())
+                            .child(self.api_key.clone())
+                            .child(
+                                button("Save configuration", &theme).on_click(
+                                    cx.listener(|this, _, _, cx| this.save_drive_config(cx)),
+                                ),
+                            )
+                            .child(button("Sign in with Google", &theme).when(!busy, |button| {
+                                button.on_click(cx.listener(|this, _, _, cx| this.sign_in(cx)))
+                            }))
                     })
                     .when(signed_in, |panel| {
                         panel.child(button("Choose Drive folder", &theme).when(!busy, |button| {
@@ -2578,13 +2614,13 @@ fn loading_workspace(theme: &Theme) -> gpui::Div {
                 .flex_shrink_0()
                 .bg(tokens.background_primary_alt)
                 .border_r_1()
-                .border_color(tokens.tab_outline_color)
+                .border_color(tokens.background_modifier_border)
                 .child(
                     div()
                         .h(px(40.))
                         .w_full()
                         .border_b_1()
-                        .border_color(tokens.tab_outline_color),
+                        .border_color(tokens.background_modifier_border),
                 ),
         )
         .child(
@@ -2599,9 +2635,9 @@ fn loading_workspace(theme: &Theme) -> gpui::Div {
                         .h(px(40.))
                         .w_full()
                         .flex_shrink_0()
-                        .bg(tokens.tab_container_background)
+                        .bg(tokens.background_secondary)
                         .border_b_1()
-                        .border_color(tokens.tab_outline_color),
+                        .border_color(tokens.background_modifier_border),
                 )
                 .child(
                     div()

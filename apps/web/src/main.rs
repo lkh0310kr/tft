@@ -13,7 +13,7 @@ use crate::web_workspace::{NoteDocument, WebWorkspace};
 
 fn run() {
     gpui_platform::single_threaded_web()
-        .with_assets(tft_app::assets::Assets)
+        .with_assets(tft_shared_ui::assets::Assets)
         .run(|cx: &mut App| {
             #[cfg(feature = "browser-test")]
             js_sys::Reflect::set(
@@ -22,15 +22,16 @@ fn run() {
                 &wasm_bindgen::JsValue::TRUE,
             )
             .expect("publish browser-test boot marker");
-            cx.set_global(tft_app::theme::Theme::from_appearance(
-                &tft_app::formats::config::AppearanceConfig::default(),
+            cx.set_global(tft_shared_ui::theme::Theme::from_appearance(
+                &tft_formats::config::AppearanceConfig::default(),
                 system_is_dark(),
             ));
             cx.text_system()
-                .add_fonts(tft_app::assets::fonts())
+                .add_fonts(tft_shared_ui::assets::fonts())
                 .expect("register TFT fonts");
-            tft_app::editor::bind_keys(cx);
-            tft_app::text_input::bind_keys(cx);
+            tft_document_ui::editor::bind_keys(cx);
+            tft_shared_ui::text_input::bind_keys(cx);
+            web_workspace::bind_plugin_keys(cx);
             web_workspace::bind_keys(cx);
             #[cfg(target_arch = "wasm32")]
             {

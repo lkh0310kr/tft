@@ -3,10 +3,10 @@
 #![cfg(target_arch = "wasm32")]
 
 use serde::Deserialize;
-use tft_app::formats::config::AppearanceConfig;
-use tft_app::formats::files::VaultFile;
-use tft_app::formats::FileKind;
 use tft_domain::vault::{BackendObjectId, FileMeta, NodeId, NodeKind, ScannedNode, VaultData};
+use tft_formats::config::AppearanceConfig;
+use tft_formats::files::VaultFile;
+use tft_formats::FileKind;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 
