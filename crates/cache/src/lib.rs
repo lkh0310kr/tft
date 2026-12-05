@@ -16,8 +16,8 @@ pub use properties::note_properties;
 pub use resolver::LinkResolver;
 pub use tft_markdown::{LineIndex, Loc, Pos, Span};
 pub use vault::{
-    all_properties, all_tags, frontmatter_aliases, frontmatter_tags, MetadataCache, PropertyEntry,
-    TagEntry,
+    all_properties, all_tags, frontmatter_aliases, frontmatter_tags, search_tags, MetadataCache,
+    PropertyEntry, TagEntry,
 };
 
 use std::collections::{BTreeMap, BTreeSet};

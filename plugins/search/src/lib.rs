@@ -1091,10 +1091,7 @@ pub fn run_search(search: &Search, snapshot: &SearchSnapshot) -> Vec<FileResult>
         .filter_map(|file| {
             let path = file.path.as_str();
             let text = &file.text;
-            let tags = tft_plugin_api::tft_cache::all_tags(&file.metadata)
-                .into_iter()
-                .map(|tag| tag.to_lowercase())
-                .collect::<Vec<_>>();
+            let tags = tft_plugin_api::tft_cache::search_tags(&file.metadata);
             tft_plugin_api::tft_search::file_result(
                 search,
                 path,

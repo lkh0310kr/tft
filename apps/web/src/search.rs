@@ -697,10 +697,7 @@ fn search_documents(
         if excluded.is_excluded(&file.path) {
             continue;
         }
-        let tags = tft_cache::all_tags(&file.metadata)
-            .into_iter()
-            .map(|tag| tag.to_lowercase())
-            .collect::<Vec<_>>();
+        let tags = tft_cache::search_tags(&file.metadata);
         let Some(result) = tft_search::file_result(
             &search,
             &file.path,

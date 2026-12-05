@@ -103,6 +103,7 @@ def main() -> int:
         ("search result model", "FileResult"),
         ("search result execution", "file_result"),
         ("search settings", "SearchSettings"),
+        ("search tags", "search_tags"),
     ]
     missing_shared = [
         name

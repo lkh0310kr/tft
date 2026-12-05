@@ -328,6 +328,15 @@ pub fn all_tags(meta: &CachedMetadata) -> Vec<String> {
     out
 }
 
+/// Tags as the search matcher compares them: inline and frontmatter
+/// merged, lowercased and without `#`.
+pub fn search_tags(meta: &CachedMetadata) -> Vec<String> {
+    all_tags(meta)
+        .into_iter()
+        .map(|tag| tag.to_lowercase())
+        .collect()
+}
+
 /// Tags declared in the `tags` (or legacy `tag`) property: a list, or a
 /// string split on commas and whitespace; a leading `#` is dropped.
 pub fn frontmatter_tags(meta: &CachedMetadata) -> Vec<String> {
