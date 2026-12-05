@@ -107,7 +107,7 @@ impl WebWorkspace {
 
     pub(super) fn store_editor_text(&mut self, node: Option<NodeId>, cx: &App) {
         if let Some(node) = node {
-            if !self.loaded_texts.contains(&node) {
+            if !self.documents.is_loaded(node) {
                 return;
             }
             let contents = self.active_editor().read(cx).file_contents();

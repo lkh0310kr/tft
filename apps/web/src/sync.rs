@@ -169,7 +169,7 @@ impl WebWorkspace {
                     // Programmatic document swaps can emit edits for a note
                     // whose body is still loading; its empty buffer is a
                     // placeholder, not user work.
-                    if !this.loaded_texts.contains(&node) {
+                    if !this.documents.is_loaded(node) {
                         return;
                     }
                     let Some(editor) = this

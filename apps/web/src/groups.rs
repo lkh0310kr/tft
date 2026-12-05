@@ -69,7 +69,7 @@ impl WebWorkspace {
         // A lazily opened note has an empty editor until its body arrives.
         // Stashing that placeholder would overwrite the Vault text (and feed
         // search) with nothing.
-        if !self.loaded_texts.contains(&node) {
+        if !self.documents.is_loaded(node) {
             return;
         }
         self.vault.set_text(node, contents.clone());

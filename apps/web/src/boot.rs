@@ -18,10 +18,8 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let loaded_texts = vault
-            .text_entries()
-            .map(|(node, _)| node)
-            .collect::<HashSet<_>>();
+        let documents =
+            tft_app::document_load::DocumentLoads::new(vault.text_entries().map(|(node, _)| node));
         let mut tree = FileTree::from_vault(&vault);
         let mut model = WorkspaceModel::new(PaneKind::EDITOR);
         let mut recent_files = Vec::new();
@@ -374,8 +372,7 @@ impl WebWorkspace {
             search_error: None,
             search_generation: 0,
             search_documents,
-            requested_text: HashSet::new(),
-            loaded_texts,
+            documents,
             loaded_folders: HashSet::new(),
             requested_folders: HashSet::new(),
             loading_folders: HashSet::new(),

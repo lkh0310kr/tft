@@ -2,6 +2,7 @@
 
 #[cfg(feature = "gpui-ui")]
 pub use tft_document_ui::{editor, fold, gutter, math, mermaid, properties, render, rtl, suggest};
+pub mod document_load;
 pub mod editor_menu;
 #[cfg(feature = "gpui-ui")]
 pub mod editor_settings;

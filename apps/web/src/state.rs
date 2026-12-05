@@ -34,11 +34,11 @@ impl WebWorkspace {
             ),
             (
                 "activeLoaded",
-                JsValue::from_bool(node.is_some_and(|node| self.loaded_texts.contains(&node))),
+                JsValue::from_bool(node.is_some_and(|node| self.documents.is_loaded(node))),
             ),
             (
                 "requestedText",
-                JsValue::from_f64(self.requested_text.len() as f64),
+                JsValue::from_f64(self.documents.requested_len() as f64),
             ),
             (
                 "loadingFolders",

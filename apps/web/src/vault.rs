@@ -6,7 +6,7 @@ impl WebWorkspace {
         let node = tab.node?;
         // The editor is deliberately empty while a lazy read is in flight;
         // that placeholder must never be written back to Drive.
-        if !self.loaded_texts.contains(&node) {
+        if !self.documents.is_loaded(node) {
             return None;
         }
         let editor = self.active_editor().read(cx);
@@ -65,8 +65,7 @@ impl WebWorkspace {
     }
 
     pub fn note_text_failed(&mut self, node: NodeId, cx: &mut Context<Self>) {
-        self.requested_text.remove(&node);
-        self.loaded_texts.remove(&node);
+        self.documents.failed(node);
         // `open` may have stored an empty placeholder; clear it so clicking
         // the file again actually retries the Drive read.
         self.vault.clear_text(node);
@@ -74,15 +73,11 @@ impl WebWorkspace {
     }
 
     pub fn has_text(&self, node: NodeId) -> bool {
-        self.loaded_texts.contains(&node)
+        self.documents.is_loaded(node)
     }
 
     pub(super) fn request_note_text(&mut self, node: NodeId, path: &str, cx: &mut Context<Self>) {
-        if self.has_text(node) {
-            self.requested_text.remove(&node);
-            return;
-        }
-        if self.requested_text.insert(node) {
+        if self.documents.request(node) == tft_app::document_load::LoadRequest::Request {
             cx.emit(WebWorkspaceEvent::NoteTextRequested {
                 node,
                 path: path.to_string(),
@@ -173,8 +168,7 @@ impl WebWorkspace {
         contents: String,
         cx: &mut Context<Self>,
     ) {
-        let requested = self.requested_text.remove(&node);
-        self.loaded_texts.insert(node);
+        let requested = self.documents.complete(node);
         self.vault.set_text(node, contents.clone());
         // The note may have been renamed while its body was in flight, so the
         // path captured at request time can be stale. Deliver by node and use

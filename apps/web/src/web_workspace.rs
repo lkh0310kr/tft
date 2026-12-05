@@ -140,12 +140,8 @@ pub struct WebWorkspace {
     search_error: Option<String>,
     search_generation: u64,
     search_documents: Vec<SearchDocument>,
-    /// Notes whose text has been requested but not streamed in yet.
-    requested_text: HashSet<NodeId>,
-    /// Notes whose body actually came from the backend.
-    /// placeholder can put an empty string in `VaultData`, which must not be
-    /// mistaken for loaded content.
-    loaded_texts: HashSet<NodeId>,
+    /// Which note bodies a lazy Drive read has requested or delivered.
+    documents: tft_app::document_load::DocumentLoads,
     /// Folders whose direct children have been fetched from Drive.
     loaded_folders: HashSet<NodeId>,
     requested_folders: HashSet<NodeId>,

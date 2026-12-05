@@ -221,6 +221,10 @@ update/effect 패턴**입니다. 전역 Elm 앱이 아니라, 호스트 entity �
 - 공유 상태: tabs, groups, closed tabs, quick switcher, settings, search, preview
 - Gate: `cargo test --workspace`, wasm/clippy, layer/parity audit
 
+멀티플랫폼은 유력한 방향이지만 Stage 1에서는 FFI/WASM 경계를 서두르지 않습니다. 대신
+코어 모듈이 GPUI에 의존하지 않고, 호스트가 사실과 효과만 주고받도록 유지해 나중에
+빠르게 이식할 수 있는 형태를 만듭니다.
+
 현재 tactical plan(Phase 0~4)은 이 단계의 세부 계획입니다.
 
 ### Stage 2 — Application Logic 분리
@@ -269,6 +273,8 @@ update/effect 패턴**입니다. 전역 Elm 앱이 아니라, 호스트 entity �
 - `crates/app/src/save_queue.rs` — 저장 generation과 in-flight/pending 큐
 - `crates/app/src/save_session.rs` — dirty 스냅샷, 저장 결과, 최신 스냅샷 재시도,
   close-after-save 정책 (Web 적용)
+- `crates/app/src/document_load.rs` — lazy 본문 요청/도착 상태. 빈 placeholder를
+  loaded로 착각하지 않게 한다 (Web 적용)
 - `crates/app/src/quick_switcher.rs`, `settings_ui.rs`, `search_results.rs`,
   `page_preview.rs` — 공유 상태와 UI 조각
 - `crates/workspace-model`, `crates/text`, `crates/cache`, `crates/search` — GPUI 비의존 엔진

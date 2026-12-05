@@ -408,7 +408,7 @@ impl WebWorkspace {
         );
         self.vault.rebuild_indexes();
         self.vault.set_text(node, contents);
-        self.loaded_texts.insert(node);
+        self.documents.complete(node);
         let mut tree = FileTree::from_vault(&self.vault);
         tree.preserve_view_from(&self.tree);
         self.tree_selection.retain_in(&tree);
@@ -483,7 +483,7 @@ impl WebWorkspace {
         self.vault.rebuild_indexes();
         if let Some(contents) = contents {
             self.vault.set_text(node, contents.clone());
-            self.loaded_texts.insert(node);
+            self.documents.complete(node);
             if kind == tft_formats::FileKind::Markdown {
                 let path = self.vault.path(node).unwrap_or_default().to_owned();
                 self.upsert_search_document(node, path, contents);
@@ -574,8 +574,7 @@ impl WebWorkspace {
         self.recent_files
             .retain(|recent| !removed_path(recent.as_str()));
         for removed_node in &removed {
-            self.loaded_texts.remove(removed_node);
-            self.requested_text.remove(removed_node);
+            self.documents.forget(*removed_node);
             self.loaded_folders.remove(removed_node);
             self.requested_folders.remove(removed_node);
             self.loading_folders.remove(removed_node);
