@@ -8,11 +8,11 @@ use gpui::{
     prelude::*, px, App, Context, Edges, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
     IntoElement, KeyBinding, Render, Subscription, Window,
 };
-use tft_app::theme::Theme;
 use tft_plugin_api::{
     PaneContribution, PaneEvent, PaneFactory, PaneFactoryContext, PaneHost, PaneInstance, PaneKind,
     PaneScope, PaneSpec, Plugin, PluginManifest,
 };
+use tft_shared_ui::theme::Theme;
 use tft_terminal::{
     Clear, ColorPalette, Find, FindPrevious, TerminalConfig, TerminalLink, TerminalSession,
     TerminalTitle,
@@ -168,7 +168,7 @@ fn terminal_colors(theme: &Theme) -> ColorPalette {
     let (bg_r, bg_g, bg_b) = to_rgb(t.background_primary);
     let (fg_r, fg_g, fg_b) = to_rgb(t.text_normal);
     let (muted_r, muted_g, muted_b) = to_rgb(t.text_muted);
-    let (red_r, red_g, red_b) = to_rgb(t.color_red);
+    let (red_r, red_g, red_b) = to_rgb(t.background_modifier_error);
     let (green_r, green_g, green_b) = to_rgb(t.color_green);
     let (yellow_r, yellow_g, yellow_b) = to_rgb(t.color_yellow);
     let (blue_r, blue_g, blue_b) = to_rgb(t.color_blue);

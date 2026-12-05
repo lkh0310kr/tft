@@ -11,7 +11,7 @@ publish.workspace = true
 name = "tft_terminal_plugin"
 
 [dependencies]
-app = { workspace = true, features = ["gpui-ui"] }
+shared-ui.workspace = true
 plugin-api.workspace = true
 terminal.workspace = true
 gpui.workspace = true

@@ -16,7 +16,7 @@ name = "tft_terminal"
 doctest = false
 
 [dependencies]
-app = { workspace = true, features = ["gpui-ui"] }
+shared-ui = { workspace = true }
 gpui.workspace = true
 regex.workspace = true
 anyhow.workspace = true

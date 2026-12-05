@@ -68,8 +68,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::thread;
-use tft_app::text_input::{InputEvent, TextInput};
-use tft_app::theme::Theme;
+use tft_shared_ui::text_input::{InputEvent, TextInput};
+use tft_shared_ui::theme::Theme;
 
 /// Configuration for terminal creation and runtime updates.
 ///
@@ -2510,7 +2510,8 @@ impl Render for TerminalView {
             .flex_col()
             .bg(self.config.colors.background())
             .when(self.bell_flash, |div| {
-                div.border_1().border_color(theme.tokens.color_red)
+                div.border_1()
+                    .border_color(theme.tokens.background_modifier_error)
             })
             .cursor_text()
             .when(hovering, |div| div.cursor_pointer())
