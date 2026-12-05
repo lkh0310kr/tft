@@ -315,7 +315,7 @@ impl Workspace {
             PaneEvent::CopyResults(entries) => {
                 let entries = entries
                     .iter()
-                    .map(|(path, name)| tft_app::search_copy::CopyEntry {
+                    .map(|(path, name)| tft_search::copy_results::CopyEntry {
                         path: path.clone(),
                         name: name.clone(),
                     })

@@ -2,6 +2,7 @@
 
 use super::{VaultState, Workspace};
 use crate::fold;
+use crate::fold_store::FoldStore;
 use gpui::Context;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -10,13 +11,13 @@ use tft_formats::FileKind;
 /// Lazily opened fold records for the currently used local vault.
 #[derive(Default)]
 pub(super) struct FoldStoreState {
-    store: Option<(PathBuf, fold::FoldStore)>,
+    store: Option<(PathBuf, FoldStore)>,
 }
 
 impl FoldStoreState {
-    pub(super) fn store(&mut self, root: &Path) -> Option<&mut fold::FoldStore> {
+    pub(super) fn store(&mut self, root: &Path) -> Option<&mut FoldStore> {
         if self.store.as_ref().is_none_or(|(path, _)| path != root) {
-            self.store = Some((root.to_path_buf(), fold::FoldStore::open(root)));
+            self.store = Some((root.to_path_buf(), FoldStore::open(root)));
         }
         self.store.as_mut().map(|(_, store)| store)
     }
