@@ -65,6 +65,10 @@ impl WebWorkspace {
         }
     }
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the call carries every per-group view at this boundary"
+    )]
     pub(super) fn register_group_views(
         &mut self,
         group_id: u64,
