@@ -1367,7 +1367,8 @@ impl WorkspaceModel {
         direction: SplitDirection,
         after: bool,
     ) -> Option<u64> {
-        let active = self.group(group)?.active()?.clone();
+        let mut active = self.group(group)?.active()?.clone();
+        active.id = next_tab_id();
         let new = self.split(group, direction, after)?;
         let target = self.group_mut(new)?;
         target.tabs = vec![active];
