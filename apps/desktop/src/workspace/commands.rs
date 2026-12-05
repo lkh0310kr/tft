@@ -402,9 +402,21 @@ impl Workspace {
         use tft_app::workspace::TabCommand;
         match command {
             TabCommand::NewTab => self.new_tab(cx),
-            // A pinned tab is unpinned by the close, not closed (observed).
-            TabCommand::Close if self.active_tab_pinned() => self.toggle_pin(cx),
-            TabCommand::Close => self.close_tab(self.active_tab, cx),
+            TabCommand::Close => {
+                let index = self.active_tab;
+                let tool = self
+                    .tabs
+                    .get(index)
+                    .is_some_and(|tab| self.panes.spec(tab.mode).is_some_and(|spec| spec.tool));
+                self.apply_workspace_intent(
+                    tft_app::workspace_session::WorkspaceIntent::CloseTab {
+                        index,
+                        unpin_pinned: true,
+                        tool,
+                    },
+                    cx,
+                );
+            }
             TabCommand::CloseOthers => self.close_other_tabs(cx),
             TabCommand::CloseGroup => {
                 let id = self.active_group_id();

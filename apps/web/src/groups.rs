@@ -297,49 +297,22 @@ impl WebWorkspace {
     }
 
     pub(super) fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let group_id = self.state.model.active_group;
-        self.stash_group_view_state(group_id, cx);
         let Some(tab) = self.state.model
-            .group(group_id)
+            .group(self.state.model.active_group)
             .and_then(|group| group.tabs.get(index))
         else {
             return;
         };
         let tool = plugins::spec(tab.mode).is_some_and(|spec| spec.tool);
-        let facts = tft_app::tab_lifecycle::CloseTabFacts {
-            group_count: self.state.model.groups.len(),
-            popout: false,
-            default_mode: PaneKind::EDITOR,
-        };
-        let outcome = {
-            let state = &mut self.state;
-            let Some(group) = state.model.group_mut(group_id) else {
-                return;
-            };
-            tft_app::tab_lifecycle::close_tab(
-                group,
-                &mut state.closed_tabs,
+        self.apply_workspace_intent(
+            tft_app::workspace_session::WorkspaceIntent::CloseTab {
                 index,
-                tft_app::tab_lifecycle::CloseTabRequest::Close,
+                unpin_pinned: false,
                 tool,
-                facts,
-            )
-        };
-        match outcome {
-            tft_app::tab_lifecycle::CloseTabOutcome::Ignored => return,
-            tft_app::tab_lifecycle::CloseTabOutcome::PinToggled { .. } => return,
-            tft_app::tab_lifecycle::CloseTabOutcome::Closed { decision, .. } => {
-                if decision == tft_app::tab_lifecycle::CloseTabDecision::CloseGroup {
-                    self.close_group(group_id, false, window, cx);
-                    return;
-                }
-            }
-        }
-        self.sync_group_document(group_id, cx);
-        self.focus_active_tab(window, cx);
-        cx.notify();
-        self.publish_test_state();
-        self.emit_workspace_state(cx);
+            },
+            window,
+            cx,
+        );
     }
 
     pub(super) fn toggle_tab_pin(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -360,39 +333,26 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let group_id = self.state.model.active_group;
-        self.stash_group_view_state(group_id, cx);
-        let facts = tft_app::tab_lifecycle::CloseTabFacts {
-            group_count: self.state.model.groups.len(),
-            popout: false,
-            default_mode: PaneKind::EDITOR,
-        };
-        let outcome = {
-            let state = &mut self.state;
-            let Some(group) = state.model.group_mut(group_id) else {
-                return;
-            };
-            tft_app::tab_lifecycle::close_tabs(
-                group,
-                &mut state.closed_tabs,
+        let tools = self.state.model
+            .active()
+            .map(|group| {
+                group
+                    .tabs
+                    .iter()
+                    .filter(|tab| plugins::spec(tab.mode).is_some_and(|spec| spec.tool))
+                    .map(|tab| tab.id)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        self.apply_workspace_intent(
+            tft_app::workspace_session::WorkspaceIntent::CloseTabs {
                 action,
                 selected,
-                |tab| plugins::spec(tab.mode).is_some_and(|spec| spec.tool),
-                facts,
-            )
-        };
-        if outcome.closed.is_empty() {
-            return;
-        }
-        if outcome.decision == Some(tft_app::tab_lifecycle::CloseTabDecision::CloseGroup) {
-            self.close_group(group_id, false, window, cx);
-            return;
-        }
-        self.sync_group_document(group_id, cx);
-        self.focus_active_tab(window, cx);
-        cx.notify();
-        self.publish_test_state();
-        self.emit_workspace_state(cx);
+                tools,
+            },
+            window,
+            cx,
+        );
     }
 
     pub(super) fn new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -547,7 +507,12 @@ impl WebWorkspace {
         cx: &mut Context<Self>,
     ) {
         self.stash_group_view_state(self.state.model.active_group, cx);
-        let effects = tft_app::workspace_session::apply(&mut self.state, intent);
+        let facts = tft_app::workspace_session::WorkspaceFacts {
+            group_count: self.state.model.groups.len(),
+            popout: false,
+            default_mode: PaneKind::EDITOR,
+        };
+        let effects = tft_app::workspace_session::apply(&mut self.state, intent, facts);
         self.apply_workspace_effects(effects, window, cx);
     }
 
@@ -559,11 +524,17 @@ impl WebWorkspace {
     ) {
         for effect in effects {
             match effect {
-                tft_app::workspace_session::WorkspaceEffect::SyncGroup(group) => {
+                tft_app::workspace_session::WorkspaceEffect::SyncGroup(group)
+                | tft_app::workspace_session::WorkspaceEffect::LoadGroup(group) => {
                     self.sync_group_document(group, cx)
                 }
                 tft_app::workspace_session::WorkspaceEffect::FocusActiveTab => {
                     self.focus_active_tab(window, cx)
+                }
+                tft_app::workspace_session::WorkspaceEffect::TabClosed { .. }
+                | tft_app::workspace_session::WorkspaceEffect::TabsClosed(_) => {}
+                tft_app::workspace_session::WorkspaceEffect::CloseEmptyGroup(group) => {
+                    self.close_group(group, false, window, cx)
                 }
                 tft_app::workspace_session::WorkspaceEffect::Notify => cx.notify(),
                 tft_app::workspace_session::WorkspaceEffect::PublishState => {
@@ -592,15 +563,21 @@ impl WebWorkspace {
             TabCommand::Close => {
                 let index = self.state.model.active().map(|group| group.active_tab);
                 if let Some(index) = index {
-                    let pinned = self.state.model
+                    let tool = self.state.model
                         .active()
                         .and_then(|group| group.tabs.get(index))
-                        .is_some_and(|tab| tab.pinned);
-                    if pinned {
-                        self.toggle_tab_pin(index, cx);
-                    } else {
-                        self.close_tab(index, window, cx);
-                    }
+                        .is_some_and(|tab| {
+                            plugins::spec(tab.mode).is_some_and(|spec| spec.tool)
+                        });
+                    self.apply_workspace_intent(
+                        tft_app::workspace_session::WorkspaceIntent::CloseTab {
+                            index,
+                            unpin_pinned: true,
+                            tool,
+                        },
+                        window,
+                        cx,
+                    );
                 }
             }
             TabCommand::CloseOthers => {
@@ -689,22 +666,10 @@ impl WebWorkspace {
     /// `workspace:undo-close-pane`: the most recently closed tab, at its old
     /// index in the active group, as Desktop restores it.
     pub(super) fn undo_close_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let group_id = self.state.model.active_group;
-        self.stash_group_view_state(group_id, cx);
-        let restored = {
-            let state = &mut self.state;
-            let Some(group) = state.model.group_mut(group_id) else {
-                return;
-            };
-            tft_app::tab_lifecycle::undo_close(group, &mut state.closed_tabs)
-        };
-        if restored.is_none() {
-            return;
-        }
-        self.sync_group_document(group_id, cx);
-        self.focus_active_tab(window, cx);
-        cx.notify();
-        self.publish_test_state();
-        self.emit_workspace_state(cx);
+        self.apply_workspace_intent(
+            tft_app::workspace_session::WorkspaceIntent::UndoClose,
+            window,
+            cx,
+        );
     }
 }

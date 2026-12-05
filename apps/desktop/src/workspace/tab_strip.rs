@@ -394,12 +394,10 @@ impl Workspace {
             Pick::CloseOthers => self.close_tabs(tft_app::TabCloseAction::Others, ix, cx),
             Pick::CloseAfter => self.close_tabs(tft_app::TabCloseAction::After, ix, cx),
             Pick::CloseAll => self.close_all_tabs(cx),
-            Pick::TogglePin => {
-                self.stash_active_tab(cx);
-                self.tabs[ix].pinned = !self.tabs[ix].pinned;
-                self.stash_active_group(cx);
-                cx.notify();
-            }
+            Pick::TogglePin => self.apply_workspace_intent(
+                tft_app::workspace_session::WorkspaceIntent::TogglePin(ix),
+                cx,
+            ),
             Pick::MoveToNewWindow => {
                 self.activate_tab(ix, cx);
                 self.move_to_new_window(window, cx);
@@ -410,16 +408,10 @@ impl Workspace {
 
     /// `workspace:toggle-pin`: the active tab pinned or unpinned.
     pub(super) fn toggle_pin(&mut self, cx: &mut Context<Self>) {
-        self.stash_active_tab(cx);
-        let toggled = if let Some(tab) = self.active_mut() {
-            tab.pinned = !tab.pinned;
-            true
-        } else {
-            false
-        };
-        if toggled {
-            self.stash_active_group(cx);
-            cx.notify();
-        }
+        let index = self.active_tab;
+        self.apply_workspace_intent(
+            tft_app::workspace_session::WorkspaceIntent::TogglePin(index),
+            cx,
+        );
     }
 }

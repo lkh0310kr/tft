@@ -231,8 +231,9 @@ update/effect 패턴**입니다. 전역 Elm 앱이 아니라, 호스트 entity �
 
 - `crates/app`에서 GPUI 의존 로직을 호스트로 밀어내고 순수 모듈 경계를 확립
 - WorkspaceModel/TabGroup/문서 정책을 호스트 런타임과 분리
-- Desktop도 `WorkspaceState`/`WorkspaceModel`을 사용하도록 점진 이관
-- 기능별 `Intent`/`Event`/`Effect` 정의
+- Desktop도 `WorkspaceState`/`WorkspaceModel`을 사용하도록 이관 (완료)
+- tab 수명주기(닫기/되돌리기/핀/그룹 활성화)를 `Intent`/`Effect`로 정의
+- 두 호스트가 같은 `workspace_session::apply`와 effect executor를 사용
 - 순수 전이 테스트를 호스트 없이 실행
 
 ### Stage 3 — Effect Executor와 Capability Ports
@@ -268,7 +269,7 @@ update/effect 패턴**입니다. 전역 Elm 앱이 아니라, 호스트 entity �
 공유 코어 후보:
 
 - `crates/app/src/workspace_state.rs` — workspace 상태의 단일 소유자 (Desktop/Web 적용)
-- `crates/app/src/workspace_session.rs` — tab navigation intent/effect
+- `crates/app/src/workspace_session.rs` — workspace intent/effect: tab navigation, close, undo, pin, group activation. 두 호스트가 같은 executor를 사용
 - `crates/app/src/tab_lifecycle.rs` — tab close/undo/close-all, group close 정책
 - `crates/app/src/save_queue.rs` — 저장 generation과 in-flight/pending 큐
 - `crates/app/src/save_session.rs` — dirty 스냅샷, 저장 결과, 최신 스냅샷 재시도,
@@ -287,9 +288,10 @@ update/effect 패턴**입니다. 전역 Elm 앱이 아니라, 호스트 entity �
 
 현재 남은 큰 구조 작업:
 
-- Desktop SettingsView의 로컬 UI 상태 정리 (설정 창 자체 상태라 의도적으로 분리된 부분)
+- 그룹/popout 닫기와 레이아웃 변경의 effect 경계 (현재 호스트가 layout/window를 소유)
+- Web `activate_group` 경로도 intent로 통일 (현재는 모델 전이만 직접 호출)
 - Desktop save/quit 경로의 `SaveSession` 적용 (현재는 `WriteOutcome`만 공유)
-- 그룹/popout/포커스 수명의 effect 경계 정리
+- Desktop SettingsView의 로컬 UI 상태 정리 (설정 창 자체 상태라 의도적으로 분리된 부분)
 - 웹 전용 lazy vault와 Drive load의 코어 정책 분리
 
 ## 10. 열린 결정

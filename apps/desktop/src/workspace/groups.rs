@@ -115,11 +115,10 @@ impl Workspace {
     /// `workspace:new-tab` and the strip's `+`: the new tab goes on the strip's right
     /// end and becomes active, whichever tab was active.
     pub fn new_tab(&mut self, cx: &mut Context<Self>) {
-        self.flush_save(cx);
-        self.stash_active_tab(cx);
-        let mode = self.default_mode();
-        self.active_tab = tft_app::workspace::append_empty_tab(&mut self.tabs, mode);
-        self.load_tab(cx);
+        self.apply_workspace_intent(
+            tft_app::workspace_session::WorkspaceIntent::NewTab(self.default_mode()),
+            cx,
+        );
     }
 
     /// Opens `path` in a new tab right after the active one and makes it active: where
@@ -168,13 +167,10 @@ impl Workspace {
     }
 
     pub fn activate_tab(&mut self, ix: usize, cx: &mut Context<Self>) {
-        if ix >= self.tabs.len() || ix == self.active_tab {
-            return;
-        }
-        self.flush_save(cx);
-        self.stash_active_tab(cx);
-        tft_app::workspace::activate_tab_index(self.tabs.len(), &mut self.active_tab, ix);
-        self.load_tab(cx);
+        self.apply_workspace_intent(
+            tft_app::workspace_session::WorkspaceIntent::ActivateTab(ix),
+            cx,
+        );
     }
 
     /// A Files or switcher open of `path` goes to the tab that already shows
@@ -262,60 +258,18 @@ impl Workspace {
     /// `workspace:close`: the last close leaves the empty tab; the tab to the right
     /// takes over, or the one to the left at the end of the strip.
     pub fn close_tab(&mut self, ix: usize, cx: &mut Context<Self>) {
-        self.flush_save(cx);
-        self.stash_active_tab(cx);
-        let was_active = ix == self.active_tab;
-        let tool = self
-            .tabs
-            .get(ix)
-            .is_some_and(|tab| self.panes.spec(tab.mode).is_some_and(|spec| spec.tool));
-        let facts = tft_app::tab_lifecycle::CloseTabFacts {
-            group_count: self.main_group_count(),
-            popout: self.active_group_in_popout(),
-            default_mode: self.default_mode(),
-        };
-        let outcome = {
-            let active_ix = self.active_group_ix();
-            let state = &mut self.state;
-            let group = &mut state.model.groups[active_ix];
-            tft_app::tab_lifecycle::close_tab(
-                group,
-                &mut state.closed_tabs,
-                ix,
-                tft_app::tab_lifecycle::CloseTabRequest::Close,
-                tool,
-                facts,
-            )
-        };
-        let tft_app::tab_lifecycle::CloseTabOutcome::Closed { closed, decision } = outcome else {
+        let Some(tab) = self.tabs.get(ix) else {
             return;
         };
-        let tab = closed.tab;
-        self.panes.remove_tab(PaneKind::MEDIA, tab.id);
-        self.panes.remove_tab(PaneKind::CANVAS, tab.id);
-        if tab.mode == PaneKind::TERMINAL {
-            self.close_terminal_tabs(std::iter::once(&tab));
-        }
-        if tab.mode == PaneKind::BROWSER {
-            self.close_browser_for_tab(tab.id, cx);
-        }
-        self.prune_browser_tabs(cx);
-        match decision {
-            tft_app::tab_lifecycle::CloseTabDecision::Reload => {
-                if was_active {
-                    self.load_tab(cx);
-                } else {
-                    cx.notify();
-                }
-            }
-            tft_app::tab_lifecycle::CloseTabDecision::CloseGroup => {
-                let id = self.active_group_id();
-                self.close_group(id, false, cx);
-            }
-            tft_app::tab_lifecycle::CloseTabDecision::KeepEmpty => {
-                self.load_tab(cx);
-            }
-        }
+        let tool = self.panes.spec(tab.mode).is_some_and(|spec| spec.tool);
+        self.apply_workspace_intent(
+            tft_app::workspace_session::WorkspaceIntent::CloseTab {
+                index: ix,
+                unpin_pinned: false,
+                tool,
+            },
+            cx,
+        );
     }
 
     pub(super) fn remember_closed(&mut self, ix: usize, tab: Tab) {
@@ -345,58 +299,25 @@ impl Workspace {
         selected: usize,
         cx: &mut Context<Self>,
     ) {
-        self.flush_save(cx);
-        self.stash_active_tab(cx);
-        let facts = tft_app::tab_lifecycle::CloseTabFacts {
-            group_count: self.main_group_count(),
-            popout: self.active_group_in_popout(),
-            default_mode: self.default_mode(),
-        };
-        let outcome = {
-            let active_ix = self.active_group_ix();
-            let state = &mut self.state;
-            let group = &mut state.model.groups[active_ix];
-            tft_app::tab_lifecycle::close_tabs(
-                group,
-                &mut state.closed_tabs,
+        let tools = self
+            .tabs
+            .iter()
+            .filter(|tab| self.panes.spec(tab.mode).is_some_and(|spec| spec.tool))
+            .map(|tab| tab.id)
+            .collect::<Vec<_>>();
+        self.apply_workspace_intent(
+            tft_app::workspace_session::WorkspaceIntent::CloseTabs {
                 action,
                 selected,
-                |tab| self.panes.spec(tab.mode).is_some_and(|spec| spec.tool),
-                facts,
-            )
-        };
-        self.close_terminal_tabs(outcome.closed.iter().map(|closed| &closed.tab));
-        for closed in &outcome.closed {
-            self.panes.remove_tab(PaneKind::MEDIA, closed.tab.id);
-            self.panes.remove_tab(PaneKind::CANVAS, closed.tab.id);
-            if closed.tab.mode == PaneKind::BROWSER {
-                self.close_browser_for_tab(closed.tab.id, cx);
-            }
-        }
-        self.prune_browser_tabs(cx);
-        match outcome.decision {
-            Some(tft_app::tab_lifecycle::CloseTabDecision::CloseGroup) => {
-                let id = self.active_group_id();
-                self.close_group(id, false, cx);
-            }
-            _ if outcome.kept_active => cx.notify(),
-            _ => self.load_tab(cx),
-        }
+                tools,
+            },
+            cx,
+        );
     }
 
     /// `workspace:undo-close-pane`: the most recently closed tab, back where it was.
     pub(super) fn undo_close_tab(&mut self, cx: &mut Context<Self>) {
-        self.flush_save(cx);
-        self.stash_active_tab(cx);
-        let restored = {
-            let active_ix = self.active_group_ix();
-            let state = &mut self.state;
-            let group = &mut state.model.groups[active_ix];
-            tft_app::tab_lifecycle::undo_close(group, &mut state.closed_tabs)
-        };
-        if restored.is_some() {
-            self.load_tab(cx);
-        }
+        self.apply_workspace_intent(tft_app::workspace_session::WorkspaceIntent::UndoClose, cx);
     }
 
     // ----- tab groups --------------------------------------------------------------
@@ -467,18 +388,71 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Applies a shared intent after saving and stashing the live group, then
+    /// runs the host effects it returned.
+    pub(super) fn apply_workspace_intent(
+        &mut self,
+        intent: tft_app::workspace_session::WorkspaceIntent,
+        cx: &mut Context<Self>,
+    ) {
+        self.flush_save(cx);
+        self.stash_active_group(cx);
+        let facts = tft_app::workspace_session::WorkspaceFacts {
+            group_count: self.main_group_count(),
+            popout: self.active_group_in_popout(),
+            default_mode: self.default_mode(),
+        };
+        let effects = tft_app::workspace_session::apply(&mut self.state, intent, facts);
+        self.apply_workspace_effects(effects, cx);
+    }
+
+    pub(super) fn apply_workspace_effects(
+        &mut self,
+        effects: Vec<tft_app::workspace_session::WorkspaceEffect>,
+        cx: &mut Context<Self>,
+    ) {
+        use tft_app::workspace_session::WorkspaceEffect;
+        for effect in effects {
+            match effect {
+                WorkspaceEffect::SyncGroup(_) => self.load_tab(cx),
+                WorkspaceEffect::LoadGroup(group) => {
+                    if let Some(ix) = self.group_ix(group) {
+                        self.load_group(ix, cx);
+                    }
+                }
+                WorkspaceEffect::FocusActiveTab => self.request_focus_main(cx),
+                WorkspaceEffect::TabClosed { tab, .. } => self.close_closed_tab(*tab, cx),
+                WorkspaceEffect::TabsClosed(tabs) => {
+                    for closed in tabs {
+                        self.close_closed_tab(closed.tab, cx);
+                    }
+                }
+                WorkspaceEffect::CloseEmptyGroup(group) => self.close_group(group, false, cx),
+                WorkspaceEffect::Notify => cx.notify(),
+                WorkspaceEffect::PublishState | WorkspaceEffect::EmitState => {}
+            }
+        }
+    }
+
+    fn close_closed_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        self.panes.remove_tab(PaneKind::MEDIA, tab.id);
+        self.panes.remove_tab(PaneKind::CANVAS, tab.id);
+        if tab.mode == PaneKind::TERMINAL {
+            self.close_terminal_tabs(std::iter::once(&tab));
+        }
+        if tab.mode == PaneKind::BROWSER {
+            self.close_browser_for_tab(tab.id, cx);
+        }
+        self.prune_browser_tabs(cx);
+    }
+
     /// Hands the keyboard and live fields to group `id`: a click, a focus command, or
     /// the group that takes over.
     pub fn activate_group(&mut self, id: u64, cx: &mut Context<Self>) {
-        let Some(ix) = self.group_ix(id) else {
-            return;
-        };
-        if ix == self.active_group_ix() {
-            return;
-        }
-        self.flush_save(cx);
-        self.stash_active_group(cx);
-        self.load_group(ix, cx);
+        self.apply_workspace_intent(
+            tft_app::workspace_session::WorkspaceIntent::ActivateGroup(id),
+            cx,
+        );
     }
 
     /// A group of its own, with an editor and document view like the others', not yet in the layout.
