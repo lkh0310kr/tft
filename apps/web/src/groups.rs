@@ -14,57 +14,12 @@ impl WebWorkspace {
         if index >= group.tabs.len() || index == group.active_tab {
             return;
         }
+        self.hide_file_preview(cx);
         let group_id = self.model.active_group;
         self.stash_group_view_state(group_id, cx);
         self.model.activate_tab(group_id, index);
-        let selected = self
-            .model
-            .active()
-            .and_then(|group| group.active())
-            .map(|tab| (tab.node, tab.path.clone(), tab.mode));
-        if let Some((node, selected_path, mode)) = selected {
-            if let (Some(node), Some(path)) = (node, selected_path.as_deref()) {
-                if mode != PaneKind::GRAPH && !self.has_text(node) {
-                    self.request_note_text(node, path, cx);
-                }
-            }
-            if let Some(node) = node {
-                match self.vault.node(node).map(|node| &node.kind) {
-                    Some(NodeKind::File(meta))
-                        if matches!(
-                            meta.kind,
-                            tft_formats::FileKind::Image
-                                | tft_formats::FileKind::Audio
-                                | tft_formats::FileKind::Video
-                        ) =>
-                    {
-                        self.load_image_preview(node, cx);
-                    }
-                    Some(NodeKind::File(meta)) if meta.kind == tft_formats::FileKind::Pdf => {
-                        self.load_pdf(node, cx);
-                    }
-                    Some(NodeKind::File(meta)) if meta.kind == tft_formats::FileKind::Canvas => {
-                        self.load_canvas(node, cx);
-                    }
-                    _ => {}
-                }
-            }
-            let path = selected_path.unwrap_or_default();
-            let text = node.map_or_else(String::new, |node| document_text(&self.vault, node));
-            self.active_editor().update(cx, |editor, cx| {
-                editor.set_workspace_document(path, text, cx)
-            });
-        }
-        let offset = self
-            .model
-            .active()
-            .and_then(|group| group.active())
-            .and_then(|tab| tab.history.get(tab.history_ix.saturating_sub(1)))
-            .map_or(0, |entry| entry.offset);
-        self.active_editor()
-            .update(cx, |editor, cx| editor.reveal_offset(offset, cx));
-        self.sync_graph_view(group_id, cx);
-        self.focus_editor(window, cx);
+        self.sync_group_document(group_id, cx);
+        self.focus_active_tab(window, cx);
         cx.notify();
         self.publish_test_state();
         self.emit_workspace_state(cx);
@@ -84,7 +39,7 @@ impl WebWorkspace {
         let Some(group) = self.model.active_mut() else {
             return;
         };
-        let Some(active) = tft_app::workspace::move_tab_to_boundary(
+        let Some(_active) = tft_app::workspace::move_tab_to_boundary(
             &mut group.tabs,
             &mut group.active_tab,
             source,
@@ -92,28 +47,8 @@ impl WebWorkspace {
         ) else {
             return;
         };
-        if let Some((path, contents, offset)) = self
-            .model
-            .active()
-            .and_then(|group| group.tabs.get(active))
-            .map(|tab| {
-                (
-                    tab.path.clone().unwrap_or_default(),
-                    tab.node
-                        .map_or_else(String::new, |node| document_text(&self.vault, node)),
-                    tab.history
-                        .get(tab.history_ix.saturating_sub(1))
-                        .map_or(0, |entry| entry.offset),
-                )
-            })
-        {
-            self.active_editor().update(cx, |editor, cx| {
-                editor.set_workspace_document(path, contents, cx)
-            });
-            self.active_editor()
-                .update(cx, |editor, cx| editor.reveal_offset(offset, cx));
-            self.focus_editor(window, cx);
-        }
+        self.sync_group_document(group_id, cx);
+        self.focus_active_tab(window, cx);
         cx.notify();
         self.publish_test_state();
         self.emit_workspace_state(cx);
@@ -154,11 +89,25 @@ impl WebWorkspace {
         };
         self.store_group_editor_text(group_id, cx);
         let offset = self.document_view_offset(group_id, cx);
+        let view_state = self.group_views.get(&group_id).map(|views| {
+            let editor = views.editor.read(cx);
+            let mut state = editor.view_state();
+            state["path"] = serde_json::Value::String(path.clone().unwrap_or_default());
+            if let Some(record) = editor.fold_record() {
+                if let Ok(value) = serde_json::to_value(record) {
+                    state["folds"] = value;
+                }
+            }
+            state
+        });
         if let Some(tab) = self
             .model
             .group_mut(group_id)
             .and_then(|group| group.active_mut())
         {
+            if let Some(state) = view_state {
+                tab.view_state = Some(state);
+            }
             if let Some(path) = path.as_deref() {
                 tft_app::workspace::update_history_entry_state(
                     &mut tab.history,
@@ -174,7 +123,7 @@ impl WebWorkspace {
     }
 
     pub(super) fn sync_group_document(&mut self, group_id: u64, cx: &mut Context<Self>) {
-        let Some((node, path, mode)) = self.model.group(group_id).and_then(|group| {
+        let Some((node, path, _mode)) = self.model.group(group_id).and_then(|group| {
             group
                 .active()
                 .map(|tab| (tab.node, tab.path.clone(), tab.mode))
@@ -182,25 +131,58 @@ impl WebWorkspace {
             return;
         };
         let path = path.unwrap_or_default();
-        // A split can expose a tab that was never active, so its lazy body
-        // has not been requested yet. Only Markdown has a text body.
-        if mode != PaneKind::GRAPH && !path.is_empty() {
-            if let Some(node) = node {
-                let is_markdown = matches!(
-                    self.vault.node(node).map(|entry| &entry.kind),
-                    Some(NodeKind::File(meta)) if meta.kind == tft_formats::FileKind::Markdown
-                );
-                if is_markdown && !self.has_text(node) {
-                    self.request_note_text(node, &path, cx);
+        // A split or a restored history entry can expose a tab that was never
+        // active, so its lazy body or media has not been requested yet.
+        if let Some(node) = node {
+            match self.vault.node(node).map(|entry| &entry.kind) {
+                Some(NodeKind::File(meta)) if meta.kind == tft_formats::FileKind::Markdown => {
+                    if !path.is_empty() && !self.has_text(node) {
+                        self.request_note_text(node, &path, cx);
+                    }
                 }
+                Some(NodeKind::File(meta))
+                    if matches!(
+                        meta.kind,
+                        tft_formats::FileKind::Image
+                            | tft_formats::FileKind::Audio
+                            | tft_formats::FileKind::Video
+                    ) =>
+                {
+                    self.load_image_preview(node, cx);
+                }
+                Some(NodeKind::File(meta)) if meta.kind == tft_formats::FileKind::Pdf => {
+                    self.load_pdf(node, cx);
+                }
+                Some(NodeKind::File(meta)) if meta.kind == tft_formats::FileKind::Canvas => {
+                    self.load_canvas(node, cx);
+                }
+                _ => {}
             }
         }
         let contents = node.map_or_else(String::new, |node| document_text(&self.vault, node));
+        let view_state = self
+            .model
+            .group(group_id)
+            .and_then(|group| group.active())
+            .and_then(|tab| tab.view_state.clone());
         let Some(views) = self.group_views.get(&group_id) else {
             return;
         };
         views.editor.update(cx, |editor, cx| {
-            editor.set_workspace_document(path.clone(), contents.clone(), cx)
+            editor.set_workspace_document(path.clone(), contents.clone(), cx);
+            if let Some(state) = view_state.as_ref() {
+                let same_document =
+                    state.get("path").and_then(serde_json::Value::as_str) == Some(path.as_str());
+                if same_document {
+                    editor.restore_view_state(state, cx);
+                    if let Some(record) = state
+                        .get("folds")
+                        .and_then(|value| serde_json::from_value(value.clone()).ok())
+                    {
+                        editor.set_fold_record(&record, cx);
+                    }
+                }
+            }
         });
         self.sync_graph_view(group_id, cx);
     }
@@ -319,10 +301,7 @@ impl WebWorkspace {
             self.sync_group_document(source_group, cx);
         }
         self.sync_group_document(target_group, cx);
-        if let Some(views) = self.group_views.get(&target_group) {
-            let focus = views.editor.read(cx).focus_handle_ref().clone();
-            window.focus(&focus, cx);
-        }
+        self.focus_active_tab(window, cx);
         cx.notify();
         self.publish_test_state();
         self.emit_workspace_state(cx);
@@ -331,7 +310,7 @@ impl WebWorkspace {
     pub(super) fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let group_id = self.model.active_group;
         self.stash_group_view_state(group_id, cx);
-        let Some(closed) = self
+        let Some(tab) = self
             .model
             .group(group_id)
             .and_then(|group| group.tabs.get(index))
@@ -340,8 +319,8 @@ impl WebWorkspace {
             return;
         };
         let restorable = tft_app::tab_close_restorable(
-            &closed,
-            plugins::spec(closed.mode).is_some_and(|spec| spec.tool),
+            &tab,
+            plugins::spec(tab.mode).is_some_and(|spec| spec.tool),
         );
         // The tab's close button is a split pane's only close button: closing
         // its last tab closes the pane, as Desktop's does. The main area's sole
@@ -352,24 +331,26 @@ impl WebWorkspace {
                 .group(group_id)
                 .is_some_and(|group| group.tabs.len() == 1);
         if last_tab_in_split {
-            self.closed_tab_history.remember(index, closed, restorable);
             self.close_group(group_id, window, cx);
             return;
         }
-        if !self.model.close(group_id, index) {
+        let Some(closed) = self.model.close_tab(group_id, index) else {
             return;
+        };
+        self.closed_tab_history
+            .remember(closed.index, closed.tab, restorable);
+        if self
+            .model
+            .group(group_id)
+            .is_some_and(|group| group.tabs.is_empty())
+        {
+            if let Some(group) = self.model.group_mut(group_id) {
+                group.tabs.push(Tab::empty(PaneKind::EDITOR));
+                group.active_tab = 0;
+            }
         }
-        self.closed_tab_history.remember(index, closed, restorable);
-        if let Some(tab) = self.model.active().and_then(|group| group.active()) {
-            let path = tab.path.clone().unwrap_or_default();
-            let text = tab
-                .node
-                .map_or_else(String::new, |node| document_text(&self.vault, node));
-            self.active_editor().update(cx, |editor, cx| {
-                editor.set_workspace_document(path, text, cx)
-            });
-            self.focus_editor(window, cx);
-        }
+        self.sync_group_document(group_id, cx);
+        self.focus_active_tab(window, cx);
         cx.notify();
         self.publish_test_state();
         self.emit_workspace_state(cx);
@@ -484,13 +465,14 @@ impl WebWorkspace {
         self.emit_workspace_state(cx);
     }
 
-    pub(super) fn new_tab(&mut self, cx: &mut Context<Self>) {
-        self.stash_group_view_state(self.model.active_group, cx);
+    pub(super) fn new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let group_id = self.model.active_group;
+        self.stash_group_view_state(group_id, cx);
         if self.model.new_tab(PaneKind::EDITOR).is_none() {
             return;
         }
-        self.active_editor()
-            .update(cx, |editor, cx| editor.set_text("", String::new(), cx));
+        self.sync_group_document(group_id, cx);
+        self.focus_active_tab(window, cx);
         cx.notify();
         self.publish_test_state();
         self.emit_workspace_state(cx);
@@ -518,6 +500,7 @@ impl WebWorkspace {
         else {
             return;
         };
+        self.recent_group_order.activate(group_id);
         self.create_split_group_views(group_id, tab, window, cx);
     }
 
@@ -549,10 +532,7 @@ impl WebWorkspace {
                 self.load_pdf(node, cx);
             }
         }
-        if tab.mode.is_editing() {
-            let focus = editor.read(cx).focus_handle_ref().clone();
-            window.focus(&focus, cx);
-        }
+        self.focus_active_tab(window, cx);
         cx.notify();
         self.publish_test_state();
         self.emit_workspace_state(cx);
@@ -583,14 +563,56 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.model.close_group(group_id) {
+        self.stash_group_view_state(group_id, cx);
+        let last_group = self.model.groups.len() <= 1;
+        let closed = if last_group {
+            let Some(group) = self.model.group_mut(group_id) else {
+                return;
+            };
+            group.drain_tabs()
+        } else {
+            let Some(closed) = self.model.take_group(group_id) else {
+                return;
+            };
+            self.recent_group_order.remove(group_id);
+            self.group_views.remove(&group_id);
+            self.group_subscriptions.remove(&group_id);
+            closed
+        };
+        for tft_app::ClosedTab { index, tab } in closed.into_iter().rev() {
+            let restorable = tft_app::tab_close_restorable(
+                &tab,
+                plugins::spec(tab.mode).is_some_and(|spec| spec.tool),
+            );
+            self.closed_tab_history.remember(index, tab, restorable);
+        }
+        if last_group {
+            if let Some(group) = self.model.group_mut(group_id) {
+                group.tabs.push(Tab::empty(PaneKind::EDITOR));
+                group.active_tab = 0;
+            }
+        }
+        let active_group = self.model.active_group;
+        self.sync_group_document(active_group, cx);
+        self.focus_active_tab(window, cx);
+        cx.notify();
+        self.publish_test_state();
+        self.emit_workspace_state(cx);
+    }
+
+    /// `workspace:undo-close-pane`: the most recently closed tab, at its old
+    /// index in the active group, as Desktop restores it.
+    pub(super) fn undo_close_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((index, tab)) = self.closed_tab_history.take_last() else {
+            return;
+        };
+        let group_id = self.model.active_group;
+        self.stash_group_view_state(group_id, cx);
+        if self.model.restore_closed(group_id, index, tab).is_none() {
             return;
         }
-        self.recent_group_order.remove(group_id);
-        self.group_views.remove(&group_id);
-        self.group_subscriptions.remove(&group_id);
-        let focus = self.active_editor().read(cx).focus_handle_ref().clone();
-        window.focus(&focus, cx);
+        self.sync_group_document(group_id, cx);
+        self.focus_active_tab(window, cx);
         cx.notify();
         self.publish_test_state();
         self.emit_workspace_state(cx);

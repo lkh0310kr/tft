@@ -6,7 +6,6 @@ use crate::file_menu::{self, Pick};
 use crate::files::FilesView;
 use crate::render::LinkTarget;
 use crate::settings::SettingsView;
-use crate::switcher::QuickSwitcher;
 use gpui::{
     actions, prelude::*, App, Context, Entity, FocusHandle, Focusable, SharedString, Subscription,
     Window,
@@ -17,9 +16,10 @@ use serde_json::json;
 use serde_json::Value;
 use std::path::PathBuf;
 use tft_app::prompt::Prompt;
+use tft_app::quick_switcher::QuickSwitcher;
 use tft_cache::basename;
 use tft_shared_ui::component::inline_field;
-use tft_shared_ui::foundation::theme::{SIDEBAR_WIDTH, WINDOW_BUTTON_WIDTH};
+use tft_shared_ui::foundation::theme::WINDOW_BUTTON_WIDTH;
 
 // Files from outside the vault: insert attachment, download attachments, open file.
 mod attachments;
@@ -76,7 +76,6 @@ use document_views::prune_history;
 mod empty_tab;
 mod inline_title;
 use inline_title::TitleEditingState;
-mod notices;
 mod overlays;
 use crate::pane::PaneRegistry;
 use crate::plugin::Plugins;
@@ -112,7 +111,7 @@ use main_window::MainWindowState;
 mod vault_lifecycle;
 use vault_lifecycle::{ThemeAppearanceState, VaultSessionState};
 mod window_frame;
-use notices::FeedbackState;
+use tft_app::notices::FeedbackState;
 pub(crate) use tft_app::vault_state::{Changes, RenameOutcome, VaultState};
 use window_frame::WindowFrame;
 use window_frame::WINDOW_RADIUS;
@@ -127,9 +126,6 @@ use window_node::{popout_outer_size, popout_placement, WindowNode};
 // Frontmatter migration.
 
 // Export to PDF.
-
-#[cfg(test)]
-use notices::Notice;
 
 actions!(
     workspace,
@@ -271,10 +267,10 @@ impl Workspace {
             prompt: PromptState::new(prompt.clone()),
             overlay: OverlayState::default(),
             fold_store: FoldStoreState::default(),
-            sidebar: SidebarState::new(cx.focus_handle(), SIDEBAR_WIDTH as f64),
+            sidebar: SidebarState::new(cx.focus_handle()),
             panes,
             plugins,
-            active_group_state: ActiveGroupState::new(PaneKind::EDITOR),
+            active_group_state: groups::new_active_group(PaneKind::EDITOR),
             closed_tab_history: groups::ClosedTabHistory::default(),
             groups,
             active_group: 0,
@@ -309,6 +305,13 @@ impl Workspace {
     /// the newest notice while one is up, the status text otherwise.
     pub fn status_text(&self) -> String {
         self.feedback.status_text()
+    }
+
+    /// Empties the status text and takes down every notice, so a caller can
+    /// tell the next notice from the one already there.
+    pub fn clear_status(&mut self, cx: &mut Context<Self>) {
+        self.feedback.clear();
+        cx.notify();
     }
 
     /// The open vault's folder, if one is open.

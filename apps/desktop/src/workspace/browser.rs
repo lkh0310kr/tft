@@ -54,12 +54,7 @@ impl super::Workspace {
         self.stash_active_tab(cx);
         let mut tab = Tab::empty(super::PaneKind::BROWSER);
         set_browser_url(&mut tab, &start_url());
-        let index = tft_app::place_new_tab(
-            &mut self.active_group_state.tabs,
-            self.active_group_state.active_tab,
-            tab,
-        );
-        self.active_group_state.active_tab = index;
+        self.active_group_state.place_new_tab(tab);
         self.load_tab(cx);
         self.focus_main(window, cx);
         cx.notify();
@@ -70,11 +65,7 @@ impl super::Workspace {
         self.stash_active_tab(cx);
         let mut tab = Tab::empty(super::PaneKind::BROWSER);
         set_browser_url(&mut tab, url);
-        let index = tft_app::place_new_tab(
-            &mut self.active_group_state.tabs,
-            self.active_group_state.active_tab,
-            tab,
-        );
+        let index = self.active_group_state.insert_new_tab(tab);
         if foreground {
             self.active_group_state.active_tab = index;
             self.load_tab(cx);

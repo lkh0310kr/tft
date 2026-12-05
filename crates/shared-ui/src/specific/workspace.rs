@@ -530,6 +530,21 @@ pub fn workspace_empty_action_list(actions: impl IntoIterator<Item = AnyElement>
     div().w(px(240.)).flex().flex_col().children(actions)
 }
 
+/// One transient message in the workspace's bottom-right notice stack.
+pub fn notice_toast(text: impl Into<SharedString>, theme: &Theme) -> Div {
+    div()
+        .max_w(px(360.))
+        .px_3()
+        .py_1()
+        .rounded_md()
+        .bg(theme.tokens.background_secondary)
+        .border_1()
+        .border_color(theme.tokens.background_modifier_border)
+        .text_size(px(12.))
+        .text_color(theme.tokens.text_normal)
+        .child(text.into())
+}
+
 /// Centered notice used when a restored workspace view is not implemented by
 /// the current host. The host supplies the available follow-up action.
 pub fn workspace_notice(
@@ -856,7 +871,7 @@ pub fn workspace_sidebar_header(theme: &Theme) -> Div {
         .border_color(theme.tokens.background_modifier_border)
 }
 
-/// Shared icon tab used by the Files and Search docks in Desktop and Web.
+/// Shared icon tab used by workspace docks.
 pub fn dock_tab(
     id: &'static str,
     icon_name: &'static str,

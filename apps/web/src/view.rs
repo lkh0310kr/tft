@@ -75,15 +75,14 @@ impl WebWorkspace {
         let Some(entry) = entry else {
             return;
         };
-        let Some(node) = entry.node else {
+        let Some(_node) = entry.node else {
             return;
         };
-        let text = document_text(&self.vault, node);
-        self.active_editor().update(cx, |editor, cx| {
-            editor.set_workspace_document(entry.path, text, cx);
-            editor.reveal_offset(entry.offset, cx);
-        });
-        self.focus_editor(window, cx);
+        let group_id = self.model.active_group;
+        self.sync_group_document(group_id, cx);
+        self.active_editor()
+            .update(cx, |editor, cx| editor.reveal_offset(entry.offset, cx));
+        self.focus_active_tab(window, cx);
         cx.notify();
         self.publish_test_state();
         self.emit_workspace_state(cx);

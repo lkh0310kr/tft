@@ -4,10 +4,10 @@
 
 use gpui::{
     canvas, div, img, point, prelude::*, px, relative, Action, Animation, AnimationExt, App,
-    Bounds, ClipboardItem, Context, DragMoveEvent, ElementInputHandler, Entity, EntityInputHandler,
-    EventEmitter, FocusHandle, Focusable, HighlightStyle, HitboxBehavior, KeyBinding, KeyDownEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit, PathBuilder, Pixels, Point, Render,
-    ScrollWheelEvent, SharedString, SharedUri, StyledText, Subscription, UTF16Selection, Window,
+    Bounds, ClipboardItem, Context, DragMoveEvent, Entity, EventEmitter, FocusHandle, Focusable,
+    HighlightStyle, HitboxBehavior, KeyBinding, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, ObjectFit, PathBuilder, Pixels, Point, Render, ScrollWheelEvent, SharedString,
+    SharedUri, StyledText, Subscription, Window,
 };
 use std::cell::RefCell;
 #[cfg(feature = "browser-test")]
@@ -20,8 +20,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 use tft_app::{
     BackendObjectId, FileMeta, FileOperationRequest, Layout, NodeId, NodeKind, PaneKind,
-    RecentGroupOrder, SidebarTab, SortOrder, SplitDirection, Tab, TabGroup, VaultData,
-    WorkspaceModel,
+    RecentGroupOrder, SortOrder, SplitDirection, Tab, TabGroup, VaultData, WorkspaceModel,
 };
 use tft_cache::LinkResolver;
 use tft_canvas_plugin::tft_canvas;
@@ -67,6 +66,8 @@ mod links;
 mod media;
 #[path = "menus.rs"]
 mod menus;
+#[path = "notices.rs"]
+mod notices;
 #[path = "plugins.rs"]
 mod plugins;
 #[path = "previews.rs"]
@@ -79,6 +80,8 @@ mod render;
 mod render_parts;
 #[path = "search.rs"]
 mod search;
+#[path = "settings.rs"]
+mod settings;
 #[path = "search_index.rs"]
 mod search_index;
 #[path = "sidebar.rs"]
@@ -99,7 +102,7 @@ mod vault_switcher;
 mod view;
 
 pub use commands::bind_keys;
-use commands::{browser_keystrokes, RunWebCommand, WEB_COMMANDS};
+use commands::{browser_keystrokes, RunWebCommand};
 use embed_source::*;
 use layout::*;
 pub use plugins::bind_plugin_keys;
@@ -138,9 +141,8 @@ pub struct WebWorkspace {
     )>,
     hovered_preview_file: Option<(WebFilePreview, bool)>,
     search_input: Entity<TextInput>,
-    quick_switcher_input: Entity<TextInput>,
+    switcher: Entity<tft_app::quick_switcher::QuickSwitcher>,
     quick_switcher_open: bool,
-    quick_switcher_selected: usize,
     pending_quick_switcher_focus_restore: bool,
     pending_quick_switcher_open: Option<(NodeId, String)>,
     search_hits: Vec<SearchHit>,
@@ -171,6 +173,7 @@ pub struct WebWorkspace {
     recent_files: Vec<String>,
     excluded: tft_search::ExcludeFilters,
     switcher_config: tft_formats::config::SwitcherConfig,
+    appearance: tft_formats::config::AppearanceConfig,
     app_config: tft_formats::config::AppConfig,
     page_preview_config: tft_formats::config::PagePreviewConfig,
     hotkeys: tft_formats::config::Hotkeys,
@@ -198,13 +201,7 @@ pub struct WebWorkspace {
     file_tree_context_menu: Option<FileTreeContextMenu>,
     tab_context_menu: Option<TabContextMenu>,
     editor_context_menu: Option<EditorContextMenu>,
-    sidebar_width: f32,
     dock_dragging: bool,
-    /// A narrow viewport shows the dock as an overlay instead of letting it
-    /// squeeze the document.
-    narrow_sidebar_open: bool,
-    /// The last painted viewport was narrow, so opening a file closes the drawer.
-    narrow_viewport: bool,
     tab_drop_boundary: Option<usize>,
     tab_drop_zone: Option<(u64, tft_shared_ui::specific::workspace::WorkspaceDropZone)>,
     split_dragging: Option<(Vec<usize>, usize)>,
@@ -217,6 +214,9 @@ pub struct WebWorkspace {
     #[cfg_attr(not(feature = "browser-test"), allow(dead_code))]
     last_link_event: String,
     recent_group_order: RecentGroupOrder,
+    /// Stable status and transient notices, shared with Desktop.
+    feedback: tft_app::notices::FeedbackState,
+    settings_open: bool,
     /// Last workspace action dispatched to the root handler; Web is a good
     /// place to lose key focus, so this makes dispatch testable.
     last_web_action: String,
@@ -241,9 +241,11 @@ pub enum WebWorkspaceEvent {
         node: NodeId,
         contents: String,
     },
-    CreateFileFromLink {
-        parent: String,
-        name: String,
+    PagePreviewConfigChanged(tft_formats::config::PagePreviewConfig),
+    AppearanceConfigChanged(tft_formats::config::AppearanceConfig),
+    AppConfigChanged(tft_formats::config::AppConfig),
+    CreateLinkPathRequested {
+        path: String,
         kind: tft_formats::FileKind,
     },
     CanvasEdgeLabelRequested {

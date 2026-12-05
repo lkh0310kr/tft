@@ -1,5 +1,4 @@
 use super::*;
-use tft_app::PaneKind;
 
 impl WebWorkspace {
     pub(crate) fn path_is_folder(&self, path: &str) -> bool {
@@ -10,7 +9,7 @@ impl WebWorkspace {
             .is_some_and(|node| matches!(node.kind, NodeKind::Folder))
     }
 
-    pub(super) fn open(
+    pub(crate) fn open(
         &mut self,
         node: NodeId,
         path: String,
@@ -18,12 +17,7 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // On a phone the dock is a drawer over the editor; opening a file is
-        // the end of that visit, so reveal the document it just opened.
-        if self.narrow_viewport {
-            self.narrow_sidebar_open = false;
-            self.set_sidebar_visible(false, cx);
-        }
+        self.hide_file_preview(cx);
         self.radial_tree_active.remove(&self.model.active_group);
         self.recent_files.retain(|recent| recent != &path);
         self.recent_files.insert(0, path.clone());
@@ -80,23 +74,21 @@ impl WebWorkspace {
                 return;
             }
         }
-        let active_node = self
-            .model
-            .active()
-            .and_then(|group| group.active())
-            .and_then(|tab| tab.node);
-        let mode = if is_markdown {
-            // A note opened over a graph document starts in the editor:
-            // the graph is its own file, not a mode a note can wear.
-            PaneKind::EDITOR
-        } else if is_graph {
-            PaneKind::GRAPH
-        } else {
-            PaneKind::EDITOR
-        };
-        if new_tab || active_node != Some(node) {
+        let active = self.model.active().and_then(|group| group.active());
+        let active_node = active.and_then(|tab| tab.node);
+        let active_path = active.and_then(|tab| tab.path.as_deref());
+        let plan = tft_app::workspace::plan_document_open(
+            is_markdown,
+            is_graph,
+            new_tab,
+            false,
+            active_path,
+            &path,
+        );
+        let mode = plan.mode;
+        if plan.new_tab || active_node != Some(node) {
             self.stash_group_view_state(self.model.active_group, cx);
-            if new_tab {
+            if plan.new_tab {
                 self.model
                     .open_node_in_new_tab(self.model.active_group, node, path.clone(), mode);
             } else {
@@ -105,16 +97,8 @@ impl WebWorkspace {
                 self.model
                     .navigate_node(self.model.active_group, node, path.clone(), mode);
             }
-            if is_markdown {
-                let text = document_text(&self.vault, node);
-                self.active_editor().update(cx, |editor, cx| {
-                    editor.set_workspace_document(path, text, cx)
-                });
-                self.focus_editor(window, cx);
-            }
-            if is_graph {
-                self.sync_graph_view(self.model.active_group, cx);
-            }
+            self.sync_group_document(self.model.active_group, cx);
+            self.focus_active_tab(window, cx);
             cx.notify();
             self.publish_test_state();
             self.emit_workspace_state(cx);

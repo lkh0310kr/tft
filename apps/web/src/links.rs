@@ -83,35 +83,22 @@ impl WebWorkspace {
                     } else {
                         tft_formats::FileKind::Markdown
                     };
-                    let mut parent = self.new_note_parent_for(&source_path);
-                    let mut name = resolved.link.path.to_owned();
-                    let mut can_create = true;
-                    if let Some((folder, file_name)) = name.rsplit_once('/') {
-                        let is_folder = self.vault.lookup(folder).ok().is_some_and(|node| {
-                            matches!(
-                                self.vault.node(node).map(|entry| &entry.kind),
-                                Some(NodeKind::Folder)
-                            )
-                        });
-                        if !is_folder {
-                            can_create = false;
-                        } else {
-                            parent = folder.to_owned();
-                            name = file_name.to_owned();
+                    let parent = self.new_note_parent_for(&source_path);
+                    let Some(path) =
+                        tft_app::file_actions::linked_note_path(resolved.link.path, &parent, kind)
+                    else {
+                        return;
+                    };
+                    // The link is followed from `render` (the pending link is
+                    // consumed there). Creating the folders and note inside
+                    // that pass re-enters the host's render, so hand the
+                    // mutation to GPUI's post-render queue.
+                    cx.defer_in(window, move |this, window, cx| {
+                        if new_tab {
+                            this.new_tab(window, cx);
                         }
-                    }
-                    if can_create {
-                        // The link is followed from `render` (the pending link
-                        // is consumed there). Opening the create prompt inside
-                        // that pass re-enters the host's render, so hand the
-                        // mutation to GPUI's post-render queue.
-                        cx.defer_in(window, move |this, _, cx| {
-                            if new_tab {
-                                this.new_tab(cx);
-                            }
-                            cx.emit(WebWorkspaceEvent::CreateFileFromLink { parent, name, kind });
-                        });
-                    }
+                        cx.emit(WebWorkspaceEvent::CreateLinkPathRequested { path, kind });
+                    });
                 }
             }
             tft_app::LinkNavigation::External(url) => cx.open_url(url),
@@ -149,31 +136,11 @@ impl WebWorkspace {
     }
 
     pub(super) fn new_note_parent_for(&self, source_path: &str) -> String {
-        match self.app_config.new_file_location.as_deref() {
-            Some("current") => source_path
-                .rsplit_once('/')
-                .map(|(parent, _)| parent.to_owned())
-                .unwrap_or_default(),
-            Some("folder") => {
-                let path = self
-                    .app_config
-                    .new_file_folder_path
-                    .as_deref()
-                    .unwrap_or_default()
-                    .trim_matches('/')
-                    .replace('\\', "/");
-                if self.vault.lookup(&path).ok().is_some_and(|node| {
-                    matches!(
-                        self.vault.node(node).map(|entry| &entry.kind),
-                        Some(NodeKind::Folder)
-                    )
-                }) {
-                    path
-                } else {
-                    String::new()
-                }
-            }
-            _ => String::new(),
-        }
+        tft_app::file_actions::new_note_folder(
+            self.app_config.new_file_location.as_deref(),
+            self.app_config.new_file_folder_path.as_deref(),
+            source_path,
+            |path| self.path_is_folder(path),
+        )
     }
 }

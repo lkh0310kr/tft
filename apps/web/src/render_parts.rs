@@ -42,7 +42,6 @@ impl WebWorkspace {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.activate_group(group_id, cx);
                         this.tree.reveal(&path);
-                        this.model.sidebar.show(SidebarTab::Files);
                         this.set_sidebar_visible(true, cx);
                     }))
                     .into_any_element()
@@ -275,9 +274,9 @@ impl WebWorkspace {
                             ("pane-new-tab", group_id),
                             theme,
                         )
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_click(cx.listener(move |this, _, window, cx| {
                             this.activate_group(group_id, cx);
-                            this.new_tab(cx);
+                            this.new_tab(window, cx);
                         })),
                         None,
                     )),

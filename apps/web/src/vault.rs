@@ -227,6 +227,13 @@ impl WebWorkspace {
         self.emit_workspace_state(cx);
     }
 
+    /// Keeps the Vault's revision in step with a Drive write. The entries
+    /// table and the Vault are two views of the same file; a later folder
+    /// refresh must not put the pre-save etag back.
+    pub fn set_file_revision(&mut self, node: NodeId, revision: Option<String>) {
+        self.vault.set_revision(node, revision);
+    }
+
     /// Every Drive file currently known to the lazy vault, for the host's
     /// file-operation table.
     pub fn drive_entries(&self) -> Vec<tft_drive_web::IndexedFile> {
@@ -242,7 +249,7 @@ impl WebWorkspace {
                     path: file.path,
                     kind: file.kind,
                     id: id.clone(),
-                    etag: None,
+                    etag: self.vault.node(node).and_then(|node| node.revision.clone()),
                 })
             })
             .collect()
@@ -265,7 +272,7 @@ impl WebWorkspace {
             path: file.path,
             kind: file.kind,
             id: id.clone(),
-            etag: None,
+            etag: self.vault.node(node).and_then(|node| node.revision.clone()),
         })
     }
 

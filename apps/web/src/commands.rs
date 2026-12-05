@@ -1,4 +1,5 @@
 use super::*;
+use tft_commands::WEB_COMMANDS;
 
 impl WebWorkspace {
     pub(super) fn hotkey_is_active(&self, id: &str, binding: &str) -> bool {
@@ -207,7 +208,6 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.model.sidebar.show(SidebarTab::Files);
         self.set_sidebar_visible(true, cx);
         if reveal_active {
             if let Some(path) = self.current_path().map(str::to_owned) {
@@ -219,9 +219,9 @@ impl WebWorkspace {
         cx.notify();
     }
 
-    pub(super) fn request_new_note(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn request_new_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.current_path().is_some() {
-            self.new_tab(cx);
+            self.new_tab(window, cx);
         }
         cx.emit(WebWorkspaceEvent::FileOperationRequested(
             FileOperationRequest::CreateNote {
@@ -266,10 +266,22 @@ impl WebWorkspace {
             .or_else(|| self.tree.row(0).map(|row| row.key.clone()));
         let key = event.keystroke.key.as_str();
         let mut handled = true;
-        match key {
-            "down" | "up" | "shift-down" | "shift-up" => {
-                let down = key.ends_with("down");
-                let extend = key.starts_with("shift-");
+        match tft_app::tree_keys::parse(key) {
+            Some(tft_app::tree_keys::TreeKey::Down | tft_app::tree_keys::TreeKey::SelectDown)
+            | Some(tft_app::tree_keys::TreeKey::Up | tft_app::tree_keys::TreeKey::SelectUp) => {
+                let down = matches!(
+                    tft_app::tree_keys::parse(key),
+                    Some(
+                        tft_app::tree_keys::TreeKey::Down | tft_app::tree_keys::TreeKey::SelectDown
+                    )
+                );
+                let extend = matches!(
+                    tft_app::tree_keys::parse(key),
+                    Some(
+                        tft_app::tree_keys::TreeKey::SelectDown
+                            | tft_app::tree_keys::TreeKey::SelectUp
+                    )
+                );
                 if let Some(next) = self.tree.focus_vertical_key(
                     self.tree_focused_key.as_deref(),
                     self.current_path(),
@@ -284,15 +296,19 @@ impl WebWorkspace {
                     cx.notify();
                 }
             }
-            "right" | "left" => {
+            Some(tft_app::tree_keys::TreeKey::Right | tft_app::tree_keys::TreeKey::Left) => {
                 if let Some(current) = current_key.as_deref() {
-                    if let Some(next) = self.tree.focus_horizontal_key(current, key == "right") {
+                    let right = matches!(
+                        tft_app::tree_keys::parse(key),
+                        Some(tft_app::tree_keys::TreeKey::Right)
+                    );
+                    if let Some(next) = self.tree.focus_horizontal_key(current, right) {
                         self.tree_focused_key = Some(next);
                         cx.notify();
                     }
                 }
             }
-            "enter" | "space" => {
+            Some(tft_app::tree_keys::TreeKey::Enter | tft_app::tree_keys::TreeKey::Space) => {
                 if let Some(row) = current_key
                     .as_deref()
                     .and_then(|key| self.tree.rows().find(|row| row.key == key).cloned())
@@ -313,16 +329,20 @@ impl WebWorkspace {
                         self.tree_focused_key = Some(row.key);
                         cx.notify();
                         self.emit_workspace_state(cx);
-                    } else if key == "enter" {
+                    } else if matches!(
+                        tft_app::tree_keys::parse(key),
+                        Some(tft_app::tree_keys::TreeKey::Enter)
+                    ) {
                         if let Some(node) = row.node {
                             self.open(node, row.path, false, window, cx);
                         }
                     }
                 }
             }
-            "escape" | "tab" => self.focus_editor(window, cx),
-            // macOS fn+Backspace (Forward Delete) arrives as `delete`.
-            "delete" => {
+            Some(tft_app::tree_keys::TreeKey::Escape | tft_app::tree_keys::TreeKey::Tab) => {
+                self.focus_editor(window, cx)
+            }
+            Some(tft_app::tree_keys::TreeKey::Delete) => {
                 let target = self
                     .tree_focused_key
                     .as_deref()
@@ -348,42 +368,6 @@ pub(super) struct RunWebCommand {
     pub(super) id: String,
     pub(super) binding: Option<String>,
 }
-
-pub(super) const WEB_COMMANDS: &[&str] = &[
-    "app:go-back",
-    "app:go-forward",
-    "app:toggle-left-sidebar",
-    "editor:delete-paragraph",
-    "editor:follow-link",
-    "editor:insert-link",
-    "editor:open-link-in-new-leaf",
-    "editor:open-link-in-new-split",
-    "editor:open-search",
-    "editor:save-file",
-    "editor:toggle-bold",
-    "editor:toggle-checklist-status",
-    "editor:toggle-comments",
-    "editor:toggle-italics",
-    "files:new-file",
-    "global-search:open",
-    "graph:open",
-    "markdown:add-metadata-property",
-    "switcher:open",
-    "workspace:close",
-    "workspace:edit-file-title",
-    "workspace:goto-last-tab",
-    "workspace:goto-tab-1",
-    "workspace:goto-tab-2",
-    "workspace:goto-tab-3",
-    "workspace:goto-tab-4",
-    "workspace:goto-tab-5",
-    "workspace:goto-tab-6",
-    "workspace:goto-tab-7",
-    "workspace:goto-tab-8",
-    "workspace:new-tab",
-    "workspace:next-tab",
-    "workspace:previous-tab",
-];
 
 pub(super) fn browser_keystrokes(hotkey: &tft_formats::config::Hotkey) -> Vec<String> {
     let has_mod = hotkey.modifiers.iter().any(|modifier| modifier == "Mod");

@@ -394,6 +394,29 @@ pub async fn read_app_config(root_id: &str) -> Result<tft_formats::config::AppCo
     read_config(root_id, "app.json").await
 }
 
+/// Writes one typed document inside the root `.tft` folder, creating the
+/// folder and file when missing. Existing files are updated in place.
+pub async fn write_config(
+    root_id: &str,
+    file_name: &str,
+    value: &serde_json::Value,
+) -> Result<(), String> {
+    let content = format!(
+        "{}\n",
+        serde_json::to_string_pretty(value).map_err(|error| error.to_string())?
+    );
+    let folder = match find_child(root_id, ".tft", true).await? {
+        Some(folder) => folder.id,
+        None => create_entry(".tft", root_id, None).await?,
+    };
+    match find_child(&folder, file_name, false).await? {
+        Some(file) => write_file(&file.id, &content, None).await.map(|_| ()),
+        None => create_entry(file_name, &folder, Some(&content))
+            .await
+            .map(|_| ()),
+    }
+}
+
 pub async fn read_switcher_config(
     root_id: &str,
 ) -> Result<tft_formats::config::SwitcherConfig, String> {

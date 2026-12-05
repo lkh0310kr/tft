@@ -36,12 +36,6 @@ impl Render for WebWorkspace {
         }
         let theme = cx.global::<Theme>().clone();
         let tokens = &theme.tokens;
-        let quick_switcher_results = if self.quick_switcher_open {
-            self.quick_switcher_results(cx)
-        } else {
-            Vec::new()
-        };
-        let quick_switcher_input = self.quick_switcher_input.clone();
         let mod_key = tft_drive_web::modifier_key_label();
         let (active_node_before_close, active_is_canvas) = self
             .model
@@ -61,11 +55,6 @@ impl Render for WebWorkspace {
             Some(editor.file) != active_node_before_close || !active_is_canvas
         }) {
             self.close_canvas_card_editor(window, cx);
-        }
-        // Desktop has one Files pane in the Sidebar; Search is a main-area
-        // tab, not a dock tab. Keeping the dock on Files is the shell parity.
-        if self.model.sidebar.tab != SidebarTab::Files {
-            self.model.sidebar.select(SidebarTab::Files);
         }
         let active_tab = self.model.active().and_then(|group| group.active());
         let active_node = active_tab.and_then(|tab| tab.node);
@@ -148,7 +137,6 @@ impl Render for WebWorkspace {
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.tree.reveal(&path);
-                        this.model.sidebar.show(SidebarTab::Files);
                         this.set_sidebar_visible(true, cx);
                     }))
                     .into_any_element()
@@ -386,8 +374,12 @@ impl Render for WebWorkspace {
             let is_file = !target.is_folder && target.node.is_some();
             // Web has no OS file manager to reveal into, and a row already in the
             // navigation tree has nowhere to be revealed. Leave the row out.
-            let menu_rows =
-                tft_app::file_tree_menu::file_tree_menu_items(is_file, target.is_folder, None);
+            let menu_rows = tft_app::file_tree_menu::file_tree_menu_items_with_support(
+                is_file,
+                target.is_folder,
+                None,
+                tft_app::file_actions::FileActionSupport::DRIVE,
+            );
             let drive_id = target
                 .node
                 .and_then(|node| self.vault.backend(node))
@@ -418,10 +410,10 @@ impl Render for WebWorkspace {
                     | tft_app::file_tree_menu::FileTreeMenuAction::CopyRelativePath
                     | tft_app::file_tree_menu::FileTreeMenuAction::RevealInSystemExplorer => true,
                     tft_app::file_tree_menu::FileTreeMenuAction::OpenInNewTab => is_file,
-                    tft_app::file_tree_menu::FileTreeMenuAction::Duplicate => is_file,
-                    tft_app::file_tree_menu::FileTreeMenuAction::Move => is_file,
+                    tft_app::file_tree_menu::FileTreeMenuAction::Duplicate
+                    | tft_app::file_tree_menu::FileTreeMenuAction::Move
+                    | tft_app::file_tree_menu::FileTreeMenuAction::Rename => row.enabled,
                     tft_app::file_tree_menu::FileTreeMenuAction::Delete => target.node.is_some(),
-                    tft_app::file_tree_menu::FileTreeMenuAction::Rename => is_file,
                     tft_app::file_tree_menu::FileTreeMenuAction::OpenToRight => {
                         is_file && tft_app::workspace::workspace_can_split(self.model.groups.len())
                     }
@@ -560,7 +552,6 @@ impl Render for WebWorkspace {
                                     this.tree.visible_index(&path).and_then(|index| {
                                         this.tree.row(index).map(|row| row.key.clone())
                                     });
-                                this.model.sidebar.show(SidebarTab::Files);
                                 this.set_sidebar_visible(true, cx);
                             }))
                         }
@@ -648,84 +639,6 @@ impl Render for WebWorkspace {
         });
 
         let quick_switcher_overlay = self.quick_switcher_open.then(|| {
-            let count = quick_switcher_results.len();
-            let panel =
-                tft_shared_ui::component::controls::palette_panel(
-                    "web-quick-switcher",
-                    620.,
-                    &theme,
-                )
-                .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                    this.quick_switcher_open = false;
-                    this.pending_quick_switcher_focus_restore = true;
-                    cx.notify();
-                }))
-                .child(
-                    tft_shared_ui::component::controls::palette_search_slot(&theme)
-                        .child(quick_switcher_input),
-                )
-                .when(count > 0, |panel| {
-                    panel.child(
-                        tft_shared_ui::component::controls::palette_results_slot()
-                            .id("web-quick-switcher-results")
-                            .max_h(px(468.))
-                            .overflow_y_scroll()
-                            .children(quick_switcher_results.iter().enumerate().map(
-                                |(index, hit)| {
-                                    let node = hit.node;
-                                    let path = hit.path.clone();
-                                    let icon_name = match tft_formats::FileKind::from_path(&path) {
-                                        tft_formats::FileKind::Canvas => "layout-dashboard",
-                                        tft_formats::FileKind::Pdf => "book-open",
-                                        _ => "files",
-                                    };
-                                    let name =
-                                        tft_shared_ui::component::controls::palette_highlighted_label(
-                                            SharedString::from(hit.label.clone()),
-                                            &hit.ranges,
-                                        );
-                                    let detail = tft_app::file_switcher::quick_switcher_detail(
-                                        &path, hit.alias,
-                                    );
-                                    tft_shared_ui::component::controls::palette_result_row(
-                                        SharedString::from(format!("web-quick-switcher-{index}")),
-                                        index == self.quick_switcher_selected,
-                                        &theme,
-                                    )
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.quick_switcher_selected = index;
-                                        this.pending_quick_switcher_open =
-                                            Some((node, path.clone()));
-                                        this.quick_switcher_open = false;
-                                        cx.notify();
-                                    }))
-                                    .child(tft_shared_ui::foundation::assets::icon(
-                                        icon_name,
-                                        16.,
-                                        theme.tokens.text_muted,
-                                    ))
-                                    .child(
-                                        tft_shared_ui::component::controls::palette_result_text(
-                                            name,
-                                            detail.map(SharedString::from),
-                                            hit.downranked,
-                                            &theme,
-                                        ),
-                                    )
-                                },
-                            )),
-                    )
-                })
-                .when(count == 0, |panel| {
-                    panel.child(
-                        tft_shared_ui::component::controls::palette_results_slot().child(
-                            tft_shared_ui::component::controls::palette_empty_state(
-                                "No matching files.",
-                                &theme,
-                            ),
-                        ),
-                    )
-                });
             div()
                 .occlude()
                 .absolute()
@@ -734,6 +647,141 @@ impl Render for WebWorkspace {
                 .justify_center()
                 .items_start()
                 .pt(px(90.))
+                .child(self.switcher.clone().into_any_element())
+        });
+
+        let notice_overlay =
+            {
+                let texts = self.feedback.notices.texts();
+                (!texts.is_empty()).then(|| {
+                    div()
+                        .absolute()
+                        .bottom(px(16.))
+                        .right(px(16.))
+                        .flex()
+                        .flex_col()
+                        .items_end()
+                        .gap_1()
+                        .children(texts.into_iter().map(|text| {
+                            tft_shared_ui::specific::workspace::notice_toast(text, &theme)
+                        }))
+                        .into_any_element()
+                })
+            };
+
+        let settings_overlay = self.settings_open.then(|| {
+            let theme_mode = self.appearance.theme.as_deref();
+            let rows = [
+                ("Theme: System", theme_mode.is_none()),
+                ("Theme: Light", theme_mode == Some("light")),
+                ("Theme: Dark", theme_mode == Some("dark")),
+                (
+                    "Always update links",
+                    self.app_config.always_update_links.unwrap_or(false),
+                ),
+                (
+                    "Editor previews",
+                    self.page_preview_config.editor.unwrap_or(true),
+                ),
+                (
+                    "Files previews",
+                    self.page_preview_config.files.unwrap_or(true),
+                ),
+                (
+                    "Tab header previews",
+                    self.page_preview_config.tab_header.unwrap_or(true),
+                ),
+                (
+                    "Graph previews",
+                    self.page_preview_config.graph.unwrap_or(true),
+                ),
+            ];
+            let panel = tft_shared_ui::component::controls::menu_panel("web-settings", &theme)
+                .p(px(8.))
+                .w(px(280.))
+                .gap_1()
+                .child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .text_size(px(12.))
+                        .child(SharedString::from("Settings")),
+                )
+                .children(
+                    rows.into_iter()
+                        .enumerate()
+                        .map(|(index, (label, checked))| {
+                            tft_shared_ui::component::controls::menu_item(
+                                "web-setting",
+                                index,
+                                None,
+                                label,
+                                checked,
+                                &theme,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    match index {
+                                        0..=2 => {
+                                            let mut appearance = this.appearance.clone();
+                                            appearance.theme = match index {
+                                                1 => Some("light".into()),
+                                                2 => Some("dark".into()),
+                                                _ => None,
+                                            };
+                                            this.set_appearance(appearance, cx);
+                                        }
+                                        3 => {
+                                            let always = !this
+                                                .app_config
+                                                .always_update_links
+                                                .unwrap_or(false);
+                                            this.set_always_update_links(always, cx);
+                                        }
+                                        4 => {
+                                            this.page_preview_config.editor = Some(
+                                                !this.page_preview_config.editor.unwrap_or(true),
+                                            )
+                                        }
+                                        5 => {
+                                            this.page_preview_config.files = Some(
+                                                !this.page_preview_config.files.unwrap_or(true),
+                                            )
+                                        }
+                                        6 => {
+                                            this.page_preview_config.tab_header = Some(
+                                                !this
+                                                    .page_preview_config
+                                                    .tab_header
+                                                    .unwrap_or(true),
+                                            )
+                                        }
+                                        _ => {
+                                            this.page_preview_config.graph = Some(
+                                                !this.page_preview_config.graph.unwrap_or(true),
+                                            )
+                                        }
+                                    }
+                                    cx.emit(WebWorkspaceEvent::PagePreviewConfigChanged(
+                                        this.page_preview_config.clone(),
+                                    ));
+                                    cx.notify();
+                                },
+                            ))
+                        }),
+                );
+            div()
+                .occlude()
+                .absolute()
+                .inset_0()
+                .flex()
+                .justify_center()
+                .items_start()
+                .pt(px(90.))
+                .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                    this.settings_open = false;
+                    cx.notify();
+                }))
                 .child(panel)
         });
 
@@ -1055,7 +1103,6 @@ impl Render for WebWorkspace {
                             .tree
                             .visible_index(&reveal_path)
                             .and_then(|index| this.tree.row(index).map(|row| row.key.clone()));
-                        this.model.sidebar.show(SidebarTab::Files);
                         this.set_sidebar_visible(true, cx);
                     })),
                 );
@@ -1222,8 +1269,6 @@ impl Render for WebWorkspace {
                 })
                 .collect::<Vec<_>>();
 
-        let narrow_viewport = f32::from(window.bounds().size.width) < 510.;
-        self.narrow_viewport = narrow_viewport;
         let sidebar_header = tft_shared_ui::specific::workspace::workspace_sidebar_header(&theme)
             .gap(px(3.))
             .px_2()
@@ -1235,10 +1280,7 @@ impl Render for WebWorkspace {
                     &theme,
                 )
                 .opacity(0.72)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if narrow_viewport {
-                        this.narrow_sidebar_open = false;
-                    }
+                .on_click(cx.listener(|this, _, _, cx| {
                     this.set_sidebar_visible(false, cx);
                 })),
             );
@@ -1282,20 +1324,11 @@ impl Render for WebWorkspace {
         let viewport_width = f32::from(window.bounds().size.width);
         let sidebar_width =
             tft_shared_ui::specific::workspace::workspace_sidebar_width_for_viewport(
-                self.sidebar_width,
+                self.model.sidebar.width,
                 viewport_width,
             );
-        let dock_visible = self.model.sidebar.visible
-            && (sidebar_width.is_some() || (narrow_viewport && self.narrow_sidebar_open));
-        let sidebar_width = if narrow_viewport {
-            if self.narrow_sidebar_open {
-                (viewport_width - 140.).clamp(150., 300.)
-            } else {
-                0.
-            }
-        } else {
-            sidebar_width.unwrap_or(0.)
-        };
+        let dock_visible = self.model.sidebar.visible && sidebar_width.is_some();
+        let sidebar_width = sidebar_width.unwrap_or(0.);
         div()
             .size_full()
             .relative()
@@ -1318,7 +1351,8 @@ impl Render for WebWorkspace {
                         let _ = js_sys::eval("window.location.reload()");
                     }
                     "switcher:open" => this.open_quick_switcher(window, cx),
-                    "workspace:new-tab" => this.new_tab(cx),
+                    "workspace:new-tab" => this.new_tab(window, cx),
+                    "workspace:undo-close-pane" => this.undo_close_tab(window, cx),
                     "workspace:close" => {
                         let index = this.model.active().map(|group| group.active_tab);
                         if let Some(index) = index {
@@ -1353,6 +1387,10 @@ impl Render for WebWorkspace {
                     }
                     "app:switch-vault" => {
                         cx.emit(WebWorkspaceEvent::SwitchVaultRequested);
+                    }
+                    "app:open-settings" => {
+                        this.settings_open = true;
+                        cx.notify();
                     }
                     "files:move-file" => {
                         if let Some(path) = this.current_path().map(str::to_owned) {
@@ -1467,7 +1505,7 @@ impl Render for WebWorkspace {
                     "files:reveal-active-file" => {
                         this.open_files(true, window, cx)
                     }
-                    "files:new-file" => this.request_new_note(cx),
+                    "files:new-file" => this.request_new_note(window, cx),
                     "files:new-folder" => {
                         cx.emit(WebWorkspaceEvent::FileOperationRequested(
                             FileOperationRequest::CreateFolder {
@@ -1506,7 +1544,7 @@ impl Render for WebWorkspace {
                     .relative()
                                         .flex()
                     .on_drag_move(cx.listener(|this, event: &DragMoveEvent<SidebarResizeDrag>, _, cx| {
-                        this.sidebar_width = tft_shared_ui::specific::workspace::workspace_sidebar_width_at(
+                        this.model.sidebar.width = tft_shared_ui::specific::workspace::workspace_sidebar_width_at(
                             f32::from(event.event.position.x),
                             f32::from(event.bounds.origin.x),
                             f32::from(event.bounds.size.width),
@@ -1530,42 +1568,7 @@ impl Render for WebWorkspace {
                         )
                         .border_r_1()
                         .border_color(tokens.background_modifier_border);
-                        if narrow_viewport {
-                            // A phone-width viewport has no room for a dock
-                            // beside the editor: the dock becomes a drawer
-                            // over it. `deferred` keeps both the scrim and the
-                            // drawer above the editor, which is added after
-                            // this child in the tree.
-                            layout
-                                .child(gpui::deferred(
-                                    div()
-                                        .absolute()
-                                        .inset_0()
-                                        .occlude()
-                                        .bg(gpui::hsla(0., 0., 0., 0.35))
-                                        // Close on the release: on the press, the
-                                        // editor underneath would take the
-                                        // following release as a caret click.
-                                        .on_mouse_up(
-                                            MouseButton::Left,
-                                            cx.listener(|this, _, _, cx| {
-                                                cx.stop_propagation();
-                                                this.narrow_sidebar_open = false;
-                                                this.set_sidebar_visible(false, cx);
-                                            }),
-                                        ),
-                                ))
-                                .child(gpui::deferred(
-                                    sidebar.absolute()
-                                        .top_0()
-                                        .left_0()
-                                        .h_full()
-                                        .occlude()
-                                        .shadow_lg(),
-                                ))
-                        } else {
-                            layout.child(sidebar)
-                        }
+                        layout.child(sidebar)
                     })
                     .child(
                         div()
@@ -1576,7 +1579,7 @@ impl Render for WebWorkspace {
                             .when(self.model.groups.len() == 1, |area| area.child(
                                 tft_shared_ui::specific::workspace::workspace_tab_strip_shell(&theme)
                                     .flex_shrink_0()
-                                    .when(!dock_visible, |strip| {
+                                    .when(!self.model.sidebar.visible, |strip| {
                                         strip.child(
                                             div()
                                                 .h_full()
@@ -1588,14 +1591,9 @@ impl Render for WebWorkspace {
                                                         "panel-left",
                                                         &theme,
                                                     )
-                                                    .on_click(cx.listener(
-                                                        move |this, _, _, cx| {
-                                                            if narrow_viewport {
-                                                                this.narrow_sidebar_open = true;
-                                                            }
-                                                            this.set_sidebar_visible(true, cx);
-                                                        },
-                                                    )),
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.set_sidebar_visible(true, cx);
+                                                    })),
                                                 ),
                                         )
                                     })
@@ -1799,8 +1797,8 @@ impl Render for WebWorkspace {
                                             },
                                             ),
                                             tft_shared_ui::specific::workspace::workspace_new_tab_button("web-new-tab", &theme)
-                                                .on_click(cx.listener(|this, _, _, cx| {
-                                                    this.new_tab(cx);
+                                                .on_click(cx.listener(|this, _, window, cx| {
+                                                    this.new_tab(window, cx);
                                                 })),
                                             None,
                                     )),
@@ -1876,6 +1874,8 @@ impl Render for WebWorkspace {
             .children(tab_context_menu)
             .children(editor_context_menu)
             .children(quick_switcher_overlay)
+            .children(notice_overlay)
+            .children(settings_overlay)
             .children(preview_overlays)
     }
 }

@@ -415,8 +415,9 @@ impl Workspace {
             e.set_vault_name(vault_name);
             e.set_tree(tree, cx)
         });
+        let candidates = crate::switcher::candidates(&state);
         self.switcher
-            .update(cx, |s, cx| s.set_state(state.clone(), cx));
+            .update(cx, |s, cx| s.set_candidates(candidates, cx));
         self.panes
             .refresh(&crate::pane::pane_host(Some(&state), None), cx);
         self.settings_state.set_vault_state(state.clone(), cx);
@@ -639,7 +640,7 @@ impl Workspace {
         } else if let Some(detached) = self.active_group_state.detached.clone() {
             // The detached buffer's file is back: a slow external unlink-then-rewrite
             // arrives as two changes; reattach and let `show_file` keep unsaved edits.
-            if changes.files.iter().any(|c| c.path() == detached.as_ref())
+            if changes.files.iter().any(|c| c.path() == detached.as_str())
                 && state.vault().absolute(&detached).exists()
             {
                 self.show_file(&detached, &state, cx);

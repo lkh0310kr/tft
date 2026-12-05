@@ -79,6 +79,7 @@ pub(super) fn restore_web_tabs(vault: &VaultData, items: &[serde_json::Value]) -
                 .get("pinned")
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(false);
+            tab.view_state = item.get("viewState").cloned();
             Some(tab)
         })
         .collect()
@@ -89,6 +90,7 @@ pub(super) fn is_web_openable_file(kind: tft_formats::FileKind) -> bool {
         kind,
         tft_formats::FileKind::Markdown
             | tft_formats::FileKind::Canvas
+            | tft_formats::FileKind::Graph
             | tft_formats::FileKind::Pdf
             | tft_formats::FileKind::Image
             | tft_formats::FileKind::Audio
@@ -102,6 +104,7 @@ pub(super) fn web_tab_value(tab: &Tab, active_offset: Option<usize>) -> serde_js
         "file": tab.path,
         "mode": tab.mode.as_str(),
         "pinned": tab.pinned,
+        "viewState": tab.view_state,
         "historyIx": tab.history_ix,
         "history": tab.history.iter().enumerate().map(|(index, entry)| serde_json::json!({
             "file": entry.path,

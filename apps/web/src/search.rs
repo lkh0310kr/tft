@@ -153,53 +153,38 @@ impl WebWorkspace {
             .and_then(|tab| tab.node);
         self.store_editor_text(active_node, cx);
         let query = self.search_input.read(cx).text().trim().to_owned();
-        let search = match tft_search::Search::compile(&query, self.search_matching_case) {
-            Ok(search) => search,
-            Err(error) => {
-                self.search_error = Some(error.to_string());
+        let generation = self.search_generation;
+        let documents = self.search_documents.clone();
+        let excluded = self.excluded.clone();
+        let matching_case = self.search_matching_case;
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(
+                    async move { search_documents(&documents, &query, matching_case, &excluded) },
+                )
+                .await;
+            this.update(cx, |this, cx| {
+                if this.search_generation != generation {
+                    return;
+                }
+                match result {
+                    Ok(hits) => {
+                        this.search_hits = hits;
+                        sort_web_search_hits(&mut this.search_hits, this.search_sort);
+                        this.search_error = None;
+                    }
+                    Err(error) => {
+                        this.search_hits.clear();
+                        this.search_error = Some(error);
+                    }
+                }
                 cx.notify();
-                self.publish_test_state();
-                return;
-            }
-        };
-        if search.is_empty() {
-            cx.notify();
-            self.publish_test_state();
-            return;
-        }
-        for file in &self.search_documents {
-            if self.excluded.is_excluded(&file.path) {
-                continue;
-            }
-            let contents = file.contents.as_str();
-            let tags = tft_cache::all_tags(&file.metadata)
-                .into_iter()
-                .map(|tag| tag.to_lowercase())
-                .collect::<Vec<_>>();
-            let search_file = tft_search::SearchFile {
-                path: &file.path,
-                content: contents,
-                tags: &tags,
-                frontmatter: file.metadata.frontmatter.as_ref(),
-            };
-            let Some(matches) = tft_search::file_matches(&search, &search_file) else {
-                continue;
-            };
-            let match_count = matches.count();
-            self.search_hits.push(SearchHit {
-                node: file.node,
-                path: file.path.clone(),
-                name: matches.name,
-                name_ranges: matches.name_ranges,
-                snippets: matches.lines,
-                match_count,
-                mtime: file.mtime,
-                ctime: file.ctime,
-            });
-        }
-        sort_web_search_hits(&mut self.search_hits, self.search_sort);
-        cx.notify();
-        self.publish_test_state();
+                this.publish_test_state();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     pub(super) fn show_search(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -695,4 +680,49 @@ impl WebWorkspace {
                 .sort_by(|a, b| tft_search::natural_cmp(&a.path, &b.path));
         }
     }
+}
+
+/// The matching half of Web search, run on the background executor so a
+/// large lazy vault does not block painting while the query changes.
+fn search_documents(
+    documents: &[SearchDocument],
+    query: &str,
+    matching_case: bool,
+    excluded: &tft_search::ExcludeFilters,
+) -> Result<Vec<SearchHit>, String> {
+    let search = tft_search::Search::compile(query, matching_case).map_err(|e| e.to_string())?;
+    if search.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut hits = Vec::new();
+    for file in documents {
+        if excluded.is_excluded(&file.path) {
+            continue;
+        }
+        let tags = tft_cache::all_tags(&file.metadata)
+            .into_iter()
+            .map(|tag| tag.to_lowercase())
+            .collect::<Vec<_>>();
+        let search_file = tft_search::SearchFile {
+            path: &file.path,
+            content: &file.contents,
+            tags: &tags,
+            frontmatter: file.metadata.frontmatter.as_ref(),
+        };
+        let Some(matches) = tft_search::file_matches(&search, &search_file) else {
+            continue;
+        };
+        let match_count = matches.count();
+        hits.push(SearchHit {
+            node: file.node,
+            path: file.path.clone(),
+            name: matches.name,
+            name_ranges: matches.name_ranges,
+            snippets: matches.lines,
+            match_count,
+            mtime: file.mtime,
+            ctime: file.ctime,
+        });
+    }
+    Ok(hits)
 }

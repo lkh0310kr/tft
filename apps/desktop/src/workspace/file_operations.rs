@@ -356,18 +356,7 @@ impl Workspace {
         let initial = if is_folder { name } else { basename(name) };
         self.open_prompt(
             PendingOp::Rename(path.to_string()),
-            PromptSpec {
-                title: if is_folder {
-                    "Rename folder".into()
-                } else {
-                    "Rename file".into()
-                },
-                detail: vec![path.to_string().into()],
-                input: Some(initial.to_string()),
-                placeholder: "Name".into(),
-                confirm: "Rename".into(),
-                ..PromptSpec::default()
-            },
+            tft_app::prompts::rename(path, initial, is_folder),
             window,
             cx,
         );
@@ -407,35 +396,10 @@ impl Workspace {
             return;
         };
         let is_folder = state.vault().absolute(path).is_dir();
-        let own_prefix = format!("{path}/");
-        let parent = path.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
-        let mut suggestions = vec!["/".to_string()];
-        suggestions.extend(
-            state
-                .vault()
-                .folders()
-                .iter()
-                .filter(|f| *f != path && !f.starts_with(&own_prefix) && f.as_str() != parent)
-                .cloned(),
-        );
-        if parent.is_empty() {
-            suggestions.remove(0);
-        }
+        let suggestions = tft_app::file_actions::move_destinations(state.vault().folders(), path);
         self.open_prompt(
             PendingOp::Move(path.to_string()),
-            PromptSpec {
-                title: if is_folder {
-                    "Move folder to...".into()
-                } else {
-                    "Move file to...".into()
-                },
-                detail: vec![path.to_string().into()],
-                input: Some(String::new()),
-                placeholder: "Type a folder".into(),
-                suggestions,
-                confirm: "Move".into(),
-                ..PromptSpec::default()
-            },
+            tft_app::prompts::move_to(path, suggestions, is_folder),
             window,
             cx,
         );
@@ -576,18 +540,7 @@ impl Workspace {
             PendingOp::NewFolder {
                 parent: parent.to_string(),
             },
-            PromptSpec {
-                title: "New folder".into(),
-                detail: vec![if parent.is_empty() {
-                    "In the vault folder".into()
-                } else {
-                    format!("In {parent}").into()
-                }],
-                input: Some(initial),
-                placeholder: "Folder name".into(),
-                confirm: "Create".into(),
-                ..PromptSpec::default()
-            },
+            tft_app::prompts::new_folder(parent, &initial),
             window,
             cx,
         );
@@ -871,23 +824,9 @@ impl Workspace {
                 }
             }
         }
-        for entry in self.active_group_state.history_mut() {
-            if let Some(new) = renamed.get(entry.path.as_str()) {
-                entry.path = new.to_string();
-            }
-        }
-        for tab in self.stashed_tabs_mut() {
-            for entry in &mut tab.history {
-                if let Some(new) = renamed.get(entry.path.as_str()) {
-                    entry.path = new.to_string();
-                }
-            }
-            if let Some(path) = tab.path.as_mut() {
-                if let Some(new) = renamed.get(path.as_str()) {
-                    *path = new.to_string();
-                }
-            }
-        }
+        let rename = |path: &str| renamed.get(path).map(|new| (*new).to_owned());
+        tft_app::workspace::rename_tab_paths(self.active_group_state.tabs.iter_mut(), rename);
+        tft_app::workspace::rename_tab_paths(self.stashed_tabs_mut(), rename);
         // Every group's views follow the rename, the active one's included.
         for group in &self.groups {
             group.editor.update(cx, |e, _| {
@@ -960,15 +899,7 @@ impl Workspace {
         };
         self.open_prompt(
             PendingOp::RenameHeading { path, line },
-            PromptSpec {
-                title: "Rename heading".into(),
-                input: Some(heading.text),
-                buttons: vec![
-                    PromptButton::new("Save", PromptAction::Submit).cta(),
-                    PromptButton::new("Cancel", PromptAction::Cancel),
-                ],
-                ..PromptSpec::default()
-            },
+            tft_app::prompts::rename_heading(&heading.text),
             window,
             cx,
         );

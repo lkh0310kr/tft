@@ -10,7 +10,6 @@ impl WebWorkspace {
 
     pub(super) fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         self.model.sidebar.toggle();
-        self.narrow_sidebar_open = self.model.sidebar.visible;
         cx.notify();
         self.publish_test_state();
         self.emit_workspace_state(cx);

@@ -1,8 +1,8 @@
 //! GPUI Web entry flow for configuring Drive, opening a Vault and saving notes.
 
 use crate::web_workspace::{WebWorkspace, WebWorkspaceEvent};
-use gpui::{App, Context, Entity, Render, SharedString, Subscription, Window, div, prelude::*, px};
-use std::collections::{HashMap, HashSet};
+use gpui::{div, prelude::*, px, App, Context, Entity, Render, SharedString, Subscription, Window};
+use std::collections::HashMap;
 use std::time::Duration;
 use tft_app::prompt::{Prompt, PromptEvent, PromptSpec};
 use tft_app::{FileOperationRequest, NodeId, VaultData};
@@ -53,9 +53,6 @@ enum PendingDrivePrompt {
     CreateNote {
         parent: String,
     },
-    CreateCanvas {
-        parent: String,
-    },
     CreateFolder {
         parent: String,
     },
@@ -72,13 +69,6 @@ enum PendingDrivePrompt {
     RenameHeading {
         path: String,
         line: u32,
-    },
-    DuplicateFile {
-        source_path: String,
-        source_id: String,
-        parent_path: String,
-        parent_id: String,
-        kind: tft_formats::FileKind,
     },
     DeleteFile {
         path: String,
@@ -110,6 +100,7 @@ pub struct DriveApp {
     pending: Option<PendingVault>,
     pending_note: Option<CreatedDriveNote>,
     pending_folder: Option<CreatedDriveFolder>,
+    pending_open: Option<(NodeId, String)>,
     workspace: Option<Entity<WebWorkspace>>,
     workspace_subscription: Option<Subscription>,
     prompt: Entity<Prompt>,
@@ -123,9 +114,7 @@ pub struct DriveApp {
     vault_name: String,
     entries: Vec<IndexedFile>,
     last_saved: String,
-    save_generation: HashMap<NodeId, u64>,
-    saving_nodes: HashSet<NodeId>,
-    pending_saves: HashMap<NodeId, (u64, String)>,
+    saves: tft_app::save_queue::SaveQueue<NodeId>,
     dirty_nodes: HashMap<NodeId, String>,
     close_when_saved: bool,
     pick_vault_after_close: bool,
@@ -168,6 +157,7 @@ impl DriveApp {
             pending: None,
             pending_note: None,
             pending_folder: None,
+            pending_open: None,
             workspace: None,
             workspace_subscription: None,
             prompt,
@@ -181,9 +171,7 @@ impl DriveApp {
             vault_name: String::new(),
             entries: Vec::new(),
             last_saved: String::new(),
-            save_generation: HashMap::new(),
-            saving_nodes: HashSet::new(),
-            pending_saves: HashMap::new(),
+            saves: tft_app::save_queue::SaveQueue::default(),
             dirty_nodes: HashMap::new(),
             close_when_saved: false,
             pick_vault_after_close: false,
@@ -494,8 +482,8 @@ impl DriveApp {
             cx.notify();
             return;
         }
-        let generation = self.next_save_generation(node);
-        self.pending_saves.remove(&node);
+        let generation = self.saves.next_generation(&node);
+        self.saves.cancel_pending(&node);
         self.dirty_nodes.insert(node, contents.clone());
         self.save_to_drive(node, contents, generation, cx);
     }
@@ -505,9 +493,6 @@ impl DriveApp {
         match self.pending_drive_prompt.clone() {
             Some(PendingDrivePrompt::CreateNote { parent }) => {
                 self.create_note_named(&parent, name, cx)
-            }
-            Some(PendingDrivePrompt::CreateCanvas { parent }) => {
-                self.create_canvas_named(&parent, name, cx)
             }
             Some(PendingDrivePrompt::CreateFolder { parent }) => {
                 self.create_folder_named(&parent, name, cx)
@@ -547,21 +532,6 @@ impl DriveApp {
                 self.pending_drive_prompt = None;
                 self.pending_heading_rename = Some((path, line, name.trim().to_owned()));
             }
-            Some(PendingDrivePrompt::DuplicateFile {
-                source_path,
-                source_id,
-                parent_path,
-                parent_id,
-                kind,
-            }) => self.duplicate_drive_file(
-                source_path,
-                source_id,
-                parent_path,
-                parent_id,
-                kind,
-                name,
-                cx,
-            ),
             Some(PendingDrivePrompt::DeleteFile { path, node, id }) => {
                 self.pending_drive_prompt = None;
                 if self.trash_has_unsaved(&path, node) {
@@ -647,9 +617,7 @@ impl DriveApp {
     fn trash_has_unsaved(&self, path: &str, node: NodeId) -> bool {
         let prefix = format!("{path}/");
         let unsaved = |candidate: NodeId| {
-            self.dirty_nodes.contains_key(&candidate)
-                || self.saving_nodes.contains(&candidate)
-                || self.pending_saves.contains_key(&candidate)
+            self.dirty_nodes.contains_key(&candidate) || self.saves.is_busy(&candidate)
         };
         unsaved(node)
             || self
@@ -680,9 +648,7 @@ impl DriveApp {
                 match result {
                     Ok(()) => {
                         app.dirty_nodes.remove(&node);
-                        app.pending_saves.remove(&node);
-                        app.saving_nodes.remove(&node);
-                        app.save_generation.remove(&node);
+                        app.saves.forget(&node);
                         app.status = match workspace.update(cx, |workspace, cx| {
                             workspace.remove_drive_file(node, &path, cx)
                         }) {
@@ -812,9 +778,10 @@ impl DriveApp {
         if self.busy {
             return;
         }
-        let Some(workspace) = self.workspace.as_ref() else {
+        let Some(workspace) = self.workspace.clone() else {
             return;
         };
+        let is_folder = workspace.read(cx).path_is_folder(&path);
         let suggestions = workspace
             .read(cx)
             .move_destination_suggestions(&path)
@@ -823,15 +790,7 @@ impl DriveApp {
         self.prompt_open = true;
         self.prompt.update(cx, |prompt, cx| {
             prompt.open(
-                PromptSpec {
-                    title: "Move file to...".into(),
-                    detail: vec![path.into()],
-                    input: Some(String::new()),
-                    placeholder: "Type a folder".into(),
-                    suggestions,
-                    confirm: "Move".into(),
-                    ..PromptSpec::default()
-                },
+                tft_app::prompts::move_to(&path, suggestions, is_folder),
                 window,
                 cx,
             )
@@ -929,14 +888,12 @@ impl DriveApp {
             prompt.open(
                 PromptSpec {
                     title: "Update links?".into(),
-                    detail: vec![
-                        format!(
-                            "Move {from} and update {link_count} link{} in {file_count} file{}?",
-                            if link_count == 1 { "" } else { "s" },
-                            if file_count == 1 { "" } else { "s" },
-                        )
-                        .into(),
-                    ],
+                    detail: vec![format!(
+                        "Move {from} and update {link_count} link{} in {file_count} file{}?",
+                        if link_count == 1 { "" } else { "s" },
+                        if file_count == 1 { "" } else { "s" },
+                    )
+                    .into()],
                     confirm: "Update links".into(),
                     secondary: Some("Don't update".into()),
                     no_enter: true,
@@ -1159,6 +1116,7 @@ impl DriveApp {
                                     id: copied.id,
                                     etag: copied.etag,
                                 });
+                                app.pending_open = Some((node, copied_path.clone()));
                                 app.status = format!("Created copy {copied_path}.");
                             }
                             Err(error) => {
@@ -1296,7 +1254,12 @@ impl DriveApp {
     }
 
     fn create_note(&mut self, parent_path: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.create_note_with_initial(parent_path, "Untitled", window, cx);
+        let initial = self
+            .workspace
+            .as_ref()
+            .map(|workspace| workspace.read(cx).available_note_name(parent_path))
+            .unwrap_or_else(|| "Untitled".to_owned());
+        self.create_note_with_initial(parent_path, &initial, window, cx);
     }
 
     fn create_note_with_initial(
@@ -1314,19 +1277,101 @@ impl DriveApp {
         });
         self.prompt_open = true;
         self.prompt.update(cx, |prompt, cx| {
-            prompt.open(
-                PromptSpec {
-                    title: "New Markdown note".into(),
-                    input: Some(initial.to_owned()),
-                    placeholder: "Name".into(),
-                    confirm: "Create".into(),
-                    ..PromptSpec::default()
-                },
-                window,
-                cx,
-            )
+            prompt.open(tft_app::prompts::new_note(initial), window, cx)
         });
         cx.notify();
+    }
+
+    /// Creates the folders a dangling link names, then the note itself. This
+    /// is the Web counterpart of Desktop's `create_note_for`, which lets the
+    /// local vault create missing parents.
+    fn create_link_path(
+        &mut self,
+        path: String,
+        kind: tft_formats::FileKind,
+        cx: &mut Context<Self>,
+    ) {
+        if self.busy {
+            return;
+        }
+        let Some(workspace) = self.workspace.clone() else {
+            return;
+        };
+        if self.vault_id.is_empty() {
+            self.status = "The Drive vault is not ready.".into();
+            cx.notify();
+            return;
+        }
+        let (parent_path, file_name) = path
+            .rsplit_once('/')
+            .map(|(parent, name)| (parent.to_owned(), name.to_owned()))
+            .unwrap_or_else(|| (String::new(), path.clone()));
+        let contents = tft_app::file_actions::new_note_contents().to_owned();
+        let root_id = self.vault_id.clone();
+        let status_path = path.clone();
+        self.busy = true;
+        self.status = format!("Creating {path} in Drive…");
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = async {
+                let mut parent_id = root_id;
+                let mut current = String::new();
+                for segment in parent_path.split('/').filter(|segment| !segment.is_empty()) {
+                    current = if current.is_empty() {
+                        segment.to_owned()
+                    } else {
+                        format!("{current}/{segment}")
+                    };
+                    let existing = this
+                        .update(cx, |_, cx| workspace.read(cx).drive_folder_id(&current))
+                        .ok()
+                        .flatten();
+                    if let Some(existing) = existing {
+                        parent_id = existing;
+                        continue;
+                    }
+                    let id = drive::create_folder_entry(&parent_id, segment).await?;
+                    let inserted = this
+                        .update(cx, |_, cx| {
+                            workspace.update(cx, |workspace, cx| {
+                                workspace.insert_drive_folder(
+                                    id.clone(),
+                                    segment.to_owned(),
+                                    current.clone(),
+                                    cx,
+                                )
+                            })
+                        })
+                        .ok();
+                    if let Some(Err(error)) = inserted {
+                        return Err(error);
+                    }
+                    parent_id = id;
+                }
+                let id = drive::create_empty_file_with_id(&parent_id, &file_name).await?;
+                Ok::<_, String>((id, path, contents, kind))
+            }
+            .await;
+            this.update(cx, |app, cx| {
+                app.busy = false;
+                match result {
+                    Ok((id, path, contents, kind)) => {
+                        app.pending_note = Some(CreatedDriveNote {
+                            id,
+                            name: file_name,
+                            path: path.clone(),
+                            contents,
+                            kind,
+                        });
+                        app.status = format!("Created {path} in Drive.");
+                    }
+                    Err(error) => app.status = format!("Could not create {status_path}: {error}"),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn create_note_named(&mut self, parent_path: &str, name: String, cx: &mut Context<Self>) {
@@ -1357,8 +1402,7 @@ impl DriveApp {
             cx.notify();
             return;
         }
-        let title = name.strip_suffix(".md").unwrap_or(&name).to_owned();
-        let contents = format!("# {title}\n\n");
+        let contents = tft_app::file_actions::new_note_contents().to_owned();
         let (parent, path) = {
             let workspace = workspace.read(cx);
             let Some(parent) = workspace.drive_folder_id(parent_path) else {
@@ -1378,7 +1422,7 @@ impl DriveApp {
         self.status = format!("Creating {path} in Drive…");
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let result = drive::create_note_with_id(&parent, &name).await;
+            let result = drive::create_empty_file_with_id(&parent, &name).await;
             this.update(cx, |app, cx| {
                 app.busy = false;
                 match result {
@@ -1405,19 +1449,18 @@ impl DriveApp {
         if self.busy {
             return;
         }
+        let initial = self
+            .workspace
+            .as_ref()
+            .map(|workspace| workspace.read(cx).available_folder_name(parent_path))
+            .unwrap_or_else(|| "Untitled".to_owned());
         self.pending_drive_prompt = Some(PendingDrivePrompt::CreateFolder {
             parent: parent_path.to_owned(),
         });
         self.prompt_open = true;
         self.prompt.update(cx, |prompt, cx| {
             prompt.open(
-                PromptSpec {
-                    title: "New folder".into(),
-                    input: Some("Untitled folder".into()),
-                    placeholder: "Folder name".into(),
-                    confirm: "Create".into(),
-                    ..PromptSpec::default()
-                },
+                tft_app::prompts::new_folder(parent_path, &initial),
                 window,
                 cx,
             )
@@ -1439,23 +1482,11 @@ impl DriveApp {
                 cx.notify();
                 return;
             };
-            let mut index = 0usize;
-            let (name, path) = loop {
-                let stem = if index == 0 {
-                    "Untitled".to_owned()
-                } else {
-                    format!("Untitled {index}")
-                };
-                let name = format!("{stem}.canvas");
-                if workspace.can_create_note(parent_path, &name).is_ok() {
-                    let path = if parent_path.is_empty() {
-                        name.clone()
-                    } else {
-                        format!("{parent_path}/{name}")
-                    };
-                    break (name, path);
-                }
-                index += 1;
+            let name = workspace.available_name(parent_path, "Untitled", "canvas");
+            let path = if parent_path.is_empty() {
+                name.clone()
+            } else {
+                format!("{parent_path}/{name}")
             };
             (parent, name, path)
         };
@@ -1500,23 +1531,11 @@ impl DriveApp {
                 cx.notify();
                 return;
             };
-            let mut index = 0usize;
-            let (name, path) = loop {
-                let stem = if index == 0 {
-                    "Graph".to_owned()
-                } else {
-                    format!("Graph {index}")
-                };
-                let name = format!("{stem}.graph");
-                if workspace.can_create_note(parent_path, &name).is_ok() {
-                    let path = if parent_path.is_empty() {
-                        name.clone()
-                    } else {
-                        format!("{parent_path}/{name}")
-                    };
-                    break (name, path);
-                }
-                index += 1;
+            let name = workspace.available_name(parent_path, "Graph", "graph");
+            let path = if parent_path.is_empty() {
+                name.clone()
+            } else {
+                format!("{parent_path}/{name}")
             };
             (parent, name, path)
         };
@@ -1540,106 +1559,6 @@ impl DriveApp {
                         app.status = format!("Created {} in Drive.", path);
                     }
                     Err(error) => app.status = format!("Could not create graph: {error}"),
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    fn create_canvas_with_initial(
-        &mut self,
-        parent_path: &str,
-        initial: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.busy {
-            return;
-        }
-        self.pending_drive_prompt = Some(PendingDrivePrompt::CreateCanvas {
-            parent: parent_path.to_owned(),
-        });
-        self.prompt_open = true;
-        self.prompt.update(cx, |prompt, cx| {
-            prompt.open(
-                PromptSpec {
-                    title: "New canvas".into(),
-                    input: Some(initial.to_owned()),
-                    placeholder: "Name".into(),
-                    confirm: "Create".into(),
-                    ..PromptSpec::default()
-                },
-                window,
-                cx,
-            )
-        });
-        cx.notify();
-    }
-
-    fn create_canvas_named(&mut self, parent_path: &str, mut name: String, cx: &mut Context<Self>) {
-        if self.busy {
-            return;
-        }
-        let Some(workspace) = self.workspace.as_ref() else {
-            return;
-        };
-        name = name.trim().to_owned();
-        if name.is_empty() {
-            self.prompt_open = true;
-            self.prompt.update(cx, |prompt, cx| {
-                prompt.set_error("Enter a canvas name.", cx)
-            });
-            cx.notify();
-            return;
-        }
-        if !name.to_ascii_lowercase().ends_with(".canvas") {
-            name.push_str(".canvas");
-        }
-        if let Err(error) = workspace.read(cx).can_create_note(parent_path, &name) {
-            let error = error.to_string();
-            self.status = error.clone();
-            self.prompt_open = true;
-            self.prompt
-                .update(cx, |prompt, cx| prompt.set_error(error, cx));
-            cx.notify();
-            return;
-        }
-        let (parent, path) = {
-            let workspace = workspace.read(cx);
-            let Some(parent) = workspace.drive_folder_id(parent_path) else {
-                self.status = format!("Could not find Drive folder: {parent_path}");
-                cx.notify();
-                return;
-            };
-            let path = if parent_path.is_empty() {
-                name.clone()
-            } else {
-                format!("{parent_path}/{name}")
-            };
-            (parent, path)
-        };
-        self.pending_drive_prompt = None;
-        self.busy = true;
-        self.status = format!("Creating {path} in Drive…");
-        cx.notify();
-        cx.spawn(async move |this, cx| {
-            let result = drive::create_empty_file_with_id(&parent, &name).await;
-            this.update(cx, |app, cx| {
-                app.busy = false;
-                match result {
-                    Ok(id) => {
-                        app.pending_note = Some(CreatedDriveNote {
-                            id,
-                            name: name.clone(),
-                            path: path.clone(),
-                            contents: String::new(),
-                            kind: tft_formats::FileKind::Canvas,
-                        });
-                        app.status = format!("Created {} in Drive.", path);
-                    }
-                    Err(error) => app.status = format!("Could not create canvas: {error}"),
                 }
                 cx.notify();
             })
@@ -1709,21 +1628,73 @@ impl DriveApp {
         .detach();
     }
 
-    fn next_save_generation(&mut self, node: NodeId) -> u64 {
-        let generation = self.save_generation.entry(node).or_default();
-        *generation = generation.wrapping_add(1);
-        *generation
+    fn save_appearance_config(&mut self, config: AppearanceConfig, cx: &mut Context<Self>) {
+        self.save_config_value(
+            "appearance.json",
+            serde_json::to_value(config).unwrap_or_default(),
+            cx,
+        );
+    }
+
+    fn save_app_config(&mut self, config: AppConfig, cx: &mut Context<Self>) {
+        self.save_config_value(
+            "app.json",
+            serde_json::to_value(config).unwrap_or_default(),
+            cx,
+        );
+    }
+
+    fn save_config_value(
+        &mut self,
+        file_name: &'static str,
+        value: serde_json::Value,
+        cx: &mut Context<Self>,
+    ) {
+        if self.vault_id.is_empty() {
+            return;
+        }
+        let root = self.vault_id.clone();
+        cx.spawn(async move |this, cx| {
+            let result = drive::write_config(&root, file_name, &value).await;
+            this.update(cx, |app, cx| {
+                if let Err(error) = result {
+                    app.status = format!("Could not save {file_name}: {error}");
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn save_page_preview_config(&mut self, config: PagePreviewConfig, cx: &mut Context<Self>) {
+        if self.vault_id.is_empty() {
+            return;
+        }
+        let root = self.vault_id.clone();
+        let value = serde_json::to_value(config).unwrap_or_default();
+        cx.spawn(async move |this, cx| {
+            let result = drive::write_config(&root, "page-preview.json", &value).await;
+            this.update(cx, |app, cx| {
+                if let Err(error) = result {
+                    app.status = format!("Could not save page-preview.json: {error}");
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn schedule_auto_save(&mut self, node: NodeId, contents: String, cx: &mut Context<Self>) {
-        let generation = self.next_save_generation(node);
+        let generation = self.saves.next_generation(&node);
         self.dirty_nodes.insert(node, contents.clone());
         self.status = "Unsaved changes · saving shortly…".into();
         cx.notify();
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(Duration::from_secs(2)).await;
             this.update(cx, |app, cx| {
-                if app.save_generation.get(&node) == Some(&generation) {
+                if app.saves.generation(&node) == Some(generation) {
                     app.save_to_drive(node, contents, generation, cx);
                 }
             })
@@ -1739,8 +1710,8 @@ impl DriveApp {
         generation: u64,
         cx: &mut Context<Self>,
     ) {
-        if self.saving_nodes.contains(&node) {
-            self.pending_saves.insert(node, (generation, contents));
+        if self.saves.is_saving(&node) {
+            self.saves.queue(&node, generation, contents);
             return;
         }
         let file = self
@@ -1762,7 +1733,7 @@ impl DriveApp {
         let etag = file.etag.clone();
         let path = file.path.clone();
         let vault_epoch = self.vault_epoch;
-        self.saving_nodes.insert(node);
+        self.saves.begin(&node);
         self.status = format!("Saving {path} to Drive…");
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -1771,12 +1742,12 @@ impl DriveApp {
                 if app.vault_epoch != vault_epoch {
                     return;
                 }
-                app.saving_nodes.remove(&node);
-                let current_generation =
-                    app.save_generation.get(&node).copied().unwrap_or_default();
+                let current_generation = app.saves.generation(&node).unwrap_or_default();
+                let pending = app.saves.finish(&node);
                 let mut saved = false;
                 match result {
                     Ok(new_etag) => {
+                        let revision = new_etag.clone();
                         if let Some(file) = app.entries.iter_mut().find(|file| file.node == node) {
                             if new_etag.is_some() {
                                 file.etag = new_etag;
@@ -1785,6 +1756,7 @@ impl DriveApp {
                         if let Some(workspace) = app.workspace.as_ref() {
                             workspace.update(cx, |workspace, cx| {
                                 workspace.mark_saved(node, contents.clone(), cx);
+                                workspace.set_file_revision(node, revision);
                             });
                         }
                         app.last_saved = contents.clone();
@@ -1795,7 +1767,6 @@ impl DriveApp {
                         app.status = format!("Save failed: {error}");
                     }
                 }
-                let pending = app.pending_saves.remove(&node);
                 if let Some((pending_generation, pending_contents)) = pending {
                     if saved && pending_generation == current_generation {
                         app.save_to_drive(node, pending_contents, pending_generation, cx);
@@ -1950,8 +1921,8 @@ impl DriveApp {
                 .map(|(node, contents)| (*node, contents.clone()))
                 .collect::<Vec<_>>();
             for (node, contents) in dirty {
-                let generation = self.next_save_generation(node);
-                self.pending_saves.remove(&node);
+                let generation = self.saves.next_generation(&node);
+                self.saves.cancel_pending(&node);
                 self.save_to_drive(node, contents, generation, cx);
             }
             self.status = "Saving edited notes before switching Vault…".into();
@@ -1970,9 +1941,7 @@ impl DriveApp {
         self.workspace = None;
         self.workspace_subscription = None;
         self.entries.clear();
-        self.save_generation.clear();
-        self.saving_nodes.clear();
-        self.pending_saves.clear();
+        self.saves.clear();
         self.dirty_nodes.clear();
         self.close_when_saved = false;
         self.pending_note = None;
@@ -2072,6 +2041,13 @@ impl Render for DriveApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(debug_assertions)]
         self.publish_debug_state(cx);
+        if let Some((node, path)) = self.pending_open.take() {
+            if let Some(workspace) = self.workspace.clone() {
+                workspace.update(cx, |workspace, cx| {
+                    workspace.open(node, path, false, window, cx)
+                });
+            }
+        }
         if !self.busy {
             if let Some((path, line, name)) = self.pending_heading_rename.take() {
                 self.finish_drive_heading_rename(path, line, &name, window, cx);
@@ -2105,6 +2081,7 @@ impl Render for DriveApp {
                         vault.data,
                         vault.initial_node,
                         workspace_state,
+                        vault.appearance,
                         app_config,
                         switcher_config,
                         page_preview_config,
@@ -2144,12 +2121,17 @@ impl Render for DriveApp {
                         WebWorkspaceEvent::GraphConfigChanged { node, contents } => {
                             this.schedule_auto_save(*node, contents.clone(), cx)
                         }
-                        WebWorkspaceEvent::CreateFileFromLink { parent, name, kind } => {
-                            if *kind == tft_formats::FileKind::Canvas {
-                                this.create_canvas_with_initial(parent, name, window, cx)
-                            } else {
-                                this.create_note_with_initial(parent, name, window, cx)
-                            }
+                        WebWorkspaceEvent::PagePreviewConfigChanged(config) => {
+                            this.save_page_preview_config(config.clone(), cx)
+                        }
+                        WebWorkspaceEvent::AppearanceConfigChanged(config) => {
+                            this.save_appearance_config(config.clone(), cx)
+                        }
+                        WebWorkspaceEvent::AppConfigChanged(config) => {
+                            this.save_app_config(config.clone(), cx)
+                        }
+                        WebWorkspaceEvent::CreateLinkPathRequested { path, kind } => {
+                            this.create_link_path(path.clone(), *kind, cx)
                         }
                         WebWorkspaceEvent::CanvasEdgeLabelRequested {
                             file,
@@ -2182,24 +2164,26 @@ impl Render for DriveApp {
                             if this.busy {
                                 return;
                             }
+                            let Some(workspace) = this.workspace.clone() else {
+                                return;
+                            };
+                            let is_folder = workspace.read(cx).path_is_folder(path);
                             let file_name = path.rsplit('/').next().unwrap_or(path);
-                            let initial = file_name
-                                .rsplit_once('.')
-                                .map(|(stem, _)| stem)
-                                .unwrap_or(file_name)
-                                .to_owned();
+                            let initial = if is_folder {
+                                file_name.to_owned()
+                            } else {
+                                file_name
+                                    .rsplit_once('.')
+                                    .map(|(stem, _)| stem)
+                                    .unwrap_or(file_name)
+                                    .to_owned()
+                            };
                             this.pending_drive_prompt =
                                 Some(PendingDrivePrompt::RenameInput { from: path.clone() });
                             this.prompt_open = true;
                             this.prompt.update(cx, |prompt, cx| {
                                 prompt.open(
-                                    PromptSpec {
-                                        title: "Rename file".into(),
-                                        input: Some(initial),
-                                        placeholder: "File name".into(),
-                                        confirm: "Rename".into(),
-                                        ..PromptSpec::default()
-                                    },
+                                    tft_app::prompts::rename(path, &initial, is_folder),
                                     window,
                                     cx,
                                 )
@@ -2248,7 +2232,7 @@ impl Render for DriveApp {
                                 .rsplit_once('/')
                                 .map(|(parent, _)| parent.to_owned())
                                 .unwrap_or_default();
-                            let Some(workspace) = this.workspace.as_ref() else {
+                            let Some(workspace) = this.workspace.clone() else {
                                 return;
                             };
                             let Some(parent_id) = workspace.read(cx).drive_folder_id(&parent_path)
@@ -2257,32 +2241,17 @@ impl Render for DriveApp {
                                 cx.notify();
                                 return;
                             };
-                            let file_name = path.rsplit('/').next().unwrap_or(path);
-                            let initial = match file_name.rsplit_once('.') {
-                                Some((stem, extension)) => format!("{stem} copy.{extension}"),
-                                None => format!("{file_name} copy"),
-                            };
-                            this.pending_drive_prompt = Some(PendingDrivePrompt::DuplicateFile {
-                                source_path: path.clone(),
+                            let target = workspace.read(cx).duplicate_target(path);
+                            let name = target.rsplit('/').next().unwrap_or(&target).to_owned();
+                            this.duplicate_drive_file(
+                                path.clone(),
                                 source_id,
                                 parent_path,
                                 parent_id,
                                 kind,
-                            });
-                            this.prompt_open = true;
-                            this.prompt.update(cx, |prompt, cx| {
-                                prompt.open(
-                                    PromptSpec {
-                                        title: "Duplicate file".into(),
-                                        input: Some(initial),
-                                        placeholder: "Copy name".into(),
-                                        confirm: "Duplicate".into(),
-                                        ..PromptSpec::default()
-                                    },
-                                    window,
-                                    cx,
-                                )
-                            });
+                                name,
+                                cx,
+                            );
                         }
                         WebWorkspaceEvent::DeleteFileRequested { path } => {
                             if this.busy {

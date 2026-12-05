@@ -21,10 +21,38 @@
 use crate::component::text_input;
 use crate::component::title_field::{self, TitleField};
 use gpui::{
-    point, prelude::*, px, App, Bounds, ClipboardItem, Context, Hsla, Pixels, ShapedLine,
-    SharedString, UTF16Selection, Window,
+    div, point, prelude::*, px, AnyElement, App, Bounds, ClipboardItem, Context, Entity,
+    FocusHandle, Hsla, MouseButton, MouseDownEvent, Pixels, ShapedLine, SharedString,
+    UTF16Selection, Window,
 };
+use std::collections::HashMap;
 use std::ops::Range;
+
+/// The title edit open in one group's view header.
+#[derive(Debug, Clone)]
+pub struct TitleEdit {
+    pub group: u64,
+    pub path: String,
+    pub editing: Editing,
+}
+
+/// The title field state both hosts keep beside their workspace: the field
+/// being edited, the input focus and the shaped line for each group.
+pub struct TitleEditing {
+    pub focus: FocusHandle,
+    pub editing: Option<TitleEdit>,
+    pub layouts: HashMap<u64, Layout>,
+}
+
+impl TitleEditing {
+    pub fn new(focus: FocusHandle) -> Self {
+        Self {
+            focus,
+            editing: None,
+            layouts: HashMap::new(),
+        }
+    }
+}
 
 /// A field open somewhere: the text being typed into and the composition
 /// the platform's input method has in it.
@@ -354,6 +382,222 @@ fn paste<T: Host>(this: &mut T, cx: &mut Context<T>) {
     apply(this, cx, |f| f.insert(&text));
 }
 
+/// A host whose view header owns one inline title field.
+pub trait TitleHost: Host {
+    fn title_editing(&self) -> &TitleEditing;
+    fn title_editing_mut(&mut self) -> &mut TitleEditing;
+}
+
+/// Draws a view header's inline title and wires its click, focus and input
+/// method. The host supplies the title's text, the group and path, its
+/// colours and the click transition.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the call carries the header's shape at this boundary"
+)]
+pub fn render_title<T: TitleHost + gpui::EntityInputHandler>(
+    entity: Entity<T>,
+    title: SharedString,
+    group: u64,
+    path: Option<String>,
+    color: Hsla,
+    selection_color: Hsla,
+    caret_color: Hsla,
+    font_size: f32,
+    height: f32,
+    on_click: impl Fn(&mut T, &str, &MouseDownEvent, &mut Window, &mut Context<T>) + 'static,
+    cx: &mut Context<T>,
+) -> AnyElement {
+    let editing = entity
+        .read(cx)
+        .title_editing()
+        .editing
+        .as_ref()
+        .is_some_and(|edit| edit.group == group);
+    let focus = entity.read(cx).title_editing().focus.clone();
+    let paint_focus = focus.clone();
+    let read_entity = entity.clone();
+    let paint_entity = entity.clone();
+    let body = gpui::canvas(
+        move |bounds, window, cx| {
+            let workspace = read_entity.read(cx);
+            let state = workspace.title_editing();
+            let edit = state.editing.as_ref().filter(|edit| edit.group == group);
+            let text: SharedString = edit
+                .map(|edit| edit.editing.field.text().to_owned())
+                .unwrap_or_else(|| title.clone().to_string())
+                .into();
+            let scroll_x = state
+                .layouts
+                .get(&group)
+                .map(|layout| layout.scroll_x)
+                .unwrap_or(px(0.));
+            shape(
+                text,
+                edit.map(|edit| &edit.editing),
+                color,
+                state.focus.is_focused(window),
+                bounds,
+                scroll_x,
+                window,
+            )
+        },
+        move |bounds, prepaint, window, cx| {
+            if editing {
+                window.handle_input(
+                    &paint_focus,
+                    gpui::ElementInputHandler::new(bounds, paint_entity.clone()),
+                    cx,
+                );
+            }
+            let layout = paint(prepaint, bounds, selection_color, caret_color, window, cx);
+            paint_entity.update(cx, |workspace, _| {
+                workspace.title_editing_mut().layouts.insert(group, layout);
+            });
+        },
+    )
+    .size_full();
+    let mut host = div()
+        .id(("view-title", group))
+        .flex_1()
+        .min_w_0()
+        .h(px(height))
+        .flex()
+        .items_center()
+        .overflow_hidden()
+        .text_size(px(font_size))
+        .text_color(color)
+        .child(body);
+    if let Some(path) = path {
+        host = host.cursor_text().on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                on_click(this, &path, event, window, cx)
+            }),
+        );
+    }
+    if !editing {
+        return host.into_any_element();
+    }
+    let host = host.track_focus(&focus).key_context("TextInput");
+    bind_keys(host, cx).into_any_element()
+}
+
+/// Implements the platform input-method bridge for a host whose
+/// `title_editing: inline_field::TitleEditing` is the one open field.
+/// The host's struct must be the entity that owns that state.
+#[macro_export]
+macro_rules! impl_inline_field_input_handler {
+    ($host:ty) => {
+        impl gpui::EntityInputHandler for $host {
+            fn text_for_range(
+                &mut self,
+                range_utf16: std::ops::Range<usize>,
+                adjusted_range: &mut Option<std::ops::Range<usize>>,
+                _window: &mut gpui::Window,
+                _cx: &mut gpui::Context<Self>,
+            ) -> Option<String> {
+                $crate::component::inline_field::text_for_range(
+                    &self.title_editing.editing.as_ref()?.editing,
+                    range_utf16,
+                    adjusted_range,
+                )
+            }
+
+            fn selected_text_range(
+                &mut self,
+                _ignore_disabled_input: bool,
+                _window: &mut gpui::Window,
+                _cx: &mut gpui::Context<Self>,
+            ) -> Option<gpui::UTF16Selection> {
+                Some($crate::component::inline_field::selected_text_range(
+                    &self.title_editing.editing.as_ref()?.editing,
+                ))
+            }
+
+            fn marked_text_range(
+                &self,
+                _window: &mut gpui::Window,
+                _cx: &mut gpui::Context<Self>,
+            ) -> Option<std::ops::Range<usize>> {
+                $crate::component::inline_field::marked_text_range(
+                    &self.title_editing.editing.as_ref()?.editing,
+                )
+            }
+
+            fn unmark_text(&mut self, _window: &mut gpui::Window, _cx: &mut gpui::Context<Self>) {
+                if let Some(edit) = self.title_editing.editing.as_mut() {
+                    edit.editing.marked = None;
+                }
+            }
+
+            fn replace_text_in_range(
+                &mut self,
+                range_utf16: Option<std::ops::Range<usize>>,
+                new_text: &str,
+                _window: &mut gpui::Window,
+                cx: &mut gpui::Context<Self>,
+            ) {
+                let Some(edit) = self.title_editing.editing.as_mut() else {
+                    return;
+                };
+                $crate::component::inline_field::replace_text_in_range(
+                    &mut edit.editing,
+                    range_utf16,
+                    new_text,
+                );
+                cx.notify();
+            }
+
+            fn replace_and_mark_text_in_range(
+                &mut self,
+                range_utf16: Option<std::ops::Range<usize>>,
+                new_text: &str,
+                new_selected_range: Option<std::ops::Range<usize>>,
+                _window: &mut gpui::Window,
+                cx: &mut gpui::Context<Self>,
+            ) {
+                let Some(edit) = self.title_editing.editing.as_mut() else {
+                    return;
+                };
+                $crate::component::inline_field::replace_and_mark_text_in_range(
+                    &mut edit.editing,
+                    range_utf16,
+                    new_text,
+                    new_selected_range,
+                );
+                cx.notify();
+            }
+
+            fn bounds_for_range(
+                &mut self,
+                range_utf16: std::ops::Range<usize>,
+                element_bounds: gpui::Bounds<gpui::Pixels>,
+                _window: &mut gpui::Window,
+                _cx: &mut gpui::Context<Self>,
+            ) -> Option<gpui::Bounds<gpui::Pixels>> {
+                let edit = self.title_editing.editing.as_ref()?;
+                let layout = self.title_editing.layouts.get(&edit.group)?;
+                Some($crate::component::inline_field::bounds_for_range(
+                    &edit.editing,
+                    layout,
+                    range_utf16,
+                    element_bounds,
+                ))
+            }
+
+            fn character_index_for_point(
+                &mut self,
+                _point: gpui::Point<gpui::Pixels>,
+                _window: &mut gpui::Window,
+                _cx: &mut gpui::Context<Self>,
+            ) -> Option<usize> {
+                None
+            }
+        }
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -398,3 +642,4 @@ mod tests {
         assert_eq!(editing.marked, None);
     }
 }
+

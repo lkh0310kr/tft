@@ -8,8 +8,8 @@ use std::sync::OnceLock;
 use gpui::{Global, Hsla, SharedString};
 
 pub use crate::foundation::design::{
-    DEFAULT_MONO_FONT, FONT_UI_MEDIUM, FONT_UI_SMALL, FONT_UI_SMALLER, HEADER_HEIGHT, HEADINGS,
-    ICON_SIZE, SIDEBAR_WIDTH, WINDOW_BUTTON_WIDTH, heading_style,
+    heading_style, DEFAULT_MONO_FONT, FONT_UI_MEDIUM, FONT_UI_SMALL, FONT_UI_SMALLER,
+    HEADER_HEIGHT, HEADINGS, ICON_SIZE, WINDOW_BUTTON_WIDTH,
 };
 pub use registry::Tokens;
 

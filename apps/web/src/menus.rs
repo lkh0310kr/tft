@@ -92,7 +92,6 @@ impl WebWorkspace {
                         .tree
                         .visible_index(path)
                         .and_then(|index| self.tree.row(index).map(|row| row.key.clone()));
-                    self.model.sidebar.show(SidebarTab::Files);
                     self.set_sidebar_visible(true, cx);
                     self.emit_workspace_state(cx);
                 }
@@ -111,107 +110,29 @@ impl WebWorkspace {
         let menu = self.editor_context_menu.clone()?;
         let viewport = window.viewport_size();
         let mut rows: Vec<(usize, SharedString, &'static str, EditorContextAction, bool)> =
-            Vec::new();
+            tft_app::editor_menu::editor_menu_items(
+                &menu.selection,
+                menu.selected,
+                menu.link_path.is_some(),
+                tft_app::editor_menu::EditorMenuSupport {
+                    editor: menu.editor,
+                    open_in_new_window: false,
+                    split: tft_app::workspace::workspace_can_split(self.model.groups.len()),
+                    paste_plain: false,
+                },
+            )
+            .into_iter()
+            .filter_map(|item| {
+                Some((
+                    item.section.level(),
+                    item.label.into(),
+                    item.icon,
+                    web_editor_action(item.action)?,
+                    !item.disabled,
+                ))
+            })
+            .collect();
         if menu.link_path.is_some() {
-            rows.push((
-                0,
-                "Open in new tab".into(),
-                "file-plus",
-                EditorContextAction::OpenInNewTab,
-                true,
-            ));
-            rows.push((
-                0,
-                "Open to the right".into(),
-                "separator-vertical",
-                EditorContextAction::OpenToRight,
-                tft_app::workspace::workspace_can_split(self.model.groups.len()),
-            ));
-        }
-        if menu.editor {
-            rows.push((
-                1,
-                "Add link".into(),
-                "link",
-                EditorContextAction::AddLink,
-                true,
-            ));
-            rows.push((
-                1,
-                "Add external link".into(),
-                "external-link",
-                EditorContextAction::AddExternalLink,
-                true,
-            ));
-            if !menu.selection.is_empty() {
-                rows.push((
-                    2,
-                    format!("Search for “{}”", menu.selection).into(),
-                    "search",
-                    EditorContextAction::SearchSelection,
-                    true,
-                ));
-            }
-            rows.extend([
-                (
-                    3,
-                    "Cut".into(),
-                    "scissors",
-                    EditorContextAction::Cut,
-                    menu.selected,
-                ),
-                (
-                    3,
-                    "Copy".into(),
-                    "copy",
-                    EditorContextAction::Copy,
-                    menu.selected,
-                ),
-                (
-                    3,
-                    "Paste".into(),
-                    "clipboard-check",
-                    EditorContextAction::Paste,
-                    true,
-                ),
-                (
-                    3,
-                    "Paste as plain text".into(),
-                    "clipboard-type",
-                    EditorContextAction::PastePlain,
-                    true,
-                ),
-                (
-                    3,
-                    "Select all".into(),
-                    "square-dashed",
-                    EditorContextAction::SelectAll,
-                    true,
-                ),
-            ]);
-        }
-        if menu.link_path.is_some() {
-            rows.push((
-                4,
-                "Copy path".into(),
-                "clipboard",
-                EditorContextAction::CopyPath,
-                true,
-            ));
-            rows.push((
-                5,
-                "Rename...".into(),
-                "pen-line",
-                EditorContextAction::RenameFile,
-                true,
-            ));
-            rows.push((
-                5,
-                "Move file to...".into(),
-                "folder-tree",
-                EditorContextAction::MoveFile,
-                true,
-            ));
             if menu.drive_id.is_some() {
                 rows.push((
                     6,
@@ -286,4 +207,26 @@ impl WebWorkspace {
         });
         Some(menu_view.into_any_element())
     }
+}
+
+fn web_editor_action(
+    action: tft_app::editor_menu::EditorMenuAction,
+) -> Option<EditorContextAction> {
+    use tft_app::editor_menu::EditorMenuAction as A;
+    Some(match action {
+        A::OpenInNewTab => EditorContextAction::OpenInNewTab,
+        A::OpenToRight => EditorContextAction::OpenToRight,
+        A::AddLink => EditorContextAction::AddLink,
+        A::AddExternalLink => EditorContextAction::AddExternalLink,
+        A::SearchSelection => EditorContextAction::SearchSelection,
+        A::Cut => EditorContextAction::Cut,
+        A::Copy => EditorContextAction::Copy,
+        A::Paste => EditorContextAction::Paste,
+        A::PastePlain => EditorContextAction::PastePlain,
+        A::SelectAll => EditorContextAction::SelectAll,
+        A::CopyPath => EditorContextAction::CopyPath,
+        A::Rename => EditorContextAction::RenameFile,
+        A::Move => EditorContextAction::MoveFile,
+        A::OpenInNewWindow => return None,
+    })
 }

@@ -1,8 +1,8 @@
 //! Desktop notices, modal overlays, menu focus handoff, and pane visibility.
 
-use super::notices::NOTICE_LIFETIME;
 use super::{ChooserPurpose, PendingOp, Workspace};
 use gpui::{div, prelude::*, px, Context, Pixels, SharedString, Window};
+use tft_app::notices::NOTICE_LIFETIME;
 use tft_app::prompt::PromptSpec;
 use tft_shared_ui::foundation::theme::Theme;
 
@@ -120,17 +120,7 @@ impl Workspace {
                 .items_end()
                 .gap_1()
                 .children(shown.map(|notice| {
-                    div()
-                        .max_w(px(360.))
-                        .px_3()
-                        .py_1()
-                        .rounded_md()
-                        .bg(theme.tokens.background_secondary)
-                        .border_1()
-                        .border_color(theme.tokens.background_modifier_border)
-                        .text_size(px(12.))
-                        .text_color(theme.tokens.text_normal)
-                        .child(notice.text.clone())
+                    tft_shared_ui::specific::workspace::notice_toast(notice.text.clone(), theme)
                 }))
                 .into_any_element(),
         )

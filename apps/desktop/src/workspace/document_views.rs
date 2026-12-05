@@ -251,7 +251,7 @@ impl Workspace {
         };
         if dirty && !name.is_empty() {
             self.pending_write.cancel();
-            self.active_group_state.detached = Some(name);
+            self.active_group_state.detached = Some(name.to_string());
             return;
         }
         self.clear_buffer(cx);
@@ -277,7 +277,7 @@ impl Workspace {
         self.pending_write.cancel();
         if keep_buffer {
             let name = self.active_editor().read(cx).name.clone();
-            self.active_group_state.detached = (!name.is_empty()).then_some(name);
+            self.active_group_state.detached = (!name.is_empty()).then(|| name.to_string());
         } else {
             self.clear_buffer(cx);
         }

@@ -5,7 +5,7 @@ use super::Workspace;
 use crate::pane::PaneKind;
 use gpui::{prelude::*, px, Context, FocusHandle, Pixels, Window};
 use std::ops::{Deref, DerefMut};
-use tft_app::{place_new_tab, Tab, WorkspaceSidebarState};
+use tft_app::{Tab, WorkspaceSidebarState};
 use tft_shared_ui::foundation::theme::Theme;
 
 /// State for the Files dock's visibility, sizing, and keyboard focus.
@@ -13,19 +13,17 @@ pub(super) struct SidebarState {
     pub(super) focus: FocusHandle,
     pub(super) keyboard: bool,
     pub(super) common: WorkspaceSidebarState,
-    pub(super) width: f64,
     /// The inner edge is being dragged: keep the handle accent-coloured while
     /// the pointer is over the editor and hover no longer reaches it.
     pub(super) dragging: bool,
 }
 
 impl SidebarState {
-    pub(super) fn new(focus: FocusHandle, width: f64) -> Self {
+    pub(super) fn new(focus: FocusHandle) -> Self {
         Self {
             focus,
             keyboard: false,
             common: WorkspaceSidebarState::default(),
-            width,
             dragging: false,
         }
     }
@@ -72,11 +70,8 @@ impl Workspace {
         } else {
             self.flush_save(cx);
             self.stash_active_tab(cx);
-            self.active_group_state.active_tab = place_new_tab(
-                &mut self.active_group_state.tabs,
-                self.active_group_state.active_tab,
-                Tab::empty(PaneKind::SEARCH),
-            );
+            self.active_group_state
+                .place_new_tab(Tab::empty(PaneKind::SEARCH));
             self.load_tab(cx);
         }
         self.panes.set_query(PaneKind::SEARCH, query, cx);
@@ -134,12 +129,10 @@ impl Workspace {
         let row = f64::from(f32::from(bounds.size.width));
         if left {
             let origin = f64::from(f32::from(bounds.origin.x));
-            self.sidebar.width = f64::from(
-                tft_shared_ui::specific::workspace::workspace_sidebar_width_at(
-                    x as f32,
-                    origin as f32,
-                    row as f32,
-                ),
+            self.sidebar.width = tft_shared_ui::specific::workspace::workspace_sidebar_width_at(
+                x as f32,
+                origin as f32,
+                row as f32,
             );
         }
         self.sidebar.dragging = true;

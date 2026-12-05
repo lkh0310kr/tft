@@ -1,5 +1,7 @@
 //! Shared rows and availability for the Files tree context menu.
 
+use crate::file_actions::FileActionSupport;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileTreeMenuSection {
     Create,
@@ -66,9 +68,24 @@ pub fn file_tree_menu_items(
     is_folder: bool,
     reveal_label: Option<&'static str>,
 ) -> Vec<FileTreeMenuItem> {
+    file_tree_menu_items_with_support(is_file, is_folder, reveal_label, FileActionSupport::ALL)
+}
+
+/// [`file_tree_menu_items`] for a host that cannot perform every folder
+/// action. Files always get rename, move and duplicate; a folder gets the
+/// ones `support` allows.
+pub fn file_tree_menu_items_with_support(
+    is_file: bool,
+    is_folder: bool,
+    reveal_label: Option<&'static str>,
+    support: FileActionSupport,
+) -> Vec<FileTreeMenuItem> {
     use FileTreeMenuAction as A;
     use FileTreeMenuSection as S;
     let has_path = is_file || is_folder;
+    let can_duplicate = is_file || (is_folder && support.folder_duplicate);
+    let can_move = is_file || (is_folder && support.folder_move);
+    let can_rename = is_file || (is_folder && support.folder_rename);
     let mut items = vec![
         ("New File", S::Create, A::NewFile, true),
         ("New folder", S::Create, A::NewFolder, true),
@@ -77,8 +94,8 @@ pub fn file_tree_menu_items(
         ("Open in new tab", S::Open, A::OpenInNewTab, is_file),
         ("Open to the right", S::Open, A::OpenToRight, is_file),
         ("Open in new window", S::Open, A::OpenInNewWindow, is_file),
-        ("Duplicate", S::Organize, A::Duplicate, has_path),
-        ("Move to...", S::Organize, A::Move, has_path),
+        ("Duplicate", S::Organize, A::Duplicate, can_duplicate),
+        ("Move to...", S::Organize, A::Move, can_move),
         ("Search in folder", S::Organize, A::SearchInFolder, has_path),
         ("Copy Path", S::Path, A::CopyAbsolutePath, has_path),
         ("Copy Relative Path", S::Path, A::CopyRelativePath, has_path),
@@ -92,7 +109,7 @@ pub fn file_tree_menu_items(
     if let Some(reveal_label) = reveal_label {
         items.push((reveal_label, S::System, A::RevealInSystemExplorer, has_path));
     }
-    items.push(("Rename...", S::Danger, A::Rename, has_path));
+    items.push(("Rename...", S::Danger, A::Rename, can_rename));
     items.push(("Delete", S::Danger, A::Delete, has_path));
     items
         .into_iter()
@@ -108,6 +125,19 @@ pub fn file_tree_menu_items(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_drive_folder_can_be_renamed_and_moved_but_not_duplicated() {
+        let rows = file_tree_menu_items_with_support(false, true, None, FileActionSupport::DRIVE);
+        let enabled = |action| {
+            rows.iter()
+                .find(|row| row.action == action)
+                .is_some_and(|row| row.enabled)
+        };
+        assert!(enabled(FileTreeMenuAction::Rename));
+        assert!(enabled(FileTreeMenuAction::Move));
+        assert!(!enabled(FileTreeMenuAction::Duplicate));
+    }
 
     #[test]
     fn a_host_without_a_file_manager_leaves_the_reveal_row_out() {

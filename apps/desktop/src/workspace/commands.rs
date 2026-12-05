@@ -479,8 +479,8 @@ impl Workspace {
             "app:go-forward" => self.go_forward(&GoForward, window, cx),
             "app:open-settings" => self.open_settings_menu_from_button(window, cx),
             "app:toggle-left-sidebar" => {
-                self.sidebar.toggle();
-                if !self.sidebar.visible {
+                let visible = self.sidebar.toggle();
+                if !visible {
                     self.leave_search_field(window, cx);
                     // Hiding the dock unmounts the tree, and a row holding the
                     // keyboard would then reach nothing -- not even the hotkey
@@ -494,7 +494,7 @@ impl Workspace {
             }
             "files:open" => {
                 self.leave_search_field(window, cx);
-                self.sidebar.set_visible(true);
+                self.sidebar.show();
                 self.files.update(cx, |e, cx| e.focus_tree(window, cx));
                 cx.notify();
             }
@@ -503,7 +503,7 @@ impl Workspace {
                     Some(current) => self.reveal_in_navigation(&current, window, cx),
                     None => {
                         self.leave_search_field(window, cx);
-                        self.sidebar.set_visible(true);
+                        self.sidebar.show();
                         self.files.update(cx, |e, cx| e.focus_tree(window, cx));
                         cx.notify();
                     }

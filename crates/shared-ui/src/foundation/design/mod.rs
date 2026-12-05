@@ -2,7 +2,7 @@
 
 pub mod tokens;
 
-pub use tokens::{Color, ShadowLayer, Tokens, dark, light};
+pub use tokens::{dark, light, Color, ShadowLayer, Tokens};
 
 pub const FONT_UI_SMALLER: f32 = 12.;
 pub const FONT_UI_SMALL: f32 = 13.;
@@ -10,7 +10,6 @@ pub const FONT_UI_MEDIUM: f32 = 15.;
 pub const HEADER_HEIGHT: f32 = 40.;
 pub const WINDOW_BUTTON_WIDTH: f32 = 44.;
 pub const ICON_SIZE: f32 = 16.;
-pub const SIDEBAR_WIDTH: f32 = 300.;
 
 pub const DEFAULT_MONO_FONT: &str = if cfg!(target_os = "macos") {
     "Menlo"

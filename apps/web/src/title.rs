@@ -10,99 +10,29 @@ impl WebWorkspace {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
-        let editing = self
-            .title_editing
-            .editing
-            .as_ref()
-            .is_some_and(|edit| edit.group == group_id);
         let color = if active {
             theme.tokens.text_normal
         } else {
             theme.tokens.text_muted
         };
-        let read_entity = cx.entity();
-        let paint_entity = cx.entity();
-        let read_focus = self.title_editing.focus.clone();
-        let paint_focus = self.title_editing.focus.clone();
         let mut selection_color = theme.tokens.interactive_accent;
         selection_color.a = if theme.dark { 0.35 } else { 0.25 };
         let caret_color = theme.tokens.text_normal;
-        let body = canvas(
-            move |bounds, window, cx| {
-                let workspace = read_entity.read(cx);
-                let edit = workspace
-                    .title_editing
-                    .editing
-                    .as_ref()
-                    .filter(|edit| edit.group == group_id);
-                let text: SharedString = edit
-                    .map(|edit| edit.editing.field.text().to_owned())
-                    .unwrap_or_else(|| title.clone().to_string())
-                    .into();
-                let scroll_x = workspace
-                    .title_editing
-                    .layouts
-                    .get(&group_id)
-                    .map(|layout| layout.scroll_x)
-                    .unwrap_or(px(0.));
-                tft_shared_ui::component::inline_field::shape(
-                    text,
-                    edit.map(|edit| &edit.editing),
-                    color,
-                    read_focus.is_focused(window),
-                    bounds,
-                    scroll_x,
-                    window,
-                )
+        tft_shared_ui::component::inline_field::render_title(
+            cx.entity(),
+            title,
+            group_id,
+            path,
+            color,
+            selection_color,
+            caret_color,
+            theme.base_font_size,
+            tft_shared_ui::foundation::theme::HEADER_HEIGHT,
+            move |this, path, event, window, cx| {
+                this.title_clicked(group_id, path.to_owned(), event, window, cx)
             },
-            move |bounds, prepaint, window, cx| {
-                if editing {
-                    window.handle_input(
-                        &paint_focus,
-                        ElementInputHandler::new(bounds, paint_entity.clone()),
-                        cx,
-                    );
-                }
-                let layout = tft_shared_ui::component::inline_field::paint(
-                    prepaint,
-                    bounds,
-                    selection_color,
-                    caret_color,
-                    window,
-                    cx,
-                );
-                paint_entity.update(cx, |workspace, _| {
-                    workspace.title_editing.layouts.insert(group_id, layout);
-                });
-            },
+            cx,
         )
-        .size_full();
-        let mut host = div()
-            .id(SharedString::from(format!("web-pane-title-{group_id}")))
-            .flex_1()
-            .min_w_0()
-            .h(px(tft_shared_ui::foundation::theme::HEADER_HEIGHT))
-            .flex()
-            .items_center()
-            .overflow_hidden()
-            .text_size(px(theme.base_font_size))
-            .text_color(color)
-            .child(body);
-        if let Some(path) = path {
-            host = host.cursor_text().on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |workspace, event: &MouseDownEvent, window, cx| {
-                    workspace.title_clicked(group_id, path.clone(), event, window, cx)
-                }),
-            );
-        }
-        if !editing {
-            return host.into_any_element();
-        }
-        let host = host
-            .track_focus(&self.title_editing.focus)
-            .key_context("TextInput");
-        tft_shared_ui::component::inline_field::bind_keys(host, cx).into_any_element()
     }
 
     pub(super) fn title_clicked(
@@ -159,20 +89,23 @@ impl WebWorkspace {
         let value = edit.editing.field.text().trim().to_owned();
         let to = match tft_formats::paths::rename_target(&edit.path, &value, false) {
             Ok(to) => to,
-            Err(_) => {
+            Err(error) => {
                 self.title_editing.editing = Some(edit);
+                self.report(error, cx);
                 cx.notify();
                 return;
             }
         };
-        if tft_formats::files::validate_relative_path(&to).is_err() {
+        if let Err(error) = tft_formats::files::validate_relative_path(&to) {
             self.title_editing.editing = Some(edit);
+            self.report(error, cx);
             cx.notify();
             return;
         }
         if edit.path != to {
-            if self.plan_drive_rename(&edit.path, &to).is_err() {
+            if let Err(error) = self.plan_drive_rename(&edit.path, &to) {
                 self.title_editing.editing = Some(edit);
+                self.report(error, cx);
                 cx.notify();
                 return;
             }

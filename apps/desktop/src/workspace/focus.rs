@@ -266,7 +266,7 @@ impl Workspace {
         // dock's Files tab is what puts its handle on screen.
         if name == "files" {
             self.leave_search_field(window, cx);
-            self.sidebar.set_visible(true);
+            self.sidebar.show();
             self.files.update(cx, |e, cx| e.focus_tree(window, cx));
             cx.notify();
             return Ok(());

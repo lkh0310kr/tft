@@ -423,12 +423,13 @@ impl Workspace {
     /// `workspace:toggle-pin`: the active tab pinned or unpinned.
     pub(super) fn toggle_pin(&mut self, cx: &mut Context<Self>) {
         self.stash_active_tab(cx);
-        if let Some(tab) = self
-            .active_group_state
-            .tabs
-            .get_mut(self.active_group_state.active_tab)
-        {
+        let toggled = if let Some(tab) = self.active_group_state.active_mut() {
             tab.pinned = !tab.pinned;
+            true
+        } else {
+            false
+        };
+        if toggled {
             self.stash_active_group(cx);
             cx.notify();
         }

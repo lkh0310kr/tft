@@ -2,7 +2,7 @@
 
 use gpui::{App, Context, Window};
 use serde_json::{json, Value};
-use tft_app::{place_new_tab, Tab};
+use tft_app::Tab;
 
 use super::Workspace;
 use crate::pane::PaneKind;
@@ -74,11 +74,7 @@ impl Workspace {
         self.flush_save(cx);
         self.stash_active_tab(cx);
         let tab = Tab::empty(PaneKind::TERMINAL);
-        self.active_group_state.active_tab = place_new_tab(
-            &mut self.active_group_state.tabs,
-            self.active_group_state.active_tab,
-            tab,
-        );
+        self.active_group_state.place_new_tab(tab);
         // `load_tab` starts the shell for the tab.
         self.load_tab(cx);
         self.focus_main(window, cx);

@@ -12,6 +12,7 @@ pub(super) struct SearchHit {
     pub(super) ctime: u64,
 }
 
+#[derive(Clone)]
 pub(super) struct SearchDocument {
     pub(super) node: NodeId,
     pub(super) path: String,
@@ -19,16 +20,6 @@ pub(super) struct SearchDocument {
     pub(super) metadata: tft_cache::CachedMetadata,
     pub(super) mtime: u64,
     pub(super) ctime: u64,
-}
-
-#[derive(Clone)]
-pub(super) struct QuickSwitcherHit {
-    pub(super) node: NodeId,
-    pub(super) path: String,
-    pub(super) label: String,
-    pub(super) alias: bool,
-    pub(super) ranges: Vec<Range<usize>>,
-    pub(super) downranked: bool,
 }
 
 #[derive(Clone)]
@@ -191,17 +182,9 @@ pub(super) struct GroupViews {
     pub(super) graph: Entity<GraphView>,
 }
 
-pub(super) struct WebTitleEdit {
-    pub(super) group: u64,
-    pub(super) path: String,
-    pub(super) editing: tft_shared_ui::component::inline_field::Editing,
-}
-
-pub(super) struct WebTitleEditing {
-    pub(super) focus: FocusHandle,
-    pub(super) editing: Option<WebTitleEdit>,
-    pub(super) layouts: HashMap<u64, tft_shared_ui::component::inline_field::Layout>,
-}
+pub(super) use tft_shared_ui::component::inline_field::{
+    TitleEdit as WebTitleEdit, TitleEditing as WebTitleEditing,
+};
 
 pub(super) struct WebRadialTree {
     pub(super) view: Entity<RadialTree>,

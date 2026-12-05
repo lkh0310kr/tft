@@ -177,16 +177,12 @@ impl Workspace {
         let Some(pending) = &self.preview_state.model.pending else {
             return;
         };
-        // Mod-click in the Files tree opens a tab. Do not let the Files
-        // source's usual Mod-to-preview gesture race with that action.
-        if pending.source == crate::hover_preview::Source::Files
-            && crate::hover_preview::mod_held(&self.preview_state.model.modifiers)
-        {
-            return;
-        }
-        if tft_app::page_preview::requires_mod(pending.source, &state.page_preview())
-            && !crate::hover_preview::mod_held(&self.preview_state.model.modifiers)
-        {
+        let policy = tft_app::page_preview::PreviewPolicy::new(usize::MAX);
+        if !policy.gesture_allows(
+            pending.source,
+            tft_app::page_preview::requires_mod(pending.source, &state.page_preview()),
+            crate::hover_preview::mod_held(&self.preview_state.model.modifiers),
+        ) {
             return;
         }
         let generation = self.preview_state.model.generation;

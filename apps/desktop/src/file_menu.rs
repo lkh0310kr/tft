@@ -637,70 +637,52 @@ fn editor_items(click: &EditorClick) -> Vec<Item> {
     use Pick as P;
     use Section as S;
     let on_link = matches!(click.spot, Spot::Link(_));
-    let mut out = Vec::new();
+    let mut out: Vec<Item> = tft_app::editor_menu::editor_menu_items(
+        &click.selection,
+        click.selected,
+        on_link,
+        tft_app::editor_menu::EditorMenuSupport {
+            editor: true,
+            open_in_new_window: true,
+            split: true,
+            paste_plain: true,
+        },
+    )
+    .into_iter()
+    .map(|row| Item {
+        label: row.label.into(),
+        icon: row.icon,
+        section: match row.section {
+            tft_app::editor_menu::EditorMenuSection::Open => S::Open,
+            tft_app::editor_menu::EditorMenuSection::SelectionLink => S::SelectionLink,
+            tft_app::editor_menu::EditorMenuSection::Selection => S::Selection,
+            tft_app::editor_menu::EditorMenuSection::Clipboard => S::Clipboard,
+            tft_app::editor_menu::EditorMenuSection::Unsectioned => S::Unsectioned,
+            tft_app::editor_menu::EditorMenuSection::Action => S::Action,
+        },
+        pick: match row.action {
+            tft_app::editor_menu::EditorMenuAction::OpenInNewTab => P::OpenInNewTab,
+            tft_app::editor_menu::EditorMenuAction::OpenToRight => P::OpenToRight,
+            tft_app::editor_menu::EditorMenuAction::OpenInNewWindow => P::OpenInNewWindow,
+            tft_app::editor_menu::EditorMenuAction::AddLink => P::AddLink,
+            tft_app::editor_menu::EditorMenuAction::AddExternalLink => P::AddExternalLink,
+            tft_app::editor_menu::EditorMenuAction::SearchSelection => P::SearchForSelection,
+            tft_app::editor_menu::EditorMenuAction::Cut => P::Cut,
+            tft_app::editor_menu::EditorMenuAction::Copy => P::Copy,
+            tft_app::editor_menu::EditorMenuAction::Paste => P::Paste,
+            tft_app::editor_menu::EditorMenuAction::PastePlain => P::PastePlain,
+            tft_app::editor_menu::EditorMenuAction::SelectAll => P::SelectAll,
+            tft_app::editor_menu::EditorMenuAction::CopyPath => P::CopyPath,
+            tft_app::editor_menu::EditorMenuAction::Rename => P::Rename,
+            tft_app::editor_menu::EditorMenuAction::Move => P::Move,
+        },
+        disabled: row.disabled,
+        warning: false,
+        checked: false,
+        submenu: Vec::new(),
+    })
+    .collect();
     if on_link {
-        out.push(item(
-            "Open in new tab",
-            "file-plus",
-            S::Open,
-            P::OpenInNewTab,
-        ));
-        out.push(item(
-            "Open to the right",
-            "separator-vertical",
-            S::Open,
-            P::OpenToRight,
-        ));
-        out.push(item(
-            "Open in new window",
-            "picture-in-picture-2",
-            S::Open,
-            P::OpenInNewWindow,
-        ));
-    }
-    out.push(item("Add link", "link", S::SelectionLink, P::AddLink));
-    out.push(item(
-        "Add external link",
-        "external-link",
-        S::SelectionLink,
-        P::AddExternalLink,
-    ));
-    if !click.selection.is_empty() {
-        // Obsidian quotes the selected text in curly quotes.
-        out.push(Item {
-            label: format!("Search for \u{201c}{}\u{201d}", click.selection).into(),
-            icon: "search",
-            section: S::Selection,
-            pick: P::SearchForSelection,
-            disabled: false,
-            warning: false,
-            checked: false,
-            submenu: Vec::new(),
-        });
-    }
-    // `lucide-box-select` is Lucide's deprecated alias of `square-dashed`,
-    // from its own alias data, the way `lucide-edit-3` is `pen-line`.
-    for (label, icon, pick, needs_selection) in [
-        ("Cut", "scissors", P::Cut, true),
-        ("Copy", "copy", P::Copy, true),
-        ("Paste", "clipboard-check", P::Paste, false),
-        (
-            "Paste as plain text",
-            "clipboard-type",
-            P::PastePlain,
-            false,
-        ),
-        ("Select all", "square-dashed", P::SelectAll, false),
-    ] {
-        out.push(Item {
-            disabled: needs_selection && !click.selected,
-            ..item(label, icon, S::Clipboard, pick)
-        });
-    }
-    if on_link {
-        out.push(item("Copy path", "clipboard", S::Unsectioned, P::CopyPath));
-        out.push(item("Rename...", "pen-line", S::Action, P::Rename));
-        out.push(item("Move file to...", "folder-tree", S::Action, P::Move));
         out.push(item(
             "Open in default app",
             "arrow-up-right",

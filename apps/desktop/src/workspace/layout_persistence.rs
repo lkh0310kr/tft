@@ -9,8 +9,7 @@ use crate::pane::{PaneScope, PaneSpec};
 use gpui::{Context, Window};
 use serde_json::{json, Value};
 use std::sync::Arc;
-use tft_app::Layout;
-use tft_shared_ui::foundation::theme::SIDEBAR_WIDTH;
+use tft_app::{Layout, DEFAULT_SIDEBAR_WIDTH};
 
 /// How many paths `workspace.json`'s `lastOpenFiles` keeps after a new open.
 const LAST_OPEN_FILES_KEPT: usize = 10;
@@ -184,7 +183,7 @@ impl Workspace {
                 .filter(|w| *w >= super::sidebar_controls::MIN_SIDEBAR_WIDTH)
         };
         if let Some(w) = width("left") {
-            self.sidebar.width = w;
+            self.sidebar.width = w as f32;
         }
         self.layout_persistence.snapshot = Some(layout);
     }
@@ -292,6 +291,7 @@ impl Workspace {
         object.insert("active".into(), active_id);
         {
             let (dock, visible, width) = ("left", self.sidebar.visible, self.sidebar.width);
+            let width = f64::from(width);
             if let Some(d) = object.get_mut(dock).and_then(Value::as_object_mut) {
                 if visible {
                     d.shift_remove("collapsed");
@@ -305,7 +305,7 @@ impl Workspace {
                     .get("width")
                     .and_then(Value::as_f64)
                     .is_some_and(|w| (w - width).abs() < 0.5);
-                if !same && (d.contains_key("width") || width != SIDEBAR_WIDTH as f64) {
+                if !same && (d.contains_key("width") || width != f64::from(DEFAULT_SIDEBAR_WIDTH)) {
                     d.insert("width".into(), json!(width));
                 }
             }

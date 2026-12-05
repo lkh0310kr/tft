@@ -1,7 +1,8 @@
 //! Pure helpers for reading and updating dock state in persisted workspace JSON.
 
-use super::{leaf_id, SIDEBAR_WIDTH};
+use super::leaf_id;
 use serde_json::{json, Value};
+use tft_app::DEFAULT_SIDEBAR_WIDTH;
 
 /// The view type of the sidebar's current tab: the `tabs` group's
 /// `currentTab` child (the first when the key is absent).
@@ -51,6 +52,6 @@ pub(crate) fn default_dock_json(current: Option<&str>, tab: usize) -> Value {
         "type": "split",
         "children": [{"id": leaf_id(), "type": "tabs", "children": children, "currentTab": tab}],
         "direction": "horizontal",
-        "width": SIDEBAR_WIDTH as i64,
+        "width": DEFAULT_SIDEBAR_WIDTH as i64,
     })
 }

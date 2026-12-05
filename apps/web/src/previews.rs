@@ -35,7 +35,8 @@ impl WebWorkspace {
             };
             self.hovered_preview_file = Some((preview.clone(), requires_mod));
             self.hovered_preview_link = None;
-            if !requires_mod || modifiers.secondary() {
+            let policy = tft_app::page_preview::PreviewPolicy::new(WEB_PREVIEW_POOL_SIZE);
+            if policy.gesture_allows(source, requires_mod, modifiers.secondary()) {
                 self.schedule_web_file_preview(preview, cx);
             } else {
                 self.arm_file_preview_hide(cx);
@@ -43,6 +44,7 @@ impl WebWorkspace {
             return;
         }
         self.hovered_preview_file = None;
+        self.cancel_pending_file_preview();
 
         let matches_current = self
             .file_preview_pending
@@ -69,12 +71,14 @@ impl WebWorkspace {
         let requires_mod = tft_app::page_preview::requires_mod(source, &self.page_preview_config);
         let Some(hover) = hover else {
             self.hovered_preview_link = None;
+            self.cancel_pending_file_preview();
             self.arm_file_preview_hide(cx);
             return;
         };
         self.hovered_preview_file = None;
         self.hovered_preview_link = Some((hover.clone(), source_path.clone(), source, depth));
-        if depth >= WEB_PREVIEW_POOL_SIZE {
+        let policy = tft_app::page_preview::PreviewPolicy::new(WEB_PREVIEW_POOL_SIZE);
+        if !policy.depth_allows(depth) {
             self.arm_file_preview_hide(cx);
             return;
         }
@@ -82,7 +86,7 @@ impl WebWorkspace {
             self.arm_file_preview_hide(cx);
             return;
         };
-        if requires_mod && !hover.modifiers.secondary() {
+        if !policy.gesture_allows(source, requires_mod, hover.modifiers.secondary()) {
             self.arm_file_preview_hide(cx);
             return;
         }
@@ -369,6 +373,15 @@ impl WebWorkspace {
         cx.notify();
     }
 
+    /// A hover that has already left must not let its show timer fire. The
+    /// pending slot and generation are the show timer's guard.
+    pub(super) fn cancel_pending_file_preview(&mut self) {
+        if self.file_preview_pending.is_some() {
+            self.file_preview_generation = self.file_preview_generation.wrapping_add(1);
+            self.file_preview_pending = None;
+        }
+    }
+
     pub(super) fn arm_file_preview_hide(&mut self, cx: &mut Context<Self>) {
         self.file_preview_hide_generation = self.file_preview_hide_generation.wrapping_add(1);
         let generation = self.file_preview_hide_generation;
@@ -377,14 +390,42 @@ impl WebWorkspace {
                 .timer(tft_app::page_preview::HIDE_DELAY)
                 .await;
             this.update(cx, |this, cx| {
-                if this.file_preview_hide_generation == generation
-                    && !this.file_preview_pointer_over.iter().any(|over| *over)
-                {
+                if this.file_preview_hide_generation != generation {
+                    return;
+                }
+                let pending_depth = this
+                    .file_preview_pending
+                    .as_ref()
+                    .map_or(0, |pending| pending.depth);
+                let layers = (0..WEB_PREVIEW_POOL_SIZE)
+                    .map(|depth| tft_app::page_preview::PreviewLayer {
+                        over: this
+                            .file_preview_pointer_over
+                            .get(depth)
+                            .copied()
+                            .unwrap_or(false),
+                        editing: this.preview_editors.contains_key(&depth),
+                        pending: this
+                            .file_preview_pending
+                            .as_ref()
+                            .is_some_and(|pending| pending.depth == depth),
+                    })
+                    .collect::<Vec<_>>();
+                let keep = tft_app::page_preview::kept_layers(&layers, pending_depth);
+                if keep == 0 {
                     this.file_preview_generation = this.file_preview_generation.wrapping_add(1);
                     this.file_preview_pending = None;
                     this.file_previews.fill(None);
-                    cx.notify();
+                } else {
+                    this.flush_preview_editors_from(keep, cx);
+                    for preview in this.file_previews.iter_mut().skip(keep) {
+                        *preview = None;
+                    }
+                    for over in this.file_preview_pointer_over.iter_mut().skip(keep) {
+                        *over = false;
+                    }
                 }
+                cx.notify();
             })
             .ok();
         })

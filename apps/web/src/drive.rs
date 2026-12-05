@@ -41,23 +41,14 @@ impl WebWorkspace {
         let node = self.vault.lookup(path).ok()?;
         if !matches!(
             self.vault.node(node).map(|node| &node.kind),
-            Some(NodeKind::File(_))
+            Some(NodeKind::File(_)) | Some(NodeKind::Folder)
         ) {
             return None;
         }
-        let parent = path
-            .rsplit_once('/')
-            .map(|(parent, _)| parent)
-            .unwrap_or("");
-        let own_prefix = format!("{path}/");
-        let mut suggestions = vec!["/".to_owned()];
-        suggestions.extend(self.vault.folders().into_iter().filter(|folder| {
-            folder != path && !folder.starts_with(&own_prefix) && folder != parent
-        }));
-        if parent.is_empty() {
-            suggestions.remove(0);
-        }
-        Some(suggestions)
+        Some(tft_app::file_actions::move_destinations(
+            &self.vault.folders(),
+            path,
+        ))
     }
 
     pub fn drive_file_id(&self, path: &str) -> Option<String> {
@@ -66,6 +57,25 @@ impl WebWorkspace {
             BackendObjectId::Drive(id) => Some(id.clone()),
             _ => None,
         }
+    }
+
+    pub fn available_name(&self, folder: &str, stem: &str, ext: &str) -> String {
+        let snapshot = tft_app::vault::VaultSnapshot::new(self.vault.files(), self.vault.folders());
+        let path = snapshot.available_path(folder, stem, ext);
+        path.rsplit('/').next().unwrap_or(&path).to_owned()
+    }
+
+    pub fn available_note_name(&self, folder: &str) -> String {
+        self.available_name(folder, "Untitled", "md")
+    }
+
+    pub fn available_folder_name(&self, folder: &str) -> String {
+        self.available_name(folder, "Untitled", "")
+    }
+
+    pub fn duplicate_target(&self, path: &str) -> String {
+        let snapshot = tft_app::vault::VaultSnapshot::new(self.vault.files(), self.vault.folders());
+        tft_app::file_actions::duplicate_target(&snapshot, path)
     }
 
     pub fn always_update_links(&self) -> bool {
@@ -278,20 +288,13 @@ impl WebWorkspace {
             }
         }
         let renames = HashMap::from([(from.to_owned(), to.to_owned())]);
-        for group in &mut self.model.groups {
-            for tab in &mut group.tabs {
-                if let Some(path) = tab.path.as_mut() {
-                    if let Some(next) = renames.get(path) {
-                        *path = next.clone();
-                    }
-                }
-                for entry in &mut tab.history {
-                    if let Some(next) = renames.get(&entry.path) {
-                        entry.path = next.clone();
-                    }
-                }
-            }
-        }
+        tft_app::workspace::rename_tab_paths(
+            self.model
+                .groups
+                .iter_mut()
+                .flat_map(|group| group.tabs.iter_mut()),
+            |path| renames.get(path).cloned(),
+        );
         let rewritten_texts = rewrites
             .iter()
             .map(|rewrite| {
@@ -464,7 +467,16 @@ impl WebWorkspace {
         }
         self.refresh_embed_source(cx);
         self.schedule_graph_rebuild(cx, false);
-        self.open(node, path, false, window, cx);
+        // A canvas or graph created while a document is open gets its own tab,
+        // as Desktop's new-file commands do; a new note still replaces the
+        // active document.
+        let has_open_document = self
+            .model
+            .active()
+            .and_then(|group| group.active())
+            .is_some_and(|tab| tab.path.is_some());
+        let new_tab = tft_app::file_actions::new_file_opens_new_tab(kind, has_open_document);
+        self.open(node, path, new_tab, window, cx);
         Ok(node)
     }
 

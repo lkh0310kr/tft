@@ -123,24 +123,20 @@ pub fn subpath_offset(
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SidebarTab {
-    Files,
-    Search,
-}
+pub const DEFAULT_SIDEBAR_WIDTH: f32 = 300.0;
 
 /// Platform-neutral state and transitions for the workspace's left dock.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WorkspaceSidebarState {
     pub visible: bool,
-    pub tab: SidebarTab,
+    pub width: f32,
 }
 
 impl Default for WorkspaceSidebarState {
     fn default() -> Self {
         Self {
             visible: true,
-            tab: SidebarTab::Files,
+            width: DEFAULT_SIDEBAR_WIDTH,
         }
     }
 }
@@ -155,13 +151,8 @@ impl WorkspaceSidebarState {
         self.visible
     }
 
-    pub fn show(&mut self, tab: SidebarTab) {
-        self.tab = tab;
+    pub fn show(&mut self) {
         self.visible = true;
-    }
-
-    pub fn select(&mut self, tab: SidebarTab) {
-        self.tab = tab;
     }
 }
 
@@ -268,6 +259,14 @@ pub struct Tab {
     pub pinned: bool,
 }
 
+/// A tab removed from a strip, with the index it occupied so closing can be
+/// undone in place.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClosedTab {
+    pub index: usize,
+    pub tab: Tab,
+}
+
 /// Session-local history for recently closed tabs. Hosts decide whether a
 /// special tab is restorable; the shared history owns ordering and retention.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -298,6 +297,21 @@ impl ClosedTabHistory {
 
     pub fn is_empty(&self) -> bool {
         self.tabs.is_empty()
+    }
+}
+
+/// Which view takes the keyboard for a tab. The host turns this into its own
+/// focus handle; an editor and a tool view do not share one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TabFocus {
+    Editor,
+    View(PaneKind),
+}
+
+pub fn tab_focus(tab: &Tab) -> TabFocus {
+    match tab.mode {
+        PaneKind::EDITOR | PaneKind::EMPTY => TabFocus::Editor,
+        mode => TabFocus::View(mode),
     }
 }
 
@@ -436,6 +450,72 @@ pub fn remove_tab_at(tabs: &mut Vec<Tab>, active: &mut usize, ix: usize) -> Opti
         *active -= 1;
     }
     Some(removed)
+}
+
+/// What opening a vault path does to the tab strip and its history. Hosts
+/// still decide how to load the file, request a lazy body, and focus a view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DocumentOpenPlan {
+    pub mode: PaneKind,
+    pub new_tab: bool,
+    pub push_history: bool,
+}
+
+pub fn plan_document_open(
+    is_markdown: bool,
+    is_graph: bool,
+    requested_new_tab: bool,
+    linked_new_tab: bool,
+    current_path: Option<&str>,
+    path: &str,
+) -> DocumentOpenPlan {
+    let mode = if is_markdown {
+        PaneKind::EDITOR
+    } else if is_graph {
+        PaneKind::GRAPH
+    } else {
+        PaneKind::EDITOR
+    };
+    let new_tab = requested_new_tab || linked_new_tab;
+    DocumentOpenPlan {
+        mode,
+        new_tab,
+        push_history: !new_tab && current_path != Some(path),
+    }
+}
+
+/// Applies a rename to every tab path and navigation-history path. Editors,
+/// fold stores and Vault indexes are host effects and stay with the host.
+pub fn rename_tab_paths<'a>(
+    tabs: impl IntoIterator<Item = &'a mut Tab>,
+    rename: impl Fn(&str) -> Option<String>,
+) {
+    for tab in tabs {
+        if let Some(path) = tab.path.as_mut() {
+            if let Some(new) = rename(path) {
+                *path = new;
+            }
+        }
+        for entry in &mut tab.history {
+            if let Some(new) = rename(&entry.path) {
+                entry.path = new;
+            }
+        }
+    }
+}
+
+/// Puts a closed tab back at the index it had and makes it active. The index
+/// is clamped because the strip may have changed while the tab was gone.
+pub fn restore_closed_tab(
+    tabs: &mut Vec<Tab>,
+    active: &mut usize,
+    index: usize,
+    tab: Tab,
+) -> usize {
+    let at = index.min(tabs.len());
+    tabs.insert(at, tab);
+    *active = at;
+    at
 }
 
 /// Inserts a transferred tab at a strip boundary and makes it active. The
@@ -942,6 +1022,92 @@ impl TabGroup {
         activate_tab_index(self.tabs.len(), &mut self.active_tab, ix)
     }
 
+    /// Places `tab` after the active one without changing the active tab.
+    pub fn insert_new_tab(&mut self, tab: Tab) -> usize {
+        place_new_tab(&mut self.tabs, self.active_tab, tab)
+    }
+
+    /// Places `tab` after the active one and makes it active.
+    pub fn place_new_tab(&mut self, tab: Tab) -> usize {
+        let at = self.insert_new_tab(tab);
+        self.active_tab = at;
+        at
+    }
+
+    pub fn mode(&self) -> PaneKind {
+        self.active()
+            .map(|tab| tab.mode)
+            .unwrap_or(PaneKind::EDITOR)
+    }
+
+    pub fn set_mode(&mut self, mode: PaneKind) {
+        if let Some(tab) = self.active_mut() {
+            tab.mode = mode;
+        }
+    }
+
+    pub fn current(&self) -> Option<&str> {
+        self.active().and_then(|tab| tab.path.as_deref())
+    }
+
+    pub fn set_current(&mut self, path: Option<String>) {
+        if let Some(tab) = self.active_mut() {
+            tab.path = path;
+        }
+    }
+
+    pub fn history(&self) -> &[HistoryEntry] {
+        self.active()
+            .map(|tab| tab.history.as_slice())
+            .unwrap_or(&[])
+    }
+
+    pub fn history_mut(&mut self) -> &mut Vec<HistoryEntry> {
+        self.active_mut()
+            .map(|tab| &mut tab.history)
+            .expect("an active group always has a tab")
+    }
+
+    pub fn history_ix(&self) -> usize {
+        self.active().map_or(0, |tab| tab.history_ix)
+    }
+
+    pub fn set_history_ix(&mut self, ix: usize) {
+        if let Some(tab) = self.active_mut() {
+            tab.history_ix = ix;
+        }
+    }
+
+    pub fn push_history(&mut self, entry: HistoryEntry) {
+        let tab = self.active_mut().expect("an active group always has a tab");
+        push_history_entry(&mut tab.history, &mut tab.history_ix, entry);
+    }
+
+    pub fn tab_snapshots(&self) -> Vec<Tab> {
+        self.tabs.clone()
+    }
+
+    pub fn copy_of_active_tab(&self) -> Tab {
+        let Some(tab) = self.active() else {
+            return Tab::empty(self.mode());
+        };
+        Tab {
+            id: next_tab_id(),
+            node: None,
+            path: tab.path.clone(),
+            mode: tab.mode,
+            history: tab.history.clone(),
+            history_ix: tab.history_ix,
+            leaf: None,
+            view_state: tab.view_state.clone(),
+            pinned: false,
+        }
+    }
+
+    pub fn active_tab_pinned(&self) -> bool {
+        self.active().is_some_and(|tab| tab.pinned)
+    }
+
     /// Toggles a tab's pinned state and returns the new value.
     pub fn toggle_pin(&mut self, ix: usize) -> Option<bool> {
         let tab = self.tabs.get_mut(ix)?;
@@ -1015,8 +1181,30 @@ impl TabGroup {
         at
     }
 
+    /// Removes a tab and returns it for the closed-tab history. Unlike
+    /// [`Self::close`], an empty strip is left empty: the host decides whether
+    /// that means a fresh empty tab or a closed group.
+    pub fn close_tab(&mut self, ix: usize) -> Option<ClosedTab> {
+        let tab = remove_tab_at(&mut self.tabs, &mut self.active_tab, ix)?;
+        Some(ClosedTab { index: ix, tab })
+    }
+
+    /// Empties the strip, keeping each tab's index for a group close.
+    pub fn drain_tabs(&mut self) -> Vec<ClosedTab> {
+        let tabs = std::mem::take(&mut self.tabs);
+        self.active_tab = 0;
+        tabs.into_iter()
+            .enumerate()
+            .map(|(index, tab)| ClosedTab { index, tab })
+            .collect()
+    }
+
+    pub fn restore_closed(&mut self, index: usize, tab: Tab) -> usize {
+        restore_closed_tab(&mut self.tabs, &mut self.active_tab, index, tab)
+    }
+
     pub fn close(&mut self, ix: usize) -> bool {
-        if remove_tab_at(&mut self.tabs, &mut self.active_tab, ix).is_none() {
+        if self.close_tab(ix).is_none() {
             return false;
         }
         if self.tabs.is_empty() {
@@ -1132,6 +1320,14 @@ impl WorkspaceModel {
         self.group_mut(group).is_some_and(|g| g.close(ix))
     }
 
+    pub fn close_tab(&mut self, group: u64, ix: usize) -> Option<ClosedTab> {
+        self.group_mut(group)?.close_tab(ix)
+    }
+
+    pub fn restore_closed(&mut self, group: u64, index: usize, tab: Tab) -> Option<usize> {
+        Some(self.group_mut(group)?.restore_closed(index, tab))
+    }
+
     pub fn activate_tab(&mut self, group: u64, ix: usize) -> bool {
         self.group_mut(group).is_some_and(|g| g.activate(ix))
     }
@@ -1198,17 +1394,28 @@ impl WorkspaceModel {
         Some((new_group, tab))
     }
 
-    pub fn close_group(&mut self, group: u64) -> bool {
-        if self.groups.len() <= 1 || !self.layout.remove(group) {
-            return false;
+    /// Removes a group and returns its tabs for the closed-tab history. The
+    /// last group is left alone; the host resets it to an empty tab instead.
+    pub fn take_group(&mut self, group: u64) -> Option<Vec<ClosedTab>> {
+        if self.groups.len() <= 1 {
+            return None;
         }
-        self.groups.retain(|g| g.id != group);
+        let index = self.groups.iter().position(|g| g.id == group)?;
+        if !self.layout.remove(group) {
+            return None;
+        }
+        let mut removed = self.groups.remove(index);
+        let closed = removed.drain_tabs();
         if self.active_group == group {
             let mut ids = Vec::new();
             self.layout.groups(&mut ids);
             self.active_group = ids.first().copied().unwrap_or(1);
         }
-        true
+        Some(closed)
+    }
+
+    pub fn close_group(&mut self, group: u64) -> bool {
+        self.take_group(group).is_some()
     }
 
     /// Resizes the two children adjacent to a divider in the layout tree.
@@ -1324,6 +1531,86 @@ mod tests {
         assert_eq!(order.first_among(&[2, 3]), Some(2));
         assert_eq!(order.first_among(&[4, 5]), Some(4));
         assert_eq!(order.first_among(&[]), None);
+    }
+
+    #[test]
+    fn closing_and_restoring_a_tab_keeps_its_position() {
+        let mut group = TabGroup::new(1, PaneKind::EDITOR);
+        group.open("A.md".into(), PaneKind::EDITOR);
+        group.open("B.md".into(), PaneKind::EDITOR);
+        let closed = group.close_tab(1).unwrap();
+        assert_eq!(closed.index, 1);
+        assert_eq!(closed.tab.path.as_deref(), Some("A.md"));
+        assert_eq!(group.tabs.len(), 2);
+        group.restore_closed(closed.index, closed.tab);
+        assert_eq!(group.active_tab, 1);
+        assert_eq!(group.tabs[1].path.as_deref(), Some("A.md"));
+    }
+
+    #[test]
+    fn closing_the_only_tab_can_leave_the_strip_empty_or_add_one() {
+        let mut group = TabGroup::new(1, PaneKind::EDITOR);
+        let closed = group.close_tab(0).unwrap();
+        assert!(group.tabs.is_empty());
+        group.restore_closed(closed.index, closed.tab);
+        group.close(0);
+        assert_eq!(group.tabs.len(), 1);
+        assert_eq!(group.tabs[0].mode, PaneKind::EDITOR);
+    }
+
+    #[test]
+    fn taking_a_group_returns_every_tab_it_closed() {
+        let mut model = WorkspaceModel::new(PaneKind::EDITOR);
+        model.open(1, "A.md".into(), PaneKind::EDITOR);
+        let group = model
+            .split_with_active_tab(1, SplitDirection::Vertical, true)
+            .unwrap();
+        let closed = model.take_group(group).unwrap();
+        assert_eq!(closed.len(), 1);
+        assert_eq!(closed[0].tab.path.as_deref(), Some("A.md"));
+        assert!(model.group(group).is_none());
+        assert!(model.take_group(1).is_none(), "the last group stays");
+    }
+
+    #[test]
+    fn opening_a_document_keeps_the_mode_and_history_rule_in_one_place() {
+        let markdown = plan_document_open(true, false, false, false, Some("A.md"), "B.md");
+        assert_eq!(markdown.mode, PaneKind::EDITOR);
+        assert!(!markdown.new_tab);
+        assert!(markdown.push_history, "a different note is a history step");
+
+        let same = plan_document_open(true, false, false, false, Some("A.md"), "A.md");
+        assert!(!same.push_history);
+
+        let graph = plan_document_open(false, true, false, true, Some("A.md"), "B.graph");
+        assert_eq!(graph.mode, PaneKind::GRAPH);
+        assert!(graph.new_tab);
+        assert!(!graph.push_history);
+    }
+
+    #[test]
+    fn a_rename_follows_tab_paths_and_history() {
+        let mut tab = Tab::unloaded("Folder/Note.md".into(), PaneKind::EDITOR);
+        tab.history
+            .push(HistoryEntry::new("Other.md".into(), PaneKind::EDITOR));
+        rename_tab_paths(std::iter::once(&mut tab), |path| match path {
+            "Folder/Note.md" => Some("Renamed/Note.md".into()),
+            "Other.md" => Some("Moved.md".into()),
+            _ => None,
+        });
+        assert_eq!(tab.path.as_deref(), Some("Renamed/Note.md"));
+        assert_eq!(tab.history[0].path, "Renamed/Note.md");
+        assert_eq!(tab.history[1].path, "Moved.md");
+    }
+
+    #[test]
+    fn a_tab_focus_names_the_view_that_takes_the_keyboard() {
+        let mut tab = Tab::empty(PaneKind::EDITOR);
+        assert_eq!(tab_focus(&tab), TabFocus::Editor);
+        tab.mode = PaneKind::GRAPH;
+        assert_eq!(tab_focus(&tab), TabFocus::View(PaneKind::GRAPH));
+        tab.mode = PaneKind::EMPTY;
+        assert_eq!(tab_focus(&tab), TabFocus::Editor);
     }
 
     #[test]

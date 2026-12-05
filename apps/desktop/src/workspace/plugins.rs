@@ -37,12 +37,13 @@ impl Workspace {
     /// Replaces tabs showing the disabled plugin with empty tabs.
     fn blank_plugin_tabs(&mut self, id: &str) -> bool {
         let mut active_changed = false;
+        let active_tab = self.active_group_state.active_tab;
         for (ix, tab) in self.active_group_state.tabs.iter_mut().enumerate() {
             if self.plugins.owns_tab(id, tab) {
                 let tab_id = tab.id;
                 *tab = Tab::empty(PaneKind::EDITOR);
                 tab.id = tab_id;
-                if ix == self.active_group_state.active_tab {
+                if ix == active_tab {
                     active_changed = true;
                 }
             }

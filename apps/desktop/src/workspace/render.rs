@@ -204,7 +204,7 @@ impl Workspace {
                 mode: self.active_group_state.mode(),
                 history_len: self.active_group_state.history().len(),
                 history_ix: self.active_group_state.history_ix(),
-                detached: self.active_group_state.detached.clone(),
+                detached: self.active_group_state.detached.clone().map(Into::into),
                 editor: self.active_editor().clone(),
             };
         }
@@ -660,7 +660,7 @@ impl Render for Workspace {
             .as_ref()
             .and_then(|state| state.index_progress());
         let dock_width = tft_shared_ui::specific::workspace::workspace_sidebar_width_for_viewport(
-            self.sidebar.width as f32,
+            self.sidebar.width,
             f32::from(window.bounds().size.width),
         );
         let left = tft_shared_ui::specific::workspace::workspace_sidebar_shell(

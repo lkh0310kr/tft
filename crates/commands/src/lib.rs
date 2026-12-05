@@ -11,6 +11,79 @@ pub const COMMAND_IDS: &str = include_str!("../data/commands.txt");
 /// `id<TAB>name` per line in registration order.
 pub const COMMAND_NAMES: &str = include_str!("../data/names.txt");
 
+/// Commands the Web host implements. This lives beside the command catalog
+/// so a handler and its binding list cannot drift apart; `apps/web` binds
+/// default and `hotkeys.json` entries only for these ids. Browser-local
+/// actions (`web:toggle-sidebar`, `web:reload`) are added by the host.
+pub const WEB_COMMANDS: &[&str] = &[
+    "app:delete-file",
+    "app:go-back",
+    "app:go-forward",
+    "app:open-settings",
+    "app:switch-vault",
+    "app:toggle-left-sidebar",
+    "canvas:new-file",
+    "editor:context-menu",
+    "editor:delete-paragraph",
+    "editor:focus",
+    "editor:focus-bottom",
+    "editor:focus-left",
+    "editor:focus-right",
+    "editor:focus-top",
+    "editor:follow-link",
+    "editor:insert-link",
+    "editor:open-link-in-new-leaf",
+    "editor:open-link-in-new-split",
+    "editor:open-search",
+    "editor:open-search-replace",
+    "editor:rename-heading",
+    "editor:save-file",
+    "editor:toggle-bold",
+    "editor:toggle-checklist-status",
+    "editor:toggle-comments",
+    "editor:toggle-fold-properties",
+    "editor:toggle-italics",
+    "files:move-file",
+    "files:new-file",
+    "files:new-folder",
+    "files:open",
+    "files:reveal-active-file",
+    "global-search:open",
+    "graph:open",
+    "markdown:add-alias",
+    "markdown:add-metadata-property",
+    "open-with-default-app:open",
+    "switcher:open",
+    "workspace:close",
+    "workspace:close-others",
+    "workspace:close-others-tab-group",
+    "workspace:close-tab-group",
+    "workspace:copy-path",
+    "workspace:edit-file-title",
+    "workspace:goto-last-tab",
+    "workspace:goto-tab-1",
+    "workspace:goto-tab-2",
+    "workspace:goto-tab-3",
+    "workspace:goto-tab-4",
+    "workspace:goto-tab-5",
+    "workspace:goto-tab-6",
+    "workspace:goto-tab-7",
+    "workspace:goto-tab-8",
+    "workspace:new-tab",
+    "workspace:next-tab",
+    "workspace:previous-tab",
+    "workspace:split-horizontal",
+    "workspace:split-vertical",
+    "workspace:toggle-pin",
+    "workspace:undo-close-pane",
+];
+
+/// Whether the Web host implements `id`. Use this for binding and custom
+/// hotkeys so both follow the same list.
+pub fn web_command(id: &str) -> bool {
+    WEB_COMMANDS.contains(&id)
+}
+
 /// TFT's default bindings, except where a comment says otherwise. `Mod` is
 /// Ctrl on Windows and Linux and Cmd on macOS; macOS-only alternates are
 /// omitted here.
@@ -349,6 +422,14 @@ mod tests {
                     .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == ':'),
                 "{id}"
             );
+        }
+    }
+
+    #[test]
+    fn every_web_command_is_a_known_command() {
+        let ids: HashSet<_> = known_ids().into_iter().collect();
+        for id in WEB_COMMANDS {
+            assert!(ids.contains(*id), "unknown Web command {id}");
         }
     }
 

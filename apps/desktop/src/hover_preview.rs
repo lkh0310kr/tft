@@ -186,14 +186,21 @@ impl HoverPreview {
     /// stays while the pointer is over it or editing; otherwise it closes.
     pub fn kept(&self) -> usize {
         let pending = self.pending.as_ref();
-        let in_popover = pending.map_or(0, |p| p.depth);
-        let alive = self.shown.iter().enumerate().rposition(|(ix, s)| {
-            s.over
-                || s.editing.is_some()
-                || pending
-                    .is_some_and(|p| p.depth == ix && p.anchor == s.anchor && p.window == s.window)
-        });
-        alive.map_or(0, |ix| ix + 1).max(in_popover)
+        let layers = self
+            .shown
+            .iter()
+            .enumerate()
+            .map(|(ix, shown)| tft_app::page_preview::PreviewLayer {
+                over: shown.over,
+                editing: shown.editing.is_some(),
+                pending: pending.is_some_and(|pending| {
+                    pending.depth == ix
+                        && pending.anchor == shown.anchor
+                        && pending.window == shown.window
+                }),
+            })
+            .collect::<Vec<_>>();
+        tft_app::page_preview::kept_layers(&layers, pending.map_or(0, |pending| pending.depth))
     }
 }
 

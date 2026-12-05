@@ -13,15 +13,25 @@ use tft_vault::WriteStatus;
 #[derive(Default)]
 pub(super) struct PendingDocumentWrite {
     task: Option<Task<()>>,
+    generations: tft_app::save_queue::SaveQueue<()>,
 }
 
 impl PendingDocumentWrite {
+    fn next_generation(&mut self) -> u64 {
+        self.generations.next_generation(&())
+    }
+
+    fn is_current(&self, generation: u64) -> bool {
+        self.generations.generation(&()) == Some(generation)
+    }
+
     fn schedule(&mut self, task: Task<()>) {
         self.task = Some(task);
     }
 
     pub(super) fn cancel(&mut self) {
         self.task = None;
+        self.generations.cancel_pending(&());
     }
 }
 
@@ -129,7 +139,7 @@ impl Workspace {
             self.active_group_state.set_current(Some(path));
             return;
         };
-        if tft_app::workspace::linked_note_opens_new_tab(
+        let linked_new_tab = tft_app::workspace::linked_note_opens_new_tab(
             self.panes
                 .spec(self.active_group_state.mode())
                 .is_some_and(|spec| spec.opens_links_new_tab),
@@ -137,7 +147,17 @@ impl Workspace {
             self.active_group_state.current(),
             &path,
             false,
-        ) {
+        );
+        let kind = tft_formats::FileKind::from_path(&path);
+        let plan = tft_app::workspace::plan_document_open(
+            kind == tft_formats::FileKind::Markdown,
+            kind == tft_formats::FileKind::Graph,
+            false,
+            linked_new_tab,
+            self.active_group_state.current(),
+            &path,
+        );
+        if plan.new_tab {
             self.new_tab(cx);
         }
         // Search is a view a tab shows, not a place a note can open in. The
@@ -149,9 +169,10 @@ impl Workspace {
             .spec(self.active_group_state.mode())
             .is_some_and(|spec| spec.reuses_tab_for_document)
         {
-            self.active_group_state.set_mode(self.default_mode());
+            let mode = self.default_mode();
+            self.active_group_state.set_mode(mode);
         }
-        if self.active_group_state.current() != Some(path.as_str()) {
+        if plan.push_history {
             self.flush_save(cx);
             // The entry being left keeps the state it is being left in, so
             // coming back to it comes back to where the reader was.
@@ -245,9 +266,15 @@ impl Workspace {
 
     /// Writes the editor's buffer back two seconds after the last edit, as Obsidian's autosave does.
     pub(super) fn schedule_save(&mut self, cx: &mut Context<Self>) {
+        let generation = self.pending_write.next_generation();
         let task = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(Duration::from_secs(2)).await;
-            this.update(cx, |ws, cx| ws.flush_save(cx)).ok();
+            this.update(cx, |ws, cx| {
+                if ws.pending_write.is_current(generation) {
+                    ws.flush_save(cx);
+                }
+            })
+            .ok();
         });
         self.pending_write.schedule(task);
     }

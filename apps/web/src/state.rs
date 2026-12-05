@@ -63,7 +63,6 @@ impl WebWorkspace {
                 "lastAction",
                 JsValue::from_str(self.last_web_action.as_str()),
             ),
-            ("narrowDock", JsValue::from_bool(self.narrow_sidebar_open)),
             (
                 "tabDropZone",
                 JsValue::from_f64(self.tab_drop_zone.map_or(-1.0, |(group, zone)| {
@@ -108,10 +107,6 @@ impl WebWorkspace {
                 PaneKind::EDITOR => "editing",
                 kind => kind.as_str(),
             });
-            let left_tab = match self.model.sidebar.tab {
-                SidebarTab::Files => "files",
-                SidebarTab::Search => "search",
-            };
             let last_link = self.last_link_event.clone();
             let vault_text = active
                 .and_then(|tab| tab.node)
@@ -132,11 +127,6 @@ impl WebWorkspace {
                 &JsValue::from_str(&vault_text),
             );
             let _ = js_sys::Reflect::set(&state, &JsValue::from_str("tabs"), &tabs);
-            let _ = js_sys::Reflect::set(
-                &state,
-                &JsValue::from_str("leftTab"),
-                &JsValue::from_str(left_tab),
-            );
             let _ = js_sys::Reflect::set(
                 &state,
                 &JsValue::from_str("leftVisible"),
@@ -229,8 +219,7 @@ impl WebWorkspace {
             })).collect::<Vec<_>>(),
             "layout": web_layout_value(&self.model.layout),
             "leftVisible": self.model.sidebar.visible,
-            "dockWidth": self.sidebar_width,
-            "leftTab": match self.model.sidebar.tab { SidebarTab::Files => "files", SidebarTab::Search => "search" },
+            "dockWidth": self.model.sidebar.width,
             "sortOrder": self.tree.sort().as_str(),
             "recentFiles": self.recent_files,
             "expandedFolders": self.tree.expanded_folders(),

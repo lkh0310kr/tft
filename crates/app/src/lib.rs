@@ -2,15 +2,25 @@
 
 #[cfg(feature = "gpui-ui")]
 pub use tft_document_ui::{editor, fold, gutter, math, mermaid, properties, render, rtl, suggest};
+pub mod editor_menu;
 pub mod effect;
+pub mod file_actions;
 pub mod file_switcher;
 pub mod file_tree_menu;
 pub mod link;
+#[cfg(feature = "gpui-ui")]
+pub mod notices;
 pub mod page_preview;
 #[cfg(feature = "gpui-ui")]
 pub mod prompt;
 #[cfg(feature = "gpui-ui")]
+pub mod prompts;
+#[cfg(feature = "gpui-ui")]
+pub mod quick_switcher;
+pub mod save_queue;
+#[cfg(feature = "gpui-ui")]
 pub mod suggestion_source;
+pub mod tree_keys;
 #[cfg(feature = "gpui-ui")]
 pub mod vault_state;
 pub mod workspace;
@@ -28,12 +38,13 @@ pub use tft_domain::{
 pub use tft_workspace::{DocumentBinding, DocumentState, SortOrder};
 pub use workspace::{
     current_history_entry_mut, cycle_tab_index, history_step, insert_tab_at_boundary,
-    normalized_split_position, place_new_tab, push_history_entry, split_dimensions_at,
-    subpath_offset, tab_close_action_available, tab_close_action_keeps, tab_close_restorable,
-    transfer_tab_between_strips, update_history_entry_state, ClosedTabHistory,
+    normalized_split_position, place_new_tab, plan_document_open, push_history_entry,
+    rename_tab_paths, restore_closed_tab, split_dimensions_at, subpath_offset,
+    tab_close_action_available, tab_close_action_keeps, tab_close_restorable, tab_focus,
+    transfer_tab_between_strips, update_history_entry_state, ClosedTab, ClosedTabHistory,
     FileOperationRequest, HistoryDirection, HistoryEntry, Layout, PaneKind, PaneScope,
-    RecentGroupOrder, SidebarTab, SplitDirection, Tab, TabCloseAction, TabDragSource, TabGroup,
-    TabTransferOutcome, WorkspaceModel, WorkspaceSidebarState,
+    RecentGroupOrder, SplitDirection, Tab, TabCloseAction, TabDragSource, TabFocus, TabGroup,
+    TabTransferOutcome, WorkspaceModel, WorkspaceSidebarState, DEFAULT_SIDEBAR_WIDTH,
 };
 
 pub use tft_cache as cache;

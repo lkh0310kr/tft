@@ -9,6 +9,7 @@ impl WebWorkspace {
         vault: VaultData,
         initial_node: Option<NodeId>,
         saved_state: Option<String>,
+        appearance: tft_formats::config::AppearanceConfig,
         app_config: tft_formats::config::AppConfig,
         switcher_config: tft_formats::config::SwitcherConfig,
         page_preview_config: tft_formats::config::PagePreviewConfig,
@@ -67,7 +68,6 @@ impl WebWorkspace {
         let mut recent_files = Vec::new();
         let mut restored_active = None;
         let mut restored_tabs = false;
-        let mut sidebar_width = tft_shared_ui::foundation::theme::SIDEBAR_WIDTH;
         if let Some(state) =
             saved_state.and_then(|state| serde_json::from_str::<serde_json::Value>(&state).ok())
         {
@@ -149,19 +149,17 @@ impl WebWorkspace {
                         .and_then(|tab| tab.node);
                 }
             }
-            model.sidebar.visible = state
-                .get("leftVisible")
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(true);
-            sidebar_width = state
+            model.sidebar.set_visible(
+                state
+                    .get("leftVisible")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(true),
+            );
+            model.sidebar.width = state
                 .get("dockWidth")
                 .and_then(serde_json::Value::as_f64)
                 .map(|width| width.clamp(150.0, 600.0) as f32)
-                .unwrap_or(sidebar_width);
-            model.sidebar.tab = match state.get("leftTab").and_then(serde_json::Value::as_str) {
-                Some("search") => SidebarTab::Search,
-                _ => SidebarTab::Files,
-            };
+                .unwrap_or(model.sidebar.width);
             if let Some(order) = state
                 .get("sortOrder")
                 .and_then(serde_json::Value::as_str)
@@ -246,7 +244,7 @@ impl WebWorkspace {
             group_views.insert(group.id, GroupViews { editor, pdf, graph });
         }
         let search_input = cx.new(|cx| TextInput::new("Search vault…", cx));
-        let quick_switcher_input = cx.new(|cx| TextInput::new("Search files by name…", cx));
+        let switcher = cx.new(tft_app::quick_switcher::QuickSwitcher::new);
         let file_preview_views = (0..WEB_PREVIEW_POOL_SIZE)
             .map(|_| cx.new(DocumentView::new))
             .collect::<Vec<_>>();
@@ -256,42 +254,16 @@ impl WebWorkspace {
         let excluded = tft_search::ExcludeFilters::new(app_config.ignore_filters());
         let subscriptions = vec![
             cx.subscribe(
-                &quick_switcher_input,
-                |this, _, event: &InputEvent, cx| match event {
-                    InputEvent::Changed => {
-                        this.quick_switcher_selected = 0;
+                &switcher,
+                |this, _, event: &tft_app::quick_switcher::QuickSwitcherEvent, cx| match event {
+                    tft_app::quick_switcher::QuickSwitcherEvent::Open(path) => {
+                        if let Ok(node) = this.vault.lookup(path) {
+                            this.pending_quick_switcher_open = Some((node, path.clone()));
+                        }
+                        this.quick_switcher_open = false;
                         cx.notify();
                     }
-                    InputEvent::Down => {
-                        let count = this.quick_switcher_results(cx).len();
-                        if count > 0 {
-                            this.quick_switcher_selected =
-                                tft_shared_ui::component::selection::selection_step(
-                                    Some(this.quick_switcher_selected),
-                                    count,
-                                    1,
-                                    true,
-                                )
-                                .unwrap_or(0);
-                            cx.notify();
-                        }
-                    }
-                    InputEvent::Up => {
-                        let count = this.quick_switcher_results(cx).len();
-                        if count > 0 {
-                            this.quick_switcher_selected =
-                                tft_shared_ui::component::selection::selection_step(
-                                    Some(this.quick_switcher_selected),
-                                    count,
-                                    -1,
-                                    true,
-                                )
-                                .unwrap_or(0);
-                            cx.notify();
-                        }
-                    }
-                    InputEvent::Submit => this.open_quick_switcher_selection(cx),
-                    InputEvent::Cancel => {
+                    tft_app::quick_switcher::QuickSwitcherEvent::Close => {
                         this.quick_switcher_open = false;
                         this.pending_quick_switcher_focus_restore = true;
                         cx.notify();
@@ -325,15 +297,9 @@ impl WebWorkspace {
                         }
                         cx.notify();
                     }
-                    InputEvent::Cancel => {
-                        if this.selected_search_hit.take().is_some() {
-                            this.selected_search_match = None;
-                            cx.notify();
-                        } else if this.model.sidebar.tab == SidebarTab::Search {
-                            this.model.sidebar.select(SidebarTab::Files);
-                            cx.notify();
-                            this.emit_workspace_state(cx);
-                        }
+                    InputEvent::Cancel if this.selected_search_hit.take().is_some() => {
+                        this.selected_search_match = None;
+                        cx.notify();
                     }
                     _ => {}
                 },
@@ -443,9 +409,8 @@ impl WebWorkspace {
             hovered_preview_link: None,
             hovered_preview_file: None,
             search_input,
-            quick_switcher_input,
+            switcher,
             quick_switcher_open: false,
-            quick_switcher_selected: 0,
             pending_quick_switcher_focus_restore: false,
             pending_quick_switcher_open: None,
             search_hits: Vec::new(),
@@ -471,6 +436,7 @@ impl WebWorkspace {
             recent_files,
             excluded,
             switcher_config,
+            appearance,
             app_config,
             page_preview_config,
             hotkeys,
@@ -498,10 +464,7 @@ impl WebWorkspace {
             file_tree_context_menu: None,
             tab_context_menu: None,
             editor_context_menu: None,
-            sidebar_width,
             dock_dragging: false,
-            narrow_sidebar_open: false,
-            narrow_viewport: false,
             tab_drop_boundary: None,
             tab_drop_zone: None,
             split_dragging: None,
@@ -511,6 +474,8 @@ impl WebWorkspace {
             pending_link_source: None,
             last_link_event: String::new(),
             recent_group_order,
+            feedback: tft_app::notices::FeedbackState::new(""),
+            settings_open: false,
             last_web_action: String::new(),
             group_subscriptions: HashMap::new(),
             vault_name: "Vault".into(),
@@ -519,7 +484,8 @@ impl WebWorkspace {
         };
         let mut custom_bindings = Vec::new();
         for (id, hotkeys) in &view.hotkeys {
-            if !WEB_COMMANDS.contains(&id.as_str()) || id == "app:toggle-left-sidebar" {
+            if !tft_commands::WEB_COMMANDS.contains(&id.as_str()) || id == "app:toggle-left-sidebar"
+            {
                 continue;
             }
             for hotkey in hotkeys {

@@ -98,7 +98,7 @@ def main():
 
             initial = load()
             assert_eq(page.locator("canvas").count(), 1, "GPUI canvas rendered")
-            assert_eq(page.evaluate("window.__tftWorkspaceState.leftTab"), "files", "Files dock starts selected")
+            assert_eq(page.evaluate("window.__tftWorkspaceState.leftVisible"), true, "Files dock starts visible")
             assert_eq(page.evaluate("window.__tftDriveAdapterLoaded"), True, "shared Drive adapter JS binding loaded")
             assert "한글 입력 테스트" in initial["text"]
             screenshot = Path(os.environ.get("TFT_POC_SCREENSHOT", "/tmp/tft-shared-editor.png"))

@@ -7,9 +7,9 @@ use crate::file_menu;
 use crate::files::{FilesEvent, FilesView};
 use crate::pane::{OpenPathMode, PaneEvent, PaneKind};
 use crate::settings::{SettingsEvent, SettingsView};
-use crate::switcher::{QuickSwitcher, SwitcherEvent};
 use gpui::{Anchor, ClipboardItem, Context, Entity, Subscription, Window};
 use tft_app::prompt::{Prompt, PromptEvent};
+use tft_app::quick_switcher::{QuickSwitcher, QuickSwitcherEvent};
 use tft_app::FileOperationRequest;
 
 /// Connects every Workspace-owned view and panel entity to the Workspace event handlers.
@@ -105,19 +105,19 @@ pub(super) fn workspace_subscriptions(
         cx.subscribe_in(
             switcher,
             window,
-            |this, _, event: &SwitcherEvent, window, cx| match event {
-                SwitcherEvent::Open(path) => {
+            |this, _, event: &QuickSwitcherEvent, window, cx| match event {
+                QuickSwitcherEvent::Open(path) => {
                     this.close_modal(window, cx);
                     this.open_file(path.clone(), None, cx);
                     // The switcher can open a file inside a folded folder with
                     // the sidebar hidden. Show it there too: the row is
                     // selected and scrolled into view, while the keyboard
                     // stays on the note that just opened.
-                    this.sidebar.set_visible(true);
+                    this.sidebar.show();
                     this.files.update(cx, |e, cx| e.reveal(path, cx));
                     cx.notify();
                 }
-                SwitcherEvent::Close => this.close_modal(window, cx),
+                QuickSwitcherEvent::Close => this.close_modal(window, cx),
             },
         ),
         cx.subscribe_in(
