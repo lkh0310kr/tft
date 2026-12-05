@@ -1,13 +1,13 @@
 //! A single-line GPUI text field with IME, selection and clipboard. The line
 //! is shaped once per frame and scrolled to keep the cursor visible.
 
-use crate::keymap;
-use crate::theme::Theme;
+use crate::foundation::keymap;
+use crate::foundation::theme::Theme;
 use gpui::{
-    actions, canvas, div, fill, point, prelude::*, px, size, App, Bounds, ClipboardItem, Context,
-    DispatchPhase, ElementInputHandler, EntityInputHandler, EventEmitter, FocusHandle, Focusable,
-    Hsla, KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    ShapedLine, SharedString, TextAlign, UTF16Selection, Window,
+    App, Bounds, ClipboardItem, Context, DispatchPhase, ElementInputHandler, EntityInputHandler,
+    EventEmitter, FocusHandle, Focusable, Hsla, KeyBinding, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, ShapedLine, SharedString, TextAlign, UTF16Selection,
+    Window, actions, canvas, div, fill, point, prelude::*, px, size,
 };
 use std::ops::Range;
 
@@ -164,11 +164,7 @@ impl Content {
     fn step(&mut self, forward: bool, extend: bool) {
         let to = if !extend && self.has_selection() {
             let sel = self.selection();
-            if forward {
-                sel.end
-            } else {
-                sel.start
-            }
+            if forward { sel.end } else { sel.start }
         } else if forward {
             self.next_boundary(self.cursor)
         } else {

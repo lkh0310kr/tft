@@ -3,9 +3,9 @@
 use super::Workspace;
 use crate::file_menu::{self, Pick};
 use crate::render::LinkTarget;
-use tft_shared_ui::foundation::theme::Theme;
 use gpui::{Anchor, ClipboardItem, Context, Pixels, Window};
 use tft_app::SplitDirection;
+use tft_shared_ui::foundation::theme::Theme;
 use tft_text::LinkSyntax;
 
 /// One file menu's target, keyboard handoff, and owning window.
@@ -26,26 +26,6 @@ impl FileMenuState {
 }
 
 impl Workspace {
-    /// A right click on something that stands for a file away from the
-    /// Files view -- an Outgoing links row (a Links row, a
-    /// mentions group, or a match, which belongs to its group's file), or a
-    /// link in the document view: the file menu, in the list Obsidian gives
-    /// rows away from the Files view ([`file_menu::Target::Linked`]).
-    pub(super) fn open_file_menu(
-        &mut self,
-        path: String,
-        position: gpui::Point<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
-        self.file_menu_state.menu = Some(file_menu::Menu {
-            position,
-            submenu: false,
-            anchor: Anchor::TopLeft,
-            target: file_menu::Target::Linked(path),
-        });
-        cx.notify();
-    }
-
     pub(super) fn close_file_menu(&mut self, cx: &mut Context<Self>) {
         if self.file_menu_state.menu.take().is_some() {
             cx.notify();
@@ -96,25 +76,6 @@ impl Workspace {
             }),
         });
         cx.notify();
-    }
-
-    /// A right click on a link in the document view: the file menu, the one
-    /// menu that view raises. A link to a note that is not there yet names
-    /// no file, so it raises nothing rather than a menu of rows that would
-    /// act on nothing.
-    pub(super) fn open_reading_menu(
-        &mut self,
-        target: LinkTarget,
-        position: gpui::Point<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
-        let LinkTarget::Internal(body) = target else {
-            return;
-        };
-        let Some(path) = self.link_path(&body) else {
-            return;
-        };
-        self.open_file_menu(path, position, cx);
     }
 
     /// What a pick on that menu does: the handlers the Files events

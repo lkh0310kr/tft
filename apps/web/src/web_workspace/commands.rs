@@ -102,17 +102,18 @@ impl WebWorkspace {
                 self.show_search(&format!("tag:#{tag}"), window, cx)
             }
             document_render::LinkTarget::Footnote(number) => {
-                let offset = self
-                    .active_document_view()
-                    .read(cx)
-                    .model()
-                    .footnotes
-                    .get(number.saturating_sub(1))
-                    .copied();
-                if let Some(offset) = offset {
-                    self.active_editor().update(cx, |editor, cx| {
-                        editor.reveal_offset(offset, cx);
-                    });
+                let path = self.current_path().unwrap_or_default();
+                let text = self.active_editor().read(cx).file_contents();
+                let source = VaultEmbedSource::new(&self.vault);
+                let model = document_render::build_with(
+                    path,
+                    &text,
+                    &source,
+                    document_render::BuildOptions::default(),
+                );
+                if let Some(offset) = model.footnotes.get(number.saturating_sub(1)).copied() {
+                    self.active_editor()
+                        .update(cx, |editor, cx| editor.reveal_offset(offset, cx));
                 }
             }
         }

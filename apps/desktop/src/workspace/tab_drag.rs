@@ -1,12 +1,12 @@
 //! Tab drag payloads, hit-test geometry, drop indicators, and drag previews.
 
-use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALL};
 use gpui::{canvas, div, prelude::*, px, Context, CursorStyle, Pixels, SharedString, Window};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use tft_app::TabDragSource;
+use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALL};
 
 /// Live state for one tab drag, shared by drag coordination and frame rendering.
 #[derive(Default)]

@@ -34,7 +34,7 @@ use tft_formats::FileKind;
 use tft_highlight::{highlight, Paint};
 use tft_markdown::Alignment;
 use tft_shared_ui::foundation::assets::icon;
-use tft_shared_ui::keymap;
+use tft_shared_ui::foundation::keymap;
 use tft_shared_ui::foundation::theme::Theme;
 
 actions!(
@@ -705,25 +705,6 @@ pub enum DocumentEvent {
     Hover(Option<LinkHover>),
 }
 
-/// A reader clicked a task checkbox; the workspace makes the edit the Editor would.
-pub struct TaskToggled {
-    /// The note the view showed, so an event that outlived it writes nothing.
-    pub path: String,
-    /// Where the three bytes `[`, status, `]` are in it.
-    pub marker: TaskMarker,
-}
-
-/// A reader clicked a list pill's remove control; as with [`TaskToggled`], the
-/// workspace makes the edit.
-pub struct PropertyItemRemoved {
-    /// The note the view showed, so an event that outlived it writes nothing.
-    pub path: String,
-    /// The property the pill belongs to.
-    pub key: String,
-    /// The pill's index among the list's items.
-    pub index: usize,
-}
-
 type DeferredModel = (String, String, Box<dyn FnOnce(&str, &str) -> Model>);
 type TableClick = Option<Rc<dyn Fn(usize, &mut Window, &mut App)>>;
 type LinkPressed = Option<Rc<std::cell::Cell<Option<(usize, usize)>>>>;
@@ -771,8 +752,6 @@ pub struct DocumentView {
 }
 
 impl EventEmitter<DocumentEvent> for DocumentView {}
-impl EventEmitter<TaskToggled> for DocumentView {}
-impl EventEmitter<PropertyItemRemoved> for DocumentView {}
 
 impl Focusable for DocumentView {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
@@ -1326,29 +1305,7 @@ impl DocumentView {
                 view.update(cx, |v, cx| v.flash_copied(id, cx));
             }
         });
-        let on_task: TaskHandler = Rc::new({
-            let view = view.clone();
-            move |marker, cx| {
-                view.update(cx, |v, cx| {
-                    if let Some(path) = v.path.clone() {
-                        cx.emit(TaskToggled { path, marker });
-                    }
-                });
-            }
-        });
-        let on_remove_item: PropertyHandler = Rc::new({
-            let view = view.clone();
-            move |action, _window, cx| {
-                // The block is read-only but for this gesture; anything else is ignored.
-                if let PropertyAction::RemoveItem { key, index } = action {
-                    view.update(cx, |v, cx| {
-                        if let Some(path) = v.path.clone() {
-                            cx.emit(PropertyItemRemoved { path, key, index });
-                        }
-                    });
-                }
-            }
-        });
+        let on_task: TaskHandler = Rc::new(|_, _| {});
         let on_menu: MenuHandler = Rc::new({
             let view = view.clone();
             move |target, position, _window, cx| {
@@ -1364,7 +1321,7 @@ impl DocumentView {
             on_task,
             on_link: on_link.clone(),
             link_pressed: self.link_pressed.clone(),
-            on_remove_item: Some(on_remove_item),
+            on_remove_item: None,
             on_menu: Some(on_menu),
             hover: Some(HoverHost {
                 on_hover: Rc::new({
@@ -1422,7 +1379,8 @@ impl DocumentView {
                 {
                     let collapsed = self.folds.contains(&key);
                     let base = theme.base_font_size;
-                    let (size, weight, line_height) = tft_shared_ui::foundation::theme::heading_style(*level);
+                    let (size, weight, line_height) =
+                        tft_shared_ui::foundation::theme::heading_style(*level);
                     let top = match level {
                         1 => 1.0,
                         2 => 2.5,

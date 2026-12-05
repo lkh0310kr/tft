@@ -4,7 +4,6 @@ use super::layout_write::desktop_split_node;
 use super::subscriptions::view_subscriptions;
 use super::{leaf_id, set_dimension, Layout, PaneKind, SplitDirection, VaultState, Workspace};
 use crate::editor::Editor;
-use crate::render::DocumentView;
 use gpui::{AppContext, Context, Entity, SharedString, Window};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -180,24 +179,14 @@ impl ActiveGroupState {
 pub(super) struct TabGroup {
     pub(super) state: tft_app::TabGroup,
     pub(super) editor: Entity<Editor>,
-    pub(super) document_view: Entity<DocumentView>,
 }
 
 impl TabGroup {
-    pub(super) fn new(
-        id: u64,
-        editor: Entity<Editor>,
-        document_view: Entity<DocumentView>,
-        mode: PaneKind,
-    ) -> TabGroup {
+    pub(super) fn new(id: u64, editor: Entity<Editor>, mode: PaneKind) -> TabGroup {
         let mut state = tft_app::TabGroup::new(id, mode);
         state.node.insert("id".into(), json!(leaf_id()));
         state.node.insert("type".into(), json!("tabs"));
-        TabGroup {
-            state,
-            editor,
-            document_view,
-        }
+        TabGroup { state, editor }
     }
 
     /// The group's share of its split, Obsidian's `dimension` (a percentage).
@@ -215,10 +204,6 @@ impl Workspace {
     /// entity handles on Workspace, where group switches could stale the aliases.
     pub(super) fn active_editor(&self) -> &Entity<Editor> {
         &self.groups[self.active_group].editor
-    }
-
-    pub(super) fn active_document_view(&self) -> &Entity<DocumentView> {
-        &self.groups[self.active_group].document_view
     }
 
     pub(super) fn active_tab_id(&self) -> Option<u64> {
@@ -287,8 +272,6 @@ impl Workspace {
         self.release_buffer(cx);
         self.release_canvas(cx);
         self.release_pdf(cx);
-        self.active_document_view()
-            .update(cx, |r, cx| r.clear_note(cx));
         self.active_group_state.set_current(None);
         self.files.update(cx, |e, cx| e.clear_active(cx));
         self.feedback.clear_status_text();
@@ -707,15 +690,12 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> u64 {
         let editor = cx.new(|cx| crate::new_editor(window, cx));
-        let document_view = cx.new(DocumentView::new);
-        self._subscriptions
-            .extend(view_subscriptions(&editor, &document_view, cx));
+        self._subscriptions.extend(view_subscriptions(&editor, cx));
         let id = self.group_registry.allocate_id();
         if let Some(state) = self.vault_session.state.clone() {
             Self::give_editor_the_vault(&editor, &state, cx);
         }
-        self.groups
-            .push(TabGroup::new(id, editor, document_view, mode));
+        self.groups.push(TabGroup::new(id, editor, mode));
         if let Some(state) = self.vault_session.state.clone() {
             self.apply_app_config(&state, cx);
         }

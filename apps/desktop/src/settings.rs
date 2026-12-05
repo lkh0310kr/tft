@@ -1,14 +1,14 @@
 //! The Settings window: Appearance and Editor, read from `.tft/`.
 //! Controls emit [`SettingChange`] and the workspace merges the file.
 
-use tft_shared_ui::foundation::theme::Theme;
-use crate::workspace::{window_title_row, VaultState, WindowCorners};
+use crate::workspace::{VaultState, WindowCorners, window_title_row};
 use gpui::{
-    actions, deferred, div, prelude::*, px, App, Context, EventEmitter, FocusHandle, Focusable,
-    FontWeight, KeyBinding, ScrollHandle, SharedString, Window,
+    App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding, ScrollHandle,
+    SharedString, Window, actions, deferred, div, prelude::*, px,
 };
 use std::sync::Arc;
 use tft_formats::config::AppearanceConfig;
+use tft_shared_ui::foundation::theme::Theme;
 
 actions!(settings, [Close]);
 

@@ -272,14 +272,19 @@ impl Render for WebWorkspace {
                                     cx.notify();
                                 }),
                             )
-                            .children(tft_shared_ui::specific::file_tree::file_tree_indent_guides(depth, &theme))
+                            .children(tft_shared_ui::specific::file_tree::file_tree_indent_guides(
+                                depth, &theme,
+                            ))
                             .child(tft_shared_ui::specific::file_tree::file_tree_row_marker(
                                 folder, collapsed, &theme,
                             ))
-                            .child(tft_shared_ui::specific::file_tree::file_tree_row_label().child(name))
-                            .children(
-                                tag.map(|tag| tft_shared_ui::specific::file_tree::file_tree_row_tag(tag, &theme)),
-                            ),
+                            .child(
+                                tft_shared_ui::specific::file_tree::file_tree_row_label()
+                                    .child(name),
+                            )
+                            .children(tag.map(|tag| {
+                                tft_shared_ui::specific::file_tree::file_tree_row_tag(tag, &theme)
+                            })),
                             move |over, anchor, modifiers, _window, app| {
                                 hover_workspace
                                     .update(app, |this, cx| {
@@ -357,22 +362,23 @@ impl Render for WebWorkspace {
                     .map(|(parent, _)| parent.to_owned())
                     .unwrap_or_default()
             };
-            let mut menu = tft_shared_ui::component::controls::menu("web-file-tree-context-menu", &theme)
-                .absolute()
-                .left(
-                    target
-                        .position
-                        .x
-                        .min((viewport.width - px(210.)).max(px(0.))),
-                )
-                .top(
-                    target
-                        .position
-                        .y
-                        .min((viewport.height - px(320.)).max(px(0.))),
-                )
-                .max_h((viewport.height - px(16.)).max(px(0.)))
-                .overflow_y_scroll();
+            let mut menu =
+                tft_shared_ui::component::controls::menu("web-file-tree-context-menu", &theme)
+                    .absolute()
+                    .left(
+                        target
+                            .position
+                            .x
+                            .min((viewport.width - px(210.)).max(px(0.))),
+                    )
+                    .top(
+                        target
+                            .position
+                            .y
+                            .min((viewport.height - px(320.)).max(px(0.))),
+                    )
+                    .max_h((viewport.height - px(16.)).max(px(0.)))
+                    .overflow_y_scroll();
             let is_file = !target.is_folder && target.node.is_some();
             // Web has no OS file manager to reveal into, and a row already in the
             // navigation tree has nowhere to be revealed. Leave the row out.
@@ -392,7 +398,10 @@ impl Render for WebWorkspace {
                 for _ in 0..tft_app::file_tree_menu::separators_above(previous_section, row.section)
                     .min(1)
                 {
-                    children.push(tft_shared_ui::component::controls::menu_separator(&theme).into_any_element());
+                    children.push(
+                        tft_shared_ui::component::controls::menu_separator(&theme)
+                            .into_any_element(),
+                    );
                 }
                 previous_section = Some(row.section);
                 let action = row.action;
@@ -608,7 +617,9 @@ impl Render for WebWorkspace {
                 } else {
                     "Collapse folder"
                 };
-                children.push(tft_shared_ui::component::controls::menu_separator(&theme).into_any_element());
+                children.push(
+                    tft_shared_ui::component::controls::menu_separator(&theme).into_any_element(),
+                );
                 children.push(
                     tft_shared_ui::component::controls::menu_item(
                         "web-file-tree-menu-toggle-folder",
@@ -634,13 +645,21 @@ impl Render for WebWorkspace {
 
         let quick_switcher_overlay = self.quick_switcher_open.then(|| {
             let count = quick_switcher_results.len();
-            let panel = tft_shared_ui::component::controls::palette_panel("web-quick-switcher", 620., &theme)
+            let panel =
+                tft_shared_ui::component::controls::palette_panel(
+                    "web-quick-switcher",
+                    620.,
+                    &theme,
+                )
                 .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                     this.quick_switcher_open = false;
                     this.pending_quick_switcher_focus_restore = true;
                     cx.notify();
                 }))
-                .child(tft_shared_ui::component::controls::palette_search_slot(&theme).child(quick_switcher_input))
+                .child(
+                    tft_shared_ui::component::controls::palette_search_slot(&theme)
+                        .child(quick_switcher_input),
+                )
                 .when(count > 0, |panel| {
                     panel.child(
                         tft_shared_ui::component::controls::palette_results_slot()
@@ -1248,55 +1267,62 @@ impl Render for WebWorkspace {
             .px_2()
             .child(div().flex_1())
             .child(
-                tft_shared_ui::component::controls::icon_button("web-sidebar-toggle", "panel-left", &theme)
-                    .opacity(0.72)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if narrow_viewport {
-                            this.narrow_sidebar_open = false;
-                        }
-                        this.set_sidebar_visible(false, cx);
-                    })),
+                tft_shared_ui::component::controls::icon_button(
+                    "web-sidebar-toggle",
+                    "panel-left",
+                    &theme,
+                )
+                .opacity(0.72)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if narrow_viewport {
+                        this.narrow_sidebar_open = false;
+                    }
+                    this.set_sidebar_visible(false, cx);
+                })),
             );
         let dock_panel = div().flex().flex_col().size_full().child(files_content);
         let vault_popover = self.render_vault_popover(&theme, cx);
-        let sidebar_footer = tft_shared_ui::specific::workspace::workspace_sidebar_footer(&theme).child(
-            tft_shared_ui::specific::workspace::workspace_sidebar_profile_button(
-                "web-vault-switcher",
-                self.vault_name.clone(),
+        let sidebar_footer = tft_shared_ui::specific::workspace::workspace_sidebar_footer(&theme)
+            .child(
+                tft_shared_ui::specific::workspace::workspace_sidebar_profile_button(
+                    "web-vault-switcher",
+                    self.vault_name.clone(),
+                    &theme,
+                )
+                .when(self.vault_menu_open, |button| {
+                    button.bg(theme.tokens.background_modifier_hover)
+                })
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.vault_menu_open = !this.vault_menu_open;
+                    cx.notify();
+                }))
+                // Keep the menu's anchor on the footer row, as Desktop does.
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_0()
+                        .children(vault_popover),
+                ),
+            );
+        let sidebar_resize_handle =
+            tft_shared_ui::specific::workspace::workspace_sidebar_resize_handle(
+                "web-left-sidebar-resize",
+                true,
+                self.dock_dragging,
                 &theme,
             )
-            .when(self.vault_menu_open, |button| {
-                button.bg(theme.tokens.background_modifier_hover)
-            })
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.vault_menu_open = !this.vault_menu_open;
-                cx.notify();
-            }))
-            // Keep the menu's anchor on the footer row, as Desktop does.
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_0()
-                    .children(vault_popover),
-            ),
-        );
-        let sidebar_resize_handle = tft_shared_ui::specific::workspace::workspace_sidebar_resize_handle(
-            "web-left-sidebar-resize",
-            true,
-            self.dock_dragging,
-            &theme,
-        )
-        .on_drag(SidebarResizeDrag, |_, _, _, cx| {
-            cx.new(|_| EmptyDragPreview)
-        });
+            .on_drag(SidebarResizeDrag, |_, _, _, cx| {
+                cx.new(|_| EmptyDragPreview)
+            });
 
         let viewport_width = f32::from(window.bounds().size.width);
-        let sidebar_width = tft_shared_ui::specific::workspace::workspace_sidebar_width_for_viewport(
-            self.sidebar_width,
-            viewport_width,
-        );
+        let sidebar_width =
+            tft_shared_ui::specific::workspace::workspace_sidebar_width_for_viewport(
+                self.sidebar_width,
+                viewport_width,
+            );
         let dock_visible = self.model.sidebar.visible
             && (sidebar_width.is_some() || (narrow_viewport && self.narrow_sidebar_open));
         let sidebar_width = if narrow_viewport {

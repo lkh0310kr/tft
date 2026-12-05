@@ -6,11 +6,11 @@ use super::{
     Workspace,
 };
 use crate::pane::{PaneScope, PaneSpec};
-use tft_shared_ui::foundation::theme::SIDEBAR_WIDTH;
 use gpui::{Context, Window};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use tft_app::Layout;
+use tft_shared_ui::foundation::theme::SIDEBAR_WIDTH;
 
 /// How many paths `workspace.json`'s `lastOpenFiles` keeps after a new open.
 const LAST_OPEN_FILES_KEPT: usize = 10;

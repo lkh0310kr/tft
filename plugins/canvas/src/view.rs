@@ -25,7 +25,7 @@ use tft_document_ui::render::TaskMarker;
 use tft_plugin_api::tft_formats::canvas::{Canvas, Edge, Node, NodeType, Side};
 use tft_plugin_api::tft_workspace::DocumentBinding;
 use tft_shared_ui::foundation::assets::icon;
-use tft_shared_ui::keymap;
+use tft_shared_ui::foundation::keymap;
 use tft_shared_ui::foundation::theme::Theme;
 
 // ---- constants ----------------------------------------------------------------
@@ -1901,7 +1901,9 @@ impl CanvasView {
                         d.cursor_pointer()
                             .hover(|s| s.bg(theme.canvas.control_bg_hover))
                     })
-                    .tooltip(tft_shared_ui::component::controls::tooltip(control_label(id)))
+                    .tooltip(tft_shared_ui::component::controls::tooltip(control_label(
+                        id,
+                    )))
                     .on_click(
                         cx.listener(move |this, _, window, cx| this.control_pick(id, window, cx)),
                     )
@@ -2468,7 +2470,6 @@ impl CanvasView {
         })
     }
 }
-
 
 impl Render for CanvasView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

@@ -2,8 +2,8 @@
 
 use super::render::GroupView;
 use super::Workspace;
-use tft_shared_ui::foundation::theme::Theme;
 use gpui::{div, prelude::*, px, Context};
+use tft_shared_ui::foundation::theme::Theme;
 
 /// Whether the view header carries the mode switch: no on an empty tab (nothing to
 /// read or edit), and the graph has its own toggle.
@@ -56,12 +56,16 @@ impl Workspace {
             tft_shared_ui::specific::workspace::workspace_view_header_title()
                 // `.view-header-title-parent`: `--text-muted`.
                 .when(!crumbs.is_empty(), |d| {
-                    d.child(breadcrumb)
-                        .child(tft_shared_ui::specific::workspace::workspace_breadcrumb_separator(theme))
+                    d.child(breadcrumb).child(
+                        tft_shared_ui::specific::workspace::workspace_breadcrumb_separator(theme),
+                    )
                 })
                 .child(self.render_title(view, title.clone(), title_color, theme, cx)),
-            tft_shared_ui::specific::workspace::workspace_view_header_tools(("document-header-tools", id))
-                .child(div().flex().flex_row().gap(px(2.))),
+            tft_shared_ui::specific::workspace::workspace_view_header_tools((
+                "document-header-tools",
+                id,
+            ))
+            .child(div().flex().flex_row().gap(px(2.))),
             theme,
         )
     }

@@ -4,11 +4,9 @@
 use crate::chooser::Chooser;
 use crate::file_menu::{self, Pick};
 use crate::files::FilesView;
-use tft_shared_ui::component::inline_field;
-use crate::render::{DocumentView, LinkTarget};
+use crate::render::LinkTarget;
 use crate::settings::SettingsView;
 use crate::switcher::QuickSwitcher;
-use tft_shared_ui::foundation::theme::{SIDEBAR_WIDTH, WINDOW_BUTTON_WIDTH};
 use gpui::{
     actions, prelude::*, App, Context, Entity, FocusHandle, Focusable, SharedString, Subscription,
     Window,
@@ -20,6 +18,8 @@ use serde_json::Value;
 use std::path::PathBuf;
 use tft_app::prompt::Prompt;
 use tft_cache::basename;
+use tft_shared_ui::component::inline_field;
+use tft_shared_ui::foundation::theme::{SIDEBAR_WIDTH, WINDOW_BUTTON_WIDTH};
 
 // Files from outside the vault: insert attachment, download attachments, open file.
 mod attachments;
@@ -232,25 +232,11 @@ impl Workspace {
         let chooser = cx.new(Chooser::new);
         let settings = cx.new(SettingsView::new);
         let prompt = cx.new(Prompt::new);
-        let document_view = cx.new(DocumentView::new);
         let editor = cx.new(|cx| crate::new_editor(window, cx));
         let subscriptions = workspace_subscriptions(
-            &files,
-            &switcher,
-            &chooser,
-            &settings,
-            &prompt,
-            &editor,
-            &document_view,
-            window,
-            cx,
+            &files, &switcher, &chooser, &settings, &prompt, &editor, window, cx,
         );
-        let groups = vec![TabGroup::new(
-            0,
-            editor.clone(),
-            document_view.clone(),
-            PaneKind::EDITOR,
-        )];
+        let groups = vec![TabGroup::new(0, editor.clone(), PaneKind::EDITOR)];
         // Closing the window must not lose edits waiting for the autosave.
         let this = cx.entity().downgrade();
         window.on_window_should_close(cx, move |_, cx| {

@@ -1,9 +1,11 @@
 //! TFT file tree presentation and its shared metrics.
 
-use crate::foundation::theme::{Theme, FONT_UI_SMALL};
-use gpui::{div, prelude::*, px, relative, Div, SharedString, Stateful};
+use crate::component::controls::{menu_item, menu_separator};
+use crate::foundation::assets::icon;
+use crate::foundation::theme::{Theme, FONT_UI_SMALL, HEADER_HEIGHT};
+use gpui::{div, prelude::*, px, Div, ElementId, SharedString, Stateful};
 
-//! Geometry of a file-tree row, shared by the native and Web workspaces.
+// Geometry of a file-tree row, shared by the native and Web workspaces.
 
 pub const ROW_HEIGHT: f32 = 26.;
 /// The focus ring border, which lies inside the row's box.
@@ -32,18 +34,18 @@ pub fn file_tree_row(
     div()
         .id(id)
         .w_full()
-        .h(px(file_tree_metrics::ROW_HEIGHT))
+        .h(px(ROW_HEIGHT))
         .flex()
         .flex_row()
         .items_center()
-        .border(px(file_tree_metrics::ROW_RING))
+        .border(px(ROW_RING))
         .border_color(if focused {
             t.background_modifier_border_focus
         } else {
             gpui::transparent_black()
         })
-        .pl(px(file_tree_metrics::indent(depth)))
-        .pr(px(file_tree_metrics::INDENT_START))
+        .pl(px(indent(depth)))
+        .pr(px(INDENT_START))
         .cursor_pointer()
         .text_size(px(FONT_UI_SMALL))
         .text_color(if active { t.text_normal } else { t.text_muted })
@@ -56,8 +58,8 @@ pub fn file_tree_row(
 /// Folder expander slot used by both file-tree hosts.
 pub fn file_tree_row_marker(is_folder: bool, collapsed: bool, theme: &Theme) -> Div {
     div()
-        .w(px(file_tree_metrics::MARKER_WIDTH))
-        .mr(px(file_tree_metrics::MARKER_GAP))
+        .w(px(MARKER_WIDTH))
+        .mr(px(MARKER_GAP))
         .flex_shrink_0()
         .flex()
         .items_center()
@@ -69,7 +71,7 @@ pub fn file_tree_row_marker(is_folder: bool, collapsed: bool, theme: &Theme) -> 
                 } else {
                     "chevron-down"
                 },
-                file_tree_metrics::MARKER_WIDTH,
+                MARKER_WIDTH,
                 theme.tokens.text_faint,
             ))
         })
@@ -81,7 +83,7 @@ pub fn file_tree_indent_guides(depth: usize, theme: &Theme) -> Vec<Div> {
         .map(|level| {
             div()
                 .absolute()
-                .left(px(file_tree_metrics::indent(level)))
+                .left(px(indent(level)))
                 .top_0()
                 .bottom_0()
                 .w(px(1.))
@@ -94,15 +96,15 @@ pub fn file_tree_indent_guides(depth: usize, theme: &Theme) -> Vec<Div> {
 /// by the row's ring so the folder and its children read as one block.
 pub fn file_tree_drag_wash(theme: &Theme) -> Div {
     let mut wash = theme.tokens.interactive_accent;
-    wash.a = file_tree_metrics::DRAG_WASH_ALPHA;
-    let bleed = file_tree_metrics::ROW_RING;
+    wash.a = DRAG_WASH_ALPHA;
+    let bleed = ROW_RING;
     div()
         .absolute()
         .top(px(-bleed))
         .left(px(-bleed))
         .right(px(-bleed))
         .bottom(px(-bleed))
-        .rounded(px(file_tree_metrics::DRAG_WASH_RADIUS))
+        .rounded(px(DRAG_WASH_RADIUS))
         .bg(wash)
 }
 
@@ -156,5 +158,3 @@ pub fn file_tree_sort_item(
 pub fn file_tree_sort_separator(theme: &Theme) -> Div {
     menu_separator(theme)
 }
-
-/// The small label a button shows on hover.

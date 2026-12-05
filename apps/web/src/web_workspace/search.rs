@@ -416,17 +416,20 @@ impl WebWorkspace {
             })
             .when(!query_is_empty && !hits.is_empty(), |container| {
                 let menu = sort_menu_open.then(|| {
-                    let mut menu = tft_shared_ui::component::controls::menu("web-search-sort-menu", theme)
-                        .absolute()
-                        .top(px(32.))
-                        .right(px(8.))
-                        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                            this.search_sort_menu_open = false;
-                            cx.notify();
-                        }));
+                    let mut menu =
+                        tft_shared_ui::component::controls::menu("web-search-sort-menu", theme)
+                            .absolute()
+                            .top(px(32.))
+                            .right(px(8.))
+                            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                                this.search_sort_menu_open = false;
+                                cx.notify();
+                            }));
                     for (index, order) in SortOrder::ALL.into_iter().enumerate() {
                         if index > 0 && index % 2 == 0 {
-                            menu = menu.child(tft_shared_ui::specific::file_tree::file_tree_sort_separator(theme));
+                            menu = menu.child(
+                                tft_shared_ui::specific::file_tree::file_tree_sort_separator(theme),
+                            );
                         }
                         menu = menu.child(
                             tft_shared_ui::specific::file_tree::file_tree_sort_item(
@@ -520,7 +523,9 @@ impl WebWorkspace {
                                     .cursor_pointer()
                                     .hover(|style| style.bg(tokens.background_modifier_hover))
                                     .text_color(tokens.text_normal)
-                                    .child(tft_shared_ui::specific::workspace::sort_order_label(sort))
+                                    .child(tft_shared_ui::specific::workspace::sort_order_label(
+                                        sort,
+                                    ))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.search_sort_menu_open = !this.search_sort_menu_open;
                                         cx.notify();

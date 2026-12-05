@@ -27,9 +27,7 @@ use tft_cache::LinkResolver;
 use tft_canvas_plugin::tft_canvas;
 use tft_document_ui::editor::Editor;
 use tft_document_ui::render as document_render;
-use tft_document_ui::render::{
-    DocumentEvent, DocumentView, EmbedSource, PropertyItemRemoved, TaskToggled,
-};
+use tft_document_ui::render::{DocumentEvent, DocumentView, EmbedSource};
 use tft_file_tree::FileTree;
 #[cfg(feature = "browser-test")]
 use tft_formats::files::VaultFile;
@@ -131,7 +129,7 @@ pub struct WebWorkspace {
     search_documents: Vec<SearchDocument>,
     /// Notes whose text has been requested but not streamed in yet.
     requested_text: HashSet<NodeId>,
-    /// Notes whose body actually came from the backend. A `refresh_document_view`
+    /// Notes whose body actually came from the backend.
     /// placeholder can put an empty string in `VaultData`, which must not be
     /// mistaken for loaded content.
     loaded_texts: HashSet<NodeId>,
@@ -186,6 +184,7 @@ pub struct WebWorkspace {
     drive_controls: bool,
     pending_link: Option<(document_render::LinkTarget, bool)>,
     pending_link_source: Option<String>,
+    #[cfg_attr(not(feature = "browser-test"), allow(dead_code))]
     last_link_event: String,
     recent_group_order: Vec<u64>,
     /// Last workspace action dispatched to the root handler; Web is a good

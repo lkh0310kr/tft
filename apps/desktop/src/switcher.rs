@@ -2,20 +2,20 @@
 //! paths, recent files first while the query is empty. It opens only files
 //! that exist; Enter on a query nothing matches does nothing.
 
-use tft_shared_ui::component::text_input::{InputEvent, TextInput};
-use tft_shared_ui::foundation::theme::Theme;
 use crate::workspace::VaultState;
 use gpui::{
-    div, prelude::*, px, uniform_list, App, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    FontWeight, HighlightStyle, ScrollStrategy, SharedString, StyledText, Subscription,
-    UniformListScrollHandle, Window,
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, HighlightStyle,
+    ScrollStrategy, SharedString, StyledText, Subscription, UniformListScrollHandle, Window, div,
+    prelude::*, px, uniform_list,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::ops::Range;
 use std::sync::Arc;
 use tft_cache::frontmatter_aliases;
-use tft_formats::config::SwitcherConfig;
 use tft_formats::FileKind;
+use tft_formats::config::SwitcherConfig;
+use tft_shared_ui::component::text_input::{InputEvent, TextInput};
+use tft_shared_ui::foundation::theme::Theme;
 
 const MAX_RESULTS: usize = 50;
 
@@ -286,40 +286,52 @@ impl QuickSwitcher {
                     _ => "files",
                 };
                 Some(
-                    tft_shared_ui::component::controls::palette_result_row(("switcher-row", ix), selected, &theme)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.selected = ix;
-                            this.open_selected(cx);
-                        }))
-                        .child(tft_shared_ui::foundation::assets::icon(file_icon, 16., theme.tokens.text_muted))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .text_size(px(14.))
-                                .text_color(if c.downranked {
-                                    theme.tokens.text_muted
-                                } else {
-                                    theme.tokens.text_normal
-                                })
-                                .whitespace_nowrap()
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .child(label),
-                        )
-                        .children(detail.map(|d| {
-                            div()
-                                .max_w(px(220.))
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .flex_shrink_0()
-                                .text_size(px(11.))
-                                .text_color(theme.tokens.text_muted)
-                                .child(d)
-                        }))
-                        .when(recent, |d| {
-                            d.child(tft_shared_ui::foundation::assets::icon("clock", 14., theme.tokens.text_muted))
-                        }),
+                    tft_shared_ui::component::controls::palette_result_row(
+                        ("switcher-row", ix),
+                        selected,
+                        &theme,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.selected = ix;
+                        this.open_selected(cx);
+                    }))
+                    .child(tft_shared_ui::foundation::assets::icon(
+                        file_icon,
+                        16.,
+                        theme.tokens.text_muted,
+                    ))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(14.))
+                            .text_color(if c.downranked {
+                                theme.tokens.text_muted
+                            } else {
+                                theme.tokens.text_normal
+                            })
+                            .whitespace_nowrap()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .child(label),
+                    )
+                    .children(detail.map(|d| {
+                        div()
+                            .max_w(px(220.))
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .flex_shrink_0()
+                            .text_size(px(11.))
+                            .text_color(theme.tokens.text_muted)
+                            .child(d)
+                    }))
+                    .when(recent, |d| {
+                        d.child(tft_shared_ui::foundation::assets::icon(
+                            "clock",
+                            14.,
+                            theme.tokens.text_muted,
+                        ))
+                    }),
                 )
             })
             .collect()
@@ -333,7 +345,10 @@ impl Render for QuickSwitcher {
         let rows = (count.min(12) as f32) * 38.;
         tft_shared_ui::component::controls::palette_panel("quick-switcher", 620., &theme)
             .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(SwitcherEvent::Close)))
-            .child(tft_shared_ui::component::controls::palette_search_slot(&theme).child(self.input.clone()))
+            .child(
+                tft_shared_ui::component::controls::palette_search_slot(&theme)
+                    .child(self.input.clone()),
+            )
             .when(count > 0, |d| {
                 d.child(
                     tft_shared_ui::component::controls::palette_results_slot().child(

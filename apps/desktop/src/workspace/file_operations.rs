@@ -913,11 +913,6 @@ impl Workspace {
                     e.set_name(new.to_string());
                 }
             });
-            group.document_view.update(cx, |r, _| {
-                if let Some(new) = r.path.as_deref().and_then(|p| renamed.get(p)) {
-                    r.path = Some(new.to_string());
-                }
-            });
         }
         if let Some(document) = self.panes.document(PaneKind::GRAPH) {
             for (from, to) in &renamed {

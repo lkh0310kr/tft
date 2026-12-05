@@ -461,50 +461,58 @@ impl WebWorkspace {
                                 .get(group_id)
                                 .map(|views| views.graph.clone().into_any_element())
                                 .unwrap_or_else(|| div().into_any_element()),
-                            PaneKind::GRAPH => tft_shared_ui::specific::workspace::workspace_loading_notice(
-                                "Graph unavailable on Web",
-                                "This plugin is not enabled by the Web host.",
-                                theme,
-                            )
-                            .into_any_element(),
-                            PaneKind::SEARCH => tft_shared_ui::specific::workspace::workspace_search_view(
-                                format!("web-search-pane-{group_id}"),
-                                self.search_input.clone(),
-                                self.render_search_controls(theme, cx),
-                                self.render_search_results(
-                                    format!("web-search-pane-results-{group_id}"),
-                                    Some(*group_id),
-                                    theme,
-                                    cx,
-                                ),
-                                theme,
-                            )
-                            .capture_action(cx.listener(Self::capture_search_left))
-                            .capture_action(cx.listener(Self::capture_search_right))
-                            .into_any_element(),
-                            PaneKind::TERMINAL => tft_shared_ui::specific::workspace::workspace_notice(
-                                "Terminal is available in Desktop",
-                                "Open a note in this pane to continue working on Web.",
-                                tft_shared_ui::specific::workspace::workspace_empty_action(
-                                    format!("web-terminal-open-note-{group_id}"),
-                                    "Go to file",
-                                    Some(SharedString::from(format!("{mod_key} + P"))),
+                            PaneKind::GRAPH => {
+                                tft_shared_ui::specific::workspace::workspace_loading_notice(
+                                    "Graph unavailable on Web",
+                                    "This plugin is not enabled by the Web host.",
                                     theme,
                                 )
-                                .on_click(cx.listener(
-                                    move |this, _, window, cx| {
-                                        this.activate_group(id, cx);
-                                        if let Some(tab) =
-                                            this.model.group_mut(id).and_then(|g| g.active_mut())
-                                        {
-                                            tab.mode = PaneKind::EDITOR;
-                                        }
-                                        this.open_quick_switcher(window, cx);
-                                    },
-                                )),
-                                theme,
-                            )
-                            .into_any_element(),
+                                .into_any_element()
+                            }
+                            PaneKind::SEARCH => {
+                                tft_shared_ui::specific::workspace::workspace_search_view(
+                                    format!("web-search-pane-{group_id}"),
+                                    self.search_input.clone(),
+                                    self.render_search_controls(theme, cx),
+                                    self.render_search_results(
+                                        format!("web-search-pane-results-{group_id}"),
+                                        Some(*group_id),
+                                        theme,
+                                        cx,
+                                    ),
+                                    theme,
+                                )
+                                .capture_action(cx.listener(Self::capture_search_left))
+                                .capture_action(cx.listener(Self::capture_search_right))
+                                .into_any_element()
+                            }
+                            PaneKind::TERMINAL => {
+                                tft_shared_ui::specific::workspace::workspace_notice(
+                                    "Terminal is available in Desktop",
+                                    "Open a note in this pane to continue working on Web.",
+                                    tft_shared_ui::specific::workspace::workspace_empty_action(
+                                        format!("web-terminal-open-note-{group_id}"),
+                                        "Go to file",
+                                        Some(SharedString::from(format!("{mod_key} + P"))),
+                                        theme,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |this, _, window, cx| {
+                                            this.activate_group(id, cx);
+                                            if let Some(tab) = this
+                                                .model
+                                                .group_mut(id)
+                                                .and_then(|g| g.active_mut())
+                                            {
+                                                tab.mode = PaneKind::EDITOR;
+                                            }
+                                            this.open_quick_switcher(window, cx);
+                                        },
+                                    )),
+                                    theme,
+                                )
+                                .into_any_element()
+                            }
                             _ if tab.path.is_none()
                                 && !matches!(
                                     tab.mode,
@@ -600,7 +608,11 @@ impl WebWorkspace {
                         this.drop_tab_on_group(drag, id, window, cx);
                     }))
                     .when_some(drop_zone, |pane, zone| {
-                        pane.child(tft_shared_ui::specific::workspace::workspace_drop_zone_overlay(zone, theme))
+                        pane.child(
+                            tft_shared_ui::specific::workspace::workspace_drop_zone_overlay(
+                                zone, theme,
+                            ),
+                        )
                     })
                     .child(content)
                     .into_any_element();
@@ -640,51 +652,52 @@ impl WebWorkspace {
                 let drag_path = split_path.clone();
                 let child_count = children.len();
                 let split_direction = *direction;
-                let mut container = tft_shared_ui::specific::workspace::workspace_split_container(id, *direction)
-                    .on_drag_move(cx.listener(
-                        move |this, event: &DragMoveEvent<SplitResizeDrag>, _, cx| {
-                            let drag = event.drag(cx).clone();
-                            if drag.path != drag_path || drag.before + 1 >= child_count {
-                                return;
-                            }
-                            let horizontal = split_direction == SplitDirection::Vertical;
-                            let (origin, size, position) = if horizontal {
-                                (
-                                    event.bounds.origin.x,
-                                    event.bounds.size.width,
-                                    event.event.position.x,
-                                )
-                            } else {
-                                (
-                                    event.bounds.origin.y,
-                                    event.bounds.size.height,
-                                    event.event.position.y,
-                                )
-                            };
-                            let Some(relative) = tft_app::normalized_split_position(
-                                f32::from(origin) as f64,
-                                f32::from(size) as f64,
-                                f32::from(position) as f64,
-                            ) else {
-                                return;
-                            };
-                            // The model owns the normalized child sizes; the
-                            // drag payload supplies only pointer geometry.
-                            if !this
-                                .model
-                                .resize_split_at(&drag.path, drag.before, relative)
-                            {
-                                return;
-                            }
-                            this.split_dragging = Some((drag.path, drag.before));
+                let mut container =
+                    tft_shared_ui::specific::workspace::workspace_split_container(id, *direction)
+                        .on_drag_move(cx.listener(
+                            move |this, event: &DragMoveEvent<SplitResizeDrag>, _, cx| {
+                                let drag = event.drag(cx).clone();
+                                if drag.path != drag_path || drag.before + 1 >= child_count {
+                                    return;
+                                }
+                                let horizontal = split_direction == SplitDirection::Vertical;
+                                let (origin, size, position) = if horizontal {
+                                    (
+                                        event.bounds.origin.x,
+                                        event.bounds.size.width,
+                                        event.event.position.x,
+                                    )
+                                } else {
+                                    (
+                                        event.bounds.origin.y,
+                                        event.bounds.size.height,
+                                        event.event.position.y,
+                                    )
+                                };
+                                let Some(relative) = tft_app::normalized_split_position(
+                                    f32::from(origin) as f64,
+                                    f32::from(size) as f64,
+                                    f32::from(position) as f64,
+                                ) else {
+                                    return;
+                                };
+                                // The model owns the normalized child sizes; the
+                                // drag payload supplies only pointer geometry.
+                                if !this
+                                    .model
+                                    .resize_split_at(&drag.path, drag.before, relative)
+                                {
+                                    return;
+                                }
+                                this.split_dragging = Some((drag.path, drag.before));
+                                cx.notify();
+                            },
+                        ))
+                        .on_drop(cx.listener(|this, _: &SplitResizeDrag, _, cx| {
+                            this.split_dragging = None;
+                            this.emit_workspace_state(cx);
                             cx.notify();
-                        },
-                    ))
-                    .on_drop(cx.listener(|this, _: &SplitResizeDrag, _, cx| {
-                        this.split_dragging = None;
-                        this.emit_workspace_state(cx);
-                        cx.notify();
-                    }));
+                        }));
                 for (index, child) in children.iter().enumerate() {
                     path.push(index);
                     let content = self.render_layout_content(child, path, mod_key, theme, cx);
@@ -693,10 +706,13 @@ impl WebWorkspace {
                         .as_ref()
                         .map(|values| values[index] as f32)
                         .unwrap_or(1.0);
-                    let mut cell =
-                        tft_shared_ui::specific::workspace::workspace_split_cell(*direction, index > 0, theme)
-                            .flex_basis(px(0.))
-                            .child(content);
+                    let mut cell = tft_shared_ui::specific::workspace::workspace_split_cell(
+                        *direction,
+                        index > 0,
+                        theme,
+                    )
+                    .flex_basis(px(0.))
+                    .child(content);
                     cell.style().flex_grow = Some(grow.max(0.01));
                     if index > 0 {
                         let before = index - 1;
@@ -708,10 +724,11 @@ impl WebWorkspace {
                             .split_dragging
                             .as_ref()
                             .is_some_and(|(p, i)| p == &split_path && *i == before);
-                        let handle =
-                            tft_shared_ui::specific::workspace::workspace_split_divider(*direction, dragging, theme)
-                                .id(("web-split-divider", index as u64))
-                                .on_drag(drag, |_, _, _, cx| cx.new(|_| EmptyDragPreview));
+                        let handle = tft_shared_ui::specific::workspace::workspace_split_divider(
+                            *direction, dragging, theme,
+                        )
+                        .id(("web-split-divider", index as u64))
+                        .on_drag(drag, |_, _, _, cx| cx.new(|_| EmptyDragPreview));
                         cell = cell.child(handle);
                     }
                     container = container.child(cell);

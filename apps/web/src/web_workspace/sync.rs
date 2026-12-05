@@ -18,10 +18,6 @@ impl WebWorkspace {
         &self.active_views().editor
     }
 
-    pub(super) fn active_document_view(&self) -> &Entity<DocumentView> {
-        &self.active_views().document_view
-    }
-
     pub(super) fn sync_document_editors(
         &mut self,
         source: &Entity<Editor>,
@@ -73,21 +69,13 @@ impl WebWorkspace {
         &mut self,
         group_id: u64,
         editor: Entity<Editor>,
-        document_view: Entity<DocumentView>,
         pdf: Entity<PdfView>,
         graph: Entity<GraphView>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.group_views.insert(
-            group_id,
-            GroupViews {
-                editor,
-                document_view,
-                pdf,
-                graph,
-            },
-        );
+        self.group_views
+            .insert(group_id, GroupViews { editor, pdf, graph });
         self.attach_group_view_subscriptions(group_id, window, cx);
     }
 
@@ -101,7 +89,6 @@ impl WebWorkspace {
             return;
         };
         let editor = views.editor.clone();
-        let document_view = views.document_view.clone();
         let editor_subscription = cx.subscribe(
             &editor,
             move |this, _, event: &tft_document_ui::editor::EditorEvent, cx| {
@@ -227,126 +214,6 @@ impl WebWorkspace {
                 }
             },
         );
-        let reading_subscription = cx.subscribe(
-            &document_view,
-            move |this, _, event: &DocumentEvent, cx| match event {
-                DocumentEvent::ContextMenu { target, position } => {
-                    let source_path = this
-                        .model
-                        .group(group_id)
-                        .and_then(|group| group.active())
-                        .and_then(|tab| tab.path.as_deref());
-                    let link_path = match target {
-                        document_render::LinkTarget::Internal(body) => {
-                            source_path.and_then(|source| {
-                                let resolver = vault_resolver(&this.vault);
-                                tft_app::resolve_internal_link(&resolver, body, source)
-                                    .path
-                                    .filter(|path| this.vault.lookup(path).is_ok())
-                            })
-                        }
-                        _ => None,
-                    };
-                    if let Some(link_path) = link_path {
-                        let drive_id = this
-                            .vault
-                            .lookup(&link_path)
-                            .ok()
-                            .and_then(|node| this.vault.backend(node))
-                            .and_then(|backend| match backend {
-                                BackendObjectId::Drive(id) => Some(id.clone()),
-                                BackendObjectId::Local(_) => None,
-                            });
-                        this.activate_group(group_id, cx);
-                        this.file_tree_context_menu = None;
-                        this.tab_context_menu = None;
-                        this.editor_context_menu = Some(EditorContextMenu {
-                            group_id,
-                            editor: false,
-                            position: *position,
-                            selection: String::new(),
-                            selected: false,
-                            link: Some(target.clone()),
-                            link_path: Some(link_path),
-                            drive_id,
-                        });
-                        cx.notify();
-                    }
-                }
-                DocumentEvent::Hover(hover) => {
-                    let path = this
-                        .model
-                        .group(group_id)
-                        .and_then(|group| group.active())
-                        .and_then(|tab| tab.path.clone())
-                        .unwrap_or_default();
-                    this.link_preview_hover(
-                        hover.clone(),
-                        path,
-                        tft_app::page_preview::Source::Reading,
-                        0,
-                        cx,
-                    );
-                }
-                DocumentEvent::OpenLink(document_render::LinkTarget::Internal(target)) => {
-                    this.activate_group(group_id, cx);
-                    this.last_link_event = target.clone();
-                    this.pending_link =
-                        Some((document_render::LinkTarget::Internal(target.clone()), false));
-                    cx.notify();
-                }
-                DocumentEvent::OpenLinkInNewTab(document_render::LinkTarget::Internal(target)) => {
-                    this.activate_group(group_id, cx);
-                    this.last_link_event = target.clone();
-                    this.pending_link_source = None;
-                    this.pending_link =
-                        Some((document_render::LinkTarget::Internal(target.clone()), true));
-                    cx.notify();
-                }
-                DocumentEvent::OpenLink(document_render::LinkTarget::External(url))
-                | DocumentEvent::OpenLinkInNewTab(document_render::LinkTarget::External(url)) => {
-                    cx.open_url(url);
-                }
-                DocumentEvent::OpenLink(document_render::LinkTarget::Footnote(number)) => {
-                    if let Some(reader) = this
-                        .group_views
-                        .get(&group_id)
-                        .map(|views| &views.document_view)
-                    {
-                        if let Some(offset) = reader
-                            .read(cx)
-                            .model()
-                            .footnotes
-                            .get(number.saturating_sub(1))
-                            .copied()
-                        {
-                            reader.update(cx, |reader, cx| reader.scroll_to_offset(offset, cx));
-                        }
-                    }
-                }
-                DocumentEvent::OpenLink(document_render::LinkTarget::Tag(tag))
-                | DocumentEvent::OpenLinkInNewTab(document_render::LinkTarget::Tag(tag)) => {
-                    this.activate_group(group_id, cx);
-                    this.pending_link_source = None;
-                    this.pending_link =
-                        Some((document_render::LinkTarget::Tag(tag.clone()), false));
-                    cx.notify();
-                }
-                _ => {}
-            },
-        );
-        let task_subscription =
-            cx.subscribe(&document_view, move |this, _, event: &TaskToggled, cx| {
-                this.activate_group(group_id, cx);
-                this.toggle_task(&event.path, event.marker, cx)
-            });
-        let property_subscription = cx.subscribe(
-            &document_view,
-            move |this, _, event: &PropertyItemRemoved, cx| {
-                this.activate_group(group_id, cx);
-                this.remove_property_item(&event.path, &event.key, event.index, cx)
-            },
-        );
         let graph_view = views.graph.clone();
         // The view emits from inside its own `update`; defer the host work so
         // it does not borrow the same entity again while the event is running.
@@ -391,16 +258,8 @@ impl WebWorkspace {
                 }
             },
         );
-        self.group_subscriptions.insert(
-            group_id,
-            vec![
-                editor_subscription,
-                reading_subscription,
-                task_subscription,
-                property_subscription,
-                graph_subscription,
-            ],
-        );
+        self.group_subscriptions
+            .insert(group_id, vec![editor_subscription, graph_subscription]);
     }
 }
 

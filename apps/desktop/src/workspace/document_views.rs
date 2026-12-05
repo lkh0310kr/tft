@@ -1,10 +1,9 @@
 //! Loading files into Desktop views and restoring document/heading/footnote positions.
 
-use super::{debug_status, PaneKind, VaultState, Workspace};
+use super::{PaneKind, VaultState, Workspace};
 use crate::render::{self, LinkTarget};
 use gpui::Context;
 use std::sync::Arc;
-use std::time::Instant;
 use tft_app::HistoryEntry;
 use tft_formats::FileKind;
 use tft_markdown::Subpath;
@@ -70,8 +69,6 @@ impl Workspace {
             FileKind::Canvas => match std::fs::read_to_string(state.vault().absolute(path)) {
                 Ok(text) => {
                     // Nothing of a note may show through: the document view is emptied, the editor let go.
-                    self.active_document_view()
-                        .update(cx, |r, cx| r.clear_note(cx));
                     self.release_buffer(cx);
                     let Some(tab_id) = self.active_tab_id() else {
                         return;
@@ -100,33 +97,6 @@ impl Workspace {
             },
             FileKind::Markdown => match std::fs::read_to_string(state.vault().absolute(path)) {
                 Ok(text) => {
-                    // The reading model is built lazily -- on first use, a fold
-                    // sync or a state dump -- not on every open.
-                    let build_ms = if self.active_group_state.mode().is_editing() && !debug_status()
-                    {
-                        let (path, text, state) = (path.to_string(), text.clone(), state.clone());
-                        self.active_document_view().update(cx, |r, cx| {
-                            let build_options = state.build_options();
-                            let state = state.clone();
-                            r.set_note_later(
-                                path,
-                                text,
-                                move |path, text| {
-                                    render::build_with(path, text, state.as_ref(), build_options)
-                                },
-                                cx,
-                            )
-                        });
-                        0.0
-                    } else {
-                        let started = Instant::now();
-                        let model =
-                            render::build_with(path, &text, state.as_ref(), state.build_options());
-                        let build_ms = started.elapsed().as_secs_f64() * 1000.0;
-                        self.active_document_view()
-                            .update(cx, |r, cx| r.set_note(Some(path.to_string()), model, cx));
-                        build_ms
-                    };
                     // The editor keeps its buffer when the file is what it last saved (or
                     // still holds unsaved edits), and keeps its place when the note changed.
                     let (same, matches, dirty) = {
@@ -152,14 +122,9 @@ impl Workspace {
                     } else {
                         self.active_editor()
                             .update(cx, |e, cx| e.set_text(path.to_string(), text.clone(), cx));
-                        self.restore_folds(path, &text, state, cx);
+                        self.restore_folds(path, state, cx);
                     }
-                    // Build times stay off the status text unless `TFT_DEBUG_STATUS` is set.
-                    self.feedback.set_status(if debug_status() {
-                        format!("{path}  ·  document view built in {build_ms:.1} ms")
-                    } else {
-                        path.to_string()
-                    });
+                    self.feedback.set_status(path.to_string());
                 }
                 Err(err) => self.unreadable(path, previous, &err, state, cx),
             },
@@ -167,8 +132,6 @@ impl Workspace {
             // and the graph takes the pane. Nothing of a note may show through.
             FileKind::Graph => match std::fs::read_to_string(state.vault().absolute(path)) {
                 Ok(text) => {
-                    self.active_document_view()
-                        .update(cx, |r, cx| r.clear_note(cx));
                     self.release_buffer(cx);
                     if let Some(document) = self.panes.document(PaneKind::GRAPH) {
                         document.open_document(path.to_string(), &text, cx);
@@ -181,8 +144,6 @@ impl Workspace {
             // folder tree the radial pane builds.
             FileKind::RadialTree => match std::fs::read_to_string(state.vault().absolute(path)) {
                 Ok(text) => {
-                    self.active_document_view()
-                        .update(cx, |r, cx| r.clear_note(cx));
                     self.release_buffer(cx);
                     if let Some(document) = self.panes.document(PaneKind::RADIAL_TREE) {
                         document.open_document(path.to_string(), &text, cx);
@@ -196,8 +157,6 @@ impl Workspace {
             // earlier this session.
             FileKind::Pdf => {
                 // Nothing of a note may show through: reading emptied, editor let go.
-                self.active_document_view()
-                    .update(cx, |r, cx| r.clear_note(cx));
                 self.release_buffer(cx);
                 let Some(tab_id) = self.active_tab_id() else {
                     return;
@@ -231,16 +190,12 @@ impl Workspace {
                 let host = crate::pane::pane_host(Some(state), None);
                 self.panes
                     .open_tab_path(PaneKind::MEDIA, id, path, &host, cx);
-                self.active_document_view()
-                    .update(cx, |r, cx| r.clear_note(cx));
                 self.release_buffer(cx);
                 self.feedback.set_status(path.to_string());
             }
             other => {
                 // Nothing of the previous note may survive into a file no view can draw,
                 // and the file's bytes must not reach the editor.
-                self.active_document_view()
-                    .update(cx, |r, cx| r.clear_note(cx));
                 self.release_buffer(cx);
                 self.feedback
                     .set_status(format!("{path}: {other:?} files are not supported yet"));
@@ -328,8 +283,6 @@ impl Workspace {
         }
         self.release_canvas(cx);
         self.release_pdf(cx);
-        self.active_document_view()
-            .update(cx, |r, cx| r.clear_note(cx));
         self.active_group_state.set_current(None);
         // Nothing is open, so no row is the open file's; otherwise the next `set_tree`
         // would paint a path the vault no longer has.
@@ -348,8 +301,6 @@ impl Workspace {
     }
 
     pub(super) fn reveal_offset(&mut self, offset: usize, cx: &mut Context<Self>) {
-        self.active_document_view()
-            .update(cx, |r, cx| r.scroll_to_offset(offset, cx));
         self.active_editor()
             .update(cx, |e, cx| e.reveal_offset(offset, cx));
         // An outline row moved the caret; the keyboard goes where the caret went.
@@ -445,18 +396,12 @@ impl Workspace {
             tft_app::LinkNavigation::Footnote(n) => {
                 // Obsidian's reference anchors to that one definition, not the note's
                 // end; reveal it the same way a heading jump does.
-                let at = self
-                    .active_document_view()
-                    .read(cx)
-                    .model()
-                    .footnotes
-                    .get(n.saturating_sub(1))
-                    .copied();
-                match at {
-                    Some(offset) => self.reveal_offset(offset, cx),
-                    None => self
-                        .active_document_view()
-                        .update(cx, |r, cx| r.scroll_to_end(cx)),
+                let text = self.active_editor().read(cx).file_contents();
+                let path = self.active_group_state.current().unwrap_or_default();
+                let model = render::build_with(path, &text, state.as_ref(), state.build_options());
+                let at = model.footnotes.get(n.saturating_sub(1)).copied();
+                if let Some(offset) = at {
+                    self.reveal_offset(offset, cx);
                 }
             }
         };

@@ -1,10 +1,10 @@
 //! Desktop vault switcher UI and its window/file-picker actions.
 
 use super::Workspace;
-use tft_shared_ui::foundation::assets::icon;
-use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALL};
 use gpui::{anchored, deferred, div, point, prelude::*, px, Context, Window};
 use std::path::{Path, PathBuf};
+use tft_shared_ui::foundation::assets::icon;
+use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALL};
 use tft_vault::VaultRegistry;
 
 #[derive(Default)]
@@ -137,17 +137,21 @@ impl Workspace {
                 .child(div().absolute().top_0().left_0().size_0().children(menu)),
             )
             .child(
-                tft_shared_ui::component::controls::icon_button("vault-settings", "settings", theme)
-                    .tooltip(tft_shared_ui::component::controls::tooltip("Color scheme"))
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_theme_menu(cx)))
-                    .child(
-                        div()
-                            .absolute()
-                            .top_0()
-                            .left_0()
-                            .size_0()
-                            .children(theme_menu),
-                    ),
+                tft_shared_ui::component::controls::icon_button(
+                    "vault-settings",
+                    "settings",
+                    theme,
+                )
+                .tooltip(tft_shared_ui::component::controls::tooltip("Color scheme"))
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_theme_menu(cx)))
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_0()
+                        .children(theme_menu),
+                ),
             )
     }
 
@@ -355,7 +359,9 @@ impl Workspace {
                                 s.bg(theme.tokens.background_modifier_hover)
                                     .text_color(theme.canvas.presets[0])
                             })
-                            .tooltip(tft_shared_ui::component::controls::tooltip("Remove from list"))
+                            .tooltip(tft_shared_ui::component::controls::tooltip(
+                                "Remove from list",
+                            ))
                             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
                                 cx.stop_propagation();
                             })

@@ -213,7 +213,6 @@ impl WebWorkspace {
                 cx,
             );
         });
-        let document_view = cx.new(DocumentView::new);
         let pdf = cx.new(PdfView::new);
         let graph = cx.new(GraphView::new);
         let group_id = model.active_group;
@@ -227,7 +226,6 @@ impl WebWorkspace {
                     cx,
                 );
             });
-            let document_view = cx.new(DocumentView::new);
             let pdf = cx.new(PdfView::new);
             let graph = cx.new(GraphView::new);
             if let Some(tab) = group.active() {
@@ -245,19 +243,11 @@ impl WebWorkspace {
                     editor.reveal_offset(offset, cx);
                 });
             }
-            group_views.insert(
-                group.id,
-                GroupViews {
-                    editor,
-                    document_view,
-                    pdf,
-                    graph,
-                },
-            );
+            group_views.insert(group.id, GroupViews { editor, pdf, graph });
         }
         let search_input = cx.new(|cx| TextInput::new("Search vault…", cx));
         let quick_switcher_input = cx.new(|cx| TextInput::new("Search files by name…", cx));
-        let file_preview_views = (0..WEB_PREVIEW_DEPTH_LIMIT)
+        let file_preview_views = (0..WEB_PREVIEW_POOL_SIZE)
             .map(|_| cx.new(DocumentView::new))
             .collect::<Vec<_>>();
         let tree_focus = cx.focus_handle();
@@ -442,11 +432,11 @@ impl WebWorkspace {
             },
             file_preview_views,
             file_preview_pending: None,
-            file_previews: vec![None; WEB_PREVIEW_DEPTH_LIMIT],
+            file_previews: vec![None; WEB_PREVIEW_POOL_SIZE],
             preview_editors: HashMap::new(),
             file_preview_generation: 0,
             file_preview_hide_generation: 0,
-            file_preview_pointer_over: vec![false; WEB_PREVIEW_DEPTH_LIMIT],
+            file_preview_pointer_over: vec![false; WEB_PREVIEW_POOL_SIZE],
             hovered_preview_link: None,
             hovered_preview_file: None,
             search_input,
@@ -543,7 +533,7 @@ impl WebWorkspace {
             }
         }
         cx.bind_keys(custom_bindings);
-        view.register_group_views(group_id, editor, document_view, pdf, graph, window, cx);
+        view.register_group_views(group_id, editor, pdf, graph, window, cx);
         let other_groups = view
             .group_views
             .keys()

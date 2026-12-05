@@ -310,9 +310,6 @@ impl WebWorkspace {
                 continue;
             };
             if let Some(path) = tab.path.as_deref() {
-                let Some(node) = tab.node else {
-                    continue;
-                };
                 let text = rewritten_texts.get(path).cloned();
                 if text.is_none() && path != to {
                     continue;
@@ -325,20 +322,6 @@ impl WebWorkspace {
                     } else {
                         editor.set_name(path.to_owned());
                     }
-                });
-                let contents = rewritten_texts
-                    .get(path)
-                    .cloned()
-                    .unwrap_or_else(|| document_text(&self.vault, node));
-                let source = VaultEmbedSource::new(&self.vault);
-                let model = document_render::build_with(
-                    path,
-                    &contents,
-                    &source,
-                    document_render::BuildOptions::default(),
-                );
-                views.document_view.update(cx, |document_view, cx| {
-                    document_view.set_note(Some(path.to_owned()), model, cx);
                 });
             }
         }

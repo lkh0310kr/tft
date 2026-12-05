@@ -1,5 +1,5 @@
 //! The shell's GPUI theme over a host-resolved color-scheme choice. Token
-//! values come from `crate::design`; paint sites read the surface's own token.
+//! values come from `crate::foundation::design`; paint sites read the surface's own token.
 
 pub mod registry;
 
@@ -8,8 +8,8 @@ use std::sync::OnceLock;
 use gpui::{Global, Hsla, SharedString};
 
 pub use crate::foundation::design::{
-    heading_style, DEFAULT_MONO_FONT, FONT_UI_MEDIUM, FONT_UI_SMALL, FONT_UI_SMALLER,
-    HEADER_HEIGHT, HEADINGS, ICON_SIZE, SIDEBAR_WIDTH, WINDOW_BUTTON_WIDTH,
+    DEFAULT_MONO_FONT, FONT_UI_MEDIUM, FONT_UI_SMALL, FONT_UI_SMALLER, HEADER_HEIGHT, HEADINGS,
+    ICON_SIZE, SIDEBAR_WIDTH, WINDOW_BUTTON_WIDTH, heading_style,
 };
 pub use registry::Tokens;
 

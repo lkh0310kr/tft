@@ -132,7 +132,8 @@ pub(super) struct WebPreviewEditor {
     pub(super) _subscription: Subscription,
 }
 
-pub(super) const WEB_PREVIEW_DEPTH_LIMIT: usize = 8;
+/// One preview view is enough: links inside a preview do not open another one.
+pub(super) const WEB_PREVIEW_POOL_SIZE: usize = 1;
 
 pub(super) fn place_web_preview_caret(
     editor: gpui::WeakEntity<Editor>,
@@ -186,7 +187,6 @@ impl Render for TabDragPreview {
 /// snapshot and owns persistence; this view updates the shared in-memory model.
 pub(super) struct GroupViews {
     pub(super) editor: Entity<Editor>,
-    pub(super) document_view: Entity<DocumentView>,
     pub(super) pdf: Entity<PdfView>,
     pub(super) graph: Entity<GraphView>,
 }

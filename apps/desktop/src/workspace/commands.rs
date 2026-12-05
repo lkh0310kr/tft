@@ -433,13 +433,8 @@ impl Workspace {
             }
             "editor:toggle-fold-properties" => {
                 if self.note_has_keys(window, cx) {
-                    if self.active_group_state.mode().is_editing() {
-                        self.active_editor()
-                            .update(cx, |e, cx| e.toggle_properties_fold(cx));
-                    } else {
-                        self.active_document_view()
-                            .update(cx, |r, cx| r.toggle_properties_fold(cx));
-                    }
+                    self.active_editor()
+                        .update(cx, |e, cx| e.toggle_properties_fold(cx));
                 }
             }
             // The five fold commands pass their check only with a markdown
@@ -822,11 +817,7 @@ impl Workspace {
                 .active_editor()
                 .read(cx)
                 .focus_handle_ref()
-                .is_focused(window)
-                || self
-                    .active_document_view()
-                    .focus_handle(cx)
-                    .is_focused(window))
+                .is_focused(window))
     }
 
     /// True when an editor command can run. Obsidian hides a failed check callback; TFT

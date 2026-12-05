@@ -37,8 +37,15 @@ pub struct SearchFile<'a> {
 }
 
 impl SearchFile<'_> {
-    fn name(&self) -> &str {
+    /// The base name with its extension. Name matches are ranged into this,
+    /// so a caller that shows the name without `.md` must clip them.
+    pub fn name(&self) -> &str {
         self.path.rsplit('/').next().unwrap_or(self.path)
+    }
+
+    /// The name a result row shows: [`Self::name`] without a `.md` suffix.
+    pub fn display_name(&self) -> &str {
+        self.name().trim_end_matches(".md")
     }
 }
 

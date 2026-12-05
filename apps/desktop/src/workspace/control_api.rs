@@ -4,7 +4,7 @@ use super::empty_tab::{empty_tab_actions, EmptyAction};
 use super::file_menu;
 use super::{context_names, Commands, Modal, PaneKind, PendingOp, Tab, Workspace};
 use crate::files::kind_name;
-use gpui::{App, Context, Window};
+use gpui::{App, Window};
 use serde_json::{json, Map, Value};
 use std::path::{Component, Path, PathBuf};
 use tft_commands::keystroke;
@@ -34,13 +34,6 @@ impl Workspace {
 
     pub fn is_started(&self) -> bool {
         self.control_api_state.is_started()
-    }
-
-    /// Builds the reading model a note opened in an editing mode is still
-    /// waiting on, so a state dump describes the note rather than nothing.
-    pub fn ensure_reading_built(&mut self, cx: &mut Context<Self>) {
-        self.active_document_view()
-            .update(cx, |r, cx| r.ensure_built(cx));
     }
 
     /// An absolute path for a vault-relative one, refusing anything that
@@ -294,7 +287,6 @@ impl Workspace {
             "file_menu": self.file_menu_state.menu.as_ref().map(file_menu::describe),
             "modal": self.describe_modal(rows, cx),
             "editor": self.active_editor().read(cx).describe(text, cx),
-            "document_view": self.active_document_view().read(cx).describe(cx),
             "graph": graph,
             "canvas": self
                 .active_tab_id()

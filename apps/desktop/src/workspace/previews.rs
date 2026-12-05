@@ -2,11 +2,11 @@
 
 use super::{LinkTarget, Workspace};
 use crate::editor::{Editor, EditorEvent};
-use tft_shared_ui::foundation::theme::Theme;
 use gpui::{AppContext, Bounds, Context, Entity, Focusable, Pixels, Window};
 use std::rc::Rc;
 use std::time::Duration;
 use tft_formats::properties::PropertiesInDocument;
+use tft_shared_ui::foundation::theme::Theme;
 
 /// Hover popovers and the debounce task for edits made inside them.
 #[derive(Default)]
@@ -20,7 +20,7 @@ impl Workspace {
         let ix = self
             .groups
             .iter()
-            .position(|g| g.document_view.entity_id() == view || g.editor.entity_id() == view)?;
+            .position(|g| g.editor.entity_id() == view)?;
         let group = &self.groups[ix];
         let path = if ix == self.active_group {
             self.active_group_state
@@ -34,8 +34,8 @@ impl Workspace {
         Some((self.window_of_group(group.state.id), path))
     }
 
-    /// The pointer came onto or left a link. A link that may preview arms the show
-    /// timer; leaving arms the hide timer, defused by reaching the popover.
+    /// A link in the main document view may raise a preview. Links inside a
+    /// preview do not report hover events.
     pub(super) fn link_hover(
         &mut self,
         source: crate::hover_preview::Source,
@@ -46,17 +46,16 @@ impl Workspace {
         let Some((window, from)) = self.view_origin(view) else {
             return;
         };
-        self.nested_link_hover(source, window, from, 0, hover, cx);
+        self.link_hover_pending(source, window, from, hover, cx);
     }
 
-    /// [`Self::link_hover`] for a link `depth` popovers deep; leaving clears it only
-    /// if it is still one at this depth, since arrival can precede departure.
-    pub(super) fn nested_link_hover(
+    /// Leaving clears the pending link only if it is still the current one,
+    /// since arrival can precede departure.
+    pub(super) fn link_hover_pending(
         &mut self,
         source: crate::hover_preview::Source,
         window: Option<u64>,
         from: String,
-        depth: usize,
         hover: Option<crate::render::LinkHover>,
         cx: &mut Context<Self>,
     ) {
@@ -66,7 +65,7 @@ impl Workspace {
                 .model
                 .pending
                 .as_ref()
-                .is_some_and(|p| p.depth != depth)
+                .is_some_and(|p| p.depth != 0)
         {
             return;
         }
@@ -82,7 +81,7 @@ impl Workspace {
                 target,
                 from,
                 anchor: h.anchor,
-                depth,
+                depth: 0,
             })
         });
         self.set_preview_pending(pending, cx);
@@ -193,7 +192,7 @@ impl Workspace {
         let generation = self.preview_state.model.generation;
         cx.spawn(async move |this, cx| {
             cx.background_executor()
-                .timer(crate::hover_preview::SHOW_DELAY)
+                .timer(tft_app::page_preview::SHOW_DELAY)
                 .await;
             this.update(cx, |this, cx| {
                 if this.preview_state.model.generation == generation {
@@ -213,7 +212,7 @@ impl Workspace {
         }
         cx.spawn(async move |this, cx| {
             cx.background_executor()
-                .timer(crate::hover_preview::HIDE_DELAY)
+                .timer(tft_app::page_preview::HIDE_DELAY)
                 .await;
             this.update(cx, |this, cx| {
                 let kept = this.preview_state.model.kept();
@@ -310,7 +309,6 @@ impl Workspace {
             .map_or(0, |ix| ix + 1);
         self.truncate_previews(kept, cx);
         for group in &self.groups {
-            group.document_view.update(cx, |r, _| r.clear_hover());
             group.editor.update(cx, |e, _| e.clear_hover());
         }
     }
@@ -479,19 +477,8 @@ impl Workspace {
                 let target = target.clone();
                 self.preview_link(ix, target, true, cx)
             }
-            // Its links raise popovers on the editor's rules (Mod).
-            EditorEvent::Hover(hover) => {
-                let shown = &self.preview_state.model.shown[ix];
-                let (window, from) = (shown.window, shown.from.clone());
-                self.nested_link_hover(
-                    crate::hover_preview::Source::Editor,
-                    window,
-                    from,
-                    ix + 1,
-                    hover.clone(),
-                    cx,
-                )
-            }
+            // Hovering a link in the editing preview does not open another preview.
+            EditorEvent::Hover(_) => {}
             EditorEvent::Reported(message) => self.report(message.clone(), cx),
             _ => {}
         }
@@ -567,31 +554,12 @@ impl Workspace {
                 continue;
             }
             let this = cx.entity().downgrade();
-            let (window_id, from) = (shown.window, shown.from.clone());
             let handlers = crate::hover_preview::Handlers {
                 on_link: Rc::new({
                     let this = this.clone();
                     move |target, _window, cx| {
                         this.update(cx, |this, cx| this.preview_link(ix, target, false, cx))
                             .ok();
-                    }
-                }),
-                // A link in a popover previews on the document view's rules.
-                on_hover_link: Rc::new({
-                    let this = this.clone();
-                    move |hover, _window, cx| {
-                        let from = from.clone();
-                        this.update(cx, |this, cx| {
-                            this.nested_link_hover(
-                                crate::hover_preview::Source::Reading,
-                                window_id,
-                                from,
-                                ix + 1,
-                                hover,
-                                cx,
-                            )
-                        })
-                        .ok();
                     }
                 }),
                 on_hover: Rc::new({

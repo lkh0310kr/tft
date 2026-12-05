@@ -1,7 +1,55 @@
-//! Shared result ordering for Desktop and Web search views.
+//! Shared per-file search results and their ordering for Desktop and Web
+//! search views.
 
 use std::cmp::Ordering;
+use std::ops::Range;
 use tft_workspace::SortOrder;
+
+use crate::matcher::{Search, SearchFile};
+use crate::snippet::{MatchLine, match_lines};
+
+/// Everything one file contributes to the result list: its display name,
+/// the name highlights, and one line per content match.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileMatches {
+    /// The base name without its `.md` extension.
+    pub name: String,
+    /// Highlight ranges into `name`.
+    pub name_ranges: Vec<Range<usize>>,
+    /// The context lines, one per matching content line.
+    pub lines: Vec<MatchLine>,
+}
+
+impl FileMatches {
+    /// The number of result rows this file adds: one per match line, plus
+    /// one for a name hit.
+    pub fn count(&self) -> usize {
+        self.lines.len() + usize::from(!self.name_ranges.is_empty())
+    }
+}
+
+/// Matches `search` against `file` and derives its result row, or `None`
+/// when the file does not match.
+pub fn file_matches(search: &Search, file: &SearchFile<'_>) -> Option<FileMatches> {
+    let hits = search.matches(file)?;
+    let name = file.display_name().to_owned();
+    Some(FileMatches {
+        name_ranges: clamp_name_ranges(&hits.name, name.len()),
+        name,
+        lines: match_lines(file.content, &hits.content),
+    })
+}
+
+/// Name hits are ranged against the base name with its extension; the row
+/// shows the name without it, so a hit reaching into `.md` is cut there and
+/// one that lies entirely inside it is dropped.
+fn clamp_name_ranges(ranges: &[Range<usize>], len: usize) -> Vec<Range<usize>> {
+    ranges
+        .iter()
+        .filter(|range| range.start < len)
+        .map(|range| range.start..range.end.min(len))
+        .collect()
+}
 
 #[derive(Debug, Clone, Copy)]
 pub struct SearchSortKey<'a> {
@@ -30,5 +78,73 @@ pub fn compare_search_results(
         SortOrder::ByModifiedTimeReverse => a.modified.cmp(&b.modified),
         SortOrder::ByCreatedTime => b.created.cmp(&a.created),
         SortOrder::ByCreatedTimeReverse => a.created.cmp(&b.created),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn matches(query: &str, path: &str, content: &str) -> Option<FileMatches> {
+        let search = Search::new(query).unwrap();
+        let file = SearchFile {
+            path,
+            content,
+            tags: &[],
+            frontmatter: None,
+        };
+        file_matches(&search, &file)
+    }
+
+    #[test]
+    fn a_name_hit_is_ranged_against_the_display_name() {
+        let found = matches("needle", "Notes/Needle.md", "").unwrap();
+        assert_eq!(found.name, "Needle");
+        assert_eq!(found.name_ranges, vec![0..6]);
+        assert!(found.lines.is_empty());
+        assert_eq!(found.count(), 1);
+    }
+
+    #[test]
+    fn a_name_hit_over_the_extension_is_cut() {
+        // "le.m" lands at 4..8 in "Needle.md"; the row shows 6 bytes.
+        let found = matches("le.m", "Notes/Needle.md", "").unwrap();
+        assert_eq!(found.name_ranges, vec![4..6]);
+        assert_eq!(found.count(), 1);
+    }
+
+    #[test]
+    fn a_name_hit_inside_the_extension_is_dropped() {
+        let found = matches(".md", "Notes/Needle.md", "").unwrap();
+        assert!(found.name_ranges.is_empty());
+        assert!(found.lines.is_empty());
+        assert_eq!(found.count(), 0);
+    }
+
+    #[test]
+    fn content_hits_become_one_line_each() {
+        let found = matches(
+            "needle",
+            "Notes/Plain.md",
+            "The needle here.\nAnother needle.",
+        )
+        .unwrap();
+        assert_eq!(found.name, "Plain");
+        assert!(found.name_ranges.is_empty());
+        assert_eq!(found.lines.len(), 2);
+        assert_eq!(found.count(), 2);
+    }
+
+    #[test]
+    fn a_name_and_content_hit_count_separately() {
+        let found = matches("needle", "needle.md", "a needle").unwrap();
+        assert_eq!(found.name_ranges, vec![0..6]);
+        assert_eq!(found.lines.len(), 1);
+        assert_eq!(found.count(), 2);
+    }
+
+    #[test]
+    fn a_file_that_does_not_match_has_no_result() {
+        assert!(matches("zebra", "Notes/Needle.md", "a needle").is_none());
     }
 }

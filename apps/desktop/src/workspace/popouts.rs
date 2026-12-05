@@ -9,12 +9,12 @@ use super::{
 };
 use crate::popout::PopoutWindow;
 use crate::render::LinkTarget;
-use tft_shared_ui::foundation::theme::Theme;
 use gpui::{
     div, prelude::*, px, App, Context, Decorations, DragMoveEvent, Pixels, SharedString, Tiling,
     Window,
 };
 use serde_json::Value;
+use tft_shared_ui::foundation::theme::Theme;
 
 impl Workspace {
     pub(super) fn described_title(&self, window: &Window) -> SharedString {

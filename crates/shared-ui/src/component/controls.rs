@@ -1,15 +1,13 @@
 //! Reusable controls shared across TFT views.
 
 use crate::foundation::assets::icon;
-use crate::foundation::theme::{Theme, FONT_UI_MEDIUM, FONT_UI_SMALL, HEADER_HEIGHT, ICON_SIZE};
+use crate::foundation::theme::{Theme, FONT_UI_SMALL, ICON_SIZE};
 use gpui::{
-    anchored, canvas, deferred, div, point, prelude::*, px, relative, Animation, AnimationExt,
-    AnyElement, AnyView, App, Bounds, Div, ElementId, Modifiers, Pixels, Render, SharedString,
-    Stateful, Window,
+    canvas, div, prelude::*, px, AnyView, App, Bounds, Div, ElementId, Modifiers, Pixels, Render,
+    SharedString, Stateful, Window,
 };
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::Duration;
 
 pub fn hover_row(
     element: Stateful<Div>,
@@ -47,7 +45,6 @@ pub fn hover_row_bordered(
 ///
 /// Square and full-height, as Zed's tab strip is: the tab fills the title bar's
 /// [`HEADER_HEIGHT`] edge to edge, with only the inner content inset.
-
 pub fn find_panel(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
@@ -71,7 +68,6 @@ pub fn find_panel(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
 
 /// The vault switcher's popover shell, anchored above the dock footer. Hosts
 /// supply their rows; the frame, scroll and anchoring stay identical.
-
 pub fn action_button(label: &'static str, theme: &Theme) -> Stateful<Div> {
     div()
         .id(label)
@@ -87,7 +83,6 @@ pub fn action_button(label: &'static str, theme: &Theme) -> Stateful<Div> {
 
 /// The base file-tree row used by the native Explorer and Web workspace.
 /// Callers attach their own navigation, rename and context-menu actions.
-
 pub struct Tooltip {
     text: SharedString,
 }

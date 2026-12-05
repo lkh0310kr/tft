@@ -3,13 +3,13 @@
 //! Unobserved submenus are omitted rather than guessed. "Show in system
 //! explorer" lives here too, with its platform command table tested below.
 
-use tft_shared_ui::foundation::theme::Theme;
 use gpui::{
     actions, anchored, deferred, div, prelude::*, px, relative, Anchor, AnyElement, App, Context,
     FocusHandle, KeyBinding, Pixels, Point, SharedString, Stateful, Window,
 };
 use serde_json::{json, Value};
 use std::cell::Cell;
+use tft_shared_ui::foundation::theme::Theme;
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -237,11 +237,6 @@ pub enum Target {
     /// The empty space below the Files view's last row, which Obsidian gives
     /// the four `action-primary` items alone, rooted at the vault.
     Blank,
-    /// A row standing for a file somewhere other than the Files view: a
-    /// Links row or a mentions group of the Outgoing links pane. Obsidian's menu there is the file menu without "Make a copy",
-    /// "Delete" and the version history, with Rename moved up beside Move
-    /// and "Reveal file in navigation" added at the end.
-    Linked(String),
     /// A right click in the editor's text, in either editing view: the
     /// probe raised the same rows in rendered editing.
     Editor(EditorClick),
@@ -320,7 +315,7 @@ impl Target {
     /// link to a file.
     pub fn path(&self) -> &str {
         match self {
-            Target::File(p) | Target::Folder(p) | Target::Linked(p) | Target::View(p) => p,
+            Target::File(p) | Target::Folder(p) | Target::View(p) => p,
             Target::Tab { path, .. } | Target::Results { path, .. } => path,
             Target::Blank => "",
             Target::Editor(click) => match &click.spot {
@@ -433,42 +428,6 @@ pub fn items(target: &Target) -> Vec<Item> {
         Target::File(_) | Target::Folder(_) | Target::Blank => tree_items(target),
         // The same labels and icons as the Files menu. "Reveal file in
         // navigation" has no Files twin; it uses `folder-open`.
-        Target::Linked(_) => vec![
-            item("Open in new tab", "file-plus", S::Open, P::OpenInNewTab),
-            item(
-                "Open to the right",
-                "separator-vertical",
-                S::Open,
-                P::OpenToRight,
-            ),
-            item(
-                "Open in new window",
-                "picture-in-picture-2",
-                S::Open,
-                P::OpenInNewWindow,
-            ),
-            item("Rename...", "pen-line", S::Action, P::Rename),
-            item("Move file to...", "folder-tree", S::Action, P::Move),
-            item("Copy path", "clipboard", S::Unsectioned, P::CopyPath),
-            item(
-                "Open in default app",
-                "arrow-up-right",
-                S::System,
-                P::OpenInDefaultApp,
-            ),
-            item(
-                "Show in system explorer",
-                "arrow-up-right",
-                S::System,
-                P::ShowInSystemExplorer,
-            ),
-            item(
-                "Reveal file in navigation",
-                "folder-open",
-                S::System,
-                P::RevealInNavigation,
-            ),
-        ],
         Target::Editor(click) => editor_items(click),
         // Observed on Obsidian 1.15.1 by real right clicks (`s07`), in the
         // order drawn: the three open rows, Rename / Move in
@@ -816,7 +775,6 @@ pub fn describe(menu: &Menu) -> Value {
         Target::File(_) => "file",
         Target::Folder(_) => "folder",
         Target::Blank => "blank",
-        Target::Linked(_) => "linked",
         Target::Results { file_row: true, .. } => "search-file",
         Target::Results {
             file_row: false, ..
@@ -992,7 +950,11 @@ pub fn render<V: 'static>(
                 )
             })
             .when(item.checked, |d| {
-                d.child(tft_shared_ui::foundation::assets::icon("check", 14., theme.tokens.text_muted))
+                d.child(tft_shared_ui::foundation::assets::icon(
+                    "check",
+                    14.,
+                    theme.tokens.text_muted,
+                ))
             })
             .when(has_submenu, |d| {
                 d.child(tft_shared_ui::foundation::assets::icon(
@@ -1004,37 +966,45 @@ pub fn render<V: 'static>(
         // The submenu stands beside its row, open while the pointer rested
         // on that row last; its rows pick like the menu's own.
         if has_submenu && submenu_open {
-            let mut sub = tft_shared_ui::component::controls::menu_panel(("file-submenu", ix), theme)
-                .absolute()
-                .when(!flip_submenu, |d| d.left(relative(1.)))
-                .when(flip_submenu, |d| d.right(relative(1.)))
-                .top(px(-6.))
-                .min_w(px(126.))
-                .py_1()
-                .occlude()
-                .on_hover({
-                    let over_submenu = over_submenu.clone();
-                    move |hovered: &bool, _, _| over_submenu.set(*hovered)
-                });
+            let mut sub =
+                tft_shared_ui::component::controls::menu_panel(("file-submenu", ix), theme)
+                    .absolute()
+                    .when(!flip_submenu, |d| d.left(relative(1.)))
+                    .when(flip_submenu, |d| d.right(relative(1.)))
+                    .top(px(-6.))
+                    .min_w(px(126.))
+                    .py_1()
+                    .occlude()
+                    .on_hover({
+                        let over_submenu = over_submenu.clone();
+                        move |hovered: &bool, _, _| over_submenu.set(*hovered)
+                    });
             for (sx, subitem) in item.submenu.iter().enumerate() {
                 let pick = subitem.pick;
                 let on_close = on_close.clone();
                 let on_pick = on_pick.clone();
                 sub = sub.child(
-                    tft_shared_ui::component::controls::menu_row(("file-submenu-item", ix * 64 + sx), theme)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            on_close(this, cx);
-                            on_pick(this, pick, window, cx);
-                        }))
-                        .child(tft_shared_ui::foundation::assets::icon(
-                            subitem.icon,
-                            16.,
+                    tft_shared_ui::component::controls::menu_row(
+                        ("file-submenu-item", ix * 64 + sx),
+                        theme,
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        on_close(this, cx);
+                        on_pick(this, pick, window, cx);
+                    }))
+                    .child(tft_shared_ui::foundation::assets::icon(
+                        subitem.icon,
+                        16.,
+                        theme.tokens.text_muted,
+                    ))
+                    .child(div().flex_1().child(subitem.label.clone()))
+                    .when(subitem.checked, |d| {
+                        d.child(tft_shared_ui::foundation::assets::icon(
+                            "check",
+                            14.,
                             theme.tokens.text_muted,
                         ))
-                        .child(div().flex_1().child(subitem.label.clone()))
-                        .when(subitem.checked, |d| {
-                            d.child(tft_shared_ui::foundation::assets::icon("check", 14., theme.tokens.text_muted))
-                        }),
+                    }),
                 );
             }
             row = row.child(sub);
@@ -1219,32 +1189,6 @@ mod tests {
         assert!(!disabled(&folder).contains(&Pick::NewNote));
         assert!(disabled(&blank).contains(&Pick::CopyPath));
         assert!(!disabled(&blank).contains(&Pick::NewFolder));
-    }
-
-    /// The 2026-10-22 probe's `s13-context-menu`, read off a Links row of
-    /// the Outgoing links pane (2026-10-22),
-    /// whole: Rename sits with Move under one separator rather
-    /// than in a `danger` pair, there is no Make a copy and no Delete, and
-    /// "Reveal file in navigation" closes the list.
-    #[test]
-    fn a_linked_rows_menu_is_the_probes_list() {
-        assert_eq!(
-            drawn(&Target::Linked("Notes/Plan.md".into())),
-            [
-                "Open in new tab",
-                "Open to the right",
-                "Open in new window",
-                "---",
-                "Rename...",
-                "Move file to...",
-                "---",
-                "Copy path",
-                "---",
-                "Open in default app",
-                "Show in system explorer",
-                "Reveal file in navigation",
-            ]
-        );
     }
 
     /// A Search pane result's two menus, as Obsidian 1.15.1 drew them on a
@@ -1619,24 +1563,6 @@ mod tests {
         assert_eq!(right_click_caret(&(30..30), 30), Some(30));
     }
 
-    /// Obsidian's file row has no creation items, and a row away from the
-    /// Files view none either.
-    #[test]
-    fn a_file_row_offers_new_graph_but_a_linked_row_creates_nothing() {
-        let file = items(&Target::File("Plan.md".into()));
-        assert!(
-            file.iter().any(|item| item.label == "New Graph"),
-            "a file row offers New Graph in its folder"
-        );
-        for item in items(&Target::Linked("Plan.md".into())) {
-            assert!(
-                !item.label.starts_with("New "),
-                "a linked row offered {}",
-                item.label
-            );
-        }
-    }
-
     /// Only the Files view can be revealed in, and only its rows can delete
     /// or copy: the picks a view has no handler for are never offered to it.
     #[test]
@@ -1649,18 +1575,6 @@ mod tests {
         ] {
             assert!(!picks(&target).contains(&Pick::RevealInNavigation));
         }
-        let linked = picks(&Target::Linked("Plan.md".into()));
-        for pick in [
-            Pick::Delete,
-            Pick::Duplicate,
-            Pick::NewNote,
-            Pick::NewFolder,
-            Pick::NewCanvas,
-            Pick::NewGraph,
-            Pick::SearchInFolder,
-        ] {
-            assert!(!linked.contains(&pick), "a linked row offered {pick:?}");
-        }
     }
 
     /// The path is the target's: the one place every item of a menu reads it
@@ -1672,10 +1586,6 @@ mod tests {
             "Notes/Deep/Plan.md"
         );
         assert_eq!(Target::Folder("Notes/Deep".into()).path(), "Notes/Deep");
-        assert_eq!(
-            Target::Linked("Notes/Plan.md".into()).path(),
-            "Notes/Plan.md"
-        );
     }
 
     /// A separator where the section changes, two above `danger`, none at the
@@ -1693,23 +1603,6 @@ mod tests {
         assert_eq!(separators_above(Some(Section::Danger), Section::Danger), 0);
     }
 
-    /// The socket's view of a menu: the kind, the path and the drawn rows.
-    #[test]
-    fn describe_reports_the_target_and_the_drawn_rows() {
-        let menu = Menu {
-            position: Point::new(px(10.), px(20.)),
-            submenu: false,
-            anchor: Anchor::TopLeft,
-            target: Target::Linked("Notes/Plan.md".into()),
-        };
-        let value = describe(&menu);
-        assert_eq!(value["target"], "linked");
-        assert_eq!(value["path"], "Notes/Plan.md");
-        assert_eq!(value["items"][0], "Open in new tab");
-        assert_eq!(value["items"][2], "Open in new window");
-        assert_eq!(value["items"][3], "---");
-    }
-
     /// The icon of every item in every menu is bundled and is the name
     /// Obsidian leaves in its DOM, or Lucide's current spelling of it where
     /// Obsidian's is an old alias: `lucide-edit` is `square-pen` and
@@ -1720,7 +1613,6 @@ mod tests {
             Target::File("Plan.md".into()),
             Target::Folder("Notes".into()),
             Target::Blank,
-            Target::Linked("Plan.md".into()),
             plain_click(),
             Target::Editor(EditorClick {
                 spot: Spot::Link("Plan.md".into()),
@@ -1736,7 +1628,10 @@ mod tests {
                 }
                 let path = format!("icons/{}.svg", item.icon);
                 assert!(
-                    tft_shared_ui::foundation::assets::Assets.load(&path).unwrap().is_some(),
+                    tft_shared_ui::foundation::assets::Assets
+                        .load(&path)
+                        .unwrap()
+                        .is_some(),
                     "{} wants {path}, which is not bundled",
                     item.label
                 );

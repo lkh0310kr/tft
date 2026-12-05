@@ -374,7 +374,6 @@ fn handle(
             // focus and the window size are the ones a caller looking at
             // a popout sees.
             ctl.workspace(|ws, window, cx| {
-                ws.ensure_reading_built(cx);
                 Ok(ws.in_active_window(window, cx, |ws, window, cx| {
                     ws.describe(text, rows, window, cx)
                 }))

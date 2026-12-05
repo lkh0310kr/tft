@@ -1,7 +1,7 @@
 //! GPUI Web entry flow for configuring Drive, opening a Vault and saving notes.
 
 use crate::web_workspace::{WebWorkspace, WebWorkspaceEvent};
-use gpui::{div, prelude::*, px, App, Context, Entity, Render, SharedString, Subscription, Window};
+use gpui::{App, Context, Entity, Render, SharedString, Subscription, Window, div, prelude::*, px};
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 use tft_app::prompt::{Prompt, PromptEvent, PromptSpec};
@@ -11,9 +11,9 @@ use tft_formats::config::{
     AppConfig, AppearanceConfig, Hotkeys, PagePreviewConfig, SwitcherConfig,
 };
 use tft_graph_plugin::tft_graph;
+use tft_shared_ui::component::controls;
 use tft_shared_ui::component::text_input::TextInput;
 use tft_shared_ui::foundation::theme::Theme;
-use tft_shared_ui::component::controls as ui;
 
 /// TFT's default public OAuth client, used when the browser has no saved
 /// configuration. It is a public identifier, not a secret.
@@ -929,12 +929,14 @@ impl DriveApp {
             prompt.open(
                 PromptSpec {
                     title: "Update links?".into(),
-                    detail: vec![format!(
-                        "Move {from} and update {link_count} link{} in {file_count} file{}?",
-                        if link_count == 1 { "" } else { "s" },
-                        if file_count == 1 { "" } else { "s" },
-                    )
-                    .into()],
+                    detail: vec![
+                        format!(
+                            "Move {from} and update {link_count} link{} in {file_count} file{}?",
+                            if link_count == 1 { "" } else { "s" },
+                            if file_count == 1 { "" } else { "s" },
+                        )
+                        .into(),
+                    ],
                     confirm: "Update links".into(),
                     secondary: Some("Don't update".into()),
                     no_enter: true,
@@ -2653,5 +2655,5 @@ fn loading_workspace(theme: &Theme) -> gpui::Div {
 }
 
 pub(super) fn button(label: &'static str, theme: &Theme) -> gpui::Stateful<gpui::Div> {
-    ui::action_button(label, theme)
+    controls::action_button(label, theme)
 }

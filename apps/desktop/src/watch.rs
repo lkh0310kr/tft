@@ -6,7 +6,7 @@
 
 use notify::{RecursiveMode, Watcher as _};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::mpsc::{Receiver, channel};
 
 /// Keeps the watcher alive; dropping it stops the events.
 pub struct Watcher {

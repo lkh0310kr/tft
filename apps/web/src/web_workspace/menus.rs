@@ -233,7 +233,9 @@ impl WebWorkspace {
         let mut previous_section = None;
         for (index, (section, label, icon, action, enabled)) in rows.into_iter().enumerate() {
             if previous_section.is_some_and(|previous| previous != section) {
-                children.push(tft_shared_ui::component::controls::menu_separator(theme).into_any_element());
+                children.push(
+                    tft_shared_ui::component::controls::menu_separator(theme).into_any_element(),
+                );
             }
             previous_section = Some(section);
             let mut row = tft_shared_ui::component::controls::menu_item_with_enabled(
@@ -254,22 +256,23 @@ impl WebWorkspace {
             children.push(row.into_any_element());
         }
         let weak = cx.entity().downgrade();
-        let mut menu_view = tft_shared_ui::component::controls::menu("web-editor-context-menu", theme)
-            .absolute()
-            .left(menu.position.x.min((viewport.width - px(230.)).max(px(0.))))
-            .top(
-                menu.position
-                    .y
-                    .min((viewport.height - px(300.)).max(px(0.))),
-            )
-            .children(children)
-            .on_mouse_down_out(move |_, _, cx| {
-                weak.update(cx, |this, cx| {
-                    this.editor_context_menu = None;
-                    cx.notify();
-                })
-                .ok();
-            });
+        let mut menu_view =
+            tft_shared_ui::component::controls::menu("web-editor-context-menu", theme)
+                .absolute()
+                .left(menu.position.x.min((viewport.width - px(230.)).max(px(0.))))
+                .top(
+                    menu.position
+                        .y
+                        .min((viewport.height - px(300.)).max(px(0.))),
+                )
+                .children(children)
+                .on_mouse_down_out(move |_, _, cx| {
+                    weak.update(cx, |this, cx| {
+                        this.editor_context_menu = None;
+                        cx.notify();
+                    })
+                    .ok();
+                });
         let weak = cx.entity().downgrade();
         menu_view = menu_view.capture_key_down(move |event, _, app| {
             if event.keystroke.key == "escape" {

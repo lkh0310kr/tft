@@ -532,7 +532,6 @@ impl WebWorkspace {
     ) {
         let editor = cx.new(|cx| Editor::new(window, cx));
         self.install_embed_source(&editor, cx);
-        let document_view = cx.new(DocumentView::new);
         let pdf = cx.new(PdfView::new);
         let graph = cx.new(GraphView::new);
         let path = tab.path.clone().unwrap_or_default();
@@ -542,15 +541,7 @@ impl WebWorkspace {
         editor.update(cx, |editor, cx| {
             editor.set_workspace_document(path.clone(), text.clone(), cx)
         });
-        self.register_group_views(
-            group_id,
-            editor.clone(),
-            document_view,
-            pdf,
-            graph,
-            window,
-            cx,
-        );
+        self.register_group_views(group_id, editor.clone(), pdf, graph, window, cx);
         self.sync_graph_view(group_id, cx);
         if let Some(node) = tab.node {
             if matches!(

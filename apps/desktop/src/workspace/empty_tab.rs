@@ -1,9 +1,9 @@
 //! Empty-tab content and the command-backed actions it offers.
 
 use super::{Commands, Workspace};
-use tft_shared_ui::foundation::theme::Theme;
 use gpui::{prelude::*, Context, SharedString};
 use tft_commands::{hotkey_label, CommandRegistry};
+use tft_shared_ui::foundation::theme::Theme;
 
 /// What an empty tab offers, top to bottom: element id, pill label and command.
 /// What must match is the text and that each pill runs the command it names.

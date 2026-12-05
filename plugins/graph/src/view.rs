@@ -1459,7 +1459,13 @@ impl GraphView {
         glyph: &'static str,
         theme: &Theme,
     ) -> gpui::Stateful<gpui::Div> {
-        tft_shared_ui::component::controls::glyph_button(SharedString::from(name), glyph, 18., 13., theme)
+        tft_shared_ui::component::controls::glyph_button(
+            SharedString::from(name),
+            glyph,
+            18.,
+            13.,
+            theme,
+        )
     }
 }
 
@@ -1598,7 +1604,6 @@ fn finish(nodes: Vec<Node>, edges: Vec<(u32, u32)>, show_orphans: bool) -> Built
         layout_options,
     }
 }
-
 
 impl Render for GraphView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

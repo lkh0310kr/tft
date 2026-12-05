@@ -14,12 +14,12 @@
 //! behaviour has one implementation and a host only says where its field is
 //! drawn and what committing means.
 //!
-//! A field is *not* a [`crate::text_input::TextInput`]: that widget draws a
+//! A field is *not* a [`crate::component::text_input::TextInput`]: that widget draws a
 //! 30 px bordered box and keeps its caret private, so a click could not land
 //! the caret where the pointer was.
 
-use crate::text_input;
-use crate::title_field::{self, TitleField};
+use crate::component::text_input;
+use crate::component::title_field::{self, TitleField};
 use gpui::{
     point, prelude::*, px, App, Bounds, ClipboardItem, Context, Hsla, Pixels, ShapedLine,
     SharedString, UTF16Selection, Window,
@@ -97,8 +97,8 @@ impl Layout {
 }
 
 /// What a field works out before it paints: the same shaped line the
-/// bordered [`crate::text_input::TextInput`] uses.
-pub use crate::text_input::LinePrepaint as Prepaint;
+/// bordered [`crate::component::text_input::TextInput`] uses.
+pub use crate::component::text_input::LinePrepaint as Prepaint;
 
 /// Shapes the line a field will paint, and works out how far it has to
 /// scroll to keep the caret in view. `editing` is the open field, if the
@@ -247,7 +247,7 @@ pub trait Host: Sized + 'static {
 }
 
 /// Binds the crate's field keys to the host's open field. They are the
-/// same actions [`crate::text_input`] declares under the same key context,
+/// same actions [`crate::component::text_input`] declares under the same key context,
 /// so a field edited in place and one edited in a box take the same keys.
 ///
 /// Attach this to the element that tracks the field's focus handle, and

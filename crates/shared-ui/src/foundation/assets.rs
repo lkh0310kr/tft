@@ -24,7 +24,7 @@ pub struct Assets;
 macro_rules! icons {
     ($($name:literal),* $(,)?) => {
         const ICONS: &[(&str, &[u8])] = &[
-            $((concat!("icons/", $name, ".svg"), include_bytes!(concat!("../../../assets/icons/", $name, ".svg")))),*
+            $((concat!("icons/", $name, ".svg"), include_bytes!(concat!("../../../../assets/icons/", $name, ".svg")))),*
         ];
     };
 }
@@ -227,16 +227,17 @@ pub fn font_faces() -> FontFaces {
 }
 
 const NOTO_REGULAR: &[u8] =
-    include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-Regular.ttf");
+    include_bytes!("../../../../assets/fonts/noto-sans-kr/NotoSansKR-Regular.ttf");
 const NOTO_ITALIC: &[u8] =
-    include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-Italic.ttf");
+    include_bytes!("../../../../assets/fonts/noto-sans-kr/NotoSansKR-Italic.ttf");
 const NOTO_MEDIUM: &[u8] =
-    include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-Medium.ttf");
+    include_bytes!("../../../../assets/fonts/noto-sans-kr/NotoSansKR-Medium.ttf");
 const NOTO_SEMIBOLD: &[u8] =
-    include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-SemiBold.ttf");
-const NOTO_BOLD: &[u8] = include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-Bold.ttf");
+    include_bytes!("../../../../assets/fonts/noto-sans-kr/NotoSansKR-SemiBold.ttf");
+const NOTO_BOLD: &[u8] =
+    include_bytes!("../../../../assets/fonts/noto-sans-kr/NotoSansKR-Bold.ttf");
 const NOTO_BOLD_ITALIC: &[u8] =
-    include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-BoldItalic.ttf");
+    include_bytes!("../../../../assets/fonts/noto-sans-kr/NotoSansKR-BoldItalic.ttf");
 
 /// The interface family [`fonts`] registers.
 pub const FONT_FAMILY: &str = "Noto Sans KR";

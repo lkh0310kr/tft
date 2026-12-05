@@ -6,7 +6,6 @@ use crate::editor::{Editor, EditorEvent};
 use crate::file_menu;
 use crate::files::{FilesEvent, FilesView};
 use crate::pane::{OpenPathMode, PaneEvent, PaneKind};
-use crate::render::{DocumentEvent, DocumentView, PropertyItemRemoved, TaskToggled};
 use crate::settings::{SettingsEvent, SettingsView};
 use crate::switcher::{QuickSwitcher, SwitcherEvent};
 use gpui::{Anchor, ClipboardItem, Context, Entity, Subscription, Window};
@@ -25,7 +24,6 @@ pub(super) fn workspace_subscriptions(
     settings: &Entity<SettingsView>,
     prompt: &Entity<Prompt>,
     editor: &Entity<Editor>,
-    document_view: &Entity<DocumentView>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> Vec<Subscription> {
@@ -169,7 +167,7 @@ pub(super) fn workspace_subscriptions(
             ws.window_activated(None, cx);
         }
     }));
-    subscriptions.extend(view_subscriptions(editor, document_view, cx));
+    subscriptions.extend(view_subscriptions(editor, cx));
     subscriptions
 }
 
@@ -177,72 +175,43 @@ pub(super) fn workspace_subscriptions(
 /// before the view handles it, so the views that send events are the live ones.
 pub(super) fn view_subscriptions(
     editor: &Entity<Editor>,
-    document_view: &Entity<DocumentView>,
     cx: &mut Context<Workspace>,
 ) -> Vec<Subscription> {
-    vec![
-        cx.subscribe(
-            document_view,
-            |this, document_view, event: &DocumentEvent, cx| match event {
-                DocumentEvent::Hover(hover) => this.link_hover(
-                    crate::hover_preview::Source::Reading,
-                    document_view.entity_id(),
-                    hover.clone(),
-                    cx,
-                ),
-                DocumentEvent::OpenLink(target) => this.follow_link(target.clone(), false, cx),
-                DocumentEvent::OpenLinkInNewTab(target) => {
-                    this.follow_link(target.clone(), true, cx)
-                }
-                DocumentEvent::ContextMenu { target, position } => {
-                    this.open_reading_menu(target.clone(), *position, cx)
-                }
-            },
-        ),
-        cx.subscribe(document_view, |this, _, event: &TaskToggled, cx| {
-            this.toggle_task(&event.path, event.marker, cx)
-        }),
-        cx.subscribe(document_view, |this, _, event: &PropertyItemRemoved, cx| {
-            this.remove_property_item(&event.path, &event.key, event.index, cx)
-        }),
-        cx.subscribe(
-            editor,
-            |this, editor, event: &EditorEvent, cx| match event {
-                EditorEvent::Hover(hover) => this.link_hover(
-                    crate::hover_preview::Source::Editor,
-                    editor.entity_id(),
-                    hover.clone(),
-                    cx,
-                ),
-                EditorEvent::Edited => {
-                    this.schedule_save(cx);
-                }
-                EditorEvent::OpenLink(target) => this.follow_link(target.clone(), false, cx),
-                EditorEvent::OpenLinkInNewTab(target) => this.follow_link(target.clone(), true, cx),
-                EditorEvent::PropertyTypeAssigned { key, ty } => {
-                    this.assign_property_type(key.clone(), *ty, cx)
-                }
-                EditorEvent::ContextMenu {
-                    position,
-                    selection,
-                    selected,
-                    link,
-                } => {
-                    this.open_editor_menu(*position, selection.clone(), *selected, link.clone(), cx)
-                }
-                EditorEvent::RenameTo(value) => {
-                    this.render_requests.request_title_rename(value.clone());
-                    cx.notify();
-                }
-                EditorEvent::Reported(message) => this.report(message.clone(), cx),
-                EditorEvent::Attachments(incoming) => {
-                    this.render_requests
-                        .request_attachments(editor.clone(), incoming.clone());
-                    cx.notify();
-                }
-            },
-        ),
-    ]
+    vec![cx.subscribe(
+        editor,
+        |this, editor, event: &EditorEvent, cx| match event {
+            EditorEvent::Hover(hover) => this.link_hover(
+                crate::hover_preview::Source::Editor,
+                editor.entity_id(),
+                hover.clone(),
+                cx,
+            ),
+            EditorEvent::Edited => {
+                this.schedule_save(cx);
+            }
+            EditorEvent::OpenLink(target) => this.follow_link(target.clone(), false, cx),
+            EditorEvent::OpenLinkInNewTab(target) => this.follow_link(target.clone(), true, cx),
+            EditorEvent::PropertyTypeAssigned { key, ty } => {
+                this.assign_property_type(key.clone(), *ty, cx)
+            }
+            EditorEvent::ContextMenu {
+                position,
+                selection,
+                selected,
+                link,
+            } => this.open_editor_menu(*position, selection.clone(), *selected, link.clone(), cx),
+            EditorEvent::RenameTo(value) => {
+                this.render_requests.request_title_rename(value.clone());
+                cx.notify();
+            }
+            EditorEvent::Reported(message) => this.report(message.clone(), cx),
+            EditorEvent::Attachments(incoming) => {
+                this.render_requests
+                    .request_attachments(editor.clone(), incoming.clone());
+                cx.notify();
+            }
+        },
+    )]
 }
 
 impl Workspace {

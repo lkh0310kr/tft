@@ -158,8 +158,6 @@ impl Workspace {
         };
         match state.assign_property_type(&key, ty) {
             Ok(types) => {
-                self.active_document_view()
-                    .update(cx, |r, _| r.set_property_types(types.clone()));
                 self.active_editor()
                     .update(cx, |e, _| e.set_property_types(types));
                 cx.notify();
@@ -189,15 +187,6 @@ impl Workspace {
         let chrome = crate::gutter::Chrome::default();
         // Every group's views, the active one's among them.
         for group in &self.groups {
-            group.document_view.update(cx, |r, cx| {
-                r.set_readable_line_length(readable);
-                r.set_show_inline_title(inline_title);
-                r.set_property_types(state.property_types().clone());
-                r.set_properties_in_document(properties);
-                r.set_fold_headings(tft_formats::defaults::FOLD_HEADINGS);
-                r.set_chrome(chrome);
-                cx.notify();
-            });
             group.editor.update(cx, |e, cx| {
                 e.set_link_options(link_options);
                 e.set_readable_line_length(readable);

@@ -1,12 +1,12 @@
 //! A popout holds one of the workspace's windows: just its tab groups, with
 //! the workspace's listeners, hotkeys and focus rules.
 
-use tft_shared_ui::foundation::theme::Theme;
-use crate::workspace::{client_frame, frame_window_options, popout_margin, Workspace};
+use crate::workspace::{Workspace, client_frame, frame_window_options, popout_margin};
 use gpui::{
-    div, prelude::*, px, size, App, Entity, Subscription, WeakEntity, Window, WindowBounds,
-    WindowHandle, WindowOptions,
+    App, Entity, Subscription, WeakEntity, Window, WindowBounds, WindowHandle, WindowOptions, div,
+    prelude::*, px, size,
 };
+use tft_shared_ui::foundation::theme::Theme;
 
 /// The inner size Obsidian gave every popout after the first (1024 × 800;
 /// the first was 980 × 759), in logical pixels.

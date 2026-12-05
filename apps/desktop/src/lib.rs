@@ -3,9 +3,7 @@
 //! TFT's GPUI application: a vault, its Files dock, tabs and editor
 //! views. The command line lives in `cli`; `--control` exposes the socket.
 
-pub use tft_app::{
-    editor, fold, gutter, math, mermaid, properties, render, rtl, suggest,
-};
+pub use tft_app::{editor, fold, gutter, math, mermaid, properties, render, rtl, suggest};
 mod chooser;
 mod clipboard_extra;
 mod control_server;
@@ -25,13 +23,18 @@ mod workspace;
 mod zoom;
 
 use gpui::{
-    actions, point, prelude::*, px, size, App, Bounds, Focusable, KeyBinding, TitlebarOptions,
-    WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions,
+    App, Bounds, Focusable, KeyBinding, TitlebarOptions, WindowAppearance,
+    WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, actions, point,
+    prelude::*, px, size,
 };
 use std::fmt::Write as _;
 use std::sync::Arc;
 use tft_commands::CommandRegistry;
-use tft_desktop_cli::{instance, Args, Forward, Target};
+use tft_desktop_cli::{Args, Forward, Target, instance};
+use tft_shared_ui::{
+    component::text_input,
+    foundation::{assets, theme},
+};
 use theme::Theme;
 use workspace::{Commands, PaneKind, Workspace};
 
@@ -494,106 +497,108 @@ pub fn run() {
         // The vault shell opens first and notes index behind it, so the
         // requested note can open as soon as the tree is known.
         if synthetic.is_none() {
-            cx.spawn(async move |cx| loop {
-                cx.background_executor()
-                    .timer(std::time::Duration::from_millis(16))
-                    .await;
-                let done = window
-                    .update(cx, |ws, window, cx| {
-                        if !ws.is_loaded() {
-                            return false;
-                        }
-                        // The vault's default view mode, unless `workspace.json` restored the tabs.
-                        let mode = if ws.layout_restored() {
-                            None
-                        } else {
-                            Some(ws.default_mode())
-                        };
-                        if let Some(mode) = mode {
-                            ws.set_mode(mode, window, cx);
-                        }
-                        // With a layout restored and no note asked for, the
-                        // window stays as `workspace.json` left it, which is
-                        // the empty state when nothing was open.
-                        let opened = match (&open_path, &note) {
-                            // A file argument names the file itself, so
-                            // it is opened by path rather than resolved
-                            // as a link: a `.canvas`, `.base` or `.pdf`
-                            // is no link target, and two notes of the
-                            // same name in different folders are
-                            // distinct files.
-                            (Some(path), _) => match ws.vault_file_path(path) {
-                                Some(key) => {
-                                    ws.open_file(key, None, cx);
-                                    true
-                                }
-                                None => {
-                                    eprintln!("tft: no such file in the vault: {path}");
-                                    false
-                                }
-                            },
-                            (None, Some(n)) => ws.open_by_name(n, cx),
-                            (None, None) => false,
-                        };
-                        if !opened && !ws.layout_restored() {
-                            ws.open_first(cx);
-                        }
-                        if let Some(q) = &search {
-                            ws.show_search(q, Some(window), cx);
-                        }
-                        if let Some(q) = &switcher {
-                            ws.open_switcher(q, window, cx);
-                        }
-                        if let Some(g) = &graph {
-                            if g.ends_with(".graph") {
-                                ws.open_file(g.clone(), None, cx);
+            cx.spawn(async move |cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(16))
+                        .await;
+                    let done = window
+                        .update(cx, |ws, window, cx| {
+                            if !ws.is_loaded() {
+                                return false;
+                            }
+                            // The vault's default view mode, unless `workspace.json` restored the tabs.
+                            let mode = if ws.layout_restored() {
+                                None
                             } else {
-                                ws.open_graph_view(window, cx);
+                                Some(ws.default_mode())
+                            };
+                            if let Some(mode) = mode {
+                                ws.set_mode(mode, window, cx);
                             }
-                        }
-                        if let Some(q) = &find {
-                            ws.open_find(q, false, window, cx);
-                        }
-                        if let Some(q) = &find_all {
-                            ws.open_find(q, false, window, cx);
-                            ws.editor()
-                                .update(cx, |e, cx| e.find_all_matches(window, cx));
-                        }
-                        if let Some(name) = &rename {
-                            ws.rename_current(name, window, cx);
-                        }
-                        if let Some(kind) = &prompt {
-                            ws.open_file_prompt(kind, window, cx);
-                        }
-                        if let Some(ix) = cell {
-                            ws.editor().update(cx, |e, cx| e.edit_cell(ix, window, cx));
-                        }
-                        if let Some(t) = &type_text {
-                            ws.editor().update(cx, |e, cx| e.type_text(t, window, cx));
-                        }
-                        if let Some(keys) = &accept {
-                            ws.editor()
-                                .update(cx, |e, cx| e.press_keys(keys, window, cx));
-                        }
-                        if let Some(ids) = &command {
-                            for id in ids.split(',') {
-                                ws.run_command(id.trim(), window, cx);
+                            // With a layout restored and no note asked for, the
+                            // window stays as `workspace.json` left it, which is
+                            // the empty state when nothing was open.
+                            let opened = match (&open_path, &note) {
+                                // A file argument names the file itself, so
+                                // it is opened by path rather than resolved
+                                // as a link: a `.canvas`, `.base` or `.pdf`
+                                // is no link target, and two notes of the
+                                // same name in different folders are
+                                // distinct files.
+                                (Some(path), _) => match ws.vault_file_path(path) {
+                                    Some(key) => {
+                                        ws.open_file(key, None, cx);
+                                        true
+                                    }
+                                    None => {
+                                        eprintln!("tft: no such file in the vault: {path}");
+                                        false
+                                    }
+                                },
+                                (None, Some(n)) => ws.open_by_name(n, cx),
+                                (None, None) => false,
+                            };
+                            if !opened && !ws.layout_restored() {
+                                ws.open_first(cx);
                             }
-                        }
-                        if let Some(key) = &menu {
-                            ws.open_settings_menu(key, cx);
-                        }
-                        if let Some(u) = &uri {
-                            if let Err(err) = ws.handle_uri(u, window, cx) {
-                                eprintln!("{err}");
+                            if let Some(q) = &search {
+                                ws.show_search(q, Some(window), cx);
                             }
-                        }
-                        ws.mark_started();
-                        true
-                    })
-                    .unwrap_or(true);
-                if done {
-                    break;
+                            if let Some(q) = &switcher {
+                                ws.open_switcher(q, window, cx);
+                            }
+                            if let Some(g) = &graph {
+                                if g.ends_with(".graph") {
+                                    ws.open_file(g.clone(), None, cx);
+                                } else {
+                                    ws.open_graph_view(window, cx);
+                                }
+                            }
+                            if let Some(q) = &find {
+                                ws.open_find(q, false, window, cx);
+                            }
+                            if let Some(q) = &find_all {
+                                ws.open_find(q, false, window, cx);
+                                ws.editor()
+                                    .update(cx, |e, cx| e.find_all_matches(window, cx));
+                            }
+                            if let Some(name) = &rename {
+                                ws.rename_current(name, window, cx);
+                            }
+                            if let Some(kind) = &prompt {
+                                ws.open_file_prompt(kind, window, cx);
+                            }
+                            if let Some(ix) = cell {
+                                ws.editor().update(cx, |e, cx| e.edit_cell(ix, window, cx));
+                            }
+                            if let Some(t) = &type_text {
+                                ws.editor().update(cx, |e, cx| e.type_text(t, window, cx));
+                            }
+                            if let Some(keys) = &accept {
+                                ws.editor()
+                                    .update(cx, |e, cx| e.press_keys(keys, window, cx));
+                            }
+                            if let Some(ids) = &command {
+                                for id in ids.split(',') {
+                                    ws.run_command(id.trim(), window, cx);
+                                }
+                            }
+                            if let Some(key) = &menu {
+                                ws.open_settings_menu(key, cx);
+                            }
+                            if let Some(u) = &uri {
+                                if let Err(err) = ws.handle_uri(u, window, cx) {
+                                    eprintln!("{err}");
+                                }
+                            }
+                            ws.mark_started();
+                            true
+                        })
+                        .unwrap_or(true);
+                    if done {
+                        break;
+                    }
                 }
             })
             .detach();

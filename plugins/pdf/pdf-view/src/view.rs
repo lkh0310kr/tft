@@ -37,7 +37,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tft_pdf::{OutlineItem, PageSize, Selection, TextItem, Theming};
 use tft_shared_ui::foundation::assets::icon;
-use tft_shared_ui::keymap;
+use tft_shared_ui::foundation::keymap;
 use tft_shared_ui::component::text_input::{InputEvent, TextInput};
 use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALL, FONT_UI_SMALLER, ICON_SIZE};
 use tft_shared_ui::component::controls::tooltip;

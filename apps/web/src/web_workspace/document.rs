@@ -102,15 +102,7 @@ impl WebWorkspace {
                 self.active_editor().update(cx, |editor, cx| {
                     editor.set_workspace_document(path, text, cx)
                 });
-                if mode.is_editing() {
-                    self.focus_editor(window, cx);
-                } else {
-                    self.refresh_document_view(cx);
-                    // Reading has no text caret but still owns the keyboard
-                    // (Cmd/Ctrl shortcuts, link activation).
-                    let focus = self.active_document_view().read(cx).focus_handle(cx);
-                    window.focus(&focus, cx);
-                }
+                self.focus_editor(window, cx);
             }
             if is_graph {
                 self.sync_graph_view(self.model.active_group, cx);

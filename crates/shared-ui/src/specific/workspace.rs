@@ -1,10 +1,13 @@
 //! TFT workspace shell controls shared by Desktop and Web.
 
 use crate::component::controls::*;
-use crate::foundation::theme::{Theme, FONT_UI_SMALL, HEADER_HEIGHT};
+use crate::foundation::assets::icon;
+use crate::foundation::theme::{Theme, FONT_UI_MEDIUM, FONT_UI_SMALL, HEADER_HEIGHT, ICON_SIZE};
 use gpui::{
-    div, prelude::*, px, relative, AnyElement, App, Div, ElementId, Pixels, SharedString, Stateful,
+    anchored, deferred, div, point, prelude::*, px, relative, Animation, AnimationExt, AnyElement,
+    Bounds, Div, ElementId, Pixels, SharedString, Stateful,
 };
+use std::time::Duration;
 use tft_workspace::SplitDirection;
 
 pub fn workspace_tab(
@@ -763,7 +766,6 @@ pub fn workspace_sidebar_profile_button(
 /// The floating find panel shared by the editor and the browser. Callers add
 /// their rows and actions; the floating frame, shadow, placement and key
 /// context stay identical.
-
 pub fn workspace_vault_popover(
     id: impl Into<ElementId>,
     theme: &Theme,
@@ -898,8 +900,6 @@ pub fn dock_tab(
             }),
         )
 }
-
-/// A compact GPUI button used by the shared Workspace shell.
 
 /// Human-readable label for a workspace sort order in UI menus.
 pub fn sort_order_label(order: tft_workspace::SortOrder) -> &'static str {

@@ -74,7 +74,7 @@ impl WebWorkspace {
         };
         self.hovered_preview_file = None;
         self.hovered_preview_link = Some((hover.clone(), source_path.clone(), source, depth));
-        if depth >= WEB_PREVIEW_DEPTH_LIMIT {
+        if depth >= WEB_PREVIEW_POOL_SIZE {
             self.arm_file_preview_hide(cx);
             return;
         }
@@ -265,7 +265,7 @@ impl WebWorkspace {
         self.file_preview_generation = self.file_preview_generation.wrapping_add(1);
         self.file_preview_hide_generation = self.file_preview_hide_generation.wrapping_add(1);
         self.file_preview_pointer_over.truncate(pending.depth + 1);
-        while self.file_preview_pointer_over.len() < WEB_PREVIEW_DEPTH_LIMIT {
+        while self.file_preview_pointer_over.len() < WEB_PREVIEW_POOL_SIZE {
             self.file_preview_pointer_over.push(false);
         }
         for pointer_over in self
@@ -283,7 +283,7 @@ impl WebWorkspace {
         self.file_preview_pending = Some(pending.clone());
         cx.spawn(async move |this, cx| {
             cx.background_executor()
-                .timer(Duration::from_millis(300))
+                .timer(tft_app::page_preview::SHOW_DELAY)
                 .await;
             this.update(cx, |this, cx| {
                 if this.file_preview_generation != generation
@@ -374,7 +374,7 @@ impl WebWorkspace {
         let generation = self.file_preview_hide_generation;
         cx.spawn(async move |this, cx| {
             cx.background_executor()
-                .timer(Duration::from_millis(300))
+                .timer(tft_app::page_preview::HIDE_DELAY)
                 .await;
             this.update(cx, |this, cx| {
                 if this.file_preview_hide_generation == generation

@@ -38,20 +38,12 @@ impl WebWorkspace {
             self.active_editor().update(cx, |editor, cx| {
                 editor.set_workspace_document(path, text, cx)
             });
-            if mode.is_editing() {
-                self.focus_editor(window, cx);
-            } else {
-                self.refresh_document_view(cx);
-            }
+            self.focus_editor(window, cx);
         }
         if let Some(offset) = offset {
             self.active_editor().update(cx, |editor, cx| {
                 editor.reveal_offset(offset, cx);
             });
-            self.active_document_view()
-                .update(cx, |reader, cx| reader.scroll_to_offset(offset, cx));
-            let focus = self.active_document_view().read(cx).focus_handle(cx);
-            window.focus(&focus, cx);
         }
         cx.notify();
         self.publish_test_state();
@@ -127,14 +119,16 @@ impl WebWorkspace {
                 self.show_search(&format!("tag:#{tag}"), window, cx)
             }
             tft_app::LinkNavigation::Footnote(number) => {
-                let offset = self
-                    .active_document_view()
-                    .read(cx)
-                    .model()
-                    .footnotes
-                    .get(number.saturating_sub(1))
-                    .copied();
-                if let Some(offset) = offset {
+                let path = self.current_path().unwrap_or_default();
+                let text = self.active_editor().read(cx).file_contents();
+                let source = VaultEmbedSource::new(&self.vault);
+                let model = document_render::build_with(
+                    path,
+                    &text,
+                    &source,
+                    document_render::BuildOptions::default(),
+                );
+                if let Some(offset) = model.footnotes.get(number.saturating_sub(1)).copied() {
                     self.active_editor()
                         .update(cx, |editor, cx| editor.reveal_offset(offset, cx));
                 }

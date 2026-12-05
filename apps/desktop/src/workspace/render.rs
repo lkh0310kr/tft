@@ -6,13 +6,13 @@ use super::{
     client_frame, debug_status, window_controls, window_handle, Modal, PaneKind, Workspace,
 };
 use crate::editor::Editor;
-use tft_shared_ui::foundation::theme::Theme;
 use gpui::{
     deferred, div, prelude::*, px, relative, App, Context, DragMoveEvent, Entity, MouseButton,
     SharedString, Window,
 };
 use tft_app::{Layout, SplitDirection, Tab};
 use tft_formats::FileKind;
+use tft_shared_ui::foundation::theme::Theme;
 
 /// An Outline row as drawn, with the offset the pane scrolls the note to.
 pub(crate) fn context_names(window: &Window) -> Vec<String> {
@@ -267,9 +267,13 @@ impl Workspace {
                     let body = self.render_layout(child, path, window, frame, theme, cx);
                     path.pop();
                     let grow = dims.as_ref().map(|d| d[ix] as f32).unwrap_or(1.0);
-                    let mut cell = tft_shared_ui::specific::workspace::workspace_split_cell(*direction, ix > 0, theme)
-                        .flex_basis(px(0.))
-                        .child(body);
+                    let mut cell = tft_shared_ui::specific::workspace::workspace_split_cell(
+                        *direction,
+                        ix > 0,
+                        theme,
+                    )
+                    .flex_basis(px(0.))
+                    .child(body);
                     cell.style().flex_grow = Some(grow.max(0.01));
                     if ix > 0 {
                         let drag = DividerDrag {

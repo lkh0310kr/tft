@@ -1,30 +1,23 @@
 //! The page-preview popover: delays, measurements, content and drawing.
 //! The workspace owns its state and timers.
 
-use crate::render::model::{each_embed, EmbedKind, RBlock};
+use crate::render::model::{EmbedKind, RBlock, each_embed};
 use crate::render::view::{
-    DocumentHost, DocumentRenderer, HoverHandler, HoverHost, LinkHandler, ToggleHandler,
-    LINE_HEIGHT,
+    DocumentHost, DocumentRenderer, HoverHost, LINE_HEIGHT, LinkHandler, ToggleHandler,
 };
-use crate::render::{build_with, BuildOptions, EmbedSource};
-use tft_shared_ui::foundation::theme::Theme;
+use crate::render::{BuildOptions, EmbedSource, build_with};
 use gpui::{
-    anchored, canvas, deferred, div, point, prelude::*, px, AnyElement, App, Bounds, Div,
-    Modifiers, Pixels, Point, ScrollHandle, SharedString, Stateful, Window,
+    AnyElement, App, Bounds, Div, Modifiers, Pixels, Point, ScrollHandle, SharedString, Stateful,
+    Window, anchored, canvas, deferred, div, point, prelude::*, px,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
-use std::time::Duration;
+use tft_formats::FileKind;
 use tft_formats::config::PropertyTypes;
 use tft_formats::properties::PropertiesInDocument;
-use tft_formats::FileKind;
+use tft_shared_ui::foundation::theme::Theme;
 
-/// From the pointer resting on a link (or Mod going down while it rests
-/// there) to the popover: 269 to 335 ms over twenty hovers.
-pub const SHOW_DELAY: Duration = Duration::from_millis(300);
-/// From the pointer leaving both the link and the popover to its removal.
-pub const HIDE_DELAY: Duration = Duration::from_millis(300);
 /// `--popover-width` and `--popover-height`: the box inside its border.
 pub const WIDTH: f32 = 450.;
 pub const HEIGHT: f32 = 400.;
@@ -128,8 +121,7 @@ pub struct Shown {
     /// Callouts folded open or shut inside it, by title id.
     pub toggled: Rc<RefCell<HashSet<usize>>>,
     pub scroll: ScrollHandle,
-    /// Which of its rendered links the pointer is on, as a view's
-    /// [`crate::render::view::HoverHost`] keeps it.
+    /// Which rendered link is under the pointer, so a link click does not start editing.
     pub hover_current: Rc<Cell<Option<(usize, usize)>>>,
     /// Pressed rendered link kept across paint frames for fast clicks.
     pub link_pressed: Rc<Cell<Option<(usize, usize)>>>,
@@ -178,8 +170,8 @@ impl Shown {
 #[derive(Default)]
 pub struct HoverPreview {
     pub pending: Option<Pending>,
-    /// The popovers up, the first raised from a view or a pane and each
-    /// later one from a link in the one before it.
+    /// The popover raised from a view or pane. Links inside it navigate but
+    /// do not open another preview.
     pub shown: Vec<Shown>,
     /// Bumped by every change; a timer acts only if it is unchanged.
     pub generation: u64,
@@ -191,10 +183,7 @@ impl HoverPreview {
     /// How many popovers stay when a hide timer fires. A popover stays
     /// while the pointer is on the link that raised it, over it, or over a
     /// popover above it, and while it edits; the popover a link sits in
-    /// stays while the pointer is on that link. Leaving a nested popover
-    /// and its parent removes both; one left for its parent keeps the
-    /// parent; a popover whose link the pointer left for another link goes
-    /// after the leaving, before the other's goes up.
+    /// stays while the pointer is over it or editing; otherwise it closes.
     pub fn kept(&self) -> usize {
         let pending = self.pending.as_ref();
         let in_popover = pending.map_or(0, |p| p.depth);
@@ -228,11 +217,8 @@ pub type PopoverHandler<T> = Rc<dyn Fn(T, &mut Window, &mut App)>;
 
 /// What a popover's element does, handed in by the workspace.
 pub struct Handlers {
-    /// A link clicked inside it.
+    /// A link clicked inside it; this navigates without opening a nested preview.
     pub on_link: LinkHandler,
-    /// The pointer coming onto a link inside it or leaving one: a nested
-    /// popover's source.
-    pub on_hover_link: HoverHandler,
     /// The pointer coming onto the popover or leaving it.
     pub on_hover: PopoverHandler<bool>,
     /// A click on its text (not on a link), at this window point; on a
@@ -306,8 +292,7 @@ pub fn content(
     (content, path.clone())
 }
 
-/// The popover's element, drawn over the window it is in. `depth` is its
-/// place in the stack: a nested popover is drawn over its parent.
+/// The popover's element, drawn over the window it is in.
 pub fn render(
     shown: &Shown,
     depth: usize,
@@ -320,12 +305,14 @@ pub fn render(
     let t = &theme.tokens;
     let base = theme.base_font_size;
     let body: Vec<AnyElement> = match &shown.content {
-        Content::Missing(line) => vec![div()
-            .w_full()
-            .text_center()
-            .text_color(t.text_muted)
-            .child(SharedString::from(line.clone()))
-            .into_any_element()],
+        Content::Missing(line) => vec![
+            div()
+                .w_full()
+                .text_center()
+                .text_color(t.text_muted)
+                .child(SharedString::from(line.clone()))
+                .into_any_element(),
+        ],
         Content::Blocks { blocks } => {
             let toggled = shown.toggled.borrow();
             let on_toggle: ToggleHandler = Rc::new({
@@ -338,9 +325,8 @@ pub fn render(
                     cx.refresh_windows();
                 }
             });
-            // Read-only: no task toggles, no pill removal and no menu. Its
-            // links raise popovers of their own, on the document view's
-            // rules, without Mod.
+            // Read-only: links navigate, but hovering a link here does not
+            // raise another page preview.
             let host = DocumentHost {
                 properties,
                 copied: None,
@@ -351,7 +337,9 @@ pub fn render(
                 on_remove_item: None,
                 on_menu: None,
                 hover: Some(HoverHost {
-                    on_hover: handlers.on_hover_link.clone(),
+                    // Keep link hit tracking for click-vs-edit behavior, but
+                    // do not create nested previews from hover events.
+                    on_hover: Rc::new(|_, _, _| {}),
                     current: shown.hover_current.clone(),
                 }),
             };
@@ -529,54 +517,6 @@ mod tests {
         assert_eq!(left_edge(946., 1024.), 562.);
         assert_eq!(left_edge(737., 1024.), 562.);
         assert_eq!(left_edge(5., 300.), 0.);
-    }
-
-    #[test]
-    fn leaving_a_nested_popover_for_its_parent_keeps_the_parent() {
-        let popover = |over: bool| {
-            let mut s = Shown::new(
-                None,
-                Bounds::default(),
-                "Beta".into(),
-                "Beta.md".into(),
-                Content::Missing(String::new()),
-                None,
-                HashSet::new(),
-            );
-            s.over = over;
-            s
-        };
-        let mut hp = HoverPreview {
-            shown: vec![popover(true), popover(false)],
-            ..HoverPreview::default()
-        };
-        // The pointer went back to the parent: the nested one goes.
-        assert_eq!(hp.kept(), 1);
-        // It left both: both go (observed, ~300 ms).
-        hp.shown[0].over = false;
-        assert_eq!(hp.kept(), 0);
-        // Over the nested one, the parent stays under it.
-        hp.shown[1].over = true;
-        assert_eq!(hp.kept(), 2);
-        // On a link in the parent: the parent stays, the nested one goes.
-        hp.shown[1].over = false;
-        let link = |depth: usize, y: f32| Pending {
-            window: None,
-            source: Source::Reading,
-            target: "Gamma".into(),
-            from: "Beta.md".into(),
-            anchor: Bounds::new(point(px(0.), px(y)), gpui::size(px(1.), px(20.))),
-            depth,
-        };
-        hp.pending = Some(link(1, 300.));
-        assert_eq!(hp.kept(), 1);
-        // Back on the link that raised the first: it stays.
-        hp.shown[0].anchor = Bounds::new(point(px(0.), px(100.)), gpui::size(px(1.), px(20.)));
-        hp.pending = Some(link(0, 100.));
-        assert_eq!(hp.kept(), 1);
-        // On another link in the note: the first goes, ahead of the new one.
-        hp.pending = Some(link(0, 140.));
-        assert_eq!(hp.kept(), 0);
     }
 
     #[test]

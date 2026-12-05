@@ -2,13 +2,13 @@
 
 use super::render::GroupView;
 use super::{inline_field, PaneKind, Workspace};
-use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALL, HEADER_HEIGHT};
 use gpui::{
     canvas, div, prelude::*, px, Bounds, Context, ElementInputHandler, EntityInputHandler,
     FocusHandle, Hsla, MouseButton, MouseDownEvent, Pixels, SharedString, UTF16Selection, Window,
 };
 use std::collections::HashMap;
 use std::ops::Range;
+use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALL, HEADER_HEIGHT};
 
 /// The view-header title being renamed in place. Obsidian's `.view-header-title`
 /// is editable at rest, so a click starts typing and only Enter renames the file.

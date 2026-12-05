@@ -5,16 +5,16 @@
 //! text is typed. It stays separate from the quick switcher because it
 //! picks from a given list rather than from the vault.
 
-use tft_shared_ui::component::text_input::{InputEvent, TextInput};
-use tft_shared_ui::foundation::theme::Theme;
 use gpui::{
-    div, prelude::*, px, uniform_list, App, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    FontWeight, HighlightStyle, ScrollStrategy, SharedString, StyledText, Subscription,
-    UniformListScrollHandle, Window,
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, HighlightStyle,
+    ScrollStrategy, SharedString, StyledText, Subscription, UniformListScrollHandle, Window, div,
+    prelude::*, px, uniform_list,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::ops::Range;
 use tft_search::fuzzy_match;
+use tft_shared_ui::component::text_input::{InputEvent, TextInput};
+use tft_shared_ui::foundation::theme::Theme;
 
 /// One thing that can be picked.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

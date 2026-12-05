@@ -54,9 +54,9 @@ fn a_tab_opened_from_a_link_goes_after_the_active_one() {
     assert!(!t.pinned);
 }
 
-use tft_shared_ui::component::title_field::TitleField;
 use std::fs;
 use std::path::Path;
+use tft_shared_ui::component::title_field::TitleField;
 
 /// A symlink to a folder or a file on either platform. Windows refuses
 /// to make one without Developer Mode or elevation, so a test that

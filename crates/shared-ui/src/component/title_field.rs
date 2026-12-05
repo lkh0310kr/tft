@@ -7,7 +7,7 @@
 //! the view-header title is an inline rename field).
 //!
 //! The field is painted as the header's own plain text, caret and all,
-//! which is why it is not a [`crate::text_input::TextInput`]: that widget
+//! which is why it is not a [`crate::component::text_input::TextInput`]: that widget
 //! draws a 30 px bordered box of its own and keeps its caret private, so a
 //! click could not land the caret where the pointer was. Only the text and
 //! the caret live here, with no GPUI in sight, so the editing rules can be
@@ -184,11 +184,7 @@ impl TitleField {
     pub fn step(&mut self, forward: bool, extend: bool) {
         let to = if !extend && self.has_selection() {
             let sel = self.selection();
-            if forward {
-                sel.end
-            } else {
-                sel.start
-            }
+            if forward { sel.end } else { sel.start }
         } else if forward {
             self.next_boundary(self.cursor)
         } else {

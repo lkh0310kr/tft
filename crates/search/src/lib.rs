@@ -13,6 +13,6 @@ pub use exclude::ExcludeFilters;
 pub use fuzzy::{FuzzyMatch, fuzzy_match, simple_search};
 pub use matcher::{MatchSet, Search, SearchError, SearchFile};
 pub use query::{Compare, Field, Query, parse};
-pub use results::{SearchSortKey, compare_search_results};
+pub use results::{FileMatches, SearchSortKey, compare_search_results, file_matches};
 pub use snippet::{MatchLine, match_lines};
 pub use tft_collation::natural_cmp;

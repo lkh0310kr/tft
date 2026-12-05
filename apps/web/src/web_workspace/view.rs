@@ -78,86 +78,14 @@ impl WebWorkspace {
         let Some(node) = entry.node else {
             return;
         };
-        let mode = entry.mode;
         let text = document_text(&self.vault, node);
         self.active_editor().update(cx, |editor, cx| {
             editor.set_workspace_document(entry.path, text, cx);
             editor.reveal_offset(entry.offset, cx);
         });
-        if mode.is_editing() {
-            self.focus_editor(window, cx);
-        } else {
-            self.refresh_document_view(cx);
-            self.active_document_view()
-                .update(cx, |reader, cx| reader.scroll_to_offset(entry.offset, cx));
-        }
+        self.focus_editor(window, cx);
         cx.notify();
         self.publish_test_state();
         self.emit_workspace_state(cx);
-    }
-
-    pub(super) fn refresh_document_view(&mut self, cx: &mut Context<Self>) {
-        let Some((node, path)) = self
-            .model
-            .active()
-            .and_then(|group| group.active())
-            .and_then(|tab| Some((tab.node?, tab.path.clone()?)))
-        else {
-            return;
-        };
-        if !self.loaded_texts.contains(&node) {
-            return;
-        }
-        let contents = self.active_editor().read(cx).file_contents();
-        self.vault.set_text(node, contents.clone());
-        let source = VaultEmbedSource::new(&self.vault);
-        let model = document_render::build_with(
-            &path,
-            &contents,
-            &source,
-            document_render::BuildOptions::default(),
-        );
-        self.active_document_view()
-            .update(cx, |reader, cx| reader.set_note(Some(path), model, cx));
-        self.publish_test_state();
-    }
-
-    pub(super) fn toggle_task(
-        &mut self,
-        path: &str,
-        marker: document_render::TaskMarker,
-        cx: &mut Context<Self>,
-    ) {
-        let active_path = self.current_path().map(str::to_owned);
-        if active_path.as_deref() != Some(path) {
-            return;
-        }
-        let changed = self.active_editor().update(cx, |editor, cx| {
-            editor.toggle_task_at(marker.line, marker.col, None, cx)
-        });
-        if changed {
-            self.refresh_document_view(cx);
-            cx.notify();
-        }
-    }
-
-    pub(super) fn remove_property_item(
-        &mut self,
-        path: &str,
-        key: &str,
-        index: usize,
-        cx: &mut Context<Self>,
-    ) {
-        let active_path = self.current_path().map(str::to_owned);
-        if active_path.as_deref() != Some(path) {
-            return;
-        }
-        let changed = self.active_editor().update(cx, |editor, cx| {
-            editor.remove_property_item(key, index, None, cx)
-        });
-        if changed {
-            self.refresh_document_view(cx);
-            cx.notify();
-        }
     }
 }

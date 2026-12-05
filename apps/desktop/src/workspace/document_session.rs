@@ -1,8 +1,7 @@
 //! Desktop document mode, history, reader edits, and local-buffer save coordination.
 
-use super::{GoBack, GoForward, PaneKind, VaultState, Workspace};
+use super::{GoBack, GoForward, PaneKind, Workspace};
 use crate::editor::Editor;
-use crate::render::{self, TaskMarker};
 use gpui::{Context, Entity, Task, Window};
 use std::time::Duration;
 use tft_app::{history_step, update_history_entry_state, HistoryDirection, HistoryEntry};
@@ -49,10 +48,6 @@ impl Workspace {
                     self.show_file(&current, &state, cx);
                 }
             }
-        }
-        // The fold is shared: editor and document view collapse the same sections.
-        if mode.is_editing() != self.active_group_state.mode().is_editing() {
-            self.sync_folds(mode.is_editing(), cx);
         }
         self.active_group_state.set_mode(mode);
         self.focus_main(window, cx);
@@ -246,70 +241,6 @@ impl Workspace {
             mode,
             offset,
         );
-    }
-
-    /// A task checkbox clicked in Reading takes the editor's path: one undo step, the
-    /// autosave writes it, and the reader rebuilds from the buffer.
-    pub(super) fn toggle_task(&mut self, path: &str, marker: TaskMarker, cx: &mut Context<Self>) {
-        let Some(state) = self.vault_session.state.clone() else {
-            return;
-        };
-        // A click that outlived its note must write nothing; the marker's line and
-        // column belong to that note's bytes.
-        if self.active_group_state.current() != Some(path)
-            || self.active_editor().read(cx).name.as_ref() != path
-        {
-            return;
-        }
-        if !self.active_editor().update(cx, |e, cx| {
-            e.toggle_task_at(marker.line, marker.col, None, cx)
-        }) {
-            return;
-        }
-        self.rebuild_reading_from_editor(path, &state, cx);
-    }
-
-    /// A pill's remove control in Reading takes [`Self::toggle_task`]'s path, then
-    /// rebuilds the reader from the buffer.
-    pub(super) fn remove_property_item(
-        &mut self,
-        path: &str,
-        key: &str,
-        index: usize,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(state) = self.vault_session.state.clone() else {
-            return;
-        };
-        // A click that outlived its note must write nothing; the key and index belong
-        // to that note's block.
-        if self.active_group_state.current() != Some(path)
-            || self.active_editor().read(cx).name.as_ref() != path
-        {
-            return;
-        }
-        if !self
-            .active_editor()
-            .update(cx, |e, cx| e.remove_property_item(key, index, None, cx))
-        {
-            return;
-        }
-        self.rebuild_reading_from_editor(path, &state, cx);
-    }
-
-    /// Rebuilds the document view from the editor's buffer after a reader's edit the
-    /// autosave has not written yet.
-    pub(super) fn rebuild_reading_from_editor(
-        &mut self,
-        path: &str,
-        state: &VaultState,
-        cx: &mut Context<Self>,
-    ) {
-        let text = self.active_editor().read(cx).text().to_string();
-        let model = render::build_with(path, &text, state, state.build_options());
-        self.active_document_view()
-            .update(cx, |r, cx| r.set_note(Some(path.to_string()), model, cx));
-        cx.notify();
     }
 
     /// Writes the editor's buffer back two seconds after the last edit, as Obsidian's autosave does.

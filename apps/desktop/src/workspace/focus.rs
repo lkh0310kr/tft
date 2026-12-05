@@ -65,7 +65,6 @@ impl Workspace {
         self.groups.iter().enumerate().any(|(ix, g)| {
             ix != self.active_group
                 && (g.editor.read(cx).focus_handle_ref().is_focused(window)
-                    || g.document_view.focus_handle(cx).is_focused(window)
                     || g.state.tabs.iter().any(|tab| {
                         [PaneKind::CANVAS, PaneKind::PDF].iter().any(|kind| {
                             self.panes

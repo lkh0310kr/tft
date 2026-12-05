@@ -2,7 +2,7 @@
 
 pub mod tokens;
 
-pub use tokens::{dark, light, Color, ShadowLayer, Tokens};
+pub use tokens::{Color, ShadowLayer, Tokens, dark, light};
 
 pub const FONT_UI_SMALLER: f32 = 12.;
 pub const FONT_UI_SMALL: f32 = 13.;
@@ -95,4 +95,3 @@ impl<C: Copy> CanvasColors<C> {
             .then(|| self.presets[usize::from(n) - 1])
     }
 }
-

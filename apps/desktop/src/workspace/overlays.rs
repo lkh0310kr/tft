@@ -2,9 +2,9 @@
 
 use super::notices::NOTICE_LIFETIME;
 use super::{ChooserPurpose, PendingOp, Workspace};
-use tft_shared_ui::foundation::theme::Theme;
 use gpui::{div, prelude::*, px, Context, Pixels, SharedString, Window};
 use tft_app::prompt::PromptSpec;
+use tft_shared_ui::foundation::theme::Theme;
 
 /// The modal overlay currently shown by the Desktop workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

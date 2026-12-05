@@ -1,9 +1,11 @@
-use tft_shared_ui::foundation::assets::icon;
-use tft_shared_ui::foundation::theme::{Theme, FONT_UI_SMALLER, HEADER_HEIGHT, WINDOW_BUTTON_WIDTH};
 use gpui::{
     canvas, div, point, prelude::*, px, rgb, rgba, transparent_black, App, BoxShadow, CursorStyle,
     Decorations, HitboxBehavior, Hsla, MouseButton, Pixels, ResizeEdge, Tiling, Window,
     WindowControlArea,
+};
+use tft_shared_ui::foundation::assets::icon;
+use tft_shared_ui::foundation::theme::{
+    Theme, FONT_UI_SMALLER, HEADER_HEIGHT, WINDOW_BUTTON_WIDTH,
 };
 
 /// The margin around the content when TFT draws the frame: the shadow lives in it
