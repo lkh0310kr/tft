@@ -89,7 +89,7 @@ impl PromptState {
 /// its name, or why the filesystem would refuse it. A field holds the stem, so both
 /// the stem and the full name are validated; one validator for both rename paths.
 pub(super) fn renamed_path(from: &str, value: &str, is_folder: bool) -> Result<String, String> {
-    tft_formats::paths::rename_target(from, value, is_folder).map_err(str::to_string)
+    tft_app::file_actions::renamed_path(from, value, is_folder)
 }
 
 /// A new `.graph` file's contents. The folder scope lives in Display, so the

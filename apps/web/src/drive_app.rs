@@ -501,7 +501,7 @@ impl DriveApp {
                     .workspace
                     .as_ref()
                     .is_some_and(|workspace| workspace.read(cx).path_is_folder(&from));
-                match tft_formats::paths::rename_target(&from, value, is_folder) {
+                match tft_app::file_actions::renamed_path(&from, value, is_folder) {
                     Ok(to) if to != from => self.pending_rename_start = Some((from, to)),
                     Ok(_) => {}
                     Err(error) => {

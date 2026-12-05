@@ -68,7 +68,7 @@ impl WebWorkspace {
             return;
         };
         let value = edit.editing.field.text().trim().to_owned();
-        let to = match tft_formats::paths::rename_target(&edit.path, &value, false) {
+        let to = match tft_app::file_actions::renamed_path(&edit.path, &value, false) {
             Ok(to) => to,
             Err(error) => {
                 self.title_editing.editing = Some(edit);
@@ -77,12 +77,6 @@ impl WebWorkspace {
                 return;
             }
         };
-        if let Err(error) = tft_formats::files::validate_relative_path(&to) {
-            self.title_editing.editing = Some(edit);
-            self.report(error, cx);
-            cx.notify();
-            return;
-        }
         if edit.path != to {
             if let Err(error) = self.plan_drive_rename(&edit.path, &to) {
                 self.title_editing.editing = Some(edit);

@@ -48,6 +48,14 @@ impl Default for FileActionSupport {
     }
 }
 
+/// The vault-relative path `from` takes when renamed to `value`: the same
+/// validator and extension rules in every host.
+pub fn renamed_path(from: &str, value: &str, is_folder: bool) -> Result<String, String> {
+    let to = tft_formats::paths::rename_target(from, value, is_folder).map_err(str::to_string)?;
+    tft_formats::files::validate_relative_path(&to).map_err(str::to_string)?;
+    Ok(to)
+}
+
 /// Which view a file kind activates. Hosts still own how that view is
 /// created and focused; the classification is shared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
