@@ -83,6 +83,26 @@ impl Workspace {
         cx.notify();
     }
 
+    /// `workspace:edit-file-title`, a tab menu's Rename, and the note just
+    /// created: open the active view header's title as a field, selecting the
+    /// stem, as Web's title edit does.
+    pub(super) fn begin_title_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = self.active_group_state.current().map(str::to_owned) else {
+            return;
+        };
+        let group = self.active_group_id();
+        let name = self.leaf_title(Some(&path), PaneKind::EDITOR).to_string();
+        self.title_editing.editing = Some(TitleEdit {
+            group,
+            path,
+            editing: inline_field::Editing::selected(name),
+        });
+        let focus = self.title_editing.focus.clone();
+        window.focus(&focus, cx);
+        window.on_next_frame(move |window, cx| window.focus(&focus, cx));
+        cx.notify();
+    }
+
     /// Enter in the view-header title: the same validator and link rewrite as the
     /// rename prompt. A refused name leaves the field open and says why.
     fn commit_title(&mut self, window: &mut Window, cx: &mut Context<Self>) {

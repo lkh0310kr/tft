@@ -141,7 +141,7 @@ impl Workspace {
                 self.open_file(path.clone(), None, cx);
                 let mode = self.default_mode();
                 self.set_mode(mode, window, cx);
-                self.start_rename(&path, window, cx);
+                self.begin_title_edit(window, cx);
             }
             Err(err) => self.report(err, cx),
         }

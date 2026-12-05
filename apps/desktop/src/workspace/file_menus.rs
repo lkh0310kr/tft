@@ -123,7 +123,13 @@ impl Workspace {
                     self.start_delete(&path, window, cx)
                 }
             }
-            Pick::Rename => self.start_rename(&path, window, cx),
+            Pick::Rename => {
+                if matches!(target, file_menu::Target::Tab { .. }) {
+                    self.begin_title_edit(window, cx)
+                } else {
+                    self.start_rename(&path, window, cx)
+                }
+            }
             Pick::Move => self.start_move(&path, window, cx),
             Pick::CopyPath => self.copy_path(&path, cx),
             Pick::CopyAbsolutePath => self.copy_absolute_path(&path, cx),

@@ -524,11 +524,7 @@ impl Workspace {
                     self.start_move(&current, window, cx);
                 }
             }
-            "workspace:edit-file-title" => {
-                if let Some(current) = self.active_group_state.current().map(str::to_owned) {
-                    self.start_rename(&current, window, cx);
-                }
-            }
+            "workspace:edit-file-title" => self.begin_title_edit(window, cx),
             "workspace:new-tab" => self.new_tab(cx),
             // A pinned tab is unpinned by the close, not closed (observed).
             "workspace:close" if self.active_group_state.active_tab_pinned() => self.toggle_pin(cx),
