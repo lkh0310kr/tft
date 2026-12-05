@@ -2,9 +2,7 @@
 //! menu frames, prompts and pickers.
 
 use crate::assets::icon;
-use crate::file_tree::SortOrder;
 use crate::theme::{Theme, FONT_UI_MEDIUM, FONT_UI_SMALL, HEADER_HEIGHT, ICON_SIZE};
-use crate::workspace::SplitDirection;
 use gpui::{
     anchored, canvas, deferred, div, point, prelude::*, px, relative, Animation, AnimationExt,
     AnyElement, AnyView, App, Bounds, Div, ElementId, Modifiers, Pixels, Render, SharedString,
@@ -13,6 +11,7 @@ use gpui::{
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
+use tft_workspace::SplitDirection;
 
 pub use crate::design::file_tree as file_tree_metrics;
 
@@ -70,17 +69,17 @@ pub fn workspace_tab(
         .flex_shrink_0()
         .relative()
         .bg(if active {
-            theme.tokens.tab_background_active
+            theme.tokens.background_primary
         } else {
-            theme.tokens.tab_container_background
+            theme.tokens.background_secondary
         })
         .text_size(px(FONT_UI_SMALL))
         .text_color(if active && group_active {
-            theme.tokens.tab_text_color_focused_active_current
+            theme.tokens.text_normal
         } else if active {
-            theme.tokens.tab_text_color_focused_active
+            theme.tokens.text_muted
         } else {
-            theme.tokens.tab_text_color_focused
+            theme.tokens.text_muted
         })
 }
 
@@ -92,7 +91,7 @@ pub fn workspace_tab_strip_shell(theme: &Theme) -> Div {
         .flex_row()
         .items_end()
         .h(px(HEADER_HEIGHT))
-        .bg(theme.tokens.tab_container_background)
+        .bg(theme.tokens.background_secondary)
         .relative()
         .overflow_hidden()
         .child(
@@ -102,7 +101,7 @@ pub fn workspace_tab_strip_shell(theme: &Theme) -> Div {
                 .right_0()
                 .bottom_0()
                 .h(px(1.))
-                .bg(theme.tokens.tab_outline_color),
+                .bg(theme.tokens.background_modifier_border),
         )
 }
 
@@ -122,7 +121,7 @@ pub fn workspace_tab_inner(active: bool, theme: &Theme) -> Div {
         .pr(px(8.))
         .when(!active, |container| {
             container.group_hover("tab", |style| {
-                style.bg(theme.tokens.tab_inner_background_hover)
+                style.bg(theme.tokens.background_modifier_hover)
             })
         })
 }
@@ -176,7 +175,7 @@ pub fn workspace_tab_close_button(
             icon(
                 if pinned { "pin" } else { "x" },
                 14.,
-                theme.tokens.tab_text_color_focused_active,
+                theme.tokens.text_muted,
             )
             .group_hover("tab-close", |style| {
                 style.text_color(theme.tokens.text_normal)
@@ -193,7 +192,7 @@ pub fn workspace_tab_divider(theme: &Theme) -> Div {
         .top_0()
         .w(px(1.))
         .h_full()
-        .bg(theme.tokens.tab_divider_color)
+        .bg(theme.tokens.background_modifier_border_hover)
 }
 
 /// Accent insertion marker shown while dragging a tab through a strip.
@@ -225,12 +224,12 @@ pub fn workspace_new_tab_button(id: impl Into<ElementId>, theme: &Theme) -> Stat
         .group("new-tab")
         .hover(|style| style.bg(theme.tokens.background_modifier_hover))
         .child(
-            icon("plus", ICON_SIZE, theme.tokens.icon_color)
+            icon("plus", ICON_SIZE, theme.tokens.text_muted)
                 .opacity(theme.tokens.icon_opacity)
                 .group_hover("new-tab", |style| {
                     style
                         .opacity(theme.tokens.icon_opacity_hover)
-                        .text_color(theme.tokens.icon_color_hover)
+                        .text_color(theme.tokens.text_muted)
                 }),
         )
 }
@@ -432,7 +431,7 @@ pub fn workspace_tab_strip_divider(theme: &Theme) -> Div {
         .h_full()
         .w(px(1.))
         .flex_shrink_0()
-        .bg(theme.tokens.tab_divider_color)
+        .bg(theme.tokens.background_modifier_border_hover)
 }
 
 /// Shared geometry and typography for the document header below a workspace tab strip.
@@ -730,7 +729,7 @@ pub fn workspace_sidebar(width: Pixels, theme: &Theme) -> Div {
         .flex_shrink_0()
         .w(width)
         .h_full()
-        .bg(theme.tokens.tab_container_background)
+        .bg(theme.tokens.background_secondary)
 }
 
 /// Shared left-dock composition. Hosts provide their platform header, panel,
@@ -762,7 +761,7 @@ pub fn workspace_sidebar_footer(theme: &Theme) -> Div {
         .px(px(8.))
         .gap(px(2.))
         .border_t_1()
-        .border_color(theme.tokens.divider_color)
+        .border_color(theme.tokens.background_modifier_border)
 }
 
 /// Vault profile button shared by native and browser workspace footers.
@@ -792,7 +791,7 @@ pub fn workspace_sidebar_profile_button(
                 .items_center()
                 .justify_center()
                 .child(
-                    icon("chevrons-up-down", ICON_SIZE, theme.tokens.icon_color)
+                    icon("chevrons-up-down", ICON_SIZE, theme.tokens.text_muted)
                         .opacity(theme.tokens.icon_opacity),
                 ),
         )
@@ -804,7 +803,7 @@ pub fn workspace_sidebar_profile_button(
                 .whitespace_nowrap()
                 .text_size(px(FONT_UI_SMALL))
                 .font_weight(gpui::FontWeight::MEDIUM)
-                .text_color(theme.tokens.vault_profile_color)
+                .text_color(theme.tokens.text_normal)
                 .child(label.into()),
         )
 }
@@ -920,9 +919,9 @@ pub fn workspace_sidebar_header(theme: &Theme) -> Div {
         .flex_shrink_0()
         .flex()
         .items_center()
-        .bg(theme.tokens.sidebar_tab_container_background)
+        .bg(theme.tokens.background_secondary)
         .border_b_1()
-        .border_color(theme.tokens.tab_outline_color)
+        .border_color(theme.tokens.background_modifier_border)
 }
 
 /// Shared icon tab used by the Files and Search docks in Desktop and Web.
@@ -951,9 +950,9 @@ pub fn dock_tab(
                 icon_name,
                 ICON_SIZE,
                 if active {
-                    tokens.icon_color_focused
+                    tokens.text_normal
                 } else {
-                    tokens.icon_color
+                    tokens.text_muted
                 },
             )
             .opacity(if active {
@@ -964,7 +963,7 @@ pub fn dock_tab(
             .when(!active, |s| {
                 s.group_hover(id, |s| {
                     s.opacity(tokens.icon_opacity_hover)
-                        .text_color(tokens.icon_color_hover)
+                        .text_color(tokens.text_muted)
                 })
             }),
         )
@@ -1012,17 +1011,10 @@ pub fn file_tree_row(
         .pr(px(file_tree_metrics::INDENT_START))
         .cursor_pointer()
         .text_size(px(FONT_UI_SMALL))
-        .text_color(if active {
-            t.nav_item_color_active
-        } else {
-            t.nav_item_color
-        })
-        .when(active, |d| d.bg(t.nav_item_background_active))
-        .when(selected && !active, |d| d.bg(t.nav_item_background_hover))
-        .hover(|s| {
-            s.bg(t.nav_item_background_hover)
-                .text_color(t.nav_item_color_hover)
-        })
+        .text_color(if active { t.text_normal } else { t.text_muted })
+        .when(active, |d| d.bg(t.background_modifier_hover))
+        .when(selected && !active, |d| d.bg(t.background_modifier_hover))
+        .hover(|s| s.bg(t.background_modifier_hover).text_color(t.text_normal))
         .relative()
 }
 
@@ -1043,7 +1035,7 @@ pub fn file_tree_row_marker(is_folder: bool, collapsed: bool, theme: &Theme) -> 
                     "chevron-down"
                 },
                 file_tree_metrics::MARKER_WIDTH,
-                theme.tokens.nav_collapse_icon_color,
+                theme.tokens.text_faint,
             ))
         })
 }
@@ -1096,7 +1088,7 @@ pub fn file_tree_row_tag(tag: impl Into<SharedString>, theme: &Theme) -> Div {
         .ml_2()
         .text_size(px(10.))
         .font_weight(gpui::FontWeight::SEMIBOLD)
-        .text_color(theme.tokens.nav_tag_color)
+        .text_color(theme.tokens.text_faint)
         .child(tag.into())
 }
 
@@ -1110,7 +1102,7 @@ pub fn file_tree_toolbar(theme: &Theme) -> Div {
         .justify_center()
         .gap(px(2.))
         .border_b_1()
-        .border_color(theme.tokens.tab_outline_color)
+        .border_color(theme.tokens.background_modifier_border)
         .relative()
 }
 
@@ -1118,11 +1110,11 @@ pub fn file_tree_toolbar(theme: &Theme) -> Div {
 pub fn file_tree_sort_item(
     prefix: &'static str,
     index: usize,
-    order: SortOrder,
-    current: SortOrder,
+    label: &'static str,
+    selected: bool,
     theme: &Theme,
 ) -> Stateful<Div> {
-    menu_item(prefix, index, None, order.label(), order == current, theme)
+    menu_item(prefix, index, None, label, selected, theme)
 }
 
 /// Sort menu section divider, paired with [`file_tree_sort_item`].
@@ -1176,11 +1168,7 @@ fn icon_button_in(
     theme: &Theme,
 ) -> Stateful<Div> {
     let t = &theme.tokens;
-    let color = if active {
-        t.icon_color_focused
-    } else {
-        t.icon_color
-    };
+    let color = if active { t.text_normal } else { t.text_muted };
     let opacity = if active {
         t.icon_opacity_active
     } else {
@@ -1203,17 +1191,13 @@ fn icon_button_in(
         Some(glyph) => button
             .text_size(px(font_size))
             .text_color(color)
-            .hover(|s| {
-                s.bg(t.background_modifier_hover)
-                    .text_color(t.icon_color_hover)
-            })
+            .hover(|s| s.bg(t.background_modifier_hover).text_color(t.text_muted))
             .child(glyph),
         None => button.hover(|s| s.bg(t.background_modifier_hover)).child(
             icon(name, icon_size, color)
                 .opacity(opacity)
                 .group_hover(group, |s| {
-                    s.opacity(t.icon_opacity_hover)
-                        .text_color(t.icon_color_hover)
+                    s.opacity(t.icon_opacity_hover).text_color(t.text_muted)
                 }),
         ),
     };
@@ -1365,13 +1349,12 @@ pub fn toolbar_button(
         .child(if !enabled {
             icon(name, icon_size, t.text_faint)
         } else if active {
-            icon(name, icon_size, t.icon_color_active).opacity(t.icon_opacity_active)
+            icon(name, icon_size, t.interactive_accent).opacity(t.icon_opacity_active)
         } else {
-            icon(name, icon_size, t.icon_color)
+            icon(name, icon_size, t.text_muted)
                 .opacity(t.icon_opacity)
                 .group_hover(id, |s| {
-                    s.opacity(t.icon_opacity_hover)
-                        .text_color(t.icon_color_hover)
+                    s.opacity(t.icon_opacity_hover).text_color(t.text_muted)
                 })
         })
 }
@@ -1406,9 +1389,9 @@ pub fn menu_panel(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
         .id(id)
         .flex()
         .flex_col()
-        .bg(theme.tokens.menu_background)
+        .bg(theme.tokens.background_secondary)
         .border_1()
-        .border_color(theme.tokens.menu_border_color)
+        .border_color(theme.tokens.background_modifier_border_hover)
         .rounded_md()
         .shadow_lg()
         .text_size(px(FONT_UI_SMALL))
@@ -1445,9 +1428,9 @@ pub fn modal_panel(id: impl Into<ElementId>, width: f32, theme: &Theme) -> State
         .w(px(width))
         .flex()
         .flex_col()
-        .bg(theme.tokens.prompt_background)
+        .bg(theme.tokens.background_primary)
         .border_1()
-        .border_color(theme.tokens.prompt_border_color)
+        .border_color(theme.tokens.background_modifier_border_hover)
         .rounded_lg()
         .shadow_lg()
 }
@@ -1561,10 +1544,10 @@ pub fn button(
         .when(primary && !error, |d| {
             d.bg(theme.tokens.interactive_accent)
                 .text_color(theme.tokens.text_on_accent)
-                .hover(|s| s.bg(theme.tokens.interactive_accent_hover))
+                .hover(|s| s.bg(theme.tokens.interactive_accent))
         })
         .when(error, |d| {
-            d.bg(theme.tokens.text_error)
+            d.bg(theme.tokens.background_modifier_error)
                 .text_color(theme.tokens.text_on_accent)
         })
         .when(!primary && !error, |d| {
@@ -1607,7 +1590,7 @@ pub fn toggle(id: (&'static str, usize), on: bool, theme: &Theme) -> Stateful<Di
                 .left(px(if on { 17. } else { 2. }))
                 .size(px(15.))
                 .rounded_full()
-                .bg(theme.tokens.toggle_thumb_color),
+                .bg(theme.tokens.text_on_accent),
         )
 }
 
