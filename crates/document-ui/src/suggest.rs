@@ -7,11 +7,11 @@
 //! cursor, the selected row, and the mouse.
 
 use crate::editor::Editor;
-use crate::theme::Theme;
 use gpui::{
     div, prelude::*, px, Context, FontWeight, HighlightStyle, Pixels, SharedString, StyledText,
 };
 use std::ops::Range;
+use tft_shared_ui::theme::Theme;
 use tft_suggest::{Accept, Item, Suggestion};
 
 /// Height of one row.
@@ -179,7 +179,7 @@ pub fn render(
         .flex()
         .flex_col()
         .p_1()
-        .bg(theme.tokens.suggestion_background)
+        .bg(theme.tokens.background_primary)
         .border_1()
         .border_color(theme.tokens.background_modifier_border)
         .rounded_md()
