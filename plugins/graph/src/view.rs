@@ -2,7 +2,7 @@
 //! thread, canvas painting with zoom/pan/drag/hover. Settings live in the
 //! `.graph` document that opened the view; the file's folder is its root.
 
-use super::source::GraphSource;
+use super::GraphSnapshot;
 use gpui::{
     actions, canvas, div, fill, point, prelude::*, px, size, App, Bounds, Context, DispatchPhase,
     Entity, EventEmitter, FocusHandle, Focusable, HitboxBehavior, Hsla, MouseButton,
@@ -13,14 +13,15 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tft_app::text_input::{InputEvent, TextInput};
-use tft_app::theme::Theme;
-use tft_app::{DocumentBinding, DocumentState};
-use tft_formats::config::{GraphColor, GraphColorGroup, GraphConfig};
+use tft_document_ui::DocumentState;
 #[cfg(test)]
 use tft_graph::layout_options_for_degrees;
 use tft_graph::{build_graph, layout_options, node_radius, GraphDocument, GraphNodeKind};
 use tft_graph::{Forces, Layout, LayoutOptions};
+use tft_plugin_api::tft_formats::config::{GraphColor, GraphColorGroup, GraphConfig};
+use tft_plugin_api::tft_workspace::DocumentBinding;
+use tft_shared_ui::text_input::{InputEvent, TextInput};
+use tft_shared_ui::theme::Theme;
 
 /// The colours a new group cycles through; Obsidian offers a picker.
 const GROUP_COLORS: &[u32] = &[
@@ -192,10 +193,10 @@ actions!(graph, [ZoomIn, ZoomOut, ResetView]);
 
 pub fn bind_keys(cx: &mut App) {
     let ctx = Some("GraphView");
-    // Mod: Cmd on macOS, Ctrl elsewhere (see `tft_app::keymap`).
-    tft_app::keymap::bind_mod(cx, ctx, "=", ZoomIn);
-    tft_app::keymap::bind_mod(cx, ctx, "-", ZoomOut);
-    tft_app::keymap::bind_mod(cx, ctx, "0", ResetView);
+    // Mod: Cmd on macOS, Ctrl elsewhere (see `tft_shared_ui::keymap`).
+    tft_shared_ui::keymap::bind_mod(cx, ctx, "=", ZoomIn);
+    tft_shared_ui::keymap::bind_mod(cx, ctx, "-", ZoomOut);
+    tft_shared_ui::keymap::bind_mod(cx, ctx, "0", ResetView);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -256,7 +257,7 @@ struct Drag {
 
 pub struct GraphView {
     focus_handle: FocusHandle,
-    state: Option<Arc<dyn GraphSource>>,
+    state: Option<GraphSnapshot>,
     config: GraphConfig,
     /// The `.graph` document on screen and the file text last read or written,
     /// so the workspace can tell its own save from a change by someone else.
@@ -367,7 +368,7 @@ impl GraphView {
 
     pub fn set_state(
         &mut self,
-        state: Arc<dyn GraphSource>,
+        state: GraphSnapshot,
         document: Option<&str>,
         cx: &mut Context<Self>,
     ) {
@@ -480,7 +481,7 @@ impl GraphView {
         cx.spawn(async move |this, cx| {
             let built = cx
                 .background_executor()
-                .spawn(async move { build(state.as_ref(), &config, scope.as_deref()) })
+                .spawn(async move { build(&state, &config, scope.as_deref()) })
                 .await;
             this.update(cx, |view, cx| {
                 if view.generation != generation {
@@ -1065,7 +1066,7 @@ impl GraphView {
                     .w(px(12.))
                     .h(px(12.))
                     .rounded_full()
-                    .bg(theme.tokens.toggle_thumb_color),
+                    .bg(theme.tokens.text_on_accent),
             )
     }
 
@@ -1088,11 +1089,7 @@ impl GraphView {
             .py(px(3.))
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| this.toggle_flag(key, cx)))
-            .child(
-                div()
-                    .text_color(theme.tokens.setting_item_name_color)
-                    .child(label),
-            )
+            .child(div().text_color(theme.tokens.text_normal).child(label))
             .child(Self::pill(on, theme))
     }
 
@@ -1101,9 +1098,9 @@ impl GraphView {
         let t = slider.fraction(value);
         let entity = cx.entity();
         let (track_color, fill_color, knob_color) = (
-            theme.tokens.slider_track_background,
-            theme.tokens.slider_fill_background,
-            theme.tokens.slider_thumb_background,
+            theme.tokens.background_modifier_border_hover,
+            theme.tokens.interactive_accent,
+            theme.tokens.text_on_accent,
         );
         let track = canvas(
             move |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
@@ -1180,7 +1177,7 @@ impl GraphView {
             .py(px(3.))
             .child(
                 div()
-                    .text_color(theme.tokens.setting_item_name_color)
+                    .text_color(theme.tokens.text_normal)
                     .child(slider.label()),
             )
             .child(
@@ -1205,7 +1202,7 @@ impl GraphView {
         glyph: &'static str,
         theme: &Theme,
     ) -> gpui::Stateful<gpui::Div> {
-        tft_app::ui::glyph_button(name, glyph, 22., 13., theme)
+        tft_shared_ui::ui::glyph_button(name, glyph, 22., 13., theme)
     }
 
     fn section(
@@ -1234,12 +1231,12 @@ impl GraphView {
                     .px_2()
                     .py(px(5.))
                     .cursor_pointer()
-                    .hover(|s| s.bg(theme.tokens.nav_item_background_hover))
+                    .hover(|s| s.bg(theme.tokens.background_modifier_hover))
                     .on_click(cx.listener(move |this, _, _, cx| this.toggle_section(section, cx)))
                     .child(
                         div()
                             .w(px(12.))
-                            .text_color(theme.tokens.nav_collapse_icon_color)
+                            .text_color(theme.tokens.text_faint)
                             .child(if collapsed { "▸" } else { "▾" }),
                     )
                     .child(
@@ -1378,7 +1375,7 @@ impl GraphView {
                         .py(px(2.))
                         .rounded_sm()
                         .cursor_pointer()
-                        .bg(theme.tokens.interactive_normal)
+                        .bg(theme.tokens.dropdown_background)
                         .border_1()
                         .border_color(theme.tokens.background_modifier_border)
                         .text_color(theme.tokens.text_normal)
@@ -1424,9 +1421,9 @@ impl GraphView {
             .flex()
             .flex_col()
             // `.graph-controls`: a menu's ground and border.
-            .bg(theme.tokens.menu_background)
+            .bg(theme.tokens.background_secondary)
             .border_1()
-            .border_color(theme.tokens.menu_border_color)
+            .border_color(theme.tokens.background_modifier_border_hover)
             .rounded_md()
             .text_size(px(12.))
             .child(
@@ -1463,7 +1460,7 @@ impl GraphView {
         glyph: &'static str,
         theme: &Theme,
     ) -> gpui::Stateful<gpui::Div> {
-        tft_app::ui::glyph_button(SharedString::from(name), glyph, 18., 13., theme)
+        tft_shared_ui::ui::glyph_button(SharedString::from(name), glyph, 18., 13., theme)
     }
 }
 
@@ -1525,11 +1522,8 @@ fn forces_for(config: &GraphConfig) -> Forces {
 }
 
 /// Builds the node and edge lists through the shared graph data model.
-fn build(state: &dyn GraphSource, config: &GraphConfig, scope: Option<&str>) -> Built {
-    let cache = state.cache();
-    let vault = state.data();
-    let excluded = state.excluded();
-    let data = build_graph(&vault, &cache, &excluded, config, scope);
+fn build(state: &GraphSnapshot, config: &GraphConfig, scope: Option<&str>) -> Built {
+    let data = build_graph(&state.data, &state.cache, &state.excluded, config, scope);
     let layout_options = layout_options(
         &data,
         &forces_for(config),
@@ -1746,7 +1740,7 @@ impl Render for GraphView {
                             // `--text-normal` at half opacity. Both fade
                             // while a node is hovered.
                             let fade = if hovered.is_some() { 0.4 } else { 1.0 };
-                            let mut edge_color = theme.tokens.graph_line;
+                            let mut edge_color = theme.tokens.background_modifier_border_hover;
                             edge_color.a *= fade;
                             let mut head_color = theme.tokens.text_normal;
                             head_color.a *= 0.5 * fade;
@@ -1809,7 +1803,8 @@ impl Render for GraphView {
                                     line.move_to(pa);
                                     line.line_to(pb);
                                     if let Ok(path) = line.build() {
-                                        let mut from = theme.tokens.graph_line;
+                                        let mut from =
+                                            theme.tokens.background_modifier_border_hover;
                                         from.a *= 0.22 * fade;
                                         let angle = edge_gradient_angle(pa, pb);
                                         window.paint_path(
@@ -1894,7 +1889,7 @@ impl Render for GraphView {
                                     }
                                 }
                                 if let Ok(path) = ring.build() {
-                                    let mut color = theme.tokens.graph_line;
+                                    let mut color = theme.tokens.background_modifier_border_hover;
                                     color.a *= 0.45;
                                     window.paint_path(path, color);
                                 }
@@ -1920,14 +1915,14 @@ impl Render for GraphView {
                                 // `.color-fill-highlight`, the interactive
                                 // accent.
                                 let mut color = match node.kind {
-                                    NodeKind::Note => node.color.unwrap_or(theme.tokens.graph_node),
-                                    NodeKind::Attachment => theme.tokens.graph_node_attachment,
+                                    NodeKind::Note => node.color.unwrap_or(theme.tokens.text_muted),
+                                    NodeKind::Attachment => theme.tokens.color_yellow,
                                     NodeKind::Unresolved => {
-                                        let mut c = theme.tokens.graph_node_unresolved;
+                                        let mut c = theme.tokens.text_faint;
                                         c.a *= 0.5;
                                         c
                                     }
-                                    NodeKind::Tag => theme.tokens.graph_node_tag,
+                                    NodeKind::Tag => theme.tokens.color_green,
                                 };
                                 if Some(i) == hovered {
                                     color = theme.tokens.interactive_accent;
@@ -2001,7 +1996,7 @@ impl Render for GraphView {
                                 run.color = if dim {
                                     theme.tokens.text_faint
                                 } else {
-                                    theme.tokens.graph_text
+                                    theme.tokens.text_normal
                                 };
                                 let line = window.text_system().shape_line(
                                     node.label.clone(),
@@ -2138,25 +2133,60 @@ fn arrowhead(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tft_app::vault_state::VaultState;
+    use std::collections::HashMap;
+    use std::sync::Arc;
+    use tft_plugin_api::tft_cache::{index_markdown, LinkResolver, MetadataCache};
+    use tft_plugin_api::tft_domain::VaultData;
+    use tft_plugin_api::tft_formats::{files::VaultFile, FileKind};
+    use tft_plugin_api::tft_search::ExcludeFilters;
 
     #[test]
     fn excluded_files_leave_the_graph() {
-        let dir = tempfile::tempdir().unwrap();
-        let r = dir.path();
-        std::fs::create_dir_all(r.join(".tft")).unwrap();
-        std::fs::create_dir_all(r.join("Archive")).unwrap();
-        std::fs::write(
-            r.join(".tft/app.json"),
-            r#"{"userIgnoreFilters":["Archive/"]}"#,
-        )
-        .unwrap();
-        std::fs::write(r.join("Target.md"), "# Target").unwrap();
-        std::fs::write(r.join("Keep.md"), "[[Target]] ![[pic.png]]").unwrap();
-        std::fs::write(r.join("Archive/Old.md"), "[[Target]] [[Keep]]").unwrap();
-        std::fs::write(r.join("Archive/pic.png"), "png").unwrap();
-        std::fs::write(r.join("Archive/Lonely.md"), "").unwrap();
-        let state = VaultState::load(&r.to_path_buf()).unwrap();
+        let notes = [
+            ("Target.md", "# Target"),
+            ("Keep.md", "[[Target]] ![[pic.png]]"),
+            ("Archive/Old.md", "[[Target]] [[Keep]]"),
+            ("Archive/Lonely.md", ""),
+        ];
+        let file = |path: &str| VaultFile {
+            path: path.to_string(),
+            kind: FileKind::from_path(path),
+            size: 0,
+            mtime: 0,
+            ctime: 0,
+        };
+        let files = [
+            "Target.md",
+            "Keep.md",
+            "Archive/Old.md",
+            "Archive/Lonely.md",
+            "Archive/pic.png",
+        ]
+        .into_iter()
+        .map(file)
+        .collect::<Vec<_>>();
+        let texts = notes
+            .iter()
+            .map(|(path, text)| ((*path).to_string(), Arc::new((*text).to_string())))
+            .collect::<HashMap<_, _>>();
+        let data = VaultData::from_flat(files, vec!["Archive".to_string()], texts);
+        let resolver = LinkResolver::new(
+            notes
+                .iter()
+                .map(|(path, _)| *path)
+                .chain(std::iter::once("Archive/pic.png")),
+        );
+        let cache = MetadataCache::new(
+            resolver,
+            notes
+                .iter()
+                .map(|(path, text)| ((*path).to_string(), index_markdown(text))),
+        );
+        let snapshot = GraphSnapshot {
+            data,
+            cache,
+            excluded: ExcludeFilters::new(&["Archive/"]),
+        };
         let config = GraphConfig {
             show_attachments: Some(true),
             ..GraphConfig::default()
@@ -2166,7 +2196,7 @@ mod tests {
             v.sort();
             v
         };
-        let built = build(&state, &config, None);
+        let built = build(&snapshot, &config, None);
         assert_eq!(ids(&built), ["Keep.md", "Target.md"]);
     }
 
