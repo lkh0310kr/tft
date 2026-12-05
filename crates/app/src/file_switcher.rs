@@ -107,14 +107,14 @@ fn rank_candidates(
         compare_results(
             ResultKey {
                 score: a.1,
-                label: &a.3,
-                path: &a.4,
+                label: a.3,
+                path: a.4,
                 downranked: a.5,
             },
             ResultKey {
                 score: b.1,
-                label: &b.3,
-                path: &b.4,
+                label: b.3,
+                path: b.4,
                 downranked: b.5,
             },
         )
