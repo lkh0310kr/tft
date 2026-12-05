@@ -1,7 +1,6 @@
 //! Loading files into Desktop views and restoring document/heading/footnote positions.
 
 use super::{debug_status, PaneKind, VaultState, Workspace};
-use crate::pane::PaneHost;
 use crate::reading::{self, LinkTarget};
 use gpui::Context;
 use std::sync::Arc;
@@ -84,10 +83,7 @@ impl Workspace {
                         .get(self.active_group_state.active_tab)
                         .filter(|t| t.path.as_deref() == Some(path))
                         .and_then(|t| t.view_state.clone());
-                    let host = PaneHost {
-                        vault: Some(state),
-                        requests: None,
-                    };
+                    let host = crate::pane::pane_host(Some(state), None);
                     self.panes.load_document(
                         PaneKind::CANVAS,
                         tab_id,
@@ -207,10 +203,7 @@ impl Workspace {
                     vault_root: self.vault_root(),
                 };
                 self.panes.ensure_tab(PaneKind::PDF, tab_id, &context, cx);
-                let host = PaneHost {
-                    vault: Some(state),
-                    requests: None,
-                };
+                let host = crate::pane::pane_host(Some(state), None);
                 self.panes
                     .open_tab_path(PaneKind::PDF, tab_id, path, &host, cx);
                 self.feedback.set_status(path.to_string());
@@ -231,10 +224,7 @@ impl Workspace {
                     &crate::pane::PaneFactoryContext::default(),
                     cx,
                 );
-                let host = PaneHost {
-                    vault: Some(state),
-                    requests: None,
-                };
+                let host = crate::pane::pane_host(Some(state), None);
                 self.panes
                     .open_tab_path(PaneKind::PREVIEW, id, path, &host, cx);
                 self.active_reading().update(cx, |r, cx| r.clear_note(cx));
@@ -379,10 +369,7 @@ impl Workspace {
                     vault_root: self.vault_root(),
                 };
                 self.panes.ensure_tab(PaneKind::PDF, tab_id, &context, cx);
-                let host = PaneHost {
-                    vault: Some(state),
-                    requests: None,
-                };
+                let host = crate::pane::pane_host(Some(state), None);
                 let target = format!("{path}#{raw}");
                 self.panes
                     .open_tab_path(PaneKind::PDF, tab_id, &target, &host, cx);

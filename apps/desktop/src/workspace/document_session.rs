@@ -327,13 +327,8 @@ impl Workspace {
         let Some(state) = self.vault_session.state.clone() else {
             return;
         };
-        self.panes.flush(
-            &crate::pane::PaneHost {
-                vault: Some(&state),
-                requests: None,
-            },
-            cx,
-        );
+        self.panes
+            .flush(&crate::pane::pane_host(Some(&state), None), cx);
         let (dirty, name) = {
             let editor = self.active_editor().read(cx);
             (editor.is_dirty(), editor.name.to_string())
