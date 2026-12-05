@@ -5,7 +5,6 @@
 use crate::fold::{self, Foldable};
 use crate::gutter;
 use crate::inline_field;
-use crate::keymap;
 use crate::math::SpaceWidths;
 use crate::preview::{self, DisplayLine, Piece};
 use crate::properties::{self, Field, Part, PillStep, Target};
@@ -17,8 +16,6 @@ use crate::reading::view::{PropertiesHost, PropertyAction};
 use crate::reading::view::{TableAction, TableAxis, TableDragView, TableHost, TableSelect};
 use crate::rtl::{ltr_rows, rtl_row_origin, rtl_rows, LtrRows, RtlRows};
 use crate::suggest::{Anchor, SuggestState};
-use crate::text_input::{InputEvent, TextInput};
-use crate::theme::Theme;
 use gpui::{
     actions, div, fill, point, prelude::*, px, relative, size, AnyElement, App, AvailableSpace,
     Bounds, ClipboardItem, Context, CursorStyle, DispatchPhase, Element, ElementId,
@@ -38,7 +35,10 @@ use tft_formats::config::PropertyTypes;
 use tft_formats::properties::{self as props, PropertiesInDocument};
 use tft_markdown::highlight::{flatten, highlight_lines, HighlightKind, HighlightSpan};
 use tft_markdown::{Block, BlockKind, Document};
-use tft_suggest::{self as suggest, Accept, Item as SuggestionItem, Suggestion, Triggered};
+use tft_shared_ui::keymap;
+use tft_shared_ui::text_input::{InputEvent, TextInput};
+use tft_shared_ui::theme::Theme;
+use tft_suggest::{self as suggest, Accept};
 use tft_text::table::{self, TableCommand};
 use tft_text::{
     autopair, find, shifted, wrap, BlockInsert, Cursor, Cursors, EditKind, LinePrefix, LinkSyntax,
@@ -46,32 +46,7 @@ use tft_text::{
 };
 use web_time::Instant;
 
-/// A suggestion popup is backed by a host's live Vault state. The editor owns cursor,
-/// selection and text edits; the host owns indexing and writes to other notes.
-pub trait SuggestionSource: Send + Sync {
-    fn suggestions(&self, trigger: &Triggered<'_>, source: &str) -> Vec<Suggestion>;
-
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "the host suggestion contract passes the trigger and target text"
-    )]
-    fn insert(
-        &self,
-        trigger: &Triggered<'_>,
-        item: &SuggestionItem,
-        accept: Accept,
-        source: &str,
-        current_text: &str,
-        options: suggest::Options,
-        crlf: bool,
-    ) -> Result<SuggestionInsertion, String>;
-}
-
-/// The edit an accepted host suggestion applies, including a block ID written into this note.
-pub struct SuggestionInsertion {
-    pub text: tft_suggest::Insertion,
-    pub own_note: Option<tft_suggest::blocks::IdInsertion>,
-}
+pub use tft_suggest::{SuggestionInsertion, SuggestionSource};
 
 actions!(
     editor,
@@ -358,21 +333,21 @@ impl Palette {
             muted: k.text_muted,
             accent: k.interactive_accent,
             // Links use the primary accent; tags stay in the body colour.
-            link: k.link_color,
+            link: k.interactive_accent,
             tag: k.text_normal,
-            code_bg: k.code_background,
+            code_bg: k.background_primary_alt,
             code: [
-                k.code_normal,
-                k.code_comment,
-                k.code_keyword,
-                k.code_string,
-                k.code_function,
-                k.code_value,
-                k.code_operator,
-                k.code_punctuation,
-                k.code_property,
-                k.code_tag,
-                k.code_important,
+                k.text_normal,
+                k.text_faint,
+                k.color_pink,
+                k.color_green,
+                k.color_yellow,
+                k.color_purple,
+                k.background_modifier_error,
+                k.text_muted,
+                k.color_cyan,
+                k.background_modifier_error,
+                k.color_orange,
             ],
             highlight_bg: k.highlight_background,
             selection: k.text_selection,
@@ -387,9 +362,9 @@ impl Palette {
                 c.a = 0.75;
                 c
             },
-            checkbox: k.checkbox_color,
-            checkbox_border: k.checkbox_border_color,
-            checkbox_marker: k.checkbox_marker_color,
+            checkbox: k.interactive_accent,
+            checkbox_border: k.text_faint,
+            checkbox_marker: k.background_primary,
             mono: t.mono_font.clone(),
             faint: k.text_faint,
             ui_font: t.ui_font.clone(),
@@ -1195,7 +1170,7 @@ impl Editor {
         if self.inline_title().is_none() {
             return px(crate::reading::view::header_height(base, false));
         }
-        let (size, _, line_height) = crate::theme::heading_style(1);
+        let (size, _, line_height) = tft_shared_ui::theme::heading_style(1);
         let h1 = base * size;
         let title_h = if self.inline_title_height > px(0.) {
             self.inline_title_height
@@ -4889,7 +4864,7 @@ impl Editor {
         let Some(style) = self.layout.text_style.as_ref() else {
             return text.len();
         };
-        let (scale, weight, _) = crate::theme::heading_style(1);
+        let (scale, weight, _) = tft_shared_ui::theme::heading_style(1);
         let mut run = style.to_run(text.len());
         run.font.weight = FontWeight(weight);
         let line = window.text_system().shape_line(
@@ -6473,7 +6448,7 @@ impl Editor {
                         .on_click(cx.listener(|this, _, _, cx| this.replace_all(cx))),
                 )
         });
-        crate::ui::find_panel("find-panel", theme)
+        tft_shared_ui::ui::find_panel("find-panel", theme)
             .on_action(cx.listener(Self::find_previous))
             .on_action(cx.listener(Self::find_next))
             .on_action(cx.listener(Self::find_all))
@@ -7352,7 +7327,7 @@ impl Element for EditorElement {
             editor.title_hit.set(None);
             if scroll_line == 0 {
                 if let Some(title) = title {
-                    let (scale, weight, line_height) = crate::theme::heading_style(1);
+                    let (scale, weight, line_height) = tft_shared_ui::theme::heading_style(1);
                     let h1 = font_size * scale;
                     let origin = point(column_x, y + px(crate::reading::view::HEADER_TOP));
                     let mut element = match editor.title_edit.clone() {
@@ -7533,8 +7508,8 @@ impl Element for EditorElement {
                                     // Over the toolbar's New: a press on the
                                     // button must not reach the button under it.
                                     .occlude()
-                                    .tooltip(crate::ui::tooltip("Edit this block"))
-                                    .child(crate::assets::icon(
+                                    .tooltip(tft_shared_ui::ui::tooltip("Edit this block"))
+                                    .child(tft_shared_ui::assets::icon(
                                         "code-xml",
                                         16.,
                                         theme.tokens.text_muted,
@@ -7771,7 +7746,7 @@ impl Element for EditorElement {
                             .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                                 entity.update(cx, |e, cx| e.toggle_fold_at(line, cx));
                             })
-                            .child(crate::assets::icon(glyph, 14., palette.muted))
+                            .child(tft_shared_ui::assets::icon(glyph, 14., palette.muted))
                             .into_any_element();
                         element.layout_as_root(
                             size(AvailableSpace::MinContent, AvailableSpace::MinContent),
