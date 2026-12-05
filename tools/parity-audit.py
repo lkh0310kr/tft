@@ -83,10 +83,41 @@ def main() -> int:
         print("Desktop file-tree default is not the shared support")
         return 1
 
+    desktop_src = "\n".join(
+        p.read_text() for p in (ROOT / "apps/desktop/src").rglob("*.rs")
+    )
+    web_src = "\n".join(p.read_text() for p in (ROOT / "apps/web/src").rglob("*.rs"))
+    shared_uses = [
+        ("core_command", "tft_app::workspace::core_command"),
+        ("tab_command", "tft_app::workspace::tab_command"),
+        ("close_tabs_keeping", "close_tabs_keeping"),
+        ("editor_settings", "tft_app::editor_settings::apply"),
+        ("empty tab actions", "EMPTY_TAB_CORE_ACTIONS"),
+        ("preview schedule", "PreviewSchedule"),
+        ("preview placement", "page_preview::popover_left"),
+        ("settings surface", "tft_app::settings_ui"),
+        ("quick switcher candidates", "file_switcher::file_candidates"),
+        ("title editing", "inline_field::TitleEditing"),
+    ]
+    missing_shared = [
+        name
+        for name, needle in shared_uses
+        if needle not in desktop_src or needle not in web_src
+    ]
+    if missing_shared:
+        print("core shared implementation not used by both hosts:", ", ".join(missing_shared))
+        return 1
+    if "page_preview::note_preview" not in desktop_src:
+        print("Desktop preview eligibility is not the shared rule")
+        return 1
+    if "page_preview::is_previewable" not in web_src:
+        print("Web preview eligibility is not the shared rule")
+        return 1
+
     excluded = sorted(id for id in desktop - web if desktop_only(id))
     print(f"shared command parity: {len(desktop - set(excluded))} commands")
     print("platform-exclusive Desktop commands:", ", ".join(excluded))
-    print("shared surface parity: OK")
+    print("core editor/workspace parity: OK")
     return 0
 
 
