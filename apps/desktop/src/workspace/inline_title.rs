@@ -25,6 +25,7 @@ impl Workspace {
         let group = view.id;
         inline_field::render_title(
             cx.entity(),
+            &self.title_editing,
             title,
             group,
             view.current.clone(),
@@ -117,16 +118,6 @@ impl Workspace {
             self.focus_main(window, cx);
             cx.notify();
         }
-    }
-}
-
-impl inline_field::TitleHost for Workspace {
-    fn title_editing(&self) -> &inline_field::TitleEditing {
-        &self.title_editing
-    }
-
-    fn title_editing_mut(&mut self) -> &mut inline_field::TitleEditing {
-        &mut self.title_editing
     }
 }
 

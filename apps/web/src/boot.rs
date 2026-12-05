@@ -349,11 +349,7 @@ impl WebWorkspace {
         let mut view = Self {
             group_views,
             embed_source,
-            title_editing: WebTitleEditing {
-                focus: title_focus,
-                editing: None,
-                layouts: HashMap::new(),
-            },
+            title_editing: WebTitleEditing::new(title_focus),
             file_preview_views,
             file_preview_pending: None,
             file_previews: vec![None; WEB_PREVIEW_POOL_SIZE],

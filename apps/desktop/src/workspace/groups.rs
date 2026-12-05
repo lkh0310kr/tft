@@ -738,7 +738,7 @@ impl Workspace {
         let was_active = ix == self.active_group;
         let active_id = self.active_group_id();
         // Nothing paints this group's header again, so its title's shaped line goes with it.
-        self.title_editing.layouts.remove(&id);
+        self.title_editing.layouts.borrow_mut().remove(&id);
         if was_active {
             self.flush_save(cx);
             self.stash_active_group(cx);

@@ -20,6 +20,7 @@ impl WebWorkspace {
         let caret_color = theme.tokens.text_normal;
         tft_shared_ui::component::inline_field::render_title(
             cx.entity(),
+            &self.title_editing,
             title,
             group_id,
             path,

@@ -25,8 +25,10 @@ use gpui::{
     FocusHandle, Hsla, MouseButton, MouseDownEvent, Pixels, ShapedLine, SharedString,
     UTF16Selection, Window,
 };
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 
 /// The title edit open in one group's view header.
 #[derive(Debug, Clone)]
@@ -41,7 +43,7 @@ pub struct TitleEdit {
 pub struct TitleEditing {
     pub focus: FocusHandle,
     pub editing: Option<TitleEdit>,
-    pub layouts: HashMap<u64, Layout>,
+    pub layouts: Rc<RefCell<HashMap<u64, Layout>>>,
 }
 
 impl TitleEditing {
@@ -49,7 +51,7 @@ impl TitleEditing {
         Self {
             focus,
             editing: None,
-            layouts: HashMap::new(),
+            layouts: Rc::default(),
         }
     }
 
@@ -84,7 +86,7 @@ impl TitleEditing {
         window: &mut Window,
         cx: &mut App,
     ) -> bool {
-        let Some(layout) = self.layouts.get(&group).cloned() else {
+        let Some(layout) = self.layouts.borrow().get(&group).cloned() else {
             return false;
         };
         let mut edit = match self.editing.take() {
@@ -447,12 +449,6 @@ fn paste<T: Host>(this: &mut T, cx: &mut Context<T>) {
     apply(this, cx, |f| f.insert(&text));
 }
 
-/// A host whose view header owns one inline title field.
-pub trait TitleHost: Host {
-    fn title_editing(&self) -> &TitleEditing;
-    fn title_editing_mut(&mut self) -> &mut TitleEditing;
-}
-
 /// Draws a view header's inline title and wires its click, focus and input
 /// method. The host supplies the title's text, the group and path, its
 /// colours and the click transition.
@@ -460,8 +456,9 @@ pub trait TitleHost: Host {
     clippy::too_many_arguments,
     reason = "the call carries the header's shape at this boundary"
 )]
-pub fn render_title<T: TitleHost + gpui::EntityInputHandler>(
+pub fn render_title<T: Host + gpui::EntityInputHandler>(
     entity: Entity<T>,
+    title_editing: &TitleEditing,
     title: SharedString,
     group: u64,
     path: Option<String>,
@@ -473,42 +470,42 @@ pub fn render_title<T: TitleHost + gpui::EntityInputHandler>(
     on_click: impl Fn(&mut T, &str, &MouseDownEvent, &mut Window, &mut Context<T>) + 'static,
     cx: &mut Context<T>,
 ) -> AnyElement {
-    let editing = entity
-        .read(cx)
-        .title_editing()
+    let editing = title_editing
         .editing
         .as_ref()
-        .is_some_and(|edit| edit.group == group);
-    let focus = entity.read(cx).title_editing().focus.clone();
+        .filter(|edit| edit.group == group)
+        .map(|edit| edit.editing.clone());
+    let is_editing = editing.is_some();
+    let focus = title_editing.focus.clone();
     let paint_focus = focus.clone();
-    let read_entity = entity.clone();
+    let shape_focus = focus.clone();
     let paint_entity = entity.clone();
+    let layouts = title_editing.layouts.clone();
+    let scroll_x = layouts
+        .borrow()
+        .get(&group)
+        .map(|layout| layout.scroll_x)
+        .unwrap_or(px(0.));
+    let paint_editing = editing;
     let body = gpui::canvas(
-        move |bounds, window, cx| {
-            let workspace = read_entity.read(cx);
-            let state = workspace.title_editing();
-            let edit = state.editing.as_ref().filter(|edit| edit.group == group);
-            let text: SharedString = edit
-                .map(|edit| edit.editing.field.text().to_owned())
+        move |bounds, window, _cx| {
+            let text: SharedString = paint_editing
+                .as_ref()
+                .map(|editing| editing.field.text().to_owned())
                 .unwrap_or_else(|| title.clone().to_string())
                 .into();
-            let scroll_x = state
-                .layouts
-                .get(&group)
-                .map(|layout| layout.scroll_x)
-                .unwrap_or(px(0.));
             shape(
                 text,
-                edit.map(|edit| &edit.editing),
+                paint_editing.as_ref(),
                 color,
-                state.focus.is_focused(window),
+                shape_focus.is_focused(window),
                 bounds,
                 scroll_x,
                 window,
             )
         },
         move |bounds, prepaint, window, cx| {
-            if editing {
+            if is_editing {
                 window.handle_input(
                     &paint_focus,
                     gpui::ElementInputHandler::new(bounds, paint_entity.clone()),
@@ -516,9 +513,7 @@ pub fn render_title<T: TitleHost + gpui::EntityInputHandler>(
                 );
             }
             let layout = paint(prepaint, bounds, selection_color, caret_color, window, cx);
-            paint_entity.update(cx, |workspace, _| {
-                workspace.title_editing_mut().layouts.insert(group, layout);
-            });
+            layouts.borrow_mut().insert(group, layout);
         },
     )
     .size_full();
@@ -541,7 +536,7 @@ pub fn render_title<T: TitleHost + gpui::EntityInputHandler>(
             }),
         );
     }
-    if !editing {
+    if !is_editing {
         return host.into_any_element();
     }
     let host = host.track_focus(&focus).key_context("TextInput");
@@ -642,7 +637,8 @@ macro_rules! impl_inline_field_input_handler {
                 _cx: &mut gpui::Context<Self>,
             ) -> Option<gpui::Bounds<gpui::Pixels>> {
                 let edit = self.title_editing.editing.as_ref()?;
-                let layout = self.title_editing.layouts.get(&edit.group)?;
+                let layouts = self.title_editing.layouts.borrow();
+                let layout = layouts.get(&edit.group)?;
                 Some($crate::component::inline_field::bounds_for_range(
                     &edit.editing,
                     layout,
