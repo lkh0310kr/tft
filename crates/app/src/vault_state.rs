@@ -1,15 +1,15 @@
-use crate::reading;
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock, RwLockReadGuard};
 use std::time::{Duration, Instant};
-use tft_cache::{index_markdown, CachedMetadata, LinkFormat, MetadataCache};
+use tft_cache::{index_markdown, CachedMetadata, LinkFormat, LinkResolver, MetadataCache};
 use tft_formats::config::{
     AppConfig, AppearanceConfig, PagePreviewConfig, PropertyTypes, SwitcherConfig,
 };
 use tft_formats::FileKind;
+use tft_reading as reading;
 use tft_search::ExcludeFilters;
 use tft_vault::attachments as att;
 use tft_vault::{FileChange, TrashOption, Vault, VaultError};
@@ -35,12 +35,9 @@ impl SettingChange {
 pub struct VaultState {
     pub root: PathBuf,
     pub(super) vault: RwLock<Vault>,
-    /// The same vault as a node graph; the desktop still reads `vault`, cache
-    /// and texts by path while it moves over.
+    /// The vault's in-memory node and text model, synchronized with disk scans.
     pub(super) data: RwLock<crate::VaultData>,
     pub(super) cache: RwLock<MetadataCache>,
-    /// Note text as indexed, for search and mentions.
-    pub(super) texts: RwLock<HashMap<String, Arc<String>>>,
     /// Config files Settings writes, locked because a control changes one while the vault is open.
     pub(super) app: RwLock<AppConfig>,
     /// `app.json`'s Excluded files, compiled whenever `app` is set.
@@ -152,7 +149,7 @@ impl VaultState {
         // The resolver already knows every path in the folder, including
         // attachments, so a partial cache resolves the notes it has.
         let cache = MetadataCache::new(
-            vault.link_resolver(),
+            LinkResolver::new(vault.files().iter().map(|file| file.path.as_str())),
             std::iter::empty::<(String, CachedMetadata)>(),
         );
         let mut data = crate::VaultData::new(vault.root().to_string_lossy());
@@ -162,7 +159,6 @@ impl VaultState {
             vault: RwLock::new(vault),
             data: RwLock::new(data),
             cache: RwLock::new(cache),
-            texts: RwLock::new(HashMap::new()),
             excluded: RwLock::new(excluded),
             app: RwLock::new(app),
             appearance: RwLock::new(appearance),
@@ -279,14 +275,16 @@ impl VaultState {
                 .collect()
         };
         let mut cache = self.cache.write().unwrap_or_else(|e| e.into_inner());
-        let mut texts = self.texts.write().unwrap_or_else(|e| e.into_inner());
+        let mut data_updates = Vec::new();
         for ((path, meta, text, read_mtime), disk_mtime) in loaded.into_iter().zip(current) {
             if !matches!(disk_mtime, Some(m) if m <= read_mtime) {
                 continue;
             }
             cache.insert_file(path.clone(), meta);
-            texts.insert(path, text);
+            data_updates.push((path.clone(), text.clone()));
         }
+        drop(cache);
+        self.set_data_texts(data_updates);
         self.index_progress
             .done
             .fetch_add(paths.len(), Ordering::Relaxed);
@@ -448,15 +446,43 @@ impl VaultState {
             ));
         }
         data.validate()
-            .map_err(|e| format!("node graph invalid: {e:?}"))
+            .map_err(|e| format!("node graph invalid: {e:?}"))?;
+        Ok(())
+    }
+
+    fn set_data_texts(&self, texts: Vec<(String, Arc<String>)>) {
+        if texts.is_empty() {
+            return;
+        }
+        let mut data = self.data.write().unwrap_or_else(|e| e.into_inner());
+        for (path, text) in texts {
+            if let Some(node) = data.node_for_backend(&crate::BackendObjectId::Local(path)) {
+                data.set_text(node, text.as_ref().clone());
+            }
+        }
     }
 
     pub fn cache(&self) -> RwLockReadGuard<'_, MetadataCache> {
         self.cache.read().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn texts(&self) -> RwLockReadGuard<'_, HashMap<String, Arc<String>>> {
-        self.texts.read().unwrap_or_else(|e| e.into_inner())
+    /// Reads indexed note text from the canonical node model by its vault path.
+    pub fn text(&self, path: &str) -> Option<Arc<String>> {
+        let data = self.data();
+        let node = data.node_for_backend(&crate::BackendObjectId::Local(path.to_string()))?;
+        data.text(node).cloned()
+    }
+
+    fn text_snapshot(&self) -> HashMap<String, Arc<String>> {
+        let data = self.data();
+        data.nodes()
+            .filter_map(|node| {
+                let crate::BackendObjectId::Local(path) = &node.backend else {
+                    return None;
+                };
+                data.text(node.id).map(|text| (path.clone(), text.clone()))
+            })
+            .collect()
     }
 
     pub fn build_options(&self) -> reading::BuildOptions {
@@ -480,6 +506,10 @@ impl VaultState {
 
     /// Re-reads and re-indexes the notes among `files` and re-resolves links when files came or went.
     pub fn absorb(&self, files: Vec<FileChange>) -> Changes {
+        let old_texts = files
+            .iter()
+            .any(|c| matches!(c, FileChange::Removed(_)))
+            .then(|| self.text_snapshot());
         if files.iter().any(|c| !matches!(c, FileChange::Modified(_))) {
             self.sync_data();
         }
@@ -509,18 +539,21 @@ impl VaultState {
             .collect();
         {
             let mut cache = self.cache.write().unwrap_or_else(|e| e.into_inner());
-            let mut texts = self.texts.write().unwrap_or_else(|e| e.into_inner());
+            let mut data_updates = Vec::new();
             for (c, (path, indexed)) in files.iter().zip(reread) {
                 match (c, indexed) {
                     (FileChange::Removed(_), _) => {
-                        if texts.remove(&path).is_some() {
+                        if old_texts
+                            .as_ref()
+                            .is_some_and(|texts| texts.contains_key(&path))
+                        {
                             changes.removed_notes.push(path.clone());
                         }
                         cache.forget_path(&path);
                     }
                     (_, Some((meta, text))) => {
                         cache.insert_file(path.clone(), meta);
-                        texts.insert(path.clone(), text);
+                        data_updates.push((path.clone(), text.clone()));
                         changes.notes.push(path);
                     }
                     (_, None) => cache.add_path(&path),
@@ -529,6 +562,8 @@ impl VaultState {
             if files.iter().any(|c| !matches!(c, FileChange::Modified(_))) {
                 cache.reresolve();
             }
+            drop(cache);
+            self.set_data_texts(data_updates);
         }
         changes.files = files;
         changes
@@ -601,11 +636,11 @@ impl VaultState {
     /// The rewrites a rename would need, without doing anything: `(files, links)`.
     pub fn rename_preview(&self, from: &str, to: &str) -> (usize, usize) {
         let plan = self.vault().rename_plan(from, to);
-        let texts = self.texts();
+        let texts = self.text_snapshot();
         let rewrites = self
             .cache()
             .plan_rename_rewrites(&plan, self.link_format(), &|p| {
-                texts.get(p).map(|t| t.to_string())
+                texts.get(p).map(|t| t.as_ref().clone())
             });
         (
             rewrites.len(),
@@ -639,6 +674,7 @@ impl VaultState {
         to: &str,
         update_links: bool,
     ) -> Result<RenameOutcome, String> {
+        let old_texts = self.text_snapshot();
         let moved = self
             .vault
             .write()
@@ -656,10 +692,9 @@ impl VaultState {
         }
         self.sync_data();
         let plan = if update_links {
-            let texts = self.texts();
             self.cache()
                 .plan_rename_rewrites(&moved, self.link_format(), &|p| {
-                    texts.get(p).map(|t| t.to_string())
+                    old_texts.get(p).map(|t| t.as_ref().clone())
                 })
         } else {
             Vec::new()
@@ -668,13 +703,12 @@ impl VaultState {
         // be that text: a note written underneath keeps its own bytes and its
         // links are left alone rather than overwritten.
         let mut stale: Vec<String> = Vec::new();
-        let texts = self.texts();
         for rw in &plan {
             let absolute = self
                 .vault()
                 .write_path(&rw.new_path)
                 .map_err(|e| e.to_string())?;
-            let planned_from = texts.get(&rw.old_path).map(|t| t.to_string());
+            let planned_from = old_texts.get(&rw.old_path).map(|t| t.as_ref().clone());
             match (std::fs::read_to_string(&absolute), planned_from) {
                 (Ok(on_disk), Some(was)) if on_disk != was => {
                     stale.push(rw.new_path.clone());
@@ -685,16 +719,15 @@ impl VaultState {
             tft_vault::write_no_follow(&absolute, rw.text.as_bytes())
                 .map_err(|e| format!("Could not update links in {}: {e}", rw.new_path))?;
         }
-        drop(texts);
         let moved_from: HashMap<&str, &str> = moved
             .iter()
             .map(|(a, b)| (a.as_str(), b.as_str()))
             .collect();
         let mut changes = Changes::default();
         let mut cache = self.cache.write().unwrap_or_else(|e| e.into_inner());
-        let mut texts = self.texts.write().unwrap_or_else(|e| e.into_inner());
+        let mut data_updates = Vec::new();
         for (old, new) in &moved {
-            let old_text = texts.remove(old);
+            let old_text = old_texts.get(old).cloned();
             cache.forget_path(old);
             changes.files.push(FileChange::Removed(old.clone()));
             if old_text.is_some() {
@@ -710,7 +743,7 @@ impl VaultState {
                         Arc::new(std::fs::read_to_string(self.root.join(new)).unwrap_or_default())
                     });
                 cache.insert_file(new.clone(), index_markdown(&text));
-                texts.insert(new.clone(), text);
+                data_updates.push((new.clone(), text.clone()));
                 changes.notes.push(new.clone());
             } else {
                 cache.add_path(new);
@@ -723,13 +756,15 @@ impl VaultState {
         {
             let text = Arc::new(rw.text.clone());
             cache.insert_file(rw.new_path.clone(), index_markdown(&text));
-            texts.insert(rw.new_path.clone(), text);
+            data_updates.push((rw.new_path.clone(), text.clone()));
             changes
                 .files
                 .push(FileChange::Modified(rw.new_path.clone()));
             changes.notes.push(rw.new_path.clone());
         }
         cache.reresolve();
+        drop(cache);
+        self.set_data_texts(data_updates);
         Ok(RenameOutcome {
             changes,
             renamed: moved,
@@ -749,6 +784,7 @@ impl VaultState {
         &self,
         plan: &[tft_cache::Rewrite],
     ) -> Result<(Changes, Vec<String>), String> {
+        let old_texts = self.text_snapshot();
         let mut stale: Vec<String> = Vec::new();
         let mut written: Vec<&tft_cache::Rewrite> = Vec::new();
         for rw in plan {
@@ -756,7 +792,7 @@ impl VaultState {
                 .vault()
                 .write_path(&rw.new_path)
                 .map_err(|e| e.to_string())?;
-            let planned_from = self.texts().get(&rw.old_path).map(|t| t.to_string());
+            let planned_from = old_texts.get(&rw.old_path).map(|t| t.as_ref().clone());
             match (std::fs::read_to_string(&absolute), planned_from) {
                 (Ok(on_disk), Some(was)) if on_disk == was => {}
                 _ => {
@@ -770,22 +806,25 @@ impl VaultState {
         }
         let mut changes = Changes::default();
         let mut cache = self.cache.write().unwrap_or_else(|e| e.into_inner());
-        let mut texts = self.texts.write().unwrap_or_else(|e| e.into_inner());
+        let mut data_updates = Vec::new();
         for rw in written {
             let text = Arc::new(rw.text.clone());
             cache.insert_file(rw.new_path.clone(), index_markdown(&text));
-            texts.insert(rw.new_path.clone(), text);
+            data_updates.push((rw.new_path.clone(), text.clone()));
             changes
                 .files
                 .push(FileChange::Modified(rw.new_path.clone()));
             changes.notes.push(rw.new_path.clone());
         }
         cache.reresolve();
+        drop(cache);
+        self.set_data_texts(data_updates);
         Ok((changes, stale))
     }
 
     /// Deletes a file or folder per `trashOption` and drops it from the index.
     pub fn trash(&self, path: &str) -> Result<Changes, String> {
+        let old_texts = self.text_snapshot();
         let removed = self
             .vault
             .write()
@@ -795,9 +834,8 @@ impl VaultState {
         self.sync_data();
         let mut changes = Changes::default();
         let mut cache = self.cache.write().unwrap_or_else(|e| e.into_inner());
-        let mut texts = self.texts.write().unwrap_or_else(|e| e.into_inner());
         for p in removed {
-            if texts.remove(&p).is_some() {
+            if old_texts.contains_key(&p) {
                 changes.removed_notes.push(p.clone());
             }
             cache.forget_path(&p);
@@ -965,13 +1003,13 @@ mod tests {
         assert_eq!(state.index_progress(), Some((0, 2)));
         assert_eq!(state.vault().files().len(), 2, "the tree is already known");
         assert!(state.cache().is_empty());
-        assert!(state.texts().is_empty());
+        assert_eq!(state.data().text_entries().count(), 0);
 
         let paths = state.markdown_paths();
         state.index_batch(&paths);
         assert_eq!(state.index_progress(), Some((2, 2)));
         assert_eq!(state.cache().len(), 2);
-        assert_eq!(state.texts().len(), 2);
+        assert_eq!(state.data().text_entries().count(), 2);
         assert_eq!(state.cache().resolve("B", "A.md"), Some("B.md"));
 
         state.complete_index(state.load_started.elapsed());
@@ -990,7 +1028,7 @@ mod tests {
 
         state.index_batch(&paths);
         assert!(state.cache().file("B.md").is_none());
-        assert!(!state.texts().contains_key("B.md"));
+        assert!(state.text("B.md").is_none());
         assert!(state.cache().file("A.md").is_some());
         assert_eq!(state.index_progress(), Some((2, 2)));
     }
