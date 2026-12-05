@@ -12,7 +12,6 @@ impl WebWorkspace {
         app_config: tft_formats::config::AppConfig,
         switcher_config: tft_formats::config::SwitcherConfig,
         page_preview_config: tft_formats::config::PagePreviewConfig,
-        graph_config: tft_formats::config::GraphConfig,
         hotkeys: tft_formats::config::Hotkeys,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -59,11 +58,6 @@ impl WebWorkspace {
                     .collect::<HashMap<_, _>>()
             })
             .unwrap_or_default();
-        let graph_panel_open = restored_state
-            .as_ref()
-            .and_then(|state| state.get("graphPanelOpen"))
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(true);
         let loaded_texts = vault
             .text_entries()
             .map(|(node, _)| node)
@@ -73,7 +67,7 @@ impl WebWorkspace {
         let mut recent_files = Vec::new();
         let mut restored_active = None;
         let mut restored_tabs = false;
-        let mut sidebar_width = tft_app::theme::SIDEBAR_WIDTH;
+        let mut sidebar_width = tft_shared_ui::theme::SIDEBAR_WIDTH;
         if let Some(state) =
             saved_state.and_then(|state| serde_json::from_str::<serde_json::Value>(&state).ok())
         {
@@ -221,6 +215,7 @@ impl WebWorkspace {
         });
         let reading = cx.new(ReadingView::new);
         let pdf = cx.new(PdfView::new);
+        let graph = cx.new(GraphView::new);
         let group_id = model.active_group;
         let mut group_views = HashMap::new();
         for group in model.groups.iter().filter(|group| group.id != group_id) {
@@ -234,6 +229,7 @@ impl WebWorkspace {
             });
             let reading = cx.new(ReadingView::new);
             let pdf = cx.new(PdfView::new);
+            let graph = cx.new(GraphView::new);
             if let Some(tab) = group.active() {
                 let path = tab.path.clone().unwrap_or_default();
                 let text = tab
@@ -255,6 +251,7 @@ impl WebWorkspace {
                     editor,
                     reading,
                     pdf,
+                    graph,
                 },
             );
         }
@@ -263,17 +260,10 @@ impl WebWorkspace {
         let file_preview_views = (0..WEB_PREVIEW_DEPTH_LIMIT)
             .map(|_| cx.new(ReadingView::new))
             .collect::<Vec<_>>();
-        let graph_search_input = cx.new(|cx| TextInput::new("Search files…", cx));
-        graph_search_input.update(cx, |input, cx| {
-            input.set_text(graph_config.search.clone().unwrap_or_default(), cx)
-        });
-        let graph_group_input = cx.new(|cx| TextInput::new("Enter query…", cx));
         let tree_focus = cx.focus_handle();
         let title_focus = cx.focus_handle();
         let search_documents = build_search_index(&vault);
         let excluded = tft_search::ExcludeFilters::new(app_config.ignore_filters());
-        let (graph_data, graph_layout) =
-            build_web_graph(&vault, &search_documents, &excluded, &graph_config, None);
         let subscriptions = vec![
             cx.subscribe(
                 &quick_switcher_input,
@@ -354,27 +344,6 @@ impl WebWorkspace {
                         }
                     }
                     _ => {}
-                },
-            ),
-            cx.subscribe(
-                &graph_group_input,
-                |this, _, event: &InputEvent, cx| match event {
-                    InputEvent::Submit => this.commit_graph_group(cx),
-                    InputEvent::Cancel => {
-                        this.graph_editing_group = None;
-                        cx.notify();
-                    }
-                    _ => {}
-                },
-            ),
-            cx.subscribe(
-                &graph_search_input,
-                |this, input, event: &InputEvent, cx| {
-                    if matches!(event, InputEvent::Changed) {
-                        let query = input.read(cx).text().trim().to_owned();
-                        this.graph_config.search = (!query.is_empty()).then_some(query);
-                        this.schedule_graph_rebuild(cx, true);
-                    }
                 },
             ),
         ];
@@ -460,25 +429,10 @@ impl WebWorkspace {
                 .filter(|group| *group != model.active_group),
         );
         let mut view = Self {
-            graph_data: Arc::new(graph_data),
-            graph_layout: Arc::new(Mutex::new(graph_layout)),
-            graph_config,
             radial_trees: HashMap::new(),
             radial_tree_active: HashSet::new(),
             pending_radial_open: None,
-            graph_panel_open,
-            graph_search_input,
-            graph_group_input,
-            graph_editing_group: None,
-            graph_scope: None,
-            graph_simulation_started: std::cell::Cell::new(false),
             graph_refresh_generation: 0,
-            graph_scale: std::cell::Cell::new(1.0),
-            graph_offset: std::cell::Cell::new((0.0, 0.0)),
-            graph_drag_start: std::cell::Cell::new(None),
-            graph_drag_moved: std::cell::Cell::new(false),
-            graph_hovered: std::cell::Cell::new(None),
-            graph_slider_drag: std::cell::Cell::new(None),
             group_views,
             embed_source,
             title_editing: WebTitleEditing {
@@ -592,7 +546,7 @@ impl WebWorkspace {
             }
         }
         cx.bind_keys(custom_bindings);
-        view.register_group_views(group_id, editor, reading, pdf, cx);
+        view.register_group_views(group_id, editor, reading, pdf, graph, window, cx);
         let other_groups = view
             .group_views
             .keys()
@@ -600,7 +554,10 @@ impl WebWorkspace {
             .filter(|id| *id != group_id)
             .collect::<Vec<_>>();
         for id in other_groups {
-            view.attach_group_view_subscriptions(id, cx);
+            view.attach_group_view_subscriptions(id, window, cx);
+        }
+        for id in view.group_views.keys().copied().collect::<Vec<_>>() {
+            view.sync_graph_view(id, cx);
         }
         let active_image_nodes = view
             .model
@@ -668,7 +625,6 @@ impl WebWorkspace {
             tft_formats::config::AppConfig::default(),
             tft_formats::config::SwitcherConfig::default(),
             tft_formats::config::PagePreviewConfig::default(),
-            tft_formats::config::GraphConfig::default(),
             tft_formats::config::Hotkeys::new(),
             window,
             cx,

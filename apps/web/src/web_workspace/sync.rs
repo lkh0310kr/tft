@@ -71,6 +71,8 @@ impl WebWorkspace {
         editor: Entity<Editor>,
         reading: Entity<ReadingView>,
         pdf: Entity<PdfView>,
+        graph: Entity<GraphView>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.group_views.insert(
@@ -79,14 +81,16 @@ impl WebWorkspace {
                 editor,
                 reading,
                 pdf,
+                graph,
             },
         );
-        self.attach_group_view_subscriptions(group_id, cx);
+        self.attach_group_view_subscriptions(group_id, window, cx);
     }
 
     pub(super) fn attach_group_view_subscriptions(
         &mut self,
         group_id: u64,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(views) = self.group_views.get(&group_id) else {
@@ -96,8 +100,8 @@ impl WebWorkspace {
         let reading_view = views.reading.clone();
         let editor_subscription = cx.subscribe(
             &editor,
-            move |this, _, event: &tft_app::editor::EditorEvent, cx| {
-                if let tft_app::editor::EditorEvent::Hover(hover) = event {
+            move |this, _, event: &tft_document_ui::editor::EditorEvent, cx| {
+                if let tft_document_ui::editor::EditorEvent::Hover(hover) = event {
                     let path = this
                         .model
                         .group(group_id)
@@ -113,7 +117,7 @@ impl WebWorkspace {
                     );
                     return;
                 }
-                if let tft_app::editor::EditorEvent::ContextMenu {
+                if let tft_document_ui::editor::EditorEvent::ContextMenu {
                     position,
                     selection,
                     selected,
@@ -161,7 +165,7 @@ impl WebWorkspace {
                     }
                     return;
                 }
-                if matches!(event, tft_app::editor::EditorEvent::Edited) {
+                if matches!(event, tft_document_ui::editor::EditorEvent::Edited) {
                     let Some(node) = this
                         .model
                         .group(group_id)
@@ -195,8 +199,10 @@ impl WebWorkspace {
                     return;
                 }
                 let (target, new_tab) = match event {
-                    tft_app::editor::EditorEvent::OpenLink(target) => (target, false),
-                    tft_app::editor::EditorEvent::OpenLinkInNewTab(target) => (target, true),
+                    tft_document_ui::editor::EditorEvent::OpenLink(target) => (target, false),
+                    tft_document_ui::editor::EditorEvent::OpenLinkInNewTab(target) => {
+                        (target, true)
+                    }
                     _ => return,
                 };
                 match target {
@@ -330,6 +336,50 @@ impl WebWorkspace {
                 this.remove_property_item(&event.path, &event.key, event.index, cx)
             },
         );
+        let graph_view = views.graph.clone();
+        // The view emits from inside its own `update`; defer the host work so
+        // it does not borrow the same entity again while the event is running.
+        let graph_subscription = cx.subscribe_in(
+            &graph_view,
+            window,
+            move |_, _, event: &GraphEvent, window, cx| match event {
+                GraphEvent::Open(path) => {
+                    let path = path.clone();
+                    cx.defer_in(window, move |this, window, cx| {
+                        if let Ok(node) = this.vault.lookup(&path) {
+                            this.activate_group(group_id, cx);
+                            this.open(node, path, false, window, cx);
+                        }
+                    });
+                }
+                GraphEvent::Hover(hover) => {
+                    let hover = hover.clone();
+                    cx.defer_in(window, move |this, _, cx| match hover {
+                        Some(hover) => {
+                            let node = this.vault.lookup(&hover.path).ok();
+                            this.file_tree_row_hover(
+                                node,
+                                hover.path,
+                                true,
+                                hover.anchor,
+                                hover.modifiers,
+                                tft_app::page_preview::Source::Graph,
+                                cx,
+                            );
+                        }
+                        None => {
+                            this.hovered_preview_file = None;
+                            this.arm_file_preview_hide(cx);
+                        }
+                    });
+                }
+                GraphEvent::Edited => {
+                    cx.defer_in(window, move |this, _, cx| {
+                        this.save_graph_for_group(group_id, cx);
+                    });
+                }
+            },
+        );
         self.group_subscriptions.insert(
             group_id,
             vec![
@@ -337,6 +387,7 @@ impl WebWorkspace {
                 reading_subscription,
                 task_subscription,
                 property_subscription,
+                graph_subscription,
             ],
         );
     }

@@ -1,5 +1,5 @@
-use tft_app::PaneKind;
 use super::*;
+use tft_app::PaneKind;
 
 impl WebWorkspace {
     pub(super) fn activate_tab(
@@ -63,6 +63,7 @@ impl WebWorkspace {
             .map_or(0, |entry| entry.offset);
         self.active_editor()
             .update(cx, |editor, cx| editor.reveal_offset(offset, cx));
+        self.sync_graph_view(group_id, cx);
         self.focus_editor(window, cx);
         cx.notify();
         self.publish_test_state();
@@ -201,6 +202,7 @@ impl WebWorkspace {
         views.editor.update(cx, |editor, cx| {
             editor.set_workspace_document(path.clone(), contents.clone(), cx)
         });
+        self.sync_graph_view(group_id, cx);
     }
 
     pub(super) fn tab_drag_over_group(
@@ -213,7 +215,7 @@ impl WebWorkspace {
         let next = if bounds.contains(&position) {
             Some((
                 group_id,
-                tft_app::ui::WorkspaceDropZone::at(bounds, position),
+                tft_shared_ui::ui::WorkspaceDropZone::at(bounds, position),
             ))
         } else if self.tab_drop_zone.is_some_and(|(g, _)| g == group_id) {
             None
@@ -238,7 +240,7 @@ impl WebWorkspace {
             .take()
             .filter(|(group, _)| *group == target)
             .map(|(_, zone)| zone)
-            .unwrap_or(tft_app::ui::WorkspaceDropZone::Center);
+            .unwrap_or(tft_shared_ui::ui::WorkspaceDropZone::Center);
         self.tab_drop_boundary = None;
         match zone.split() {
             None => {
@@ -532,6 +534,7 @@ impl WebWorkspace {
         self.install_embed_source(&editor, cx);
         let reading = cx.new(ReadingView::new);
         let pdf = cx.new(PdfView::new);
+        let graph = cx.new(GraphView::new);
         let path = tab.path.clone().unwrap_or_default();
         let text = tab
             .node
@@ -539,7 +542,8 @@ impl WebWorkspace {
         editor.update(cx, |editor, cx| {
             editor.set_workspace_document(path.clone(), text.clone(), cx)
         });
-        self.register_group_views(group_id, editor.clone(), reading, pdf, cx);
+        self.register_group_views(group_id, editor.clone(), reading, pdf, graph, window, cx);
+        self.sync_graph_view(group_id, cx);
         if let Some(node) = tab.node {
             if matches!(
                 self.vault.node(node).map(|node| &node.kind),

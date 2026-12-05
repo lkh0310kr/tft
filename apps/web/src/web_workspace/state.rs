@@ -234,7 +234,6 @@ impl WebWorkspace {
             "sortOrder": self.tree.sort().as_str(),
             "recentFiles": self.recent_files,
             "expandedFolders": self.tree.expanded_folders(),
-            "graphPanelOpen": self.graph_panel_open,
             "canvasViewports": canvas_viewports,
         });
         cx.emit(WebWorkspaceEvent::WorkspaceStateChanged(state.to_string()));

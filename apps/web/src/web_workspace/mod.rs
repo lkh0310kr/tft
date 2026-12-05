@@ -3,38 +3,40 @@
 //! production Editor and document bytes live in `VaultData`.
 
 use gpui::{
-    canvas, div, fill, img, point, prelude::*, px, relative, size, Action, Animation, AnimationExt,
-    App, Bounds, ClipboardItem, Context, DispatchPhase, DragMoveEvent, ElementInputHandler, Entity,
-    EntityInputHandler, EventEmitter, FocusHandle, Focusable, FontWeight, HighlightStyle,
-    HitboxBehavior, KeyBinding, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ObjectFit, PathBuilder, Pixels, Point, Render, ScrollWheelEvent, SharedString,
-    SharedUri, StyledText, Subscription, UTF16Selection, Window,
+    canvas, div, img, point, prelude::*, px, relative, Action, Animation, AnimationExt, App,
+    Bounds, ClipboardItem, Context, DragMoveEvent, ElementInputHandler, Entity, EntityInputHandler,
+    EventEmitter, FocusHandle, Focusable, FontWeight, HighlightStyle, HitboxBehavior, KeyBinding,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit, PathBuilder, Pixels,
+    Point, Render, ScrollWheelEvent, SharedString, SharedUri, StyledText, Subscription,
+    UTF16Selection, Window,
 };
-use radial_tree_explorer::{RadialTree, RadialTreeEvent, TreeViewOptions};
 use std::cell::RefCell;
 #[cfg(feature = "browser-test")]
 use std::collections::BTreeSet;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::OnceLock;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tft_app::editor::Editor;
-use tft_app::file_tree::{FileTree, SortOrder};
-use tft_pdf_view::view::PdfView;
-use tft_app::reading::{
-    self, EmbedSource, PropertyItemRemoved, ReadingEvent, ReadingView, TaskToggled,
-};
-use tft_app::text_input::{InputEvent, TextInput};
-use tft_app::theme::Theme;
 use tft_app::{
-    BackendObjectId, FileMeta, FileOperationRequest, Layout, NodeId, NodeKind, SidebarTab,
-    SplitDirection, Tab, TabGroup, VaultData, PaneKind, WorkspaceModel,
+    BackendObjectId, FileMeta, FileOperationRequest, Layout, NodeId, NodeKind, PaneKind,
+    SidebarTab, SortOrder, SplitDirection, Tab, TabGroup, VaultData, WorkspaceModel,
 };
 use tft_cache::LinkResolver;
+use tft_canvas_plugin::tft_canvas;
+use tft_document_ui::editor::Editor;
+use tft_document_ui::reading::{
+    self, EmbedSource, PropertyItemRemoved, ReadingEvent, ReadingView, TaskToggled,
+};
+use tft_file_tree::FileTree;
 #[cfg(feature = "browser-test")]
 use tft_formats::files::VaultFile;
+use tft_graph_plugin::{GraphEvent, GraphView};
+use tft_pdf_plugin::PdfView;
+use tft_radial_tree_plugin::{RadialTree, RadialTreeEvent, TreeViewOptions};
+use tft_shared_ui::text_input::{InputEvent, TextInput};
+use tft_shared_ui::theme::Theme;
 
 mod boot;
 mod canvas;
@@ -45,13 +47,13 @@ mod drive;
 mod embed_source;
 mod focus;
 mod graph;
-mod graph_build;
 mod groups;
 mod input;
 mod layout;
 mod links;
 mod media;
 mod menus;
+mod plugins;
 mod previews;
 mod quick_switcher;
 mod render;
@@ -70,8 +72,8 @@ mod view;
 pub use commands::bind_keys;
 use commands::{browser_keystrokes, RunWebCommand, WEB_COMMANDS};
 use embed_source::*;
-use graph_build::*;
 use layout::*;
+pub use plugins::bind_plugin_keys;
 use search_index::*;
 use types::*;
 
@@ -83,26 +85,10 @@ pub struct NoteDocument {
 }
 
 pub struct WebWorkspace {
-    graph_data: Arc<tft_graph::GraphData>,
-    graph_layout: Arc<Mutex<tft_graph::Layout>>,
-    graph_config: tft_formats::config::GraphConfig,
     radial_trees: HashMap<u64, WebRadialTree>,
     radial_tree_active: HashSet<u64>,
     pending_radial_open: Option<(u64, String)>,
-    graph_panel_open: bool,
-    graph_search_input: Entity<TextInput>,
-    graph_group_input: Entity<TextInput>,
-    graph_editing_group: Option<usize>,
-    /// Vault folder the open `.graph` file sits in; `None` is the vault root.
-    graph_scope: Option<String>,
-    graph_simulation_started: std::cell::Cell<bool>,
     graph_refresh_generation: u64,
-    graph_scale: std::cell::Cell<f32>,
-    graph_offset: std::cell::Cell<(f32, f32)>,
-    graph_drag_start: std::cell::Cell<Option<Point<Pixels>>>,
-    graph_drag_moved: std::cell::Cell<bool>,
-    graph_hovered: std::cell::Cell<Option<usize>>,
-    graph_slider_drag: std::cell::Cell<Option<WebGraphSlider>>,
     group_views: HashMap<u64, GroupViews>,
     /// Live Preview widgets (tables, Mermaid, embeds) are built only when the
     /// Editor has an embed source, so every Web editor shares this snapshot.
@@ -180,7 +166,7 @@ pub struct WebWorkspace {
     pdf_errors: HashMap<NodeId, String>,
     vault: VaultData,
     tree: FileTree,
-    tree_selection: tft_app::file_tree::TreeSelection,
+    tree_selection: tft_file_tree::TreeSelection,
     tree_focus: FocusHandle,
     tree_focused_key: Option<String>,
     file_tree_context_menu: Option<FileTreeContextMenu>,
@@ -194,7 +180,7 @@ pub struct WebWorkspace {
     /// The last painted viewport was narrow, so opening a file closes the drawer.
     narrow_viewport: bool,
     tab_drop_boundary: Option<usize>,
-    tab_drop_zone: Option<(u64, tft_app::ui::WorkspaceDropZone)>,
+    tab_drop_zone: Option<(u64, tft_shared_ui::ui::WorkspaceDropZone)>,
     split_dragging: Option<(Vec<usize>, usize)>,
     model: WorkspaceModel,
     closed_tab_history: tft_app::workspace::ClosedTabHistory,

@@ -1,5 +1,5 @@
-use tft_app::PaneKind;
 use super::*;
+use tft_app::PaneKind;
 
 impl WebWorkspace {
     pub(super) fn render_group_chrome(
@@ -28,13 +28,13 @@ impl WebWorkspace {
         let breadcrumbs = tft_app::workspace::workspace_breadcrumbs(
             active_tab.and_then(|tab| tab.path.as_deref()),
         );
-        let breadcrumb = tft_app::ui::workspace_breadcrumb_trail(
+        let breadcrumb = tft_shared_ui::ui::workspace_breadcrumb_trail(
             breadcrumbs
                 .iter()
                 .cloned()
                 .enumerate()
                 .map(|(index, (label, path))| {
-                    tft_app::ui::workspace_breadcrumb_item(
+                    tft_shared_ui::ui::workspace_breadcrumb_item(
                         SharedString::from(format!("web-pane-crumb-{group_id}-{index}")),
                         label,
                         theme,
@@ -68,10 +68,10 @@ impl WebWorkspace {
             .flex()
             .flex_col()
             .child(
-                tft_app::ui::workspace_tab_strip_shell(theme)
+                tft_shared_ui::ui::workspace_tab_strip_shell(theme)
                     .when(!self.model.sidebar.visible && active_group, |strip| {
                         strip.child(
-                            tft_app::ui::icon_button_with_id(
+                            tft_shared_ui::ui::icon_button_with_id(
                                 SharedString::from(format!("pane-sidebar-restore-{group_id}")),
                                 SharedString::from(format!("pane-sidebar-restore-{group_id}")),
                                 "panel-left",
@@ -82,8 +82,8 @@ impl WebWorkspace {
                             })),
                         )
                     })
-                    .child(tft_app::ui::workspace_tab_strip_navigation(
-                        tft_app::ui::icon_button_with_id(
+                    .child(tft_shared_ui::ui::workspace_tab_strip_navigation(
+                        tft_shared_ui::ui::icon_button_with_id(
                             SharedString::from(format!("pane-back-{group_id}")),
                             SharedString::from(format!("pane-back-{group_id}")),
                             "arrow-left",
@@ -96,7 +96,7 @@ impl WebWorkspace {
                                 this.navigate_history(false, window, cx);
                             },
                         )),
-                        tft_app::ui::icon_button_with_id(
+                        tft_shared_ui::ui::icon_button_with_id(
                             SharedString::from(format!("pane-forward-{group_id}")),
                             SharedString::from(format!("pane-forward-{group_id}")),
                             "arrow-right",
@@ -111,19 +111,19 @@ impl WebWorkspace {
                         )),
                         theme,
                     ))
-                    .child(tft_app::ui::workspace_tab_strip_tabs(
+                    .child(tft_shared_ui::ui::workspace_tab_strip_tabs(
                         ("pane-tabs", group_id),
                         tab_rows.into_iter().map(
                             |(index, tab_path, tab_title, active, pinned, divider)| {
                                 let preview_workspace = cx.weak_entity();
                                 let preview_path = tab_path.clone();
-                                let tab = tft_app::ui::workspace_tab(
+                                let tab = tft_shared_ui::ui::workspace_tab(
                                     SharedString::from(format!("pane-tab-{group_id}-{index}")),
                                     active,
                                     active_group,
                                     theme,
                                 );
-                                tft_app::ui::hover_row(
+                                tft_shared_ui::ui::hover_row(
                                     tab,
                                     move |over, anchor, modifiers, _, app| {
                                         let Some(workspace) = preview_workspace.upgrade() else {
@@ -147,13 +147,15 @@ impl WebWorkspace {
                                     },
                                 )
                                 .when(divider, |tab| {
-                                    tab.child(gpui::deferred(tft_app::ui::workspace_tab_divider(
-                                        theme,
-                                    )))
+                                    tab.child(gpui::deferred(
+                                        tft_shared_ui::ui::workspace_tab_divider(theme),
+                                    ))
                                 })
                                 .when(tab_drop_boundary == Some(index), |tab| {
                                     tab.child(gpui::deferred(
-                                        tft_app::ui::workspace_tab_drop_indicator(false, theme),
+                                        tft_shared_ui::ui::workspace_tab_drop_indicator(
+                                            false, theme,
+                                        ),
                                     ))
                                 })
                                 .cursor_pointer()
@@ -239,9 +241,9 @@ impl WebWorkspace {
                                         cx.notify();
                                     }),
                                 )
-                                .child(tft_app::ui::workspace_tab_content(
+                                .child(tft_shared_ui::ui::workspace_tab_content(
                                     tab_title,
-                                    tft_app::ui::workspace_tab_close_button(
+                                    tft_shared_ui::ui::workspace_tab_close_button(
                                         SharedString::from(format!(
                                             "pane-tab-close-{group_id}-{index}"
                                         )),
@@ -267,21 +269,24 @@ impl WebWorkspace {
                                 .into_any_element()
                             },
                         ),
-                        tft_app::ui::workspace_new_tab_button(("pane-new-tab", group_id), theme)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.activate_group(group_id, cx);
-                                this.new_tab(cx);
-                            })),
+                        tft_shared_ui::ui::workspace_new_tab_button(
+                            ("pane-new-tab", group_id),
+                            theme,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.activate_group(group_id, cx);
+                            this.new_tab(cx);
+                        })),
                         None,
                     )),
             )
-            .child(tft_app::ui::workspace_document_header(
-                tft_app::ui::workspace_view_header_title()
+            .child(tft_shared_ui::ui::workspace_document_header(
+                tft_shared_ui::ui::workspace_view_header_title()
                     .text_ellipsis()
                     .when(!breadcrumbs.is_empty(), |header| {
                         header
                             .child(breadcrumb)
-                            .child(tft_app::ui::workspace_breadcrumb_separator(theme))
+                            .child(tft_shared_ui::ui::workspace_breadcrumb_separator(theme))
                     })
                     .child(self.render_title(
                         group_id,
@@ -291,10 +296,10 @@ impl WebWorkspace {
                         theme,
                         cx,
                     )),
-                tft_app::ui::workspace_view_header_tools(("pane-tools", group_id))
+                tft_shared_ui::ui::workspace_view_header_tools(("pane-tools", group_id))
                     .when(mode == PaneKind::GRAPH, |tools| {
                         tools.child(
-                            tft_app::ui::workspace_graph_engine_button(
+                            tft_shared_ui::ui::workspace_graph_engine_button(
                                 SharedString::from(format!("pane-radial-tree-{group_id}")),
                                 SharedString::from(format!("pane-radial-tree-{group_id}")),
                                 true,
@@ -314,7 +319,7 @@ impl WebWorkspace {
                         |tools| {
                             tools
                                 .child(
-                                    tft_app::ui::icon_button_with_id(
+                                    tft_shared_ui::ui::icon_button_with_id(
                                         SharedString::from(format!("pane-split-right-{group_id}")),
                                         SharedString::from(format!("pane-split-right-{group_id}")),
                                         "separator-vertical",
@@ -332,7 +337,7 @@ impl WebWorkspace {
                                     )),
                                 )
                                 .child(
-                                    tft_app::ui::icon_button_with_id(
+                                    tft_shared_ui::ui::icon_button_with_id(
                                         SharedString::from(format!("pane-split-down-{group_id}")),
                                         SharedString::from(format!("pane-split-down-{group_id}")),
                                         "separator-horizontal",
@@ -355,7 +360,7 @@ impl WebWorkspace {
                         self.drive_controls && active_document_is_markdown,
                         |tools| {
                             tools.child(
-                                tft_app::ui::header_button_with_id(
+                                tft_shared_ui::ui::header_button_with_id(
                                     SharedString::from(format!("pane-save-{group_id}")),
                                     SharedString::from(format!("pane-save-{group_id}")),
                                     "check",
@@ -405,7 +410,14 @@ impl WebWorkspace {
                             Some(NodeKind::File(meta))
                                 if meta.kind == tft_formats::FileKind::Pdf
                         );
-                        if is_pdf && self.pdf_loaded.contains(&node) {
+                        if is_pdf && !plugins::supports(PaneKind::PDF) {
+                            tft_shared_ui::ui::workspace_loading_notice(
+                                "PDF unavailable on Web",
+                                "The Web host does not enable this plugin.",
+                                theme,
+                            )
+                            .into_any_element()
+                        } else if is_pdf && self.pdf_loaded.contains(&node) {
                             self.group_views
                                 .get(group_id)
                                 .map(|views| views.pdf.clone().into_any_element())
@@ -413,14 +425,14 @@ impl WebWorkspace {
                         } else {
                             self.render_drive_preview_notice(*group_id, node, theme, cx)
                         }
-                    } else if tab.node.is_some_and(|node| {
-                        tab.mode == PaneKind::EDITOR
-                            && !self.has_text(node)
-                    }) {
+                    } else if tab
+                        .node
+                        .is_some_and(|node| tab.mode == PaneKind::EDITOR && !self.has_text(node))
+                    {
                         // The lazy Drive read has not landed yet. Never mount
                         // an empty editor here: it would be editable, and its
                         // blank buffer could be written over the real note.
-                        tft_app::ui::workspace_loading_notice(
+                        tft_shared_ui::ui::workspace_loading_notice(
                             "Loading note…",
                             "Fetching this note from Drive. Saving stays disabled until it arrives.",
                             theme,
@@ -428,15 +440,32 @@ impl WebWorkspace {
                         .into_any_element()
                     } else {
                         match tab.mode {
-                            PaneKind::GRAPH if self.radial_tree_active.contains(group_id) => self
-                                .radial_trees
+                            PaneKind::GRAPH
+                                if plugins::supports(PaneKind::GRAPH)
+                                    && self.radial_tree_active.contains(group_id) =>
+                            {
+                                self.radial_trees
+                                    .get(group_id)
+                                    .map(|tree| tree.view.clone().into_any_element())
+                                    .or_else(|| {
+                                        self.group_views
+                                            .get(group_id)
+                                            .map(|views| views.graph.clone().into_any_element())
+                                    })
+                                    .unwrap_or_else(|| div().into_any_element())
+                            }
+                            PaneKind::GRAPH if plugins::supports(PaneKind::GRAPH) => self
+                                .group_views
                                 .get(group_id)
-                                .map(|tree| tree.view.clone().into_any_element())
-                                .unwrap_or_else(|| {
-                                    self.render_graph_view(*group_id, theme.clone(), cx)
-                                }),
-                            PaneKind::GRAPH => self.render_graph_view(*group_id, theme.clone(), cx),
-                            PaneKind::SEARCH => tft_app::ui::workspace_search_view(
+                                .map(|views| views.graph.clone().into_any_element())
+                                .unwrap_or_else(|| div().into_any_element()),
+                            PaneKind::GRAPH => tft_shared_ui::ui::workspace_loading_notice(
+                                "Graph unavailable on Web",
+                                "This plugin is not enabled by the Web host.",
+                                theme,
+                            )
+                            .into_any_element(),
+                            PaneKind::SEARCH => tft_shared_ui::ui::workspace_search_view(
                                 format!("web-search-pane-{group_id}"),
                                 self.search_input.clone(),
                                 self.render_search_controls(theme, cx),
@@ -451,10 +480,10 @@ impl WebWorkspace {
                             .capture_action(cx.listener(Self::capture_search_left))
                             .capture_action(cx.listener(Self::capture_search_right))
                             .into_any_element(),
-                            PaneKind::TERMINAL => tft_app::ui::workspace_notice(
+                            PaneKind::TERMINAL => tft_shared_ui::ui::workspace_notice(
                                 "Terminal is available in Desktop",
                                 "Open a note in this pane to continue working on Web.",
-                                tft_app::ui::workspace_empty_action(
+                                tft_shared_ui::ui::workspace_empty_action(
                                     format!("web-terminal-open-note-{group_id}"),
                                     "Go to file",
                                     Some(SharedString::from(format!("{mod_key} + P"))),
@@ -481,7 +510,7 @@ impl WebWorkspace {
                                 ) =>
                             {
                                 let actions = vec![
-                                    tft_app::ui::workspace_empty_action(
+                                    tft_shared_ui::ui::workspace_empty_action(
                                         format!("web-empty-new-note-{group_id}"),
                                         "New note",
                                         Some(SharedString::from(format!("{mod_key} + N"))),
@@ -496,7 +525,7 @@ impl WebWorkspace {
                                         ));
                                     }))
                                     .into_any_element(),
-                                    tft_app::ui::workspace_empty_action(
+                                    tft_shared_ui::ui::workspace_empty_action(
                                         format!("web-empty-new-canvas-{group_id}"),
                                         "New canvas",
                                         None,
@@ -509,7 +538,7 @@ impl WebWorkspace {
                                         });
                                     }))
                                     .into_any_element(),
-                                    tft_app::ui::workspace_empty_action(
+                                    tft_shared_ui::ui::workspace_empty_action(
                                         format!("web-empty-go-to-file-{group_id}"),
                                         "Go to file",
                                         Some(SharedString::from(format!("{mod_key} + P"))),
@@ -521,8 +550,8 @@ impl WebWorkspace {
                                     }))
                                     .into_any_element(),
                                 ];
-                                tft_app::ui::workspace_empty_tab(theme)
-                                    .child(tft_app::ui::workspace_empty_action_list(actions))
+                                tft_shared_ui::ui::workspace_empty_tab(theme)
+                                    .child(tft_shared_ui::ui::workspace_empty_action_list(actions))
                                     .into_any_element()
                             }
                             _ => self
@@ -569,7 +598,7 @@ impl WebWorkspace {
                         this.drop_tab_on_group(drag, id, window, cx);
                     }))
                     .when_some(drop_zone, |pane, zone| {
-                        pane.child(tft_app::ui::workspace_drop_zone_overlay(zone, theme))
+                        pane.child(tft_shared_ui::ui::workspace_drop_zone_overlay(zone, theme))
                     })
                     .child(content)
                     .into_any_element();
@@ -609,7 +638,7 @@ impl WebWorkspace {
                 let drag_path = split_path.clone();
                 let child_count = children.len();
                 let split_direction = *direction;
-                let mut container = tft_app::ui::workspace_split_container(id, *direction)
+                let mut container = tft_shared_ui::ui::workspace_split_container(id, *direction)
                     .on_drag_move(cx.listener(
                         move |this, event: &DragMoveEvent<SplitResizeDrag>, _, cx| {
                             let drag = event.drag(cx).clone();
@@ -662,9 +691,10 @@ impl WebWorkspace {
                         .as_ref()
                         .map(|values| values[index] as f32)
                         .unwrap_or(1.0);
-                    let mut cell = tft_app::ui::workspace_split_cell(*direction, index > 0, theme)
-                        .flex_basis(px(0.))
-                        .child(content);
+                    let mut cell =
+                        tft_shared_ui::ui::workspace_split_cell(*direction, index > 0, theme)
+                            .flex_basis(px(0.))
+                            .child(content);
                     cell.style().flex_grow = Some(grow.max(0.01));
                     if index > 0 {
                         let before = index - 1;
@@ -677,7 +707,7 @@ impl WebWorkspace {
                             .as_ref()
                             .is_some_and(|(p, i)| p == &split_path && *i == before);
                         let handle =
-                            tft_app::ui::workspace_split_divider(*direction, dragging, theme)
+                            tft_shared_ui::ui::workspace_split_divider(*direction, dragging, theme)
                                 .id(("web-split-divider", index as u64))
                                 .on_drag(drag, |_, _, _, cx| cx.new(|_| EmptyDragPreview));
                         cell = cell.child(handle);
