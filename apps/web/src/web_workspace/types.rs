@@ -152,78 +152,6 @@ pub(super) fn place_web_preview_caret(
     });
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum WebGraphSlider {
-    TextFade,
-    NodeSize,
-    LinkSize,
-    Center,
-    Repel,
-    Link,
-    LinkDistance,
-}
-
-impl WebGraphSlider {
-    pub(super) fn label(self) -> &'static str {
-        match self {
-            Self::TextFade => "Text fade threshold",
-            Self::NodeSize => "Node size",
-            Self::LinkSize => "Link thickness",
-            Self::Center => "Center force",
-            Self::Repel => "Repel force",
-            Self::Link => "Link force",
-            Self::LinkDistance => "Link distance",
-        }
-    }
-
-    pub(super) fn range(self) -> (f32, f32, f32) {
-        match self {
-            Self::TextFade => (-3.0, 3.0, 0.1),
-            Self::NodeSize | Self::LinkSize => (0.1, 5.0, 0.1),
-            Self::Center => (0.0, 1.0, 0.01),
-            Self::Repel => (0.0, 20.0, 0.1),
-            Self::Link => (0.0, 1.0, 0.01),
-            Self::LinkDistance => (30.0, 500.0, 1.0),
-        }
-    }
-
-    pub(super) fn value(self, config: &tft_formats::config::GraphConfig) -> f32 {
-        let defaults = tft_graph::Forces::default();
-        match self {
-            Self::TextFade => config.text_fade_multiplier.unwrap_or(0.0),
-            Self::NodeSize => config.node_size_multiplier.unwrap_or(1.0),
-            Self::LinkSize => config.line_size_multiplier.unwrap_or(1.0),
-            Self::Center => config.center_strength.unwrap_or(defaults.center),
-            Self::Repel => config.repel_strength.unwrap_or(defaults.repel),
-            Self::Link => config.link_strength.unwrap_or(defaults.link),
-            Self::LinkDistance => config.link_distance.unwrap_or(defaults.link_distance),
-        }
-    }
-
-    pub(super) fn set(self, config: &mut tft_formats::config::GraphConfig, value: f32) {
-        let slot = match self {
-            Self::TextFade => &mut config.text_fade_multiplier,
-            Self::NodeSize => &mut config.node_size_multiplier,
-            Self::LinkSize => &mut config.line_size_multiplier,
-            Self::Center => &mut config.center_strength,
-            Self::Repel => &mut config.repel_strength,
-            Self::Link => &mut config.link_strength,
-            Self::LinkDistance => &mut config.link_distance,
-        };
-        *slot = Some(value);
-    }
-
-    pub(super) fn value_at(self, fraction: f32) -> f32 {
-        let (min, max, step) = self.range();
-        let steps = ((min + fraction.clamp(0.0, 1.0) * (max - min) - min) / step).round();
-        ((min + steps * step).clamp(min, max) * 100.0).round() / 100.0
-    }
-}
-
-pub(super) const WEB_GRAPH_GROUP_COLORS: &[u32] = &[
-    0xe93147, 0xec7500, 0xe0ac00, 0x08b94e, 0x00bfbc, 0x086dff, 0x7852ee, 0xd53984,
-];
-
 pub(super) struct EmptyDragPreview;
 
 #[derive(Clone)]
@@ -249,7 +177,7 @@ impl Render for TabDragPreview {
             .px_3()
             .py_2()
             .rounded(px(4.))
-            .bg(theme.tokens.tab_background_active)
+            .bg(theme.tokens.background_primary)
             .text_color(theme.tokens.text_normal)
             .text_size(px(13.))
             .child(self.title.clone())
@@ -262,18 +190,19 @@ pub(super) struct GroupViews {
     pub(super) editor: Entity<Editor>,
     pub(super) reading: Entity<ReadingView>,
     pub(super) pdf: Entity<PdfView>,
+    pub(super) graph: Entity<GraphView>,
 }
 
 pub(super) struct WebTitleEdit {
     pub(super) group: u64,
     pub(super) path: String,
-    pub(super) editing: tft_app::inline_field::Editing,
+    pub(super) editing: tft_document_ui::inline_field::Editing,
 }
 
 pub(super) struct WebTitleEditing {
     pub(super) focus: FocusHandle,
     pub(super) editing: Option<WebTitleEdit>,
-    pub(super) layouts: HashMap<u64, tft_app::inline_field::Layout>,
+    pub(super) layouts: HashMap<u64, tft_document_ui::inline_field::Layout>,
 }
 
 pub(super) struct WebRadialTree {

@@ -84,7 +84,7 @@ impl WebWorkspace {
                         this.start_audio_tick(node, cx);
                         cx.notify();
                     }))
-                    .child(tft_app::assets::icon(
+                    .child(tft_shared_ui::assets::icon(
                         if playing { "pause" } else { "play" },
                         18.,
                         theme.tokens.text_normal,
@@ -106,7 +106,7 @@ impl WebWorkspace {
                         let _ = tft_drive_web::toggle_audio_mute(&mute_player_id, &audio_url);
                         cx.notify();
                     }))
-                    .child(tft_app::assets::icon(
+                    .child(tft_shared_ui::assets::icon(
                         if muted { "volume-x" } else { "volume-2" },
                         16.,
                         theme.tokens.text_normal,
@@ -220,7 +220,7 @@ impl WebWorkspace {
                                     .children(error.map(|error| {
                                         div()
                                             .text_size(px(theme.base_font_size * 0.85))
-                                            .text_color(theme.tokens.text_error)
+                                            .text_color(theme.tokens.background_modifier_error)
                                             .child(error)
                                     })),
                             )
@@ -240,12 +240,11 @@ impl WebWorkspace {
         }
         if kind == tft_formats::FileKind::Canvas {
             if let Some(scene) = self.canvas_scenes.get(&node) {
-                let Some(minimap) = tft_canvas::minimap::Minimap::of(&scene.canvas)
-                else {
-                    return tft_app::ui::workspace_notice(
+                let Some(minimap) = tft_canvas::minimap::Minimap::of(&scene.canvas) else {
+                    return tft_shared_ui::ui::workspace_notice(
                         "Empty canvas",
                         "Add a text card to start building this board.",
-                        tft_app::ui::workspace_empty_action(
+                        tft_shared_ui::ui::workspace_empty_action(
                             format!("web-canvas-empty-{group_id}"),
                             "Add text card",
                             None,
@@ -298,7 +297,7 @@ impl WebWorkspace {
                 let canvas_edges = minimap.edges.clone();
                 let canvas_view = minimap.view;
                 let canvas_edge_width = (minimap.edge_width * scale) as f32;
-                let edge_color = theme.tokens.graph_line;
+                let edge_color = theme.tokens.background_modifier_border_hover;
                 let canvas_origin_prepaint = self.canvas_origin.clone();
                 let canvas_origin = self.canvas_origin.clone();
                 let edge_hit_scale = scale;
@@ -390,9 +389,8 @@ impl WebWorkspace {
                         tft_canvas::Handle::ALL
                             .into_iter()
                             .map(|handle| {
-                                let handle_position = handle.position(
-                                    &tft_canvas::Rect::new(0.0, 0.0, width, height),
-                                );
+                                let handle_position = handle
+                                    .position(&tft_canvas::Rect::new(0.0, 0.0, width, height));
                                 let resize_id = id.clone();
                                 div()
                                     .id(format!(
@@ -405,7 +403,7 @@ impl WebWorkspace {
                                     .rounded(px(2.))
                                     .border_1()
                                     .border_color(theme.tokens.background_primary)
-                                    .bg(theme.tokens.text_accent)
+                                    .bg(theme.tokens.interactive_accent)
                                     .cursor_pointer()
                                     .on_mouse_down(
                                         MouseButton::Left,
@@ -463,7 +461,7 @@ impl WebWorkspace {
                             .rounded(px(8.))
                             .border_1()
                             .border_color(if selected {
-                                theme.tokens.text_accent
+                                theme.tokens.interactive_accent
                             } else {
                                 theme.tokens.background_modifier_border
                             })
@@ -530,8 +528,7 @@ impl WebWorkspace {
                     .iter()
                     .filter(|edge| edge.label.as_deref().is_some_and(|label| !label.is_empty()))
                 {
-                    let Some(path) = tft_canvas::resolved_edge_path(&scene.canvas, edge)
-                    else {
+                    let Some(path) = tft_canvas::resolved_edge_path(&scene.canvas, edge) else {
                         continue;
                     };
                     let Some(label) = edge.label.as_deref() else {
@@ -609,17 +606,15 @@ impl WebWorkspace {
                         .and_then(|id| scene.edge(id))
                         .and_then(|edge| edge.label.as_deref())
                         .is_some_and(|label| !label.is_empty());
-                let canvas_color_swatches = std::iter::once((
-                    tft_canvas::Color::Default,
-                    theme.canvas.card_border,
-                ))
-                .chain((1..=6).filter_map(|preset| {
-                    theme
-                        .canvas
-                        .preset(preset)
-                        .map(|color| (tft_canvas::Color::Preset(preset), color))
-                }))
-                .collect::<Vec<_>>();
+                let canvas_color_swatches =
+                    std::iter::once((tft_canvas::Color::Default, theme.canvas.card_border))
+                        .chain((1..=6).filter_map(|preset| {
+                            theme
+                                .canvas
+                                .preset(preset)
+                                .map(|color| (tft_canvas::Color::Preset(preset), color))
+                        }))
+                        .collect::<Vec<_>>();
                 let toolbar = div()
                     .px_3()
                     .py_2()
@@ -627,7 +622,7 @@ impl WebWorkspace {
                     .items_center()
                     .gap(px(6.))
                     .child(
-                        tft_app::ui::workspace_empty_action(
+                        tft_shared_ui::ui::workspace_empty_action(
                             format!("web-canvas-zoom-out-{group_id}"),
                             "Zoom out",
                             None,
@@ -638,7 +633,7 @@ impl WebWorkspace {
                         ),
                     )
                     .child(
-                        tft_app::ui::workspace_empty_action(
+                        tft_shared_ui::ui::workspace_empty_action(
                             format!("web-canvas-zoom-fit-{group_id}"),
                             "Fit",
                             None,
@@ -649,7 +644,7 @@ impl WebWorkspace {
                         ),
                     )
                     .child(
-                        tft_app::ui::workspace_empty_action(
+                        tft_shared_ui::ui::workspace_empty_action(
                             format!("web-canvas-zoom-in-{group_id}"),
                             "Zoom in",
                             None,
@@ -660,7 +655,7 @@ impl WebWorkspace {
                         ),
                     )
                     .child(
-                        tft_app::ui::workspace_empty_action(
+                        tft_shared_ui::ui::workspace_empty_action(
                             format!("web-canvas-add-{group_id}"),
                             "Add text card",
                             None,
@@ -673,7 +668,7 @@ impl WebWorkspace {
                     .when(selected_text_card.is_some(), |toolbar| {
                         let card_id = selected_text_card.clone().unwrap_or_default();
                         toolbar.child(
-                            tft_app::ui::workspace_empty_action(
+                            tft_shared_ui::ui::workspace_empty_action(
                                 format!("web-canvas-edit-{group_id}"),
                                 if selected_text_is_editing {
                                     "Finish editing"
@@ -721,7 +716,7 @@ impl WebWorkspace {
                     })
                     .when(can_group_canvas_selection, |toolbar| {
                         toolbar.child(
-                            tft_app::ui::workspace_empty_action(
+                            tft_shared_ui::ui::workspace_empty_action(
                                 format!("web-canvas-group-{group_id}"),
                                 "Create group",
                                 None,
@@ -746,7 +741,7 @@ impl WebWorkspace {
                             "Edit label"
                         };
                         toolbar.child(
-                            tft_app::ui::workspace_empty_action(
+                            tft_shared_ui::ui::workspace_empty_action(
                                 format!("web-canvas-edge-label-{group_id}"),
                                 label_action,
                                 None,
@@ -766,7 +761,7 @@ impl WebWorkspace {
                     })
                     .when(selected_canvas_edge, |toolbar| {
                         toolbar.child(
-                            tft_app::ui::workspace_empty_action(
+                            tft_shared_ui::ui::workspace_empty_action(
                                 format!("web-canvas-edge-direction-{group_id}"),
                                 "Cycle line direction",
                                 None,
@@ -781,7 +776,7 @@ impl WebWorkspace {
                     })
                     .when(selected_canvas_edge_has_label, |toolbar| {
                         toolbar.child(
-                            tft_app::ui::workspace_empty_action(
+                            tft_shared_ui::ui::workspace_empty_action(
                                 format!("web-canvas-edge-remove-label-{group_id}"),
                                 "Remove label",
                                 None,
@@ -795,7 +790,7 @@ impl WebWorkspace {
                         )
                     })
                     .child(
-                        tft_app::ui::workspace_empty_action(
+                        tft_shared_ui::ui::workspace_empty_action(
                             format!("web-canvas-undo-{group_id}"),
                             "Undo",
                             None,
@@ -806,7 +801,7 @@ impl WebWorkspace {
                         })),
                     )
                     .child(
-                        tft_app::ui::workspace_empty_action(
+                        tft_shared_ui::ui::workspace_empty_action(
                             format!("web-canvas-redo-{group_id}"),
                             "Redo",
                             None,
@@ -817,7 +812,7 @@ impl WebWorkspace {
                         })),
                     )
                     .child(
-                        tft_app::ui::workspace_empty_action(
+                        tft_shared_ui::ui::workspace_empty_action(
                             format!("web-canvas-delete-{group_id}"),
                             "Delete selected",
                             None,
@@ -841,7 +836,7 @@ impl WebWorkspace {
                             .pb_2()
                             .text_size(px(theme.base_font_size * 0.85))
                             .text_color(if self.canvas_errors.contains_key(&node) {
-                                theme.tokens.text_error
+                                theme.tokens.background_modifier_error
                             } else {
                                 theme.tokens.text_muted
                             })
@@ -880,7 +875,11 @@ impl WebWorkspace {
                             .border_1()
                             .border_color(theme.tokens.background_modifier_border)
                             .bg(theme.tokens.background_secondary)
-                            .child(tft_app::assets::icon("film", 32., theme.tokens.text_muted))
+                            .child(tft_shared_ui::assets::icon(
+                                "film",
+                                32.,
+                                theme.tokens.text_muted,
+                            ))
                             .child(
                                 div()
                                     .text_size(px(theme.base_font_size))
@@ -888,7 +887,7 @@ impl WebWorkspace {
                                     .child(title),
                             )
                             .child(
-                                tft_app::ui::workspace_empty_action(
+                                tft_shared_ui::ui::workspace_empty_action(
                                     format!("web-video-play-{group_id}"),
                                     "Play video",
                                     None,
@@ -912,7 +911,7 @@ impl WebWorkspace {
             tft_formats::FileKind::Video => "Video",
             _ => "File",
         };
-        tft_app::ui::workspace_notice(
+        tft_shared_ui::ui::workspace_notice(
             format!("{label} preview is available in Google Drive"),
             self.media_preview_errors
                 .get(&node)
@@ -940,7 +939,7 @@ impl WebWorkspace {
                             .to_owned()
                     }
                 }),
-            tft_app::ui::workspace_empty_action(
+            tft_shared_ui::ui::workspace_empty_action(
                 format!("web-drive-preview-{group_id}"),
                 "Open in Google Drive",
                 None,
