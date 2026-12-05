@@ -30,6 +30,34 @@ impl FileResult {
     }
 }
 
+/// Runs `search` against one file and builds its result, the step both
+/// hosts repeat for every indexed note.
+pub fn file_result(
+    search: &Search,
+    path: &str,
+    content: &str,
+    tags: &[String],
+    frontmatter: Option<&serde_yaml::Value>,
+    mtime: u64,
+    ctime: u64,
+) -> Option<FileResult> {
+    let file = SearchFile {
+        path,
+        content,
+        tags,
+        frontmatter,
+    };
+    let hits = file_matches(search, &file)?;
+    Some(FileResult {
+        path: path.to_owned(),
+        name: hits.name,
+        name_ranges: hits.name_ranges,
+        matches: hits.lines,
+        mtime,
+        ctime,
+    })
+}
+
 /// The order two file results take under `order`.
 pub fn compare_file_results(a: &FileResult, b: &FileResult, order: SortOrder) -> Ordering {
     compare_search_results(

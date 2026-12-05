@@ -24,7 +24,7 @@ use std::ops::Range;
 use std::sync::Arc;
 mod capability;
 pub use capability::{SearchCapability, SearchDocument, SearchSnapshot};
-use tft_plugin_api::tft_search::{file_matches, FileResult, Search, SearchFile};
+use tft_plugin_api::tft_search::{FileResult, Search};
 use tft_plugin_api::tft_workspace::SortOrder;
 use tft_plugin_api::{PaneContribution, Plugin, PluginManifest};
 use tft_plugin_api::{
@@ -1107,22 +1107,15 @@ pub fn run_search(search: &Search, snapshot: &SearchSnapshot) -> Vec<FileResult>
                 .into_iter()
                 .map(|tag| tag.to_lowercase())
                 .collect::<Vec<_>>();
-            let search_file = SearchFile {
+            tft_plugin_api::tft_search::file_result(
+                search,
                 path,
-                content: text,
-                tags: &tags,
-                frontmatter: file.metadata.frontmatter.as_ref(),
-            };
-            let hits = file_matches(search, &search_file)?;
-            let (mtime, ctime) = (file.mtime, file.ctime);
-            Some(FileResult {
-                path: path.to_string(),
-                name: hits.name,
-                name_ranges: hits.name_ranges,
-                matches: hits.lines,
-                mtime,
-                ctime,
-            })
+                text,
+                &tags,
+                file.metadata.frontmatter.as_ref(),
+                file.mtime,
+                file.ctime,
+            )
         })
         .collect();
     sort_results(&mut results, SortOrder::Alphabetical);

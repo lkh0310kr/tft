@@ -706,25 +706,20 @@ fn search_documents(
             .into_iter()
             .map(|tag| tag.to_lowercase())
             .collect::<Vec<_>>();
-        let search_file = tft_search::SearchFile {
-            path: &file.path,
-            content: &file.contents,
-            tags: &tags,
-            frontmatter: file.metadata.frontmatter.as_ref(),
-        };
-        let Some(matches) = tft_search::file_matches(&search, &search_file) else {
+        let Some(result) = tft_search::file_result(
+            &search,
+            &file.path,
+            &file.contents,
+            &tags,
+            file.metadata.frontmatter.as_ref(),
+            file.mtime,
+            file.ctime,
+        ) else {
             continue;
         };
         hits.push(SearchHit {
             node: file.node,
-            result: tft_search::FileResult {
-                path: file.path.clone(),
-                name: matches.name,
-                name_ranges: matches.name_ranges,
-                matches: matches.lines,
-                mtime: file.mtime,
-                ctime: file.ctime,
-            },
+            result,
         });
     }
     Ok(hits)
