@@ -271,10 +271,10 @@ impl Workspace {
 
     /// Writes the editor's buffer now if dirty, with the file's own line endings and
     /// BOM around the edited text.
-    pub fn flush_save(&mut self, cx: &mut Context<Self>) {
+    pub fn flush_save(&mut self, cx: &mut Context<Self>) -> bool {
         self.pending_write.cancel();
         let Some(state) = self.vault_session.state.clone() else {
-            return;
+            return true;
         };
         self.panes
             .flush(&crate::pane::pane_host(Some(&state), None), cx);
@@ -285,19 +285,45 @@ impl Workspace {
         // Only the open note is written back; a buffer that is not a vault file
         // (the synthetic stress note) never touches disk.
         if !dirty || self.current() != Some(name.as_str()) {
-            return;
+            return true;
         }
         let editor = self.active_editor().clone();
-        self.write_buffer(&editor, cx);
+        self.write_buffer(&editor, cx)
+    }
+
+    /// Flushes every group's editor, not just the active one. Used by quit:
+    /// a split's dirty buffer is just as real as the active one.
+    pub(super) fn flush_all_saves(&mut self, cx: &mut Context<Self>) -> bool {
+        let mut saved = self.flush_save(cx);
+        let editors = self
+            .groups
+            .iter()
+            .map(|group| {
+                (
+                    group.editor.clone(),
+                    group.state.active().and_then(|tab| tab.path.clone()),
+                )
+            })
+            .collect::<Vec<_>>();
+        for (editor, path) in editors {
+            let (dirty, name) = {
+                let editor = editor.read(cx);
+                (editor.is_dirty(), editor.name.to_string())
+            };
+            if dirty && path.as_deref() == Some(name.as_str()) && !self.write_buffer(&editor, cx) {
+                saved = false;
+            }
+        }
+        saved
     }
 
     /// Writes an editor's buffer to its file, unless the file changed or went away underneath it.
-    pub(super) fn write_buffer(&mut self, editor: &Entity<Editor>, cx: &mut Context<Self>) {
+    pub(super) fn write_buffer(&mut self, editor: &Entity<Editor>, cx: &mut Context<Self>) -> bool {
         let Some(state) = self.vault_session.state.clone() else {
-            return;
+            return true;
         };
         let Some((name, result)) = Self::save_bound_document(&state, editor, cx) else {
-            return;
+            return true;
         };
         let outcome = match result {
             Ok(WriteStatus::Written) => Some(tft_app::WriteOutcome::Saved { revision: None }),
@@ -308,6 +334,7 @@ impl Workspace {
                 None
             }
         };
+        let saved = matches!(outcome, Some(tft_app::WriteOutcome::Saved { .. }));
         match outcome {
             Some(tft_app::WriteOutcome::Saved { .. }) => {}
             Some(tft_app::WriteOutcome::Conflict) => self.report(
@@ -321,5 +348,6 @@ impl Workspace {
             None => {}
         }
         cx.notify();
+        saved
     }
 }

@@ -86,7 +86,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.leave_vault(cx);
+        if !self.leave_vault(cx) {
+            return;
+        }
         self.vault_session.record = record;
         self.vault_session.name = root
             .file_name()
@@ -119,12 +121,16 @@ impl Workspace {
 
     /// Puts the open vault away before another loads: saves its edits and layout,
     /// leaves one empty tab, and forgets `workspace.json` so the next vault starts blank.
-    fn leave_vault(&mut self, cx: &mut Context<Self>) {
+    /// False means a buffer could not be written and the current vault stays put.
+    fn leave_vault(&mut self, cx: &mut Context<Self>) -> bool {
         if self.vault_session.state.is_none() {
-            return;
+            return true;
         }
-        self.on_quit(cx);
+        if !self.on_quit(cx) {
+            return false;
+        }
         self.forget_vault(cx);
+        true
     }
 
     /// [`Self::leave_vault`] less the writes: every group and popout closed, the vault's state dropped.

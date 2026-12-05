@@ -416,10 +416,18 @@ impl Workspace {
             .find(|w| w.handle.map(gpui::AnyWindowHandle::from) == Some(here))
             .map(|w| w.id);
         match popout {
-            Some(id) => self.drop_popout(id, cx),
-            None => self.on_quit(cx),
+            Some(id) => {
+                self.drop_popout(id, cx);
+                window.remove_window();
+            }
+            // A failed write keeps the window open so the edits are still
+            // there; the notice from `write_buffer` says what happened.
+            None => {
+                if self.on_quit(cx) {
+                    window.remove_window();
+                }
+            }
         }
-        window.remove_window();
     }
 
     /// `editor:open-link-in-new-window`: the link under the caret opens in a popout and

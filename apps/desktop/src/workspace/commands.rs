@@ -346,7 +346,9 @@ impl Workspace {
     ) {
         use tft_app::workspace::CoreCommand;
         match command {
-            CoreCommand::SaveFile => self.flush_save(cx),
+            CoreCommand::SaveFile => {
+                self.flush_save(cx);
+            }
             CoreCommand::OpenSearch { replace } => self.open_find("", replace, window, cx),
             CoreCommand::Switcher => self.open_switcher("", window, cx),
             CoreCommand::Search => self.open_search_action(&OpenSearch, window, cx),

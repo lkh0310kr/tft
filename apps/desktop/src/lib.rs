@@ -436,10 +436,15 @@ pub fn run() {
             }
         }
         cx.on_action(move |_: &Quit, cx| {
-            // Save the note and the layout before the window goes away.
-            window.update(cx, |ws, _, cx| ws.on_quit(cx)).ok();
-            control_server::cleanup();
-            cx.quit();
+            // Save every note and the layout before the window goes away. A
+            // failed write keeps the app open; quitting would lose the buffer.
+            let saved = window
+                .update(cx, |ws, _, cx| ws.on_quit(cx))
+                .unwrap_or(true);
+            if saved {
+                control_server::cleanup();
+                cx.quit();
+            }
         });
         // Ctrl+Q is not the only way out: closing the window from the
         // titlebar quits too, and a socket file left behind makes the next

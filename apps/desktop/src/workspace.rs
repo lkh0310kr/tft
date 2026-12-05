@@ -250,10 +250,9 @@ impl Workspace {
         // Closing the window must not lose edits waiting for the autosave.
         let this = cx.entity().downgrade();
         window.on_window_should_close(cx, move |_, cx| {
-            if let Some(ws) = this.upgrade() {
-                ws.update(cx, |ws, cx| ws.on_quit(cx));
-            }
-            true
+            this.upgrade()
+                .map(|ws| ws.update(cx, |ws, cx| ws.on_quit(cx)))
+                .unwrap_or(true)
         });
         let mut plugins = Plugins::new(vec![
             tft_graph_plugin::PLUGIN,

@@ -437,11 +437,14 @@ impl Workspace {
 
     /// Everything that has to reach the disk before the app goes away: the
     /// note's unsaved edits and the layout.
-    pub fn on_quit(&mut self, cx: &mut Context<Self>) {
-        self.flush_save(cx);
+    /// Flushes every editor and saves the session. False means at least one
+    /// buffer could not be written, so the window should stay open.
+    pub fn on_quit(&mut self, cx: &mut Context<Self>) -> bool {
+        let saved = self.flush_all_saves(cx);
         if let Some(path) = self.current().map(str::to_owned) {
             self.save_folds(&path, cx);
         }
         self.save_layout(cx);
+        saved
     }
 }

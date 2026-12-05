@@ -818,11 +818,12 @@ fn handle(
             })
             .map(Some),
         "quit" => {
-            ctl.workspace(|ws, _, cx| {
-                ws.on_quit(cx);
-                Ok(())
-            })?;
-            let _ = reply.send(Response::ok(request.id, json!({"ok": true})).line());
+            let saved = ctl.workspace(|ws, _, cx| Ok(ws.on_quit(cx)))?;
+            let _ = reply.send(Response::ok(request.id, json!({"ok": saved})).line());
+            if !saved {
+                // A failed write keeps the app up so the buffer is not lost.
+                return Ok(None);
+            }
             cleanup();
             // The reply only reaches the client once the connection thread
             // wakes up and writes it, which cannot happen while this handler
