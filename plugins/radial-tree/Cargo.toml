@@ -12,7 +12,7 @@ publish.workspace = true
 name = "tft_radial_tree_plugin"
 
 [dependencies]
-app = { workspace = true, features = ["gpui-ui"] }
+shared-ui.workspace = true
 plugin-api.workspace = true
 radial-tree-explorer.workspace = true
 gpui.workspace = true

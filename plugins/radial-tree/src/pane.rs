@@ -2,14 +2,14 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
+use super::RadialTreeCapability;
 use gpui::{
     div, prelude::*, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
     Render, Subscription, Window,
 };
 use radial_tree_explorer::{RadialTree, RadialTreeEvent, TreeViewOptions};
-use tft_app::theme::Theme;
-use tft_app::vault_state::VaultState;
 use tft_plugin_api::{OpenPathMode, PaneDocument, PaneEvent, PaneHost, PaneInstance, PaneKind};
+use tft_shared_ui::theme::Theme;
 
 static FONTS_REGISTERED: OnceLock<()> = OnceLock::new();
 
@@ -20,7 +20,7 @@ pub struct RadialTreePane {
     _subscription: Option<Subscription>,
     paths: Vec<Option<String>>,
     focus: FocusHandle,
-    vault: Option<Arc<VaultState>>,
+    vault: Option<Arc<dyn RadialTreeCapability>>,
     path: Option<String>,
     text: String,
     building: bool,
@@ -58,10 +58,12 @@ impl RadialTreePane {
         FONTS_REGISTERED.get_or_init(|| {
             radial_tree_explorer::register_fonts(window.text_system());
         });
-        let (data, paths) = {
-            let vault = vault.vault();
-            tft_app::file_tree::radial_tree_data(&vault.name(), vault.folders(), vault.files())
-        };
+        let snapshot = vault.snapshot();
+        let (data, paths) = tft_plugin_api::tft_file_tree::radial_tree_data(
+            &snapshot.name,
+            &snapshot.folders,
+            &snapshot.files,
+        );
         let tree = cx
             .new(|_| RadialTree::new(data, window, self.focus.clone(), TreeViewOptions::default()));
         let subscription = cx.subscribe(&tree, |this, _, event: &RadialTreeEvent, cx| {
@@ -165,7 +167,10 @@ impl PaneInstance for RadialTreePaneInstance {
     }
 
     fn refresh(&mut self, host: &PaneHost<'_>, cx: &mut App) {
-        let Some(vault) = host.vault else {
+        let Some(vault) = host
+            .capability::<dyn RadialTreeCapability>()
+            .map(|capability| capability.0.clone())
+        else {
             return;
         };
         let changed = self
@@ -173,7 +178,7 @@ impl PaneInstance for RadialTreePaneInstance {
             .read(cx)
             .vault
             .as_ref()
-            .is_none_or(|old| !Arc::ptr_eq(old, vault));
+            .is_none_or(|old| !Arc::ptr_eq(old, &vault));
         self.pane.update(cx, |pane, cx| {
             pane.vault = Some(vault.clone());
             if changed {

@@ -1,9 +1,16 @@
 //! The Radial tree view: the vault's folders and notes as a radial focus tree,
 //! saved as a `.radial-tree` document.
 
+mod capability;
 mod pane;
+pub use capability::{RadialTreeCapability, RadialTreeSnapshot};
 
 use pane::{RadialTreePane, RadialTreePaneInstance};
+
+/// The view and its tree data helpers. A host that composes the plugin's
+/// pane uses the same view; the plugin keeps its pane lifecycle.
+pub use radial_tree_explorer;
+pub use radial_tree_explorer::{register_fonts, RadialTree, RadialTreeEvent, TreeViewOptions};
 
 use gpui::AppContext;
 use tft_plugin_api::{
