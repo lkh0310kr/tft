@@ -1,7 +1,6 @@
 use super::{Changes, VaultState, Workspace};
 use crate::editor::Editor;
 use crate::files::FileTree;
-use crate::pane::PaneHost;
 use crate::reading;
 use crate::settings::{self, SettingChange};
 use crate::theme::Theme;
@@ -430,13 +429,8 @@ impl Workspace {
         });
         self.switcher
             .update(cx, |s, cx| s.set_state(state.clone(), cx));
-        self.panes.refresh(
-            &PaneHost {
-                vault: Some(&state),
-                requests: None,
-            },
-            cx,
-        );
+        self.panes
+            .refresh(&crate::pane::pane_host(Some(&state), None), cx);
         self.settings_state.set_vault_state(state.clone(), cx);
         cx.notify();
     }
@@ -580,8 +574,8 @@ impl Workspace {
         }
         // Typing can resume before the echo arrives: the buffer has moved on, but
         // the file is what it last wrote.
-        state.texts().get(path).is_some_and(|text| {
-            editor.text() == text.as_str() || (editor.is_dirty() && editor.disk_unchanged(text))
+        state.text(path).is_some_and(|text| {
+            editor.text() == text.as_str() || (editor.is_dirty() && editor.disk_unchanged(&text))
         })
     }
 

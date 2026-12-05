@@ -364,7 +364,7 @@ impl Workspace {
                                 // Keep the switcher open: forget several vaults in a row.
                                 this.forget_remembered_vault(&forget_id, cx);
                             }))
-                            .child(icon("x", 14., theme.tokens.icon_color)),
+                            .child(icon("x", 14., theme.tokens.text_muted)),
                     ),
             );
         }
