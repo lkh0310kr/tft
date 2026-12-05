@@ -98,6 +98,7 @@ def main() -> int:
         ("preview schedule", "PreviewSchedule"),
         ("preview placement", "page_preview::popover_left"),
         ("settings surface", "tft_app::settings_ui"),
+        ("settings row conversion", "settings_ui::rows_from_settings"),
         ("quick switcher candidates", "file_switcher::file_candidates"),
         ("title editing", "inline_field::TitleEditing"),
         ("search result model", "FileResult"),

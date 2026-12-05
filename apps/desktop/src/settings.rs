@@ -4,7 +4,7 @@
 use crate::workspace::{window_title_row, VaultState, WindowCorners};
 use gpui::{
     actions, div, prelude::*, px, App, Context, EventEmitter, FocusHandle, Focusable, FontWeight,
-    KeyBinding, ScrollHandle, SharedString, Window,
+    KeyBinding, ScrollHandle, Window,
 };
 use std::rc::Rc;
 use std::sync::Arc;
@@ -244,40 +244,17 @@ impl SettingsView {
 
     /// Every setting, in one list: Appearance heading, then the shared rows.
     fn settings_rows(&self) -> Vec<tft_app::settings_ui::SettingsRow> {
-        use tft_app::settings_ui::{SettingsChoice, SettingsRow, SettingsToggle};
         let Some(state) = self.state.as_ref() else {
-            return vec![SettingsRow::Heading("No vault is open".into())];
+            return vec![tft_app::settings_ui::SettingsRow::Heading(
+                "No vault is open".into(),
+            )];
         };
-        let mut rows = vec![SettingsRow::Heading("Appearance".into())];
-        rows.extend(
-            tft_app::settings::rows(&state.appearance(), &state.app(), &state.page_preview())
-                .into_iter()
-                .map(|row| match row {
-                    tft_app::settings::SettingRow::Choice { choice, selected } => {
-                        SettingsRow::Choice(SettingsChoice {
-                            key: choice.key,
-                            name: choice.name.into(),
-                            desc: choice.desc.into(),
-                            options: choice
-                                .options
-                                .iter()
-                                .map(|(label, _)| SharedString::from(*label))
-                                .collect(),
-                            selected,
-                            open: self.menu == Some(choice.key),
-                        })
-                    }
-                    tft_app::settings::SettingRow::Toggle { toggle, on } => {
-                        SettingsRow::Toggle(SettingsToggle {
-                            key: toggle.key,
-                            name: toggle.name.into(),
-                            desc: toggle.desc.into(),
-                            on,
-                        })
-                    }
-                }),
-        );
-        rows
+        tft_app::settings_ui::rows_from_settings(
+            &state.appearance(),
+            &state.app(),
+            &state.page_preview(),
+            self.menu,
+        )
     }
 
     fn handle_settings_event(

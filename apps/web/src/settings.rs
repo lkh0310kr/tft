@@ -17,43 +17,12 @@ impl WebWorkspace {
     }
 
     pub(super) fn settings_rows(&self) -> Vec<tft_app::settings_ui::SettingsRow> {
-        use tft_app::settings_ui::{
-            SettingsChoice, SettingsRow, SettingsToggle,
-        };
-        let mut rows = vec![SettingsRow::Heading("Appearance".into())];
-        rows.extend(
-            tft_app::settings::rows(
-                &self.appearance,
-                &self.app_config,
-                &self.page_preview_config,
-            )
-            .into_iter()
-            .map(|row| match row {
-                tft_app::settings::SettingRow::Choice { choice, selected } => {
-                    SettingsRow::Choice(SettingsChoice {
-                        key: choice.key,
-                        name: choice.name.into(),
-                        desc: choice.desc.into(),
-                        options: choice
-                            .options
-                            .iter()
-                            .map(|(label, _)| SharedString::from(*label))
-                            .collect(),
-                        selected,
-                        open: self.settings_menu == Some(choice.key),
-                    })
-                }
-                tft_app::settings::SettingRow::Toggle { toggle, on } => {
-                    SettingsRow::Toggle(SettingsToggle {
-                        key: toggle.key,
-                        name: toggle.name.into(),
-                        desc: toggle.desc.into(),
-                        on,
-                    })
-                }
-            }),
-        );
-        rows
+        tft_app::settings_ui::rows_from_settings(
+            &self.appearance,
+            &self.app_config,
+            &self.page_preview_config,
+            self.settings_menu,
+        )
     }
 
     pub(super) fn handle_settings_event(

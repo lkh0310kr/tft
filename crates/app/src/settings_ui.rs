@@ -42,6 +42,46 @@ pub enum SettingsEvent {
 
 pub type SettingsCallback = Rc<dyn Fn(SettingsEvent, &mut Window, &mut App)>;
 
+/// The shared catalog converted to drawable rows, with the currently open
+/// choice keyed by `open`.
+pub fn rows_from_settings(
+    appearance: &tft_formats::config::AppearanceConfig,
+    app: &tft_formats::config::AppConfig,
+    preview: &tft_formats::config::PagePreviewConfig,
+    open: Option<&str>,
+) -> Vec<SettingsRow> {
+    let mut rows = vec![SettingsRow::Heading("Appearance".into())];
+    rows.extend(
+        crate::settings::rows(appearance, app, preview)
+            .into_iter()
+            .map(|row| match row {
+                crate::settings::SettingRow::Choice { choice, selected } => {
+                    SettingsRow::Choice(SettingsChoice {
+                        key: choice.key,
+                        name: choice.name.into(),
+                        desc: choice.desc.into(),
+                        options: choice
+                            .options
+                            .iter()
+                            .map(|(label, _)| SharedString::from(*label))
+                            .collect(),
+                        selected,
+                        open: open == Some(choice.key),
+                    })
+                }
+                crate::settings::SettingRow::Toggle { toggle, on } => {
+                    SettingsRow::Toggle(SettingsToggle {
+                        key: toggle.key,
+                        name: toggle.name.into(),
+                        desc: toggle.desc.into(),
+                        on,
+                    })
+                }
+            }),
+    );
+    rows
+}
+
 /// Draws `rows` in order. The caller attaches the returned elements to its
 /// own list or panel.
 pub fn settings_rows(

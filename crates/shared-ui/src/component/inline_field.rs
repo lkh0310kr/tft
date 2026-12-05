@@ -543,6 +543,31 @@ pub fn render_title<T: Host + gpui::EntityInputHandler>(
     bind_keys(host, cx).into_any_element()
 }
 
+/// Implements the field's commit/cancel bridge for a host whose
+/// `title_editing: inline_field::TitleEditing` is the open field and which
+/// has `commit_title`/`cancel_title` methods.
+#[macro_export]
+macro_rules! impl_inline_field_host {
+    ($host:ty) => {
+        impl $crate::component::inline_field::Host for $host {
+            fn editing(&mut self) -> Option<&mut $crate::component::inline_field::Editing> {
+                self.title_editing
+                    .editing
+                    .as_mut()
+                    .map(|edit| &mut edit.editing)
+            }
+
+            fn commit(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
+                self.commit_title(window, cx);
+            }
+
+            fn cancel(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
+                self.cancel_title(window, cx);
+            }
+        }
+    };
+}
+
 /// Implements the platform input-method bridge for a host whose
 /// `title_editing: inline_field::TitleEditing` is the one open field.
 /// The host's struct must be the entity that owns that state.

@@ -121,22 +121,7 @@ impl Workspace {
     }
 }
 
-impl inline_field::Host for Workspace {
-    fn editing(&mut self) -> Option<&mut inline_field::Editing> {
-        self.title_editing
-            .editing
-            .as_mut()
-            .map(|edit| &mut edit.editing)
-    }
-
-    fn commit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.commit_title(window, cx);
-    }
-
-    fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.cancel_title(window, cx);
-    }
-}
+tft_shared_ui::impl_inline_field_host!(Workspace);
 
 // Typed, composed and pasted text while the view header's title is being
 // renamed in place; the handler is registered by the title's own element
