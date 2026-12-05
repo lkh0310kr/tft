@@ -155,17 +155,16 @@ impl Workspace {
         if self.overlay_home() != here {
             return None;
         }
+        if self.switcher_state.is_open() {
+            return Some(tft_app::quick_switcher::overlay(self.switcher.clone()));
+        }
         if !self.modal_open() {
             return None;
         }
-        let child: gpui::AnyElement = if self.switcher_state.is_open() {
-            self.switcher.clone().into_any_element()
-        } else {
-            match self.overlay.modal {
-                Modal::None => return None,
-                Modal::Chooser(_) => self.chooser.clone().into_any_element(),
-                Modal::Prompt => self.prompt.view.clone().into_any_element(),
-            }
+        let child: gpui::AnyElement = match self.overlay.modal {
+            Modal::None => return None,
+            Modal::Chooser(_) => self.chooser.clone().into_any_element(),
+            Modal::Prompt => self.prompt.view.clone().into_any_element(),
         };
         Some(
             div()
@@ -192,7 +191,6 @@ impl Workspace {
     pub(super) fn close_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let had_switcher = self.switcher_state.is_open();
         self.switcher_state.close();
-        self.switcher_state.take_restore_focus();
         if self.overlay.modal != Modal::None || had_switcher {
             self.overlay.modal = Modal::None;
             let mode = self.mode();

@@ -105,6 +105,8 @@ def main() -> int:
         ("settings surface", "tft_app::settings_ui"),
         ("settings interaction", "SettingsState"),
         ("quick switcher state", "QuickSwitcherState"),
+        ("quick switcher host trait", "QuickSwitcherHost"),
+        ("quick switcher overlay", "quick_switcher::overlay"),
         ("settings row conversion", "settings_ui::rows_from_settings"),
         ("quick switcher collection", "file_switcher::candidates"),
         ("title editing", "inline_field::TitleEditing"),

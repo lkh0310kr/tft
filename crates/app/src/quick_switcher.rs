@@ -4,8 +4,8 @@
 
 use crate::file_switcher::{self, QuickSwitcherCandidate};
 use gpui::{
-    prelude::*, px, uniform_list, App, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    Render, ScrollStrategy, SharedString, Subscription, UniformListScrollHandle, Window,
+    div, prelude::*, px, uniform_list, AnyElement, App, Context, Entity, EventEmitter, FocusHandle,
+    Focusable, Render, ScrollStrategy, SharedString, Subscription, UniformListScrollHandle, Window,
 };
 use serde_json::{json, Value};
 use std::ops::Range;
@@ -23,7 +23,6 @@ struct Item {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct QuickSwitcherState {
     open: bool,
-    restore_focus: bool,
 }
 
 impl QuickSwitcherState {
@@ -33,17 +32,10 @@ impl QuickSwitcherState {
 
     pub fn open(&mut self) {
         self.open = true;
-        self.restore_focus = false;
     }
 
     pub fn close(&mut self) {
         self.open = false;
-        self.restore_focus = true;
-    }
-
-    /// A close was requested; the host should return the keyboard once.
-    pub fn take_restore_focus(&mut self) -> bool {
-        std::mem::take(&mut self.restore_focus)
     }
 }
 
@@ -52,6 +44,77 @@ impl QuickSwitcherState {
 pub enum QuickSwitcherEvent {
     Open(String),
     Close,
+}
+
+/// What a host must provide around the shared switcher view. The shared
+/// functions own opening, closing, events and the overlay; the host supplies
+/// candidates/recent files and the document/reveal effects.
+pub trait QuickSwitcherHost: Sized + 'static {
+    fn quick_switcher(&self) -> &Entity<QuickSwitcher>;
+    fn quick_switcher_state(&mut self) -> &mut QuickSwitcherState;
+    fn quick_switcher_recent(&self) -> Vec<String>;
+    fn quick_switcher_candidates(&self) -> Vec<QuickSwitcherCandidate>;
+    fn prepare_quick_switcher(&mut self, _cx: &mut Context<Self>) {}
+    fn open_quick_switcher_path(
+        &mut self,
+        path: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    );
+    fn focus_after_quick_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>);
+}
+
+/// Opens the shared switcher with the host's candidates and recent files.
+pub fn open<T: QuickSwitcherHost>(
+    host: &mut T,
+    query: &str,
+    window: &mut Window,
+    cx: &mut Context<T>,
+) {
+    host.prepare_quick_switcher(cx);
+    let candidates = host.quick_switcher_candidates();
+    let recent = host.quick_switcher_recent();
+    let switcher = host.quick_switcher().clone();
+    host.quick_switcher_state().open();
+    switcher.update(cx, |switcher, cx| {
+        switcher.set_candidates(candidates, cx);
+        switcher.open(recent, query, window, cx);
+    });
+}
+
+pub fn close<T: QuickSwitcherHost>(host: &mut T, window: &mut Window, cx: &mut Context<T>) {
+    host.quick_switcher_state().close();
+    host.focus_after_quick_switcher(window, cx);
+}
+
+/// The view's Open/Close events, routed through the host contract.
+pub fn handle_event<T: QuickSwitcherHost>(
+    host: &mut T,
+    event: &QuickSwitcherEvent,
+    window: &mut Window,
+    cx: &mut Context<T>,
+) {
+    match event {
+        QuickSwitcherEvent::Open(path) => {
+            host.quick_switcher_state().close();
+            host.open_quick_switcher_path(path.clone(), window, cx);
+        }
+        QuickSwitcherEvent::Close => close(host, window, cx),
+    }
+}
+
+/// The centered overlay both hosts draw around the shared view.
+pub fn overlay(view: Entity<QuickSwitcher>) -> AnyElement {
+    div()
+        .occlude()
+        .absolute()
+        .inset_0()
+        .flex()
+        .justify_center()
+        .items_start()
+        .pt(px(90.))
+        .child(view)
+        .into_any_element()
 }
 
 pub struct QuickSwitcher {
@@ -84,10 +147,6 @@ mod state_tests {
         assert!(state.is_open());
         state.close();
         assert!(!state.is_open());
-        assert!(state.take_restore_focus());
-        assert!(!state.take_restore_focus());
-        state.open();
-        assert!(!state.take_restore_focus());
     }
 }
 

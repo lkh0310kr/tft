@@ -5,12 +5,6 @@ impl Render for WebWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(debug_assertions)]
         self.publish_web_debug(cx);
-        if self.quick_switcher.take_restore_focus() {
-            self.focus_editor(window, cx);
-        }
-        if let Some((node, path)) = self.pending_quick_switcher_open.take() {
-            self.open(node, path, false, window, cx);
-        }
         if let Some((index, offset)) = self.pending_search_open.take() {
             if let Some(hit) = self.search_hits.get(index) {
                 self.open(hit.node, hit.path.clone(), false, window, cx);
@@ -560,17 +554,10 @@ impl Render for WebWorkspace {
             menu.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         });
 
-        let quick_switcher_overlay = self.quick_switcher.is_open().then(|| {
-            div()
-                .occlude()
-                .absolute()
-                .inset_0()
-                .flex()
-                .justify_center()
-                .items_start()
-                .pt(px(90.))
-                .child(self.switcher.clone().into_any_element())
-        });
+        let quick_switcher_overlay = self
+            .quick_switcher
+            .is_open()
+            .then(|| tft_app::quick_switcher::overlay(self.switcher.clone()));
 
         let notice_overlay =
             {

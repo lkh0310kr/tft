@@ -214,21 +214,12 @@ impl WebWorkspace {
         let search_documents = build_search_index(&vault);
         let excluded = tft_search::ExcludeFilters::new(app_config.ignore_filters());
         let subscriptions = vec![
-            cx.subscribe(
+            cx.subscribe_in(
                 &switcher,
-                |this, _, event: &tft_app::quick_switcher::QuickSwitcherEvent, cx| match event {
-                    tft_app::quick_switcher::QuickSwitcherEvent::Open(path) => {
-                        if let Ok(node) = this.vault.lookup(path) {
-                            this.pending_quick_switcher_open = Some((node, path.clone()));
-                        }
-                        this.quick_switcher.close();
-                        cx.notify();
-                    }
-                    tft_app::quick_switcher::QuickSwitcherEvent::Close => {
-                        this.quick_switcher.close();
-                        
-                        cx.notify();
-                    }
+                window,
+                |this, _, event: &tft_app::quick_switcher::QuickSwitcherEvent, window, cx| {
+                    tft_app::quick_switcher::handle_event(this, event, window, cx);
+                    cx.notify();
                 },
             ),
             cx.subscribe(
@@ -364,7 +355,6 @@ impl WebWorkspace {
             search_input,
             switcher,
             quick_switcher: tft_app::quick_switcher::QuickSwitcherState::default(),
-            pending_quick_switcher_open: None,
             search_hits: Vec::new(),
             selected_search_hit: None,
             selected_search_match: None,

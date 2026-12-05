@@ -109,21 +109,9 @@ pub(super) fn workspace_subscriptions(
         cx.subscribe_in(
             switcher,
             window,
-            |this, _, event: &QuickSwitcherEvent, window, cx| match event {
-                QuickSwitcherEvent::Open(path) => {
-                    this.close_modal(window, cx);
-                    if !this.activate_open_path(path, cx) {
-                        this.open_file(path.clone(), None, cx);
-                    }
-                    // The switcher can open a file inside a folded folder with
-                    // the sidebar hidden. Show it there too: the row is
-                    // selected and scrolled into view, while the keyboard
-                    // stays on the note that just opened.
-                    this.sidebar.show();
-                    this.files.update(cx, |e, cx| e.reveal(path, cx));
-                    cx.notify();
-                }
-                QuickSwitcherEvent::Close => this.close_modal(window, cx),
+            |this, _, event: &QuickSwitcherEvent, window, cx| {
+                tft_app::quick_switcher::handle_event(this, event, window, cx);
+                cx.notify();
             },
         ),
         cx.subscribe_in(
