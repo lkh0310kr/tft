@@ -633,6 +633,13 @@ impl Workspace {
                 return false;
             }
         }
+        if matches!(
+            id,
+            "workspace:split-vertical" | "workspace:split-horizontal"
+        ) && !tft_app::workspace::workspace_can_split(self.groups.len())
+        {
+            return false;
+        }
         // Obsidian's table commands are check callbacks: hidden outside the Editor
         // and when the command has nothing to do.
         if let Some(cmd) = TableCommand::from_id(id) {

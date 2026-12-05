@@ -421,6 +421,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !tft_app::workspace::workspace_can_split(self.groups.len()) {
+            return;
+        }
         self.flush_save(cx);
         self.stash_active_group(cx);
         let Some(from_ix) = self.group_ix(drag.source.group_id) else {

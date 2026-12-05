@@ -237,6 +237,9 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !tft_app::workspace::workspace_can_split(self.state.model.groups.len()) {
+            return;
+        }
         let source = drag.source.group_id;
         self.stash_group_view_state(source, cx);
         self.stash_group_view_state(target, cx);
@@ -414,6 +417,9 @@ impl WebWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !tft_app::workspace::workspace_can_split(self.state.model.groups.len()) {
+            return;
+        }
         self.split_active_group(SplitDirection::Vertical, window, cx);
         let group_id = self.state.model.active_group;
         let is_markdown = self.is_markdown_node(Some(node));
@@ -440,6 +446,9 @@ impl WebWorkspace {
         cx: &mut Context<Self>,
     ) {
         let source = self.state.model.active_group;
+        if !tft_app::workspace::workspace_can_split(self.state.model.groups.len()) {
+            return;
+        }
         let Some(_) = self.state.model.active().and_then(|group| group.active()) else {
             return;
         };

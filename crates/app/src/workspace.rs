@@ -1526,6 +1526,9 @@ impl WorkspaceModel {
     }
 
     pub fn split(&mut self, group: u64, direction: SplitDirection, after: bool) -> Option<u64> {
+        if !workspace_can_split(self.groups.len()) {
+            return None;
+        }
         let new = self.groups.iter().map(|g| g.id).max().unwrap_or(0) + 1;
         let before = self.group(group)?.active()?.mode;
         self.layout.insert_beside(group, new, direction, after)?;
@@ -1562,6 +1565,9 @@ impl WorkspaceModel {
         direction: SplitDirection,
         after: bool,
     ) -> Option<(u64, Tab)> {
+        if !workspace_can_split(self.groups.len()) {
+            return None;
+        }
         let source_len = self.group(source_group)?.tabs.len();
         if source_group == beside && source_len <= 1 {
             return None;
@@ -2072,5 +2078,21 @@ mod tests {
         let mut groups = Vec::new();
         workspace.layout.groups(&mut groups);
         assert_eq!(groups, vec![1, new]);
+    }
+
+    #[test]
+    fn splitting_stops_at_the_workspace_group_limit() {
+        let mut workspace = WorkspaceModel::new(PaneKind::EDITOR);
+        while workspace.groups.len() < MAX_WORKSPACE_GROUPS {
+            let group = workspace.active_group;
+            assert!(workspace
+                .split(group, SplitDirection::Vertical, true)
+                .is_some());
+        }
+        let group = workspace.active_group;
+        assert!(workspace
+            .split(group, SplitDirection::Vertical, true)
+            .is_none());
+        assert_eq!(workspace.groups.len(), MAX_WORKSPACE_GROUPS);
     }
 }
