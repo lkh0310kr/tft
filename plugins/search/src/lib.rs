@@ -83,12 +83,8 @@ pub struct SearchPane {
     input: Entity<TextInput>,
     state: Option<Arc<dyn SearchCapability>>,
     results: Vec<FileResult>,
-    /// `matchingCase`: the Match case decorator in the field.
-    matching_case: bool,
-    /// `collapseAll` plus per-file overrides.
-    folds: tft_plugin_api::tft_search::SearchFolds,
-    /// `sortOrder`.
-    sort: SortOrder,
+    /// Match case, sort order and fold state.
+    settings: tft_plugin_api::tft_search::SearchSettings,
     /// Whether the settings section is shown (not serialised).
     settings_open: bool,
     /// A non-empty query has run this session: an emptied one then reads
@@ -223,7 +219,7 @@ impl SearchPane {
                     // A new query builds a new result list, the way
                     // Obsidian's startSearch empties its own; only a re-run
                     // over the same query keeps the folds.
-                    this.folds.clear_toggled();
+                    this.settings.folds.clear_toggled();
                     this.focused = None;
                     this.run(cx);
                 }
@@ -244,9 +240,7 @@ impl SearchPane {
             input,
             state: None,
             results: Vec::new(),
-            matching_case: false,
-            folds: tft_plugin_api::tft_search::SearchFolds::default(),
-            sort: SortOrder::default(),
+            settings: tft_plugin_api::tft_search::SearchSettings::default(),
             settings_open: false,
             has_run: false,
             rows: Vec::new(),
@@ -341,9 +335,9 @@ impl SearchPane {
             "files": self.results.len(),
             "matches": total,
             "count": self.count_text(cx),
-            "matching_case": self.matching_case,
-            "collapse_all": self.folds.collapse_all(),
-            "sort_order": self.sort.as_str(),
+            "matching_case": self.settings.matching_case,
+            "collapse_all": self.settings.folds.collapse_all(),
+            "sort_order": self.settings.sort.as_str(),
             "settings_open": self.settings_open,
             "focused": focused,
             "scroll_top": self.list.logical_scroll_top().item_ix,
@@ -368,7 +362,7 @@ impl SearchPane {
             return;
         }
         self.has_run = true;
-        let search = match Search::compile(&query, self.matching_case) {
+        let search = match Search::compile(&query, self.settings.matching_case) {
             Ok(s) => s,
             Err(e) => {
                 self.error = Some(e.to_string().into());
@@ -389,7 +383,7 @@ impl SearchPane {
             return;
         }
         self.error = None;
-        let order = self.sort;
+        let order = self.settings.sort;
         cx.spawn(async move |this, cx| {
             let results = cx
                 .background_executor()
@@ -414,13 +408,13 @@ impl SearchPane {
     }
 
     fn is_collapsed(&self, path: &str) -> bool {
-        self.folds.is_collapsed(path)
+        self.settings.folds.is_collapsed(path)
     }
 
     fn rebuild_rows(&mut self) {
         // A file the new results dropped forgets its fold state.
         let live: HashSet<&str> = self.results.iter().map(|f| f.path.as_str()).collect();
-        self.folds.retain_live(|path| live.contains(path));
+        self.settings.folds.retain_live(|path| live.contains(path));
         let old = self.rows.len();
         self.rows.clear();
         for (ix, file) in self.results.iter().enumerate() {
@@ -450,7 +444,7 @@ impl SearchPane {
     // ----- folds, focus, settings ---------------------------------------------
 
     fn toggle(&mut self, path: String, cx: &mut Context<Self>) {
-        self.folds.toggle(&path);
+        self.settings.folds.toggle(&path);
         self.rebuild_rows();
         cx.notify();
     }
@@ -510,13 +504,13 @@ impl SearchPane {
     }
 
     fn set_matching_case(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.matching_case = on;
+        self.settings.matching_case = on;
         self.run(cx);
         cx.notify();
     }
 
     fn set_collapse_all(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.folds.set_collapse_all(on);
+        self.settings.folds.set_collapse_all(on);
         self.rebuild_rows();
         cx.notify();
     }
@@ -525,11 +519,11 @@ impl SearchPane {
     /// not run again, and the folds and the focused file stay.
     fn set_sort(&mut self, order: SortOrder, cx: &mut Context<Self>) {
         self.sort_menu_open = false;
-        if order == self.sort {
+        if order == self.settings.sort {
             cx.notify();
             return;
         }
-        self.sort = order;
+        self.settings.sort = order;
         let focused_path = self
             .focused
             .and_then(|ix| self.rows.get(ix))
@@ -790,7 +784,7 @@ impl SearchPane {
         let pad = if has_text { 60. } else { 32. };
         self.input
             .update(cx, |input, _| input.set_pad_right(px(pad)));
-        let matching = self.matching_case;
+        let matching = self.settings.matching_case;
         let mut active_wash = theme.tokens.interactive_accent;
         active_wash.a = ACTIVE_ALPHA;
         let match_case = div()
@@ -918,7 +912,7 @@ impl SearchPane {
         if !self.settings_open {
             return None;
         }
-        let rows = [("Collapse results", self.folds.collapse_all())];
+        let rows = [("Collapse results", self.settings.folds.collapse_all())];
         Some(
             div()
                 .flex_shrink_0()
@@ -991,7 +985,7 @@ impl SearchPane {
                 cx.notify();
             }))
             .child(div().whitespace_nowrap().child(
-                tft_shared_ui::specific::workspace::sort_order_label(self.sort),
+                tft_shared_ui::specific::workspace::sort_order_label(self.settings.sort),
             ))
             .child(icon("chevrons-up-down", 12., theme.tokens.text_muted));
         div()
@@ -1018,7 +1012,7 @@ impl SearchPane {
         if !self.sort_menu_open {
             return None;
         }
-        let current = self.sort;
+        let current = self.settings.sort;
         let mut list =
             menu("search-sort-menu", theme).on_mouse_down_out(cx.listener(|this, _, _, cx| {
                 this.sort_menu_open = false;

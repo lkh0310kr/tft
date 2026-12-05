@@ -7,7 +7,7 @@ impl WebWorkspace {
         self.search_generation = self.search_generation.wrapping_add(1);
         let generation = self.search_generation;
         self.search_hits.clear();
-        self.search_folds.clear_toggled();
+        self.search_settings.folds.clear_toggled();
         self.selected_search_hit = None;
         self.selected_search_match = None;
         self.search_error = None;
@@ -43,13 +43,13 @@ impl WebWorkspace {
             return false;
         };
         let path = hit.path.clone();
-        let is_collapsed = self.search_folds.is_collapsed(&path);
+        let is_collapsed = self.search_settings.folds.is_collapsed(&path);
         if self.selected_search_match.is_some() {
             self.selected_search_match = None;
             self.scroll_search_selection(self.search_row_index(index, None).unwrap_or(0), cx);
         }
         if is_collapsed != collapse {
-            self.search_folds.toggle(&path);
+            self.search_settings.folds.toggle(&path);
             cx.notify();
         }
         true
@@ -60,7 +60,7 @@ impl WebWorkspace {
         for (hit_index, hit) in self.search_hits.iter().enumerate() {
             rows.push((hit_index, None));
             let collapsed =
-                self.search_folds.is_collapsed(&hit.path);
+                self.search_settings.folds.is_collapsed(&hit.path);
             if !collapsed {
                 rows.extend((0..hit.matches.len()).map(|snippet| (hit_index, Some(snippet))));
             }
@@ -154,7 +154,7 @@ impl WebWorkspace {
         let generation = self.search_generation;
         let documents = self.search_documents.clone();
         let excluded = self.excluded.clone();
-        let matching_case = self.search_matching_case;
+        let matching_case = self.search_settings.matching_case;
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -169,7 +169,7 @@ impl WebWorkspace {
                 match result {
                     Ok(hits) => {
                         this.search_hits = hits;
-                        sort_web_search_hits(&mut this.search_hits, this.search_sort);
+                        sort_web_search_hits(&mut this.search_hits, this.search_settings.sort);
                         this.search_error = None;
                     }
                     Err(error) => {
@@ -225,7 +225,7 @@ impl WebWorkspace {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
-        let active = self.search_matching_case;
+        let active = self.search_settings.matching_case;
         let settings_open = self.search_settings_open;
         let mut active_bg = theme.tokens.interactive_accent;
         active_bg.a = 0.1;
@@ -255,7 +255,7 @@ impl WebWorkspace {
                     })
                     .child("Aa")
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.search_matching_case = !this.search_matching_case;
+                        this.search_settings.matching_case = !this.search_settings.matching_case;
                         this.rerun_search(cx);
                     })),
             )
@@ -285,7 +285,7 @@ impl WebWorkspace {
                     })),
             );
         if settings_open {
-            let rows = [("Collapse results", self.search_folds.collapse_all())];
+            let rows = [("Collapse results", self.search_settings.folds.collapse_all())];
             controls = controls.child(
                 tft_shared_ui::component::controls::menu("web-search-settings-menu", theme)
                     .absolute()
@@ -309,8 +309,8 @@ impl WebWorkspace {
                                 )
                                 .on_click(cx.listener(
                                     move |this, _, _, cx| {
-                                        let collapse = !this.search_folds.collapse_all();
-                                        this.search_folds.set_collapse_all(collapse);
+                                        let collapse = !this.search_settings.folds.collapse_all();
+                                        this.search_settings.folds.set_collapse_all(collapse);
                                         if collapse {
                                             this.selected_search_match = None;
                                         }
@@ -341,9 +341,9 @@ impl WebWorkspace {
         let selected_match = self.selected_search_match;
         let hits = self.search_hits.clone();
         let result_count = hits.iter().map(|hit| hit.result.results()).sum::<usize>();
-        let sort = self.search_sort;
+        let sort = self.search_settings.sort;
         let sort_menu_open = self.search_sort_menu_open;
-        let collapse_all = self.search_folds.collapse_all();
+        let collapse_all = self.search_settings.folds.collapse_all();
         let show_no_results = !query_is_empty && hits.is_empty() && error.is_none();
         div()
             .id(id)
@@ -421,7 +421,7 @@ impl WebWorkspace {
                                                 .get(snippet)
                                                 .map(|line| line.offset)
                                         });
-                                    this.search_sort = order;
+                                    this.search_settings.sort = order;
                                     sort_web_search_hits(&mut this.search_hits, order);
                                     if let Some(path) = focused_path {
                                         this.selected_search_hit = this
@@ -476,8 +476,8 @@ impl WebWorkspace {
                                         "Collapse all"
                                     })
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        let collapse = !this.search_folds.collapse_all();
-                                        this.search_folds.set_collapse_all(collapse);
+                                        let collapse = !this.search_settings.folds.collapse_all();
+                                        this.search_settings.folds.set_collapse_all(collapse);
                                         if collapse {
                                             this.selected_search_match = None;
                                         }
@@ -506,7 +506,7 @@ impl WebWorkspace {
             .children(hits.into_iter().enumerate().map(|(index, hit)| {
                 let node = hit.node;
                 let path = hit.path.clone();
-                let collapsed = self.search_folds.is_collapsed(&path);
+                let collapsed = self.search_settings.folds.is_collapsed(&path);
                 let name = StyledText::new(SharedString::from(hit.name.clone())).with_highlights(
                     hit.name_ranges
                         .iter()
@@ -538,7 +538,7 @@ impl WebWorkspace {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.selected_search_hit = Some(index);
                     this.selected_search_match = None;
-                    this.search_folds.toggle(&title_path);
+                    this.search_settings.folds.toggle(&title_path);
                     cx.notify();
                 }))
                 .on_mouse_down(
