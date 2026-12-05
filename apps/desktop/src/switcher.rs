@@ -145,7 +145,7 @@ impl QuickSwitcher {
             }
             let name = file.path.rsplit('/').next().unwrap_or(&file.path);
             let label = if file.kind == FileKind::Markdown {
-                tft_app::file_tree::display_name(name).to_owned()
+                tft_file_tree::display_name(name).to_owned()
             } else {
                 name.to_string()
             };

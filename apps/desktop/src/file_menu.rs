@@ -944,7 +944,7 @@ pub fn render<V: 'static>(
         // closes nothing and does nothing.
         let faded = theme.tokens.text_faint;
         let color = if item.warning {
-            theme.tokens.text_error
+            theme.tokens.background_modifier_error
         } else {
             theme.tokens.text_normal
         };

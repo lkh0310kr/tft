@@ -17,7 +17,7 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
-pub use tft_app::file_tree::{drop_folder, drop_moves, kind_name, move_into_label, FileTree};
+pub use tft_file_tree::{drop_folder, drop_moves, kind_name, move_into_label, FileTree};
 
 actions!(
     files,
@@ -275,7 +275,7 @@ fn event_for(pick: Pick, target: &Target) -> Option<FilesEvent> {
 
 pub struct FilesView {
     tree: FileTree,
-    selection: tft_app::file_tree::TreeSelection,
+    selection: tft_file_tree::TreeSelection,
     active: Option<String>,
     scroll: UniformListScrollHandle,
     menu: Option<Menu>,
@@ -872,7 +872,7 @@ impl FilesView {
         let paint_entity = cx.entity();
         let read_focus = self.rename_focus.handle.clone();
         let paint_focus = self.rename_focus.handle.clone();
-        let color = theme.tokens.nav_item_color_active;
+        let color = theme.tokens.text_normal;
         let caret_color = theme.tokens.text_normal;
         let mut selection_color = theme.tokens.interactive_accent;
         selection_color.a = if theme.dark { 0.35 } else { 0.25 };
@@ -1020,7 +1020,7 @@ impl FilesView {
                 Some(
                     row_el
                         .children(crate::ui::file_tree_indent_guides(row.depth, &theme))
-                        .when(block_top, |d| d.text_color(t.text_accent))
+                        .when(block_top, |d| d.text_color(t.interactive_accent))
                         .when(dragged, |d| {
                             d.bg(t.interactive_accent).text_color(gpui::white())
                         })

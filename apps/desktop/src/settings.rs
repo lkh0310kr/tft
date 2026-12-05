@@ -517,7 +517,7 @@ impl Render for SettingsView {
         let view = cx.entity().downgrade();
         let title_row = window_title_row(
             "Settings",
-            theme.tokens.modal_background,
+            theme.tokens.background_primary,
             &theme,
             window,
             move |_, cx| {
@@ -541,7 +541,7 @@ impl Render for SettingsView {
             // around it is the real one.
             .size_full()
             .relative()
-            .bg(theme.tokens.modal_background)
+            .bg(theme.tokens.background_primary)
             .map(|d| self.corners.apply(d))
             .overflow_hidden()
             .child(
