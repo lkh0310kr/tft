@@ -32,14 +32,14 @@ pub(super) fn build_search_index(vault: &VaultData) -> Vec<SearchDocument> {
 
 pub(super) fn sort_web_search_hits(hits: &mut [SearchHit], order: SortOrder) {
     hits.sort_by(|a, b| {
-        tft_app::search_results::compare_search_results(
-            tft_app::search_results::SearchSortKey {
+        tft_search::results::compare_search_results(
+            tft_search::results::SearchSortKey {
                 name: &a.name,
                 path: &a.path,
                 modified: a.mtime,
                 created: a.ctime,
             },
-            tft_app::search_results::SearchSortKey {
+            tft_search::results::SearchSortKey {
                 name: &b.name,
                 path: &b.path,
                 modified: b.mtime,

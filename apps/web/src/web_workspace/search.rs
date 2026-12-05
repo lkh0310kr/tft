@@ -1,5 +1,5 @@
-use tft_app::PaneKind;
 use super::*;
+use tft_app::PaneKind;
 
 impl WebWorkspace {
     pub(super) fn rerun_search(&mut self, cx: &mut Context<Self>) {
@@ -126,7 +126,7 @@ impl WebWorkspace {
 
     pub(super) fn capture_search_left(
         &mut self,
-        _: &tft_app::text_input::Left,
+        _: &tft_shared_ui::text_input::Left,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -137,7 +137,7 @@ impl WebWorkspace {
 
     pub(super) fn capture_search_right(
         &mut self,
-        _: &tft_app::text_input::Right,
+        _: &tft_shared_ui::text_input::Right,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -309,7 +309,7 @@ impl WebWorkspace {
                     .text_color(if active {
                         theme.tokens.interactive_accent
                     } else {
-                        theme.tokens.icon_color
+                        theme.tokens.text_muted
                     })
                     .child("Aa")
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -331,11 +331,11 @@ impl WebWorkspace {
                         element.bg(theme.tokens.background_modifier_hover)
                     })
                     .hover(|style| style.bg(theme.tokens.background_modifier_hover))
-                    .text_color(theme.tokens.icon_color)
-                    .child(tft_app::assets::icon(
+                    .text_color(theme.tokens.text_muted)
+                    .child(tft_shared_ui::assets::icon(
                         "sliders-horizontal",
                         15.,
-                        theme.tokens.icon_color,
+                        theme.tokens.text_muted,
                     ))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.search_settings_open = !this.search_settings_open;
@@ -349,7 +349,7 @@ impl WebWorkspace {
                 ("Explain search terms", self.search_explain, 2),
             ];
             controls = controls.child(
-                tft_app::ui::menu("web-search-settings-menu", theme)
+                tft_shared_ui::ui::menu("web-search-settings-menu", theme)
                     .absolute()
                     .top(px(32.))
                     .right(px(0.))
@@ -359,7 +359,7 @@ impl WebWorkspace {
                     }))
                     .children(rows.into_iter().enumerate().map(
                         |(index, (label, checked, setting))| {
-                            tft_app::ui::menu_item(
+                            tft_shared_ui::ui::menu_item(
                                 "web-search-setting",
                                 index,
                                 None,
@@ -470,7 +470,7 @@ impl WebWorkspace {
             })
             .when(!query_is_empty && !hits.is_empty(), |container| {
                 let menu = sort_menu_open.then(|| {
-                    let mut menu = tft_app::ui::menu("web-search-sort-menu", theme)
+                    let mut menu = tft_shared_ui::ui::menu("web-search-sort-menu", theme)
                         .absolute()
                         .top(px(32.))
                         .right(px(8.))
@@ -480,14 +480,14 @@ impl WebWorkspace {
                         }));
                     for (index, order) in SortOrder::ALL.into_iter().enumerate() {
                         if index > 0 && index % 2 == 0 {
-                            menu = menu.child(tft_app::ui::file_tree_sort_separator(theme));
+                            menu = menu.child(tft_shared_ui::ui::file_tree_sort_separator(theme));
                         }
                         menu = menu.child(
-                            tft_app::ui::file_tree_sort_item(
+                            tft_shared_ui::ui::file_tree_sort_item(
                                 "web-search-sort-option",
                                 index,
-                                order,
-                                sort,
+                                order.label(),
+                                order == sort,
                                 theme,
                             )
                             .on_click(cx.listener(
@@ -605,7 +605,7 @@ impl WebWorkspace {
                 );
                 let title_path = path.clone();
                 let context_path = path.clone();
-                tft_app::ui::file_tree_row(
+                tft_shared_ui::ui::file_tree_row(
                     SharedString::from(format!("search-{}", hit.path)),
                     0,
                     Some(index) == selected
@@ -705,7 +705,7 @@ impl WebWorkspace {
                                         .cursor_pointer()
                                         .when(
                                             selected_match == Some((index, snippet_index)),
-                                            |row| row.bg(tokens.nav_item_background_active),
+                                            |row| row.bg(tokens.background_modifier_hover),
                                         )
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             cx.stop_propagation();
