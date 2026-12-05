@@ -85,7 +85,9 @@ def main():
                 expand_notes()
                 page.mouse.click(35, 78, button="right")
                 page.wait_for_timeout(150)
-                page.mouse.click(100, 192)
+                # The context menu starts at the tree row (y=78); "Open in
+                # new tab" is the fifth action row, below the create actions.
+                page.mouse.click(100, 225)
                 page.wait_for_function("window.__tftWorkspaceState?.activePath === 'Notes/B.md'")
 
             def click_search_field():
@@ -214,9 +216,11 @@ def main():
             page.mouse.click(456, 233)
             page.wait_for_function("window.__tftWorkspaceState?.vaultText.includes('- [x] task')")
             print("PASS rendered task toggle updates the shared Markdown buffer")
-            page.mouse.move(489, 256)
-            page.mouse.down()
-            page.mouse.up()
+            # Live Preview follows internal links on Mod+click, matching the
+            # Editor's platform shortcut (a plain click only moves the caret).
+            page.keyboard.down("Meta")
+            page.mouse.click(460, 258)
+            page.keyboard.up("Meta")
             try:
                 page.wait_for_function("window.__tftWorkspaceState?.activePath === 'Notes/B.md'", timeout=3000)
             except Exception as error:
@@ -243,14 +247,18 @@ def main():
             page.keyboard.press("Meta+1")
             page.wait_for_function("window.__tftWorkspaceState?.activePath === 'A.md'")
             page.wait_for_function("window.__tftWorkspaceState?.activeMode === 'editing'")
-            page.keyboard.down("Meta")
-            page.mouse.click(489, 256)
-            page.keyboard.up("Meta")
-            page.wait_for_function("window.__tftWorkspaceState?.tabs.length === 3 && window.__tftWorkspaceState.activePath === 'Notes/B.md'")
+            page.keyboard.down("Control")
+            page.mouse.click(460, 258)
+            page.keyboard.up("Control")
+            try:
+                page.wait_for_function("window.__tftWorkspaceState?.tabs.length === 3 && window.__tftWorkspaceState.activePath === 'Notes/B.md'", timeout=3000)
+            except Exception as error:
+                page.screenshot(path="/tmp/tft-duplicate-link-failure.png")
+                raise AssertionError(f"Ctrl-click did not open a duplicate tab; state={page.evaluate('window.__tftWorkspaceState')!r}") from error
             assert_eq(
                 page.evaluate("window.__tftWorkspaceState.tabs"),
                 ["A.md", "Notes/B.md", "Notes/B.md"],
-                "Meta-click opens a duplicate target tab through the shared model",
+                "Ctrl-click opens a duplicate target tab through the shared model",
             )
             page.keyboard.press("Meta+1")
             page.wait_for_function("window.__tftWorkspaceState?.activePath === 'A.md'")

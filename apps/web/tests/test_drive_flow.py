@@ -105,14 +105,16 @@ def main():
             page.locator("canvas").wait_for(timeout=30000)
             page.wait_for_function("window.__tftDriveAppState?.signedIn === false", timeout=30000)
 
-            page.mouse.click(600, 434)
+            page.mouse.click(600, 380)
+            page.keyboard.press("Meta+A")
             page.keyboard.type("mock-client.apps.googleusercontent.com")
-            page.mouse.click(600, 475)
+            page.mouse.click(600, 422)
+            page.keyboard.press("Meta+A")
             page.keyboard.type("mock-api-key")
-            page.mouse.click(451, 520)
+            page.mouse.click(640, 468)
             page.wait_for_function("JSON.parse(localStorage.getItem('tft.drive-config') || '{}').clientId.includes('mock-client')")
 
-            page.mouse.click(592, 520)
+            page.mouse.click(640, 517)
             page.wait_for_function("window.__tftDriveAppState?.signedIn === true", timeout=10000)
             print("PASS GPUI sign-in action awaits the GIS token callback")
 
@@ -234,12 +236,23 @@ def main():
             page.mouse.click(500, 158)
             page.keyboard.press("Meta+ArrowDown")
             page.keyboard.type("\nSaved before switching Vault")
-            page.mouse.click(22, 880)
-            page.wait_for_function("window.__tftDriveAppState?.activePath === ''", timeout=15000)
+            page.mouse.click(75, 880)
+            page.wait_for_timeout(150)
+            page.mouse.click(100, 842)
+            try:
+                page.wait_for_function(
+                    "window.__tftDriveAppState?.activePath === 'Welcome.md'", timeout=15000
+                )
+            except Exception as error:
+                page.screenshot(path="/tmp/tft-drive-switch-failure.png")
+                raise AssertionError(
+                    f"Switch Vault did not reopen the chosen Vault: state={page.evaluate('window.__tftDriveAppState')!r}; "
+                    "screenshot=/tmp/tft-drive-switch-failure.png"
+                ) from error
             updates = [body for method, body in calls if method == "PATCH_BODY"]
             if len(updates) != 4 or not updates[-1].endswith("\nSaved before switching Vault"):
-                raise AssertionError(f"Switch Vault discarded unsaved Markdown: {calls!r}")
-            print("PASS Switch Vault waits for unsaved Markdown to reach Drive")
+                raise AssertionError(f"Switch Vault did not flush the final edit: {updates!r}")
+            print("PASS switching Vault waits for unsaved Markdown to reach Drive")
 
             if errors:
                 raise AssertionError("Browser errors:\n" + "\n".join(errors))

@@ -49,11 +49,13 @@ def main():
             # the web platform cannot synchronously read its clipboard API.
             context.grant_permissions(["clipboard-read", "clipboard-write"], origin=URL)
             page.evaluate("navigator.clipboard.writeText('poc-client-id')")
-            page.mouse.click(600, 434)
+            page.mouse.click(600, 380)
+            page.keyboard.press("Meta+A")
             page.keyboard.press("Meta+V")
-            page.mouse.click(600, 475)
+            page.mouse.click(600, 422)
+            page.keyboard.press("Meta+A")
             page.keyboard.type("poc-api-key")
-            page.mouse.click(451, 520)
+            page.mouse.click(640, 468)
             page.wait_for_function(
                 "JSON.parse(localStorage.getItem('tft.drive-config') || '{}').clientId === 'poc-client-id'"
             )
