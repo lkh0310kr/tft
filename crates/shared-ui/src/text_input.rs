@@ -736,14 +736,14 @@ impl EntityInputHandler for TextInput {
 /// needed to keep it visible. Shared by this field and the borderless
 /// inline field so the two measure and scroll text the same way.
 pub struct LinePrepaint {
-    pub(crate) line: ShapedLine,
-    pub(crate) cursor_x: Pixels,
+    pub line: ShapedLine,
+    pub cursor_x: Pixels,
     /// The selection's two edges in the shaped line, when there is one.
-    pub(crate) selection_x: Option<Range<Pixels>>,
-    pub(crate) scroll_x: Pixels,
-    pub(crate) line_height: Pixels,
+    pub selection_x: Option<Range<Pixels>>,
+    pub scroll_x: Pixels,
+    pub line_height: Pixels,
     /// The field has the keyboard, so it carries a caret.
-    pub(crate) caret: bool,
+    pub caret: bool,
 }
 
 /// Shapes one line and works out how far to scroll it to keep `cursor` in view.
@@ -751,7 +751,7 @@ pub struct LinePrepaint {
     clippy::too_many_arguments,
     reason = "shaping takes the line, its caret, colours and paint bounds; a wrapper type would only move them"
 )]
-pub(crate) fn shape_line(
+pub fn shape_line(
     text: SharedString,
     cursor: usize,
     selection: Option<Range<usize>>,
@@ -799,7 +799,7 @@ pub(crate) fn shape_line(
 }
 
 /// Paints a shaped line with its selection and caret.
-pub(crate) fn paint_line(
+pub fn paint_line(
     prepaint: &LinePrepaint,
     bounds: Bounds<Pixels>,
     selection_color: Hsla,
