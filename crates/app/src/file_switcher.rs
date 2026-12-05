@@ -177,6 +177,33 @@ mod quick_switcher_tests {
     }
 
     #[test]
+    fn candidate_collection_keeps_file_and_alias_order() {
+        let switcher = tft_formats::config::SwitcherConfig::default();
+        let rows = candidates(
+            [
+                (
+                    "A.md".to_owned(),
+                    tft_formats::FileKind::Markdown,
+                    vec!["Alpha".to_owned()],
+                ),
+                (
+                    "B.md".to_owned(),
+                    tft_formats::FileKind::Markdown,
+                    Vec::new(),
+                ),
+            ],
+            false,
+            &switcher,
+            |path| path == "B.md",
+        );
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].label, "A");
+        assert_eq!(rows[1].label, "Alpha");
+        assert_eq!(rows[2].path, "B.md");
+        assert!(rows[2].downranked);
+    }
+
+    #[test]
     fn quick_switcher_results_trim_queries_and_apply_the_shared_limit() {
         let candidates = (0..60)
             .map(|index| QuickSwitcherCandidate {
@@ -215,6 +242,28 @@ mod quick_switcher_tests {
             Some("Folder")
         );
     }
+}
+
+/// Candidate rows for a list of files. Hosts supply only the backend data:
+/// path, kind and aliases (frontmatter for Desktop, search metadata for Web).
+pub fn candidates(
+    files: impl IntoIterator<Item = (String, tft_formats::FileKind, Vec<String>)>,
+    show_unsupported: bool,
+    switcher: &tft_formats::config::SwitcherConfig,
+    is_excluded: impl Fn(&str) -> bool,
+) -> Vec<QuickSwitcherCandidate> {
+    let mut out = Vec::new();
+    for (path, kind, aliases) in files {
+        out.extend(file_candidates(
+            &path,
+            kind,
+            aliases,
+            show_unsupported,
+            switcher,
+            is_excluded(&path),
+        ));
+    }
+    out
 }
 
 /// One file's quick-switcher rows: the file itself, then one row per alias,

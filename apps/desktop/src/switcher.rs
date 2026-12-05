@@ -9,26 +9,20 @@ use tft_cache::frontmatter_aliases;
 /// (ranked last) and are left out of its recent files, as in Obsidian 1.15.1
 /// (observed 2026-11-16, `excluded-files.mjs` steps s03 and s10).
 pub fn candidates(state: &VaultState) -> Vec<tft_app::file_switcher::QuickSwitcherCandidate> {
-    let mut candidates = Vec::new();
     let show_unsupported = tft_formats::defaults::SHOW_UNSUPPORTED_FILES;
-    let switcher = state.switcher();
+    let switcher = state.switcher().clone();
     let vault = state.vault();
     let cache = state.cache();
-    for file in vault.files() {
+    let files = vault.files().iter().map(|file| {
         let aliases = cache
             .file(&file.path)
             .map(frontmatter_aliases)
             .unwrap_or_default();
-        candidates.extend(tft_app::file_switcher::file_candidates(
-            &file.path,
-            file.kind,
-            aliases,
-            show_unsupported,
-            &switcher,
-            state.is_excluded(&file.path),
-        ));
-    }
-    candidates
+        (file.path.clone(), file.kind, aliases)
+    });
+    tft_app::file_switcher::candidates(files, show_unsupported, &switcher, |path| {
+        state.is_excluded(path)
+    })
 }
 
 #[cfg(test)]

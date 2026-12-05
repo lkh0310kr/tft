@@ -106,7 +106,7 @@ def main() -> int:
         ("settings interaction", "SettingsState"),
         ("quick switcher state", "QuickSwitcherState"),
         ("settings row conversion", "settings_ui::rows_from_settings"),
-        ("quick switcher candidates", "file_switcher::file_candidates"),
+        ("quick switcher collection", "file_switcher::candidates"),
         ("title editing", "inline_field::TitleEditing"),
         ("search result model", "FileResult"),
         ("search result execution", "file_result"),
