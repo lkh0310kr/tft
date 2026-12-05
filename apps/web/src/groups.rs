@@ -520,6 +520,65 @@ impl WebWorkspace {
         cx.notify();
     }
 
+    pub(super) fn run_tab_command(
+        &mut self,
+        command: tft_app::workspace::TabCommand,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use tft_app::workspace::TabCommand;
+        match command {
+            TabCommand::NewTab => self.new_tab(window, cx),
+            TabCommand::Close => {
+                let index = self.model.active().map(|group| group.active_tab);
+                if let Some(index) = index {
+                    let pinned = self
+                        .model
+                        .active()
+                        .and_then(|group| group.tabs.get(index))
+                        .is_some_and(|tab| tab.pinned);
+                    if pinned {
+                        self.toggle_tab_pin(index, cx);
+                    } else {
+                        self.close_tab(index, window, cx);
+                    }
+                }
+            }
+            TabCommand::CloseOthers => {
+                let active_index = self.model.active().map(|group| group.active_tab);
+                self.close_tabs_except(
+                    |index, tab| Some(index) == active_index || tab.pinned,
+                    window,
+                    cx,
+                );
+            }
+            TabCommand::CloseGroup => self.close_active_group(window, cx),
+            TabCommand::UndoClose => self.undo_close_tab(window, cx),
+            TabCommand::TogglePin => {
+                let index = self.model.active().map(|group| group.active_tab);
+                if let Some(index) = index {
+                    self.toggle_tab_pin(index, cx);
+                }
+            }
+            TabCommand::Next | TabCommand::Previous => {
+                let forward = command == TabCommand::Next;
+                let next = self.model.active().and_then(|group| {
+                    tft_app::cycle_tab_index(group.active_tab, group.tabs.len(), forward)
+                });
+                if let Some(index) = next {
+                    self.activate_tab(index, window, cx);
+                }
+            }
+            TabCommand::Goto(index) => self.activate_tab(index, window, cx),
+            TabCommand::SplitVertical => {
+                self.split_active_group(SplitDirection::Vertical, window, cx)
+            }
+            TabCommand::SplitHorizontal => {
+                self.split_active_group(SplitDirection::Horizontal, window, cx)
+            }
+        }
+    }
+
     pub(super) fn close_active_group(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let group_id = self.model.active_group;
         self.close_group(group_id, window, cx);

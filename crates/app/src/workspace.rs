@@ -491,6 +491,43 @@ pub fn plan_document_open(
     }
 }
 
+/// A tab command both hosts implement. The host still owns the view and
+/// pane effects; the id, goto target and close semantics are shared.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TabCommand {
+    NewTab,
+    Close,
+    CloseOthers,
+    CloseGroup,
+    UndoClose,
+    TogglePin,
+    Next,
+    Previous,
+    Goto(usize),
+    SplitVertical,
+    SplitHorizontal,
+}
+
+/// Parses a tab command for a strip of `tab_count` tabs.
+pub fn tab_command(id: &str, tab_count: usize) -> Option<TabCommand> {
+    Some(match id {
+        "workspace:new-tab" => TabCommand::NewTab,
+        "workspace:close" => TabCommand::Close,
+        "workspace:close-others" | "workspace:close-others-tab-group" => TabCommand::CloseOthers,
+        "workspace:close-tab-group" => TabCommand::CloseGroup,
+        "workspace:undo-close-pane" => TabCommand::UndoClose,
+        "workspace:toggle-pin" => TabCommand::TogglePin,
+        "workspace:next-tab" => TabCommand::Next,
+        "workspace:previous-tab" => TabCommand::Previous,
+        "workspace:split-vertical" => TabCommand::SplitVertical,
+        "workspace:split-horizontal" => TabCommand::SplitHorizontal,
+        id if id.starts_with("workspace:goto-") => {
+            TabCommand::Goto(goto_tab_target(id, tab_count)?)
+        }
+        _ => return None,
+    })
+}
+
 /// The zero-based tab a goto command names, or `None` when the command is
 /// for another tab or the strip has no such tab.
 pub fn goto_tab_target(id: &str, tab_count: usize) -> Option<usize> {
@@ -1604,6 +1641,30 @@ mod tests {
         group.restore_closed(closed.index, closed.tab);
         assert_eq!(group.active_tab, 1);
         assert_eq!(group.tabs[1].path.as_deref(), Some("A.md"));
+    }
+
+    #[test]
+    fn tab_commands_parse_the_same_ids_for_every_host() {
+        assert_eq!(
+            tab_command("workspace:new-tab", 2),
+            Some(TabCommand::NewTab)
+        );
+        assert_eq!(tab_command("workspace:close", 2), Some(TabCommand::Close));
+        assert_eq!(
+            tab_command("workspace:close-others-tab-group", 2),
+            Some(TabCommand::CloseOthers)
+        );
+        assert_eq!(
+            tab_command("workspace:goto-tab-2", 3),
+            Some(TabCommand::Goto(1))
+        );
+        assert_eq!(
+            tab_command("workspace:goto-last-tab", 3),
+            Some(TabCommand::Goto(2))
+        );
+        assert_eq!(tab_command("workspace:goto-tab-4", 3), None);
+        assert_eq!(tab_command("workspace:goto-last-tab", 0), None);
+        assert_eq!(tab_command("workspace:copy-path", 3), None);
     }
 
     #[test]

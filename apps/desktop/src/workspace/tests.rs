@@ -255,6 +255,26 @@ fn every_handled_id_is_runnable() {
         handled.extend(ids.split('"').skip(1).step_by(2).map(|id| id.to_string()));
         pattern.clear();
     }
+    // Tab commands dispatch through the shared parser rather than an arm.
+    handled.extend(
+        [
+            "workspace:new-tab",
+            "workspace:close",
+            "workspace:close-others",
+            "workspace:close-others-tab-group",
+            "workspace:close-tab-group",
+            "workspace:undo-close-pane",
+            "workspace:toggle-pin",
+            "workspace:next-tab",
+            "workspace:previous-tab",
+            "workspace:split-vertical",
+            "workspace:split-horizontal",
+            "workspace:goto-last-tab",
+            "workspace:goto-tab-1",
+        ]
+        .into_iter()
+        .map(str::to_string),
+    );
     // A floor, so that a change to the match's shape shows up as a
     // failure here rather than as a test that quietly checks nothing.
     // The Markdown editing arms now dispatch through

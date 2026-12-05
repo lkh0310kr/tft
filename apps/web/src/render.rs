@@ -1006,35 +1006,19 @@ impl Render for WebWorkspace {
                 }) {
                     return;
                 }
+                let tab_count = this.model.active().map_or(0, |group| group.tabs.len());
+                if let Some(command) =
+                    tft_app::workspace::tab_command(&action.id, tab_count)
+                {
+                    this.run_tab_command(command, window, cx);
+                    return;
+                }
                 match action.id.as_str() {
                     "web:toggle-sidebar" => this.toggle_sidebar(cx),
                     "web:reload" => {
                         let _ = js_sys::eval("window.location.reload()");
                     }
                     "switcher:open" => this.open_quick_switcher(window, cx),
-                    "workspace:new-tab" => this.new_tab(window, cx),
-                    "workspace:undo-close-pane" => this.undo_close_tab(window, cx),
-                    "workspace:close" => {
-                        let index = this.model.active().map(|group| group.active_tab);
-                        if let Some(index) = index {
-                            let pinned = this.model.active()
-                                .and_then(|group| group.tabs.get(index))
-                                .is_some_and(|tab| tab.pinned);
-                            if pinned {
-                                this.toggle_tab_pin(index, cx);
-                            } else {
-                                this.close_tab(index, window, cx);
-                            }
-                        }
-                    }
-                    "workspace:close-others" | "workspace:close-others-tab-group" => {
-                        let active_index = this.model.active().map(|group| group.active_tab);
-                        this.close_tabs_except(
-                            |index, tab| Some(index) == active_index || tab.pinned,
-                            window,
-                            cx,
-                        );
-                    }
                     "workspace:copy-path" => {
                         if let Some(path) = this.current_path().map(str::to_owned) {
                             cx.write_to_clipboard(ClipboardItem::new_string(path));
@@ -1074,45 +1058,6 @@ impl Render for WebWorkspace {
                     "open-with-default-app:open" | "open-with-default-app:show" => {
                         if let Some(id) = this.active_drive_id() {
                             tft_drive_web::open_drive_file(&id);
-                        }
-                    }
-                    "workspace:toggle-pin" => {
-                        let index = this.model.active().map(|group| group.active_tab);
-                        if let Some(index) = index {
-                            this.toggle_tab_pin(index, cx);
-                        }
-                    }
-                    "workspace:split-vertical" => this.split_active_group(
-                        SplitDirection::Vertical,
-                        window,
-                        cx,
-                    ),
-                    "workspace:split-horizontal" => this.split_active_group(
-                        SplitDirection::Horizontal,
-                        window,
-                        cx,
-                    ),
-                    "workspace:close-tab-group" => this.close_active_group(window, cx),
-                    "workspace:next-tab" | "workspace:previous-tab" => {
-                        let next = this.model.active().and_then(|group| {
-                            tft_app::cycle_tab_index(
-                                group.active_tab,
-                                group.tabs.len(),
-                                action.id == "workspace:next-tab",
-                            )
-                        });
-                        if let Some(index) = next {
-                            this.activate_tab(index, window, cx);
-                        }
-                    }
-                    id if id.starts_with("workspace:goto-tab-")
-                        || id == "workspace:goto-last-tab" =>
-                    {
-                        let count = this.model.active().map_or(0, |group| group.tabs.len());
-                        if let Some(index) =
-                            tft_app::workspace::goto_tab_target(id, count)
-                        {
-                            this.activate_tab(index, window, cx);
                         }
                     }
                     "global-search:open" => {

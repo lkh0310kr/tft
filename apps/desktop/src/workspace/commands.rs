@@ -338,6 +338,33 @@ impl Workspace {
         self.run_command(&id, window, cx);
     }
 
+    fn run_tab_command(
+        &mut self,
+        command: tft_app::workspace::TabCommand,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use tft_app::workspace::TabCommand;
+        match command {
+            TabCommand::NewTab => self.new_tab(cx),
+            // A pinned tab is unpinned by the close, not closed (observed).
+            TabCommand::Close if self.active_tab_pinned() => self.toggle_pin(cx),
+            TabCommand::Close => self.close_tab(self.active_tab, cx),
+            TabCommand::CloseOthers => self.close_other_tabs(cx),
+            TabCommand::CloseGroup => {
+                let id = self.active_group_id();
+                self.close_group(id, true, cx);
+            }
+            TabCommand::UndoClose => self.undo_close_tab(cx),
+            TabCommand::TogglePin => self.toggle_pin(cx),
+            TabCommand::Next => self.cycle_tab(true, cx),
+            TabCommand::Previous => self.cycle_tab(false, cx),
+            TabCommand::Goto(index) => self.activate_tab(index, cx),
+            TabCommand::SplitVertical => self.split(SplitDirection::Vertical, window, cx),
+            TabCommand::SplitHorizontal => self.split(SplitDirection::Horizontal, window, cx),
+        }
+    }
+
     /// Applies the shell actions a pane asked for while handling a command.
     fn apply_pane_requests(
         &mut self,
@@ -366,6 +393,10 @@ impl Workspace {
         }
         if let Some(requests) = self.panes.command(id, window, cx) {
             self.apply_pane_requests(requests, window, cx);
+            return;
+        }
+        if let Some(command) = tft_app::workspace::tab_command(id, self.tabs.len()) {
+            self.run_tab_command(command, window, cx);
             return;
         }
         match id {
@@ -523,26 +554,12 @@ impl Workspace {
                 }
             }
             "workspace:edit-file-title" => self.begin_title_edit(window, cx),
-            "workspace:new-tab" => self.new_tab(cx),
-            // A pinned tab is unpinned by the close, not closed (observed).
-            "workspace:close" if self.active_tab_pinned() => self.toggle_pin(cx),
-            "workspace:close" => self.close_tab(self.active_tab, cx),
-            "workspace:close-others" => self.close_other_tabs(cx),
-            "workspace:toggle-pin" => self.toggle_pin(cx),
             "workspace:move-to-new-window" => self.move_to_new_window(window, cx),
             "workspace:open-in-new-window" => self.open_in_new_window(window, cx),
             "workspace:new-window" => {
                 self.new_window(window, cx);
             }
             "workspace:close-window" => self.close_window(window, cx),
-            "workspace:split-vertical" => self.split(SplitDirection::Vertical, window, cx),
-            "workspace:split-horizontal" => self.split(SplitDirection::Horizontal, window, cx),
-            "workspace:close-tab-group" => {
-                let id = self.active_group_id();
-                self.close_group(id, true, cx);
-            }
-            // Obsidian's "Close others in tab group" closes the group's other tabs, as `close-others` does.
-            "workspace:close-others-tab-group" => self.close_other_tabs(cx),
             "editor:focus-left" => self.focus_neighbor(SplitDirection::Vertical, false, cx),
             "editor:focus-right" => self.focus_neighbor(SplitDirection::Vertical, true, cx),
             "editor:focus-top" => self.focus_neighbor(SplitDirection::Horizontal, false, cx),
@@ -561,15 +578,6 @@ impl Workspace {
                     if let Some(target) = self.active_editor().read(cx).link_target_at_cursor() {
                         self.open_link_in_new_window(target, window, cx);
                     }
-                }
-            }
-            "workspace:next-tab" => self.cycle_tab(true, cx),
-            "workspace:previous-tab" => self.cycle_tab(false, cx),
-            "workspace:goto-last-tab" => self.activate_tab(self.tabs.len().saturating_sub(1), cx),
-            "workspace:undo-close-pane" => self.undo_close_tab(cx),
-            _ if id.starts_with("workspace:goto-tab-") => {
-                if let Some(index) = tft_app::workspace::goto_tab_target(id, self.tabs.len()) {
-                    self.activate_tab(index, cx);
                 }
             }
             "app:delete-file" => {
