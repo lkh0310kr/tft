@@ -1523,7 +1523,7 @@ impl InlineCss {
 /// A CSS colour as `0xRRGGBBAA` (hex, named, `rgb()`, `hsl()`) through the theme
 /// loader's grammar; `None` for `var()`, `currentcolor` and the like.
 fn css_color(value: &str) -> Option<u32> {
-    crate::design::parse_color(value)
+    tft_formats::color::parse_color(value)
 }
 
 /// One inline HTML token: a whole tag, or a comment, declaration or CDATA section.
