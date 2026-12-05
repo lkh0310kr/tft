@@ -1085,11 +1085,10 @@ fn heading_vault(app_json: &str) -> (tempfile::TempDir, VaultState) {
 }
 
 fn plan_heading(state: &VaultState, own: &str, name: &str) -> tft_cache::HeadingRename {
-    let texts = state.texts();
     state
         .cache()
         .plan_heading_rename("Note.md", own, 2, name, &|p| {
-            texts.get(p).map(|t| t.to_string())
+            state.text(p).map(|t| t.as_ref().clone())
         })
         .unwrap()
 }
@@ -1119,7 +1118,7 @@ fn heading_rename_rewrites_linking_notes_on_disk_whatever_always_update_links_sa
             expected,
             "{app}"
         );
-        assert_eq!(state.texts()["Linker.md"].as_str(), expected);
+        assert_eq!(state.text("Linker.md").unwrap().as_str(), expected);
         // The index follows: the rewritten links point at the new heading.
         assert!(state
             .cache()
@@ -1213,7 +1212,7 @@ fn rename_rewrites_links_on_disk_and_in_the_index() {
         // B's `related` property, its two body links, and S's markdown link.
         assert_eq!(cache.backlinks("Renamed A.md").len(), 4);
         assert!(cache.unresolved_links("B.md").is_none());
-        assert_eq!(state.texts()["B.md"].as_str(), b);
+        assert_eq!(state.text("B.md").unwrap().as_str(), b);
     }
     assert!(outcome.changes.structural());
     // The watcher's events for the same paths find nothing new.
