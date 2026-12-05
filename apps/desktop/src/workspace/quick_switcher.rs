@@ -38,7 +38,7 @@ impl Workspace {
         }
         // The switcher can open a file inside a folded folder with the
         // sidebar hidden. Show it there too; the note keeps the keyboard.
-        self.sidebar.show();
+        self.state.model.sidebar.show();
         self.files.update(cx, |files, cx| files.reveal(&path, cx));
     }
 

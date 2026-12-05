@@ -647,7 +647,7 @@ impl Render for Workspace {
             .as_ref()
             .and_then(|state| state.index_progress());
         let dock_width = tft_shared_ui::specific::workspace::workspace_sidebar_width_for_viewport(
-            self.sidebar.width,
+            self.state.model.sidebar.width,
             f32::from(window.bounds().size.width),
         );
         let left = tft_shared_ui::specific::workspace::workspace_sidebar_shell(
@@ -693,7 +693,7 @@ impl Render for Workspace {
         let notices = self.render_notices(None, px(30.), &theme, cx);
         let preview = self.render_hover_preview(None, &theme, window, cx);
 
-        let left_visible = self.sidebar.visible && dock_width.is_some();
+        let left_visible = self.state.model.sidebar.visible && dock_width.is_some();
         // A modal owns the keyboard while it is up, the way an Obsidian
         // modal's own keymap scope keeps app hotkeys from firing behind it.
         // gpui's key contexts nest rather than replace — the overlay is a

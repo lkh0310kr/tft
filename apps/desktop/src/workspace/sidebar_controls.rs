@@ -4,15 +4,13 @@ use super::tab_drag::NoDragPreview;
 use super::Workspace;
 use crate::pane::PaneKind;
 use gpui::{prelude::*, px, Context, FocusHandle, Pixels, Window};
-use std::ops::{Deref, DerefMut};
-use tft_app::{Tab, WorkspaceSidebarState};
+use tft_app::Tab;
 use tft_shared_ui::foundation::theme::Theme;
 
 /// State for the Files dock's visibility, sizing, and keyboard focus.
 pub(super) struct SidebarState {
     pub(super) focus: FocusHandle,
     pub(super) keyboard: bool,
-    pub(super) common: WorkspaceSidebarState,
     /// The inner edge is being dragged: keep the handle accent-coloured while
     /// the pointer is over the editor and hover no longer reaches it.
     pub(super) dragging: bool,
@@ -23,23 +21,8 @@ impl SidebarState {
         Self {
             focus,
             keyboard: false,
-            common: WorkspaceSidebarState::default(),
             dragging: false,
         }
-    }
-}
-
-impl Deref for SidebarState {
-    type Target = WorkspaceSidebarState;
-
-    fn deref(&self) -> &Self::Target {
-        &self.common
-    }
-}
-
-impl DerefMut for SidebarState {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.common
     }
 }
 
@@ -127,11 +110,12 @@ impl Workspace {
         let row = f64::from(f32::from(bounds.size.width));
         if left {
             let origin = f64::from(f32::from(bounds.origin.x));
-            self.sidebar.width = tft_shared_ui::specific::workspace::workspace_sidebar_width_at(
-                x as f32,
-                origin as f32,
-                row as f32,
-            );
+            self.state.model.sidebar.width =
+                tft_shared_ui::specific::workspace::workspace_sidebar_width_at(
+                    x as f32,
+                    origin as f32,
+                    row as f32,
+                );
         }
         self.sidebar.dragging = true;
         cx.notify();

@@ -385,7 +385,7 @@ impl Workspace {
                     }
                 }
                 self.leave_search_field(window, cx);
-                self.sidebar.show();
+                self.state.model.sidebar.show();
                 self.files.update(cx, |e, cx| e.focus_tree(window, cx));
                 cx.notify();
             }
@@ -562,7 +562,7 @@ impl Workspace {
             }
             "app:open-settings" => self.open_settings_menu_from_button(window, cx),
             "app:toggle-left-sidebar" => {
-                let visible = self.sidebar.toggle();
+                let visible = self.state.model.sidebar.toggle();
                 if !visible {
                     self.leave_search_field(window, cx);
                     // Hiding the dock unmounts the tree, and a row holding the

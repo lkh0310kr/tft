@@ -29,7 +29,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.modal_open() || self.file_menu_state.menu.is_some() || !self.sidebar.visible {
+        if self.modal_open()
+            || self.file_menu_state.menu.is_some()
+            || !self.state.model.sidebar.visible
+        {
             return;
         }
         self.leave_search_field(window, cx);
@@ -264,7 +267,7 @@ impl Workspace {
         // dock's Files tab is what puts its handle on screen.
         if name == "files" {
             self.leave_search_field(window, cx);
-            self.sidebar.show();
+            self.state.model.sidebar.show();
             self.files.update(cx, |e, cx| e.focus_tree(window, cx));
             cx.notify();
             return Ok(());

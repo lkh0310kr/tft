@@ -104,7 +104,7 @@ impl Workspace {
         let mac = frame.mac_frame();
         // A popout has no Sidebar: its corner strips draw no toggle (observed).
         let popout = window.is_some();
-        let left_open = !popout && self.sidebar.visible;
+        let left_open = !popout && self.state.model.sidebar.visible;
         // The window buttons overlay the right end of the last group's header; macOS has none.
         let under_controls = frameless && !mac && last;
         // The top-left strip keeps clear of the macOS traffic lights when the left sidebar is collapsed.

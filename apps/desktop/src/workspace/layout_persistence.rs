@@ -178,7 +178,7 @@ impl Workspace {
                 .and_then(Value::as_bool)
                 .unwrap_or(false)
         };
-        self.sidebar.set_visible(!collapsed("left"));
+        self.state.model.sidebar.set_visible(!collapsed("left"));
         // A dock's `width` is where its handle was last dragged; a fresh vault has 300,
         // and nothing below the minimum is believed.
         let width = |dock: &str| {
@@ -189,7 +189,7 @@ impl Workspace {
                 .filter(|w| *w >= super::sidebar_controls::MIN_SIDEBAR_WIDTH)
         };
         if let Some(w) = width("left") {
-            self.sidebar.width = w as f32;
+            self.state.model.sidebar.width = w as f32;
         }
         self.layout_persistence.snapshot = Some(layout);
     }
@@ -296,7 +296,11 @@ impl Workspace {
         }
         object.insert("active".into(), active_id);
         {
-            let (dock, visible, width) = ("left", self.sidebar.visible, self.sidebar.width);
+            let (dock, visible, width) = (
+                "left",
+                self.state.model.sidebar.visible,
+                self.state.model.sidebar.width,
+            );
             let width = f64::from(width);
             if let Some(d) = object.get_mut(dock).and_then(Value::as_object_mut) {
                 if visible {

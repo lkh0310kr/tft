@@ -287,7 +287,7 @@ update/effect 패턴**입니다. 전역 Elm 앱이 아니라, 호스트 entity �
 
 현재 남은 큰 구조 작업:
 
-- Desktop의 sidebar/settings host wrapper 정리 (`WorkspaceState` 안의 모델과 중복)
+- Desktop SettingsView의 로컬 UI 상태 정리 (설정 창 자체 상태라 의도적으로 분리된 부분)
 - Desktop save/quit 경로의 `SaveSession` 적용 (현재는 `WriteOutcome`만 공유)
 - 그룹/popout/포커스 수명의 effect 경계 정리
 - 웹 전용 lazy vault와 Drive load의 코어 정책 분리

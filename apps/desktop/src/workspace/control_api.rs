@@ -210,8 +210,8 @@ impl Workspace {
         });
 
         let mut left = Map::new();
-        left.insert("visible".into(), json!(self.sidebar.visible));
-        left.insert("width".into(), json!(self.sidebar.width));
+        left.insert("visible".into(), json!(self.state.model.sidebar.visible));
+        left.insert("width".into(), json!(self.state.model.sidebar.width));
         left.insert("tab".into(), json!("files"));
         left.insert("files".into(), self.files.read(cx).describe(rows));
         left.insert(

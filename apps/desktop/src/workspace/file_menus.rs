@@ -293,7 +293,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.leave_search_field(window, cx);
-        self.sidebar.show();
+        self.state.model.sidebar.show();
         self.files
             .update(cx, |e, cx| e.reveal_and_focus(path, window, cx));
         cx.notify();
