@@ -576,13 +576,10 @@ impl Workspace {
             }
             "workspace:undo-close-pane" => self.undo_close_tab(cx),
             _ if id.starts_with("workspace:goto-tab-") => {
-                let n: usize = id
-                    .rsplit('-')
-                    .next()
-                    .and_then(|n| n.parse().ok())
-                    .unwrap_or(0);
-                if n >= 1 && n <= self.active_group_state.tabs.len() {
-                    self.activate_tab(n - 1, cx);
+                if let Some(index) =
+                    tft_app::workspace::goto_tab_target(id, self.active_group_state.tabs.len())
+                {
+                    self.activate_tab(index, cx);
                 }
             }
             "app:delete-file" => {

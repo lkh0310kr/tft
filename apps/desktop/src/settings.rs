@@ -66,40 +66,23 @@ impl std::fmt::Debug for Typed {
     }
 }
 
-/// Reads a string key of `app.json`, with the value Obsidian writes when it
-macro_rules! appearance_choice {
-    ($name:ident, $key:literal, $field:ident, $default:literal, $options:expr) => {
-        const $name: Typed = Typed {
-            key: $key,
-            options: $options,
-            read: |state| {
-                state
-                    .appearance()
-                    .$field
-                    .clone()
-                    .filter(|v| !v.is_empty())
-                    .unwrap_or_else(|| $default.to_string())
-            },
-            write: |state, value| {
-                let mut next = state.appearance().clone();
-                next.$field = Some(value.to_string());
-                SettingChange::Appearance(next)
-            },
-        };
-    };
-}
-
-appearance_choice!(
-    BASE_COLOR_SCHEME,
-    "theme",
-    theme,
-    "system",
-    &[
-        ("Adapt to system", "system"),
-        ("Light", "light"),
-        ("Dark", "dark")
-    ]
-);
+const BASE_COLOR_SCHEME: Typed = Typed {
+    key: tft_app::settings::BASE_COLOR_SCHEME.key,
+    options: tft_app::settings::BASE_COLOR_SCHEME.options,
+    read: |state| {
+        state
+            .appearance()
+            .theme
+            .clone()
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| tft_app::settings::BASE_COLOR_SCHEME.default.to_string())
+    },
+    write: |state, value| {
+        let mut next = state.appearance().clone();
+        next.theme = Some(value.to_string());
+        SettingChange::Appearance(next)
+    },
+};
 
 /// Every dropdown that writes.
 const TYPED_ALL: &[Typed] = &[BASE_COLOR_SCHEME];
@@ -304,8 +287,8 @@ impl SettingsView {
     /// customization.
     fn appearance_items(state: &VaultState) -> Vec<Item> {
         vec![choice(
-            "Base color scheme",
-            "Choose TFT's default color scheme.",
+            tft_app::settings::BASE_COLOR_SCHEME.name,
+            tft_app::settings::BASE_COLOR_SCHEME.desc,
             state,
             BASE_COLOR_SCHEME,
         )]

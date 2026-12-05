@@ -771,19 +771,25 @@ impl Workspace {
             return;
         }
         let (files, links) = state.rename_preview(from, to);
-        if links == 0 {
-            self.finish_rename(from, to, false, window, cx);
-            return;
+        match tft_app::file_operation::link_update_decision(false, files, links) {
+            tft_app::file_operation::LinkUpdateDecision::Skip => {
+                self.finish_rename(from, to, false, window, cx);
+            }
+            tft_app::file_operation::LinkUpdateDecision::Update => {
+                self.finish_rename(from, to, true, window, cx);
+            }
+            tft_app::file_operation::LinkUpdateDecision::Ask { files, links } => {
+                self.open_prompt(
+                    PendingOp::UpdateLinks {
+                        from: from.to_string(),
+                        to: to.to_string(),
+                    },
+                    update_links_prompt(files, links),
+                    window,
+                    cx,
+                );
+            }
         }
-        self.open_prompt(
-            PendingOp::UpdateLinks {
-                from: from.to_string(),
-                to: to.to_string(),
-            },
-            update_links_prompt(files, links),
-            window,
-            cx,
-        );
     }
 
     pub(super) fn finish_rename(

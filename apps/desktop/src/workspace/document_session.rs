@@ -309,17 +309,26 @@ impl Workspace {
         let Some((name, result)) = Self::save_bound_document(&state, editor, cx) else {
             return;
         };
-        match result {
-            Ok(WriteStatus::Written) => {}
-            Ok(WriteStatus::ChangedOnDisk) => self.report(
+        let outcome = match result {
+            Ok(WriteStatus::Written) => Some(tft_app::WriteOutcome::Saved { revision: None }),
+            Ok(WriteStatus::ChangedOnDisk) => Some(tft_app::WriteOutcome::Conflict),
+            Ok(WriteStatus::Missing) => Some(tft_app::WriteOutcome::Missing),
+            Err(err) => {
+                self.report(format!("{name} not saved: {err}"), cx);
+                None
+            }
+        };
+        match outcome {
+            Some(tft_app::WriteOutcome::Saved { .. }) => {}
+            Some(tft_app::WriteOutcome::Conflict) => self.report(
                 format!("{name} changed on disk; not overwritten, your edits are still here"),
                 cx,
             ),
-            Ok(WriteStatus::Missing) => self.report(
+            Some(tft_app::WriteOutcome::Missing) => self.report(
                 format!("{name} was deleted; not recreated, your edits are still here"),
                 cx,
             ),
-            Err(err) => self.report(format!("{name} not saved: {err}"), cx),
+            None => {}
         }
         cx.notify();
     }

@@ -240,12 +240,6 @@ pub enum Target {
     /// A right click in the editor's text, in either editing view: the
     /// probe raised the same rows in rendered editing.
     Editor(EditorClick),
-    /// The view header's **More options** over a base leaf
-    /// (2026-11-01, `s02`
-    /// `moreOptions`): the file menu with the leaf's two splits in place
-    /// of the open-in rows, Rename beside Move, and "Delete
-    /// file" alone in the danger pair. The path is the leaf's file.
-    View(String),
     /// A right click on a Search pane result: a file row (`file_row`) or
     /// one of its match rows, both standing for the file
     /// (2026-11-16,
@@ -315,7 +309,7 @@ impl Target {
     /// link to a file.
     pub fn path(&self) -> &str {
         match self {
-            Target::File(p) | Target::Folder(p) | Target::View(p) => p,
+            Target::File(p) | Target::Folder(p) => p,
             Target::Tab { path, .. } | Target::Results { path, .. } => path,
             Target::Blank => "",
             Target::Editor(click) => match &click.spot {
@@ -482,12 +476,8 @@ pub fn items(target: &Target) -> Vec<Item> {
             rows.push(item("Copy path", "clipboard", S::Unsectioned, P::CopyPath));
             rows
         }
-        // Observed on a base leaf; "Open version history" and the "Open
-        // linked view" submenu are left out, as the file row's are, and
-        // dropping the two `view` rows drops their separator. "Copy path" is a submenu there (as TFT URL / from
-        // vault folder / from system root) and one row here, like the file
-        // row's. Obsidian draws `lucide-edit-3` on Rename, which is
-        // `pen-line`.
+        // The tab header's menu: Close/Pin, the window and split rows,
+        // then the file rows while the tab is active and has a path.
         Target::Tab {
             ix,
             path,
@@ -496,42 +486,6 @@ pub fn items(target: &Target) -> Vec<Item> {
             active,
             ..
         } => tab_items(path, *ix, *tabs, *pinned, *active),
-        Target::View(_) => vec![
-            item("Split right", "separator-vertical", S::Open, P::SplitRight),
-            item("Split down", "separator-horizontal", S::Open, P::SplitDown),
-            item(
-                "Open in new window",
-                "picture-in-picture-2",
-                S::Open,
-                P::OpenInNewWindow,
-            ),
-            item("Rename...", "pen-line", S::Action, P::Rename),
-            item("Move file to...", "folder-tree", S::Action, P::Move),
-        ]
-        .into_iter()
-        .chain([
-            item("Copy path", "clipboard", S::Unsectioned, P::CopyPath),
-            item(
-                "Open in default app",
-                "arrow-up-right",
-                S::System,
-                P::OpenInDefaultApp,
-            ),
-            item(
-                "Show in system explorer",
-                "arrow-up-right",
-                S::System,
-                P::ShowInSystemExplorer,
-            ),
-            item(
-                "Reveal file in navigation",
-                "folder-open",
-                S::System,
-                P::RevealInNavigation,
-            ),
-            item("Delete file", "trash-2", S::Danger, P::Delete),
-        ])
-        .collect(),
     }
 }
 
@@ -545,67 +499,78 @@ pub fn items(target: &Target) -> Vec<Item> {
 fn tab_items(path: &str, ix: usize, tabs: usize, pinned: bool, active: bool) -> Vec<Item> {
     use Pick as P;
     use Section as S;
-    let mut out = vec![item("Close", "x", S::Close, P::CloseTab)];
-    if tft_app::tab_close_action_available(tft_app::TabCloseAction::Others, tabs, ix) {
-        out.push(item("Close others", "x", S::Close, P::CloseOthers));
-        if tft_app::tab_close_action_available(tft_app::TabCloseAction::After, tabs, ix) {
-            out.push(item("Close tabs after", "x", S::Close, P::CloseAfter));
-        }
-        out.push(item("Close all", "x", S::Close, P::CloseAll));
-    }
-    out.push(item(
-        if pinned { "Unpin" } else { "Pin" },
-        "pin",
-        S::Pane,
-        P::TogglePin,
-    ));
-    out.push(item(
-        "Move to new window",
-        "picture-in-picture",
-        S::Open,
-        P::MoveToNewWindow,
-    ));
-    if !active {
-        return out;
-    }
-    out.push(item(
-        "Split right",
-        "separator-vertical",
-        S::Open,
-        P::SplitRight,
-    ));
-    out.push(item(
-        "Split down",
-        "separator-horizontal",
-        S::Open,
-        P::SplitDown,
-    ));
-    if path.is_empty() {
-        return out;
-    }
-    let markdown = path.to_ascii_lowercase().ends_with(".md");
-    for row in items(&Target::View(path.to_string())) {
-        if row.pick == P::SplitRight || row.pick == P::SplitDown {
-            continue;
-        }
-        // Add file property follows Move, which a markdown tab always has.
-        let after_move = row.pick == P::Move;
-        let before_copy = row.pick == P::CopyPath;
-        if markdown && before_copy {
-            out.push(item("Find...", "file-search", S::Find, P::Find));
-            out.push(item("Replace...", "file-search", S::Find, P::Replace));
-        }
-        out.push(row);
-        if markdown && after_move {
-            out.push(item(
-                "Add file property",
-                "circle-plus",
-                S::Action,
-                P::AddFileProperty,
-            ));
-        }
-    }
-    out
+    let is_markdown = path.to_ascii_lowercase().ends_with(".md");
+    tft_app::tab_menu::tab_menu_items(
+        tft_app::tab_menu::TabMenuContext {
+            path: (!path.is_empty()).then_some(path),
+            index: ix,
+            tabs,
+            pinned,
+            active,
+            is_file: !path.is_empty(),
+            is_markdown,
+        },
+        tft_app::tab_menu::TabMenuSupport {
+            split: true,
+            open_in_new_window: true,
+            duplicate: false,
+            move_to_window: true,
+            find_replace: true,
+            add_property: true,
+            copy_path: true,
+            system_apps: true,
+            drive: false,
+            reveal: true,
+            delete: true,
+        },
+    )
+    .into_iter()
+    .filter_map(|row| {
+        let pick = match row.action {
+            tft_app::tab_menu::TabMenuAction::Close => P::CloseTab,
+            tft_app::tab_menu::TabMenuAction::CloseOthers => P::CloseOthers,
+            tft_app::tab_menu::TabMenuAction::CloseAfter => P::CloseAfter,
+            tft_app::tab_menu::TabMenuAction::CloseAll => P::CloseAll,
+            tft_app::tab_menu::TabMenuAction::TogglePin => P::TogglePin,
+            tft_app::tab_menu::TabMenuAction::Duplicate => P::Duplicate,
+            tft_app::tab_menu::TabMenuAction::MoveToNewWindow => P::MoveToNewWindow,
+            tft_app::tab_menu::TabMenuAction::SplitRight => P::SplitRight,
+            tft_app::tab_menu::TabMenuAction::SplitDown => P::SplitDown,
+            tft_app::tab_menu::TabMenuAction::OpenInNewWindow => P::OpenInNewWindow,
+            tft_app::tab_menu::TabMenuAction::Rename => P::Rename,
+            tft_app::tab_menu::TabMenuAction::MoveFile => P::Move,
+            tft_app::tab_menu::TabMenuAction::Find => P::Find,
+            tft_app::tab_menu::TabMenuAction::Replace => P::Replace,
+            tft_app::tab_menu::TabMenuAction::AddFileProperty => P::AddFileProperty,
+            tft_app::tab_menu::TabMenuAction::CopyPath => P::CopyPath,
+            tft_app::tab_menu::TabMenuAction::OpenInDefaultApp => P::OpenInDefaultApp,
+            tft_app::tab_menu::TabMenuAction::ShowInSystemExplorer => P::ShowInSystemExplorer,
+            // A Web-only row; Desktop's support never emits it.
+            tft_app::tab_menu::TabMenuAction::OpenInDrive => return None,
+            tft_app::tab_menu::TabMenuAction::RevealInNavigation => P::RevealInNavigation,
+            tft_app::tab_menu::TabMenuAction::DeleteFile => P::Delete,
+        };
+        Some(Item {
+            label: row.label.into(),
+            icon: row.icon,
+            section: match row.section {
+                tft_app::tab_menu::TabMenuSection::Close => S::Close,
+                tft_app::tab_menu::TabMenuSection::Pane => S::Pane,
+                tft_app::tab_menu::TabMenuSection::Open => S::Open,
+                tft_app::tab_menu::TabMenuSection::Find => S::Find,
+                tft_app::tab_menu::TabMenuSection::Action => S::Action,
+                tft_app::tab_menu::TabMenuSection::Unsectioned => S::Unsectioned,
+                tft_app::tab_menu::TabMenuSection::System => S::System,
+                tft_app::tab_menu::TabMenuSection::Danger => S::Danger,
+            },
+            pick,
+            disabled: row.disabled,
+            warning: false,
+            checked: row.checked,
+            submenu: Vec::new(),
+        })
+    })
+    .collect()
 }
 
 /// One row, enabled.
@@ -766,7 +731,6 @@ pub fn describe(menu: &Menu) -> Value {
             Spot::Tag(_) => "editor-tag",
             Spot::Link(_) => "editor-link",
         },
-        Target::View(_) => "view",
         Target::Tab { .. } => "tab",
     };
     let items = items(&menu.target);
@@ -1210,38 +1174,6 @@ mod tests {
         assert!(delete.warning);
         assert_eq!(delete.icon, "trash-2");
         assert!(!items(&target(false)).iter().any(|i| i.pick == Pick::Delete));
-    }
-
-    /// The view header's More options over a leaf, minus the two `view`
-    /// rows and their separator: the splits and the window row, Rename with
-    /// Move, Copy path, the three system rows, and "Delete
-    /// file" after the danger pair.
-    #[test]
-    fn a_leafs_more_options_is_the_probes_list_without_the_rows_it_cannot_run() {
-        assert_eq!(
-            drawn(&Target::View("Shelf/Rocks.md".into())),
-            [
-                "Split right",
-                "Split down",
-                "Open in new window",
-                "---",
-                "Rename...",
-                "Move file to...",
-                "---",
-                "Copy path",
-                "---",
-                "Open in default app",
-                "Show in system explorer",
-                "Reveal file in navigation",
-                "---",
-                "---",
-                "Delete file",
-            ]
-        );
-        assert_eq!(
-            Target::View("Shelf/Rocks.md".into()).path(),
-            "Shelf/Rocks.md"
-        );
     }
 
     fn tab(path: &str, ix: usize, tabs: usize, pinned: bool, active: bool) -> Target {

@@ -108,9 +108,7 @@ impl Workspace {
             // The view header's "Open in new window" copies the leaf, as
             // `workspace:open-in-new-window` does; a row's opens its file.
             Pick::OpenInNewWindow => match target {
-                file_menu::Target::View(_) | file_menu::Target::Tab { .. } => {
-                    self.open_in_new_window(window, cx)
-                }
+                file_menu::Target::Tab { .. } => self.open_in_new_window(window, cx),
                 _ => self.open_path_in_new_window(path, window, cx),
             },
             // The view header's splits act on the group the header belongs
