@@ -218,7 +218,15 @@ impl WebWorkspace {
                 &switcher,
                 window,
                 |this, _, event: &tft_app::quick_switcher::QuickSwitcherEvent, window, cx| {
-                    tft_app::quick_switcher::handle_event(this, event, window, cx);
+                    let mut state = std::mem::take(&mut this.quick_switcher);
+                    tft_app::quick_switcher::handle_event(
+                        &mut state,
+                        event,
+                        this,
+                        window,
+                        cx,
+                    );
+                    this.quick_switcher = state;
                     cx.notify();
                 },
             ),

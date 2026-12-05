@@ -46,15 +46,9 @@ pub enum QuickSwitcherEvent {
     Close,
 }
 
-/// What a host must provide around the shared switcher view. The shared
-/// functions own opening, closing, events and the overlay; the host supplies
-/// candidates/recent files and the document/reveal effects.
-pub trait QuickSwitcherHost: Sized + 'static {
-    fn quick_switcher(&self) -> &Entity<QuickSwitcher>;
-    fn quick_switcher_state(&mut self) -> &mut QuickSwitcherState;
-    fn quick_switcher_recent(&self) -> Vec<String>;
-    fn quick_switcher_candidates(&self) -> Vec<QuickSwitcherCandidate>;
-    fn prepare_quick_switcher(&mut self, _cx: &mut Context<Self>) {}
+/// The only host-specific effects around the switcher. Data and state are
+/// passed explicitly, so this port stays narrow.
+pub trait QuickSwitcherEffects: Sized + 'static {
     fn open_quick_switcher_path(
         &mut self,
         path: String,
@@ -64,43 +58,64 @@ pub trait QuickSwitcherHost: Sized + 'static {
     fn focus_after_quick_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>);
 }
 
-/// Opens the shared switcher with the host's candidates and recent files.
-pub fn open<T: QuickSwitcherHost>(
-    host: &mut T,
+/// Implements the effects port by delegating to the host's inherent methods
+/// of the same names.
+#[macro_export]
+macro_rules! impl_quick_switcher_effects {
+    ($host:ty) => {
+        impl $crate::quick_switcher::QuickSwitcherEffects for $host {
+            fn open_quick_switcher_path(
+                &mut self,
+                path: String,
+                window: &mut gpui::Window,
+                cx: &mut gpui::Context<Self>,
+            ) {
+                <$host>::open_quick_switcher_path(self, path, window, cx);
+            }
+
+            fn focus_after_quick_switcher(
+                &mut self,
+                window: &mut gpui::Window,
+                cx: &mut gpui::Context<Self>,
+            ) {
+                <$host>::focus_after_quick_switcher(self, window, cx);
+            }
+        }
+    };
+}
+
+/// Applies an event to the shared state and runs the host effect.
+pub fn handle_event<E: QuickSwitcherEffects>(
+    state: &mut QuickSwitcherState,
+    event: &QuickSwitcherEvent,
+    effects: &mut E,
+    window: &mut Window,
+    cx: &mut Context<E>,
+) {
+    state.close();
+    match event {
+        QuickSwitcherEvent::Open(path) => {
+            effects.open_quick_switcher_path(path.clone(), window, cx)
+        }
+        QuickSwitcherEvent::Close => effects.focus_after_quick_switcher(window, cx),
+    }
+}
+
+/// Opens the shared switcher with data the host gathered.
+pub fn open(
+    view: &Entity<QuickSwitcher>,
+    state: &mut QuickSwitcherState,
+    candidates: Vec<QuickSwitcherCandidate>,
+    recent: Vec<String>,
     query: &str,
     window: &mut Window,
-    cx: &mut Context<T>,
+    cx: &mut App,
 ) {
-    host.prepare_quick_switcher(cx);
-    let candidates = host.quick_switcher_candidates();
-    let recent = host.quick_switcher_recent();
-    let switcher = host.quick_switcher().clone();
-    host.quick_switcher_state().open();
-    switcher.update(cx, |switcher, cx| {
+    state.open();
+    view.update(cx, |switcher, cx| {
         switcher.set_candidates(candidates, cx);
         switcher.open(recent, query, window, cx);
     });
-}
-
-pub fn close<T: QuickSwitcherHost>(host: &mut T, window: &mut Window, cx: &mut Context<T>) {
-    host.quick_switcher_state().close();
-    host.focus_after_quick_switcher(window, cx);
-}
-
-/// The view's Open/Close events, routed through the host contract.
-pub fn handle_event<T: QuickSwitcherHost>(
-    host: &mut T,
-    event: &QuickSwitcherEvent,
-    window: &mut Window,
-    cx: &mut Context<T>,
-) {
-    match event {
-        QuickSwitcherEvent::Open(path) => {
-            host.quick_switcher_state().close();
-            host.open_quick_switcher_path(path.clone(), window, cx);
-        }
-        QuickSwitcherEvent::Close => close(host, window, cx),
-    }
 }
 
 /// The centered overlay both hosts draw around the shared view.

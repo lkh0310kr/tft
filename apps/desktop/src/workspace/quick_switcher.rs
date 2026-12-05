@@ -1,36 +1,33 @@
-//! The Desktop host contract for the shared quick switcher.
+//! Desktop's quick-switcher data and effects around the shared view.
 
 use super::Workspace;
-use gpui::{Context, Entity, Window};
-use tft_app::file_switcher::QuickSwitcherCandidate;
-use tft_app::quick_switcher::{QuickSwitcher, QuickSwitcherHost, QuickSwitcherState};
+use gpui::{Context, Window};
 
-impl QuickSwitcherHost for Workspace {
-    fn quick_switcher(&self) -> &Entity<QuickSwitcher> {
-        &self.switcher
-    }
-
-    fn quick_switcher_state(&mut self) -> &mut QuickSwitcherState {
-        &mut self.switcher_state
-    }
-
-    fn quick_switcher_recent(&self) -> Vec<String> {
-        self.layout_persistence.recent_files().to_vec()
-    }
-
-    fn quick_switcher_candidates(&self) -> Vec<QuickSwitcherCandidate> {
-        self.vault_session
+impl Workspace {
+    /// Opens the quick switcher pre-filled with `query`.
+    pub fn open_switcher(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_editor_suggest(cx);
+        let candidates = self
+            .vault_session
             .state
             .as_ref()
             .map(|state| crate::switcher::candidates(state))
-            .unwrap_or_default()
+            .unwrap_or_default();
+        let recent = self.layout_persistence.recent_files().to_vec();
+        tft_app::quick_switcher::open(
+            &self.switcher,
+            &mut self.switcher_state,
+            candidates,
+            recent,
+            query,
+            window,
+            cx,
+        );
+        cx.notify();
     }
 
-    fn prepare_quick_switcher(&mut self, cx: &mut Context<Self>) {
-        self.close_editor_suggest(cx);
-    }
-
-    fn open_quick_switcher_path(
+    #[allow(dead_code)] // called by impl_quick_switcher_effects!
+    pub(super) fn quick_switcher_open_path(
         &mut self,
         path: String,
         _window: &mut Window,
@@ -45,16 +42,15 @@ impl QuickSwitcherHost for Workspace {
         self.files.update(cx, |files, cx| files.reveal(&path, cx));
     }
 
-    fn focus_after_quick_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    #[allow(dead_code)] // called by impl_quick_switcher_effects!
+    pub(super) fn quick_switcher_focus_after_close(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let mode = self.mode();
         self.set_mode(mode, window, cx);
     }
 }
 
-impl Workspace {
-    /// Opens the quick switcher pre-filled with `query`.
-    pub fn open_switcher(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
-        tft_app::quick_switcher::open(self, query, window, cx);
-        cx.notify();
-    }
-}
+tft_app::impl_quick_switcher_effects!(Workspace);

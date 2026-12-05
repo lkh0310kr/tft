@@ -110,7 +110,9 @@ pub(super) fn workspace_subscriptions(
             switcher,
             window,
             |this, _, event: &QuickSwitcherEvent, window, cx| {
-                tft_app::quick_switcher::handle_event(this, event, window, cx);
+                let mut state = std::mem::take(&mut this.switcher_state);
+                tft_app::quick_switcher::handle_event(&mut state, event, this, window, cx);
+                this.switcher_state = state;
                 cx.notify();
             },
         ),

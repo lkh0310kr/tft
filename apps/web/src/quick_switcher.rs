@@ -1,27 +1,23 @@
 use super::*;
 
-impl tft_app::quick_switcher::QuickSwitcherHost for WebWorkspace {
-    fn quick_switcher(&self) -> &Entity<tft_app::quick_switcher::QuickSwitcher> {
-        &self.switcher
+impl WebWorkspace {
+    pub(super) fn open_quick_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let candidates = self.quick_switcher_candidates();
+        let recent = self.recent_files.clone();
+        tft_app::quick_switcher::open(
+            &self.switcher,
+            &mut self.quick_switcher,
+            candidates,
+            recent,
+            "",
+            window,
+            cx,
+        );
+        cx.notify();
     }
 
-    fn quick_switcher_state(
-        &mut self,
-    ) -> &mut tft_app::quick_switcher::QuickSwitcherState {
-        &mut self.quick_switcher
-    }
-
-    fn quick_switcher_recent(&self) -> Vec<String> {
-        self.recent_files.clone()
-    }
-
-    fn quick_switcher_candidates(
-        &self,
-    ) -> Vec<tft_app::file_switcher::QuickSwitcherCandidate> {
-        self.quick_switcher_candidates()
-    }
-
-    fn open_quick_switcher_path(
+    #[allow(dead_code)] // called by impl_quick_switcher_effects!
+    pub(super) fn quick_switcher_open_path(
         &mut self,
         path: String,
         window: &mut Window,
@@ -32,17 +28,14 @@ impl tft_app::quick_switcher::QuickSwitcherHost for WebWorkspace {
         }
     }
 
-    fn focus_after_quick_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    #[allow(dead_code)] // called by impl_quick_switcher_effects!
+    pub(super) fn quick_switcher_focus_after_close(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.focus_editor(window, cx);
     }
-}
-
-impl WebWorkspace {
-    pub(super) fn open_quick_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        tft_app::quick_switcher::open(self, "", window, cx);
-        cx.notify();
-    }
-
 
     /// The candidates the shared switcher ranks. Web's Vault is lazy, so this
     /// is rebuilt whenever the switcher opens rather than kept across edits.
@@ -69,3 +62,5 @@ impl WebWorkspace {
         )
     }
 }
+
+tft_app::impl_quick_switcher_effects!(WebWorkspace);
