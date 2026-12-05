@@ -21,6 +21,7 @@ pub mod prompts;
 #[cfg(feature = "gpui-ui")]
 pub mod quick_switcher;
 pub mod save_queue;
+pub mod save_session;
 pub mod settings;
 #[cfg(feature = "gpui-ui")]
 pub mod settings_ui;

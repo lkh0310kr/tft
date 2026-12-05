@@ -326,26 +326,25 @@ impl Workspace {
             return true;
         };
         let outcome = match result {
-            Ok(WriteStatus::Written) => Some(tft_app::WriteOutcome::Saved { revision: None }),
-            Ok(WriteStatus::ChangedOnDisk) => Some(tft_app::WriteOutcome::Conflict),
-            Ok(WriteStatus::Missing) => Some(tft_app::WriteOutcome::Missing),
-            Err(err) => {
-                self.report(format!("{name} not saved: {err}"), cx);
-                None
-            }
+            Ok(WriteStatus::Written) => tft_app::WriteOutcome::Saved { revision: None },
+            Ok(WriteStatus::ChangedOnDisk) => tft_app::WriteOutcome::Conflict,
+            Ok(WriteStatus::Missing) => tft_app::WriteOutcome::Missing,
+            Err(err) => tft_app::WriteOutcome::Failed(err.to_string()),
         };
-        let saved = matches!(outcome, Some(tft_app::WriteOutcome::Saved { .. }));
-        match outcome {
-            Some(tft_app::WriteOutcome::Saved { .. }) => {}
-            Some(tft_app::WriteOutcome::Conflict) => self.report(
+        let saved = outcome.is_saved();
+        match &outcome {
+            tft_app::WriteOutcome::Saved { .. } => {}
+            tft_app::WriteOutcome::Conflict => self.report(
                 format!("{name} changed on disk; not overwritten, your edits are still here"),
                 cx,
             ),
-            Some(tft_app::WriteOutcome::Missing) => self.report(
+            tft_app::WriteOutcome::Missing => self.report(
                 format!("{name} was deleted; not recreated, your edits are still here"),
                 cx,
             ),
-            None => {}
+            tft_app::WriteOutcome::Failed(err) => {
+                self.report(format!("{name} not saved: {err}"), cx)
+            }
         }
         cx.notify();
         saved

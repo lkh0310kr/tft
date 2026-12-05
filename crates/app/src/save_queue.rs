@@ -41,6 +41,11 @@ impl<K: Eq + Hash + Clone> SaveQueue<K> {
         self.saving.contains(key) || self.pending.contains_key(key)
     }
 
+    /// Any document has a write in flight or waiting.
+    pub fn has_work(&self) -> bool {
+        !self.saving.is_empty() || !self.pending.is_empty()
+    }
+
     /// Drops a queued write without touching one already in flight.
     pub fn cancel_pending(&mut self, key: &K) {
         self.pending.remove(key);

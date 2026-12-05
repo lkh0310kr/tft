@@ -2,9 +2,9 @@
 
 use crate::web_workspace::{WebWorkspace, WebWorkspaceEvent};
 use gpui::{div, prelude::*, px, App, Context, Entity, Render, SharedString, Subscription, Window};
-use std::collections::HashMap;
 use std::time::Duration;
 use tft_app::prompt::{Prompt, PromptEvent, PromptSpec};
+use tft_app::save_session::{SaveJob, SaveStart};
 use tft_app::{FileOperationRequest, NodeId, VaultData};
 use tft_drive_web::{self as drive, IndexedFile, VaultIndex};
 use tft_formats::config::{
@@ -110,9 +110,7 @@ pub struct DriveApp {
     vault_name: String,
     entries: Vec<IndexedFile>,
     last_saved: String,
-    saves: tft_app::save_queue::SaveQueue<NodeId>,
-    dirty_nodes: HashMap<NodeId, String>,
-    close_when_saved: bool,
+    save: tft_app::save_session::SaveSession<NodeId>,
     pick_vault_after_close: bool,
     pending_workspace_state: Option<String>,
     workspace_saving: bool,
@@ -168,9 +166,7 @@ impl DriveApp {
             vault_name: String::new(),
             entries: Vec::new(),
             last_saved: String::new(),
-            saves: tft_app::save_queue::SaveQueue::default(),
-            dirty_nodes: HashMap::new(),
-            close_when_saved: false,
+            save: tft_app::save_session::SaveSession::default(),
             pick_vault_after_close: false,
             pending_workspace_state: None,
             workspace_saving: false,
@@ -479,10 +475,7 @@ impl DriveApp {
             cx.notify();
             return;
         }
-        let generation = self.saves.next_generation(&node);
-        self.saves.cancel_pending(&node);
-        self.dirty_nodes.insert(node, contents.clone());
-        self.save_to_drive(node, contents, generation, cx);
+        self.request_save(node, contents, cx);
     }
 
     fn submit_drive_prompt(&mut self, name: String, cx: &mut Context<Self>) {
@@ -602,9 +595,7 @@ impl DriveApp {
     /// below it blocks the move.
     fn trash_has_unsaved(&self, path: &str, node: NodeId) -> bool {
         let prefix = format!("{path}/");
-        let unsaved = |candidate: NodeId| {
-            self.dirty_nodes.contains_key(&candidate) || self.saves.is_busy(&candidate)
-        };
+        let unsaved = |candidate: NodeId| self.save.is_pending(&candidate);
         unsaved(node)
             || self
                 .entries
@@ -633,8 +624,7 @@ impl DriveApp {
                 app.busy = false;
                 match result {
                     Ok(()) => {
-                        app.dirty_nodes.remove(&node);
-                        app.saves.forget(&node);
+                        app.save.forget(&node);
                         app.status = match workspace.update(cx, |workspace, cx| {
                             workspace.remove_drive_file(node, &path, cx)
                         }) {
@@ -1593,15 +1583,14 @@ impl DriveApp {
     }
 
     fn schedule_auto_save(&mut self, node: NodeId, contents: String, cx: &mut Context<Self>) {
-        let generation = self.saves.next_generation(&node);
-        self.dirty_nodes.insert(node, contents.clone());
+        let generation = self.save.edited(&node, contents.clone());
         self.status = "Unsaved changes · saving shortly…".into();
         cx.notify();
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(Duration::from_secs(2)).await;
             this.update(cx, |app, cx| {
-                if app.saves.generation(&node) == Some(generation) {
-                    app.save_to_drive(node, contents, generation, cx);
+                if app.save.generation(&node) == Some(generation) {
+                    app.save_now(node, contents, generation, cx);
                 }
             })
             .ok();
@@ -1609,17 +1598,23 @@ impl DriveApp {
         .detach();
     }
 
-    fn save_to_drive(
-        &mut self,
-        node: NodeId,
-        contents: String,
-        generation: u64,
-        cx: &mut Context<Self>,
-    ) {
-        if self.saves.is_saving(&node) {
-            self.saves.queue(&node, generation, contents);
-            return;
+    /// A manual save writes the latest snapshot now instead of waiting for
+    /// the autosave debounce.
+    fn request_save(&mut self, node: NodeId, contents: String, cx: &mut Context<Self>) {
+        let generation = self.save.edited(&node, contents.clone());
+        self.save.cancel_pending(&node);
+        self.save_now(node, contents, generation, cx);
+    }
+
+    fn save_now(&mut self, node: NodeId, contents: String, generation: u64, cx: &mut Context<Self>) {
+        match self.save.begin(&node, generation, contents) {
+            SaveStart::Start(job) => self.write_job(job, cx),
+            SaveStart::Queued => {}
         }
+    }
+
+    fn write_job(&mut self, job: SaveJob<NodeId>, cx: &mut Context<Self>) {
+        let node = job.key;
         let file = self
             .entries
             .iter()
@@ -1631,81 +1626,102 @@ impl DriveApp {
                     .and_then(|workspace| workspace.read(cx).drive_entry(node))
             });
         let Some(file) = file else {
-            self.status = "The edited note is no longer in this Drive Vault.".into();
-            cx.notify();
+            self.finish_save(job, tft_app::WriteOutcome::Missing, cx);
             return;
         };
         let id = file.id.clone();
         let etag = file.etag.clone();
         let path = file.path.clone();
         let vault_epoch = self.vault_epoch;
-        self.saves.begin(&node);
         self.status = format!("Saving {path} to Drive…");
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let result = drive::write_file(&id, &contents, etag.as_deref()).await;
+            let result = drive::write_file(&id, &job.contents, etag.as_deref()).await;
             this.update(cx, |app, cx| {
                 if app.vault_epoch != vault_epoch {
                     return;
                 }
-                let current_generation = app.saves.generation(&node).unwrap_or_default();
-                let pending = app.saves.finish(&node);
-                let mut saved = false;
-                match result {
-                    Ok(new_etag) => {
-                        let revision = new_etag.clone();
-                        if let Some(file) = app.entries.iter_mut().find(|file| file.node == node) {
-                            if new_etag.is_some() {
-                                file.etag = new_etag;
-                            }
-                        }
-                        if let Some(workspace) = app.workspace.as_ref() {
-                            workspace.update(cx, |workspace, cx| {
-                                workspace.mark_saved(node, contents.clone(), cx);
-                                workspace.set_file_revision(node, revision);
-                            });
-                        }
-                        app.last_saved = contents.clone();
-                        saved = true;
-                    }
+                let outcome = match result {
+                    Ok(new_etag) => tft_app::WriteOutcome::Saved { revision: new_etag },
                     Err(error) => {
                         console_error(&format!("Save {path} failed: {error}"));
-                        app.status = format!("Save failed: {error}");
+                        tft_app::WriteOutcome::Failed(error)
                     }
-                }
-                if let Some((pending_generation, pending_contents)) = pending {
-                    if pending_generation == current_generation {
-                        if saved {
-                            app.save_to_drive(node, pending_contents, pending_generation, cx);
-                            return;
-                        }
-                        // The write in flight failed, but this is the latest
-                        // snapshot. Put it back on the debounce instead of
-                        // dropping it; a newer edit has its own timer.
-                        app.close_when_saved = false;
-                        app.schedule_auto_save(node, pending_contents, cx);
-                        app.status = "Save failed; retrying the latest edit…".into();
-                        cx.notify();
-                        return;
-                    }
-                }
-                if saved && generation == current_generation {
-                    app.status = "Saved the Markdown source to Google Drive.".into();
-                    if app.dirty_nodes.get(&node) == Some(&contents) {
-                        app.dirty_nodes.remove(&node);
-                    }
-                } else if !saved {
-                    app.close_when_saved = false;
-                }
-                if app.close_when_saved && app.dirty_nodes.is_empty() {
-                    app.finish_close_vault(cx);
-                    return;
-                }
-                cx.notify();
+                };
+                app.finish_save(job, outcome, cx);
             })
             .ok();
         })
         .detach();
+    }
+
+    fn finish_save(
+        &mut self,
+        job: SaveJob<NodeId>,
+        outcome: tft_app::WriteOutcome,
+        cx: &mut Context<Self>,
+    ) {
+        let node = job.key;
+        let path = self
+            .entries
+            .iter()
+            .find(|file| file.node == node)
+            .map(|file| file.path.clone())
+            .or_else(|| {
+                self.workspace
+                    .as_ref()
+                    .and_then(|workspace| workspace.read(cx).drive_entry(node))
+                    .map(|entry| entry.path)
+            })
+            .unwrap_or_default();
+        let finish = self
+            .save
+            .finish(&node, job.generation, &job.contents, &outcome);
+        match &outcome {
+            tft_app::WriteOutcome::Saved { revision } => {
+                if let Some(file) = self.entries.iter_mut().find(|file| file.node == node) {
+                    if revision.is_some() {
+                        file.etag = revision.clone();
+                    }
+                }
+                if let Some(workspace) = self.workspace.as_ref() {
+                    workspace.update(cx, |workspace, cx| {
+                        workspace.mark_saved(node, job.contents.clone(), cx);
+                        workspace.set_file_revision(node, revision.clone());
+                    });
+                }
+                self.last_saved = job.contents.clone();
+                if !self.save.is_dirty(&node) {
+                    self.status = "Saved the Markdown source to Google Drive.".into();
+                }
+            }
+            tft_app::WriteOutcome::Conflict => {
+                self.status = format!("{path} changed on Drive; not overwritten.");
+            }
+            tft_app::WriteOutcome::Missing => {
+                self.status = format!("{path} is no longer in this Drive Vault.");
+            }
+            tft_app::WriteOutcome::Failed(error) => {
+                self.status = format!("Save failed: {error}");
+            }
+        }
+        if let Some(next) = finish.next {
+            self.write_job(next, cx);
+            return;
+        }
+        if let Some(retry) = finish.retry {
+            // The write in flight failed, but this is the latest snapshot.
+            // Put it back on the debounce instead of dropping it; a newer
+            // edit has its own timer.
+            self.status = "Save failed; retrying the latest edit…".into();
+            self.schedule_auto_save(retry.key, retry.contents, cx);
+            return;
+        }
+        if finish.close_ready {
+            self.finish_close_vault(cx);
+            return;
+        }
+        cx.notify();
     }
 
     /// A folder expanded for the first time: fetch only its direct children.
@@ -1829,17 +1845,10 @@ impl DriveApp {
     }
 
     fn close_vault(&mut self, cx: &mut Context<Self>) {
-        if !self.dirty_nodes.is_empty() {
-            self.close_when_saved = true;
-            let dirty = self
-                .dirty_nodes
-                .iter()
-                .map(|(node, contents)| (*node, contents.clone()))
-                .collect::<Vec<_>>();
-            for (node, contents) in dirty {
-                let generation = self.saves.next_generation(&node);
-                self.saves.cancel_pending(&node);
-                self.save_to_drive(node, contents, generation, cx);
+        if self.save.has_pending() {
+            let jobs = self.save.request_close();
+            for job in jobs {
+                self.write_job(job, cx);
             }
             self.status = "Saving edited notes before switching Vault…".into();
             cx.notify();
@@ -1857,9 +1866,7 @@ impl DriveApp {
         self.workspace = None;
         self.workspace_subscription = None;
         self.entries.clear();
-        self.saves.clear();
-        self.dirty_nodes.clear();
-        self.close_when_saved = false;
+        self.save.clear();
         self.pending_note = None;
         self.vault_id.clear();
         self.vault_name.clear();

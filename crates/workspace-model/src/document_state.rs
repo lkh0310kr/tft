@@ -21,7 +21,31 @@ pub trait DocumentState {
 /// opaque host tokens (a local file has none; Drive has an ETag).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WriteOutcome {
-    Saved { revision: Option<String> },
+    Saved {
+        revision: Option<String>,
+    },
+    /// The file changed underneath the view; the buffer was not written.
     Conflict,
+    /// The file went away; the buffer was not recreated.
     Missing,
+    /// The write itself failed (permission, disk, network, auth).
+    Failed(String),
+}
+
+impl WriteOutcome {
+    pub fn is_saved(&self) -> bool {
+        matches!(self, Self::Saved { .. })
+    }
+
+    /// Whether the buffer still holds work the file does not have.
+    pub fn keeps_edits(&self) -> bool {
+        !self.is_saved()
+    }
+
+    pub fn revision(&self) -> Option<&str> {
+        match self {
+            Self::Saved { revision } => revision.as_deref(),
+            _ => None,
+        }
+    }
 }
