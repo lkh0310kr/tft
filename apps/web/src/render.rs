@@ -834,17 +834,18 @@ impl Render for WebWorkspace {
                         let preview = preview.clone();
                         let reader = self.file_preview_views[depth].clone();
                         let viewport = window.bounds().size;
-                        let anchor_right =
-                            preview.anchor.origin.x.as_f32() + preview.anchor.size.width.as_f32();
-                        let left = if anchor_right + 462.0 <= viewport.width.as_f32() {
-                            anchor_right + 10.0
-                        } else {
-                            (preview.anchor.origin.x.as_f32() - 462.0).max(0.0)
-                        };
+                        let left = tft_app::page_preview::popover_left(
+                            preview.anchor.origin.x.as_f32(),
+                            viewport.width.as_f32(),
+                        );
                         let top = (preview.anchor.origin.y.as_f32()
                             + preview.anchor.size.height.as_f32()
-                            + 10.0)
-                            .min((viewport.height.as_f32() - 402.0).max(0.0));
+                            + tft_app::page_preview::POPOVER_GAP)
+                            .min(
+                                (viewport.height.as_f32()
+                                    - tft_app::page_preview::POPOVER_HEIGHT)
+                                    .max(0.0),
+                            );
                         let workspace = cx.entity().downgrade();
                         let editing = self
                             .preview_editors
@@ -857,8 +858,8 @@ impl Render for WebWorkspace {
                             .absolute()
                             .left(px(left))
                             .top(px(top))
-                            .w(px(450.))
-                            .h(px(400.))
+                            .w(px(tft_app::page_preview::POPOVER_WIDTH))
+                            .h(px(tft_app::page_preview::POPOVER_HEIGHT))
                             .overflow_hidden()
                             .rounded(px(6.))
                             .border_1()

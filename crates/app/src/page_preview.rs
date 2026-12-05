@@ -4,6 +4,22 @@ use std::time::Duration;
 
 pub use tft_plugin_api::PagePreviewSource as Source;
 
+/// The popover box inside its border, the space between it and the
+/// hovered element, and the margin kept from the window edge.
+pub const POPOVER_WIDTH: f32 = 450.;
+pub const POPOVER_HEIGHT: f32 = 400.;
+pub const POPOVER_GAP: f32 = 10.;
+pub const POPOVER_EDGE: f32 = 10.;
+
+/// The popover's left edge for an element whose left edge is at
+/// `anchor_left`: the same x, pushed left until the box's right edge is
+/// [`POPOVER_EDGE`] inside the window, and never off its left side.
+pub fn popover_left(anchor_left: f32, viewport_width: f32) -> f32 {
+    anchor_left
+        .min(viewport_width - POPOVER_EDGE - (POPOVER_WIDTH + 2.))
+        .max(0.)
+}
+
 /// Delay before showing a page-preview popover after hovering its source.
 pub const SHOW_DELAY: Duration = Duration::from_millis(300);
 /// Delay before hiding page-preview popovers after leaving their source and popover.
@@ -75,6 +91,16 @@ pub fn kept_layers(layers: &[PreviewLayer], pending_depth: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_popover_keeps_its_anchor_x_and_stays_inside_the_window() {
+        assert_eq!(popover_left(20., 1000.), 20.);
+        assert_eq!(
+            popover_left(900., 1000.),
+            1000. - POPOVER_EDGE - (POPOVER_WIDTH + 2.)
+        );
+        assert_eq!(popover_left(-20., 1000.), 0.);
+    }
 
     #[test]
     fn the_mod_gesture_does_not_preview_a_files_row_or_ignore_a_required_mod() {

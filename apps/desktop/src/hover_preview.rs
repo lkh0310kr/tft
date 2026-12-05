@@ -19,12 +19,10 @@ use tft_formats::FileKind;
 use tft_shared_ui::foundation::theme::Theme;
 
 /// `--popover-width` and `--popover-height`: the box inside its border.
-pub const WIDTH: f32 = 450.;
-pub const HEIGHT: f32 = 400.;
+pub const WIDTH: f32 = tft_app::page_preview::POPOVER_WIDTH;
+pub const HEIGHT: f32 = tft_app::page_preview::POPOVER_HEIGHT;
 /// Between the hovered element and the popover, below it or above it.
-pub const GAP: f32 = 10.;
-/// How far inside the window's right edge a pushed-in popover stops.
-pub const EDGE: f32 = 10.;
+pub const GAP: f32 = tft_app::page_preview::POPOVER_GAP;
 /// The document view's padding inside the popover.
 pub const PADDING: f32 = 32.;
 
@@ -39,9 +37,7 @@ pub fn mod_held(modifiers: &Modifiers) -> bool {
 /// `anchor_left`: the same x, pushed left until the box's right edge is
 /// [`EDGE`] inside the window, and never off its left side.
 pub fn left_edge(anchor_left: f32, viewport_width: f32) -> f32 {
-    anchor_left
-        .min(viewport_width - EDGE - (WIDTH + 2.))
-        .max(0.)
+    tft_app::page_preview::popover_left(anchor_left, viewport_width)
 }
 
 /// A vault path (with any `#subpath`) as a link body that resolves to
