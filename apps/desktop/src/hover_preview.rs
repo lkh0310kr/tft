@@ -67,7 +67,7 @@ pub fn hover_row(
     el: Stateful<Div>,
     report: impl Fn(bool, Bounds<Pixels>, Modifiers, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    tft_app::ui::hover_row(el, report)
+    tft_shared_ui::ui::hover_row(el, report)
 }
 
 /// [`hover_row`] for a row with a border of its own (`border` px wide): an
@@ -78,7 +78,7 @@ pub fn hover_row_bordered(
     border: f32,
     report: impl Fn(bool, Bounds<Pixels>, Modifiers, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    tft_app::ui::hover_row_bordered(el, border, report)
+    tft_shared_ui::ui::hover_row_bordered(el, border, report)
 }
 
 /// The link under the pointer, whether or not a popover is up for it.

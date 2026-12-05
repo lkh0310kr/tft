@@ -149,4 +149,4 @@ pub fn download(_url: &str) -> anyhow::Result<Download> {
     anyhow::bail!("attachment downloads are unavailable in the web editor host")
 }
 
-pub use tft_app::remote::is_remote;
+pub use tft_reading::remote::is_remote;

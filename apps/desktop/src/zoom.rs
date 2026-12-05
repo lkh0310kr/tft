@@ -110,7 +110,7 @@ fn window_file_in(config: &Path, root: &Path) -> Option<PathBuf> {
     Some(
         config
             .join("window")
-            .join(format!("{}.json", crate::fold::vault_id(root))),
+            .join(format!("{}.json", crate::fold_store::vault_id(root))),
     )
 }
 

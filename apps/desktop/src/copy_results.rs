@@ -14,7 +14,7 @@ use gpui::{
     EventEmitter, FocusHandle, Focusable, KeyBinding, Pixels, Point, SharedString, Window,
 };
 use serde_json::{json, Value};
-use tft_app::search_copy::{copy_text, CopyEntry, LinkStyle, ListPrefix};
+use tft_search::copy_results::{copy_text, CopyEntry, LinkStyle, ListPrefix};
 
 actions!(copy_results, [Dismiss]);
 
