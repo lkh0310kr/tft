@@ -2,7 +2,6 @@
 
 use super::{ChooserPurpose, Modal, Workspace};
 use crate::chooser::{Chooser, ChooserEvent};
-use crate::copy_results::{CopyResults, CopyResultsEvent};
 use crate::editor::{Editor, EditorEvent};
 use crate::file_menu;
 use crate::files::{FilesEvent, FilesView};
@@ -25,7 +24,6 @@ pub(super) fn workspace_subscriptions(
     chooser: &Entity<Chooser>,
     settings: &Entity<SettingsView>,
     prompt: &Entity<Prompt>,
-    copy_results: &Entity<CopyResults>,
     editor: &Entity<Editor>,
     reading: &Entity<ReadingView>,
     window: &mut Window,
@@ -104,17 +102,6 @@ pub(super) fn workspace_subscriptions(
                 PromptEvent::Secondary => this.prompt_secondary(window, cx),
                 PromptEvent::Tertiary => this.prompt_tertiary(window, cx),
                 PromptEvent::Cancel => this.prompt_cancelled(window, cx),
-            },
-        ),
-        cx.subscribe_in(
-            copy_results,
-            window,
-            |this, _, event: &CopyResultsEvent, window, cx| match event {
-                CopyResultsEvent::Copy(text) => {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-                    this.report("Results copied to your clipboard.", cx);
-                }
-                CopyResultsEvent::Close => this.close_modal(window, cx),
             },
         ),
         cx.subscribe_in(
@@ -311,16 +298,6 @@ impl Workspace {
                     }
                     None => self.source_left(source, cx),
                 }
-            }
-            PaneEvent::CopyResults(entries) => {
-                let entries = entries
-                    .iter()
-                    .map(|(path, name)| tft_search::copy_results::CopyEntry {
-                        path: path.clone(),
-                        name: name.clone(),
-                    })
-                    .collect();
-                self.open_copy_results(entries, window, cx);
             }
             PaneEvent::Dismiss => {
                 if self.main_view(cx) == kind {

@@ -22,7 +22,9 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
     manifest: PluginManifest {
         panes: &[PaneContribution {
             kind: PaneKind::PREVIEW,
-            spec: PaneSpec::new(PaneScope::PerTab).missing("The preview is loading"),
+            spec: PaneSpec::new(PaneScope::PerTab)
+                .missing("The preview is loading")
+                .untitled("preview"),
             factory: Some(create_pane),
         }],
         bind_keys: None,

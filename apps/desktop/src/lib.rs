@@ -11,7 +11,6 @@ pub use tft_shared_ui::{assets, keymap, text_input, theme, ui};
 mod chooser;
 mod clipboard_extra;
 mod control_server;
-mod copy_results;
 mod file_menu;
 mod files;
 mod fold_store;
@@ -284,7 +283,6 @@ pub fn bind_all_keys(cx: &mut App, registry: &CommandRegistry) {
     file_menu::bind_keys(cx);
     settings::bind_keys(cx);
     tft_app::prompt::bind_keys(cx);
-    copy_results::bind_keys(cx);
     // Quit: Cmd+Q on macOS, Ctrl+Q elsewhere.
     cx.bind_keys([KeyBinding::new("secondary-q", Quit, None)]);
 }
@@ -315,7 +313,7 @@ pub fn run() {
     let appearance = vault.as_ref().and_then(|v| v.appearance_config().ok());
     let theme = appearance
         .as_ref()
-        .map(|a| Theme::from_appearance(a, true))
+        .map(|a| tft_app::appearance::theme_from_config(a, true))
         .unwrap_or_else(Theme::dark);
     let mut registry = CommandRegistry::with_known_ids();
     // The command registry holds every known command; hotkeys.json can
@@ -351,7 +349,14 @@ pub fn run() {
         if let Err(e) = cx.text_system().add_fonts(assets::fonts()) {
             eprintln!("could not register the bundled fonts: {e}");
         }
-        tft_mermaid::set_fonts(assets::mermaid_fonts());
+        let faces = assets::font_faces();
+        tft_mermaid::set_fonts(tft_mermaid::Fonts {
+            regular: faces.regular,
+            bold: Some(faces.semibold),
+            italic: Some(faces.italic),
+            bold_italic: Some(faces.bold_italic),
+            mono: None,
+        });
         bind_all_keys(cx, &registry);
         cx.set_global(Commands(registry));
 

@@ -28,6 +28,14 @@ pub struct PaneSpec {
     pub leaf_icon: Option<&'static str>,
     /// What to say where the registered view is not up yet.
     pub missing: Option<&'static str>,
+    /// Whether closing an empty pane should keep it in the session restore list.
+    pub tool: bool,
+    /// Whether opening a linked document from this pane starts a fresh tab.
+    pub opens_links_new_tab: bool,
+    /// Whether opening a document replaces this pane's tab.
+    pub reuses_tab_for_document: bool,
+    /// Default title for an empty tab in this pane.
+    pub untitled: Option<&'static str>,
 }
 
 impl PaneSpec {
@@ -37,6 +45,10 @@ impl PaneSpec {
             leaf_type: None,
             leaf_icon: None,
             missing: None,
+            tool: false,
+            opens_links_new_tab: false,
+            reuses_tab_for_document: false,
+            untitled: None,
         }
     }
 
@@ -52,6 +64,26 @@ impl PaneSpec {
 
     pub const fn missing(mut self, text: &'static str) -> Self {
         self.missing = Some(text);
+        self
+    }
+
+    pub const fn tool(mut self) -> Self {
+        self.tool = true;
+        self
+    }
+
+    pub const fn opens_links_new_tab(mut self) -> Self {
+        self.opens_links_new_tab = true;
+        self
+    }
+
+    pub const fn reuses_tab_for_document(mut self) -> Self {
+        self.reuses_tab_for_document = true;
+        self
+    }
+
+    pub const fn untitled(mut self, title: &'static str) -> Self {
+        self.untitled = Some(title);
         self
     }
 }
@@ -126,8 +158,6 @@ pub enum PaneEvent {
         file_row: bool,
         position: Point<Pixels>,
     },
-    /// Copy result rows: path and displayed name, in order.
-    CopyResults(Vec<(String, String)>),
     Dismiss,
     /// Something the user should see, in the shell's status surface.
     Report(String),

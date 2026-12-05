@@ -24,7 +24,6 @@ use std::ops::Range;
 use std::sync::Arc;
 mod capability;
 pub use capability::{SearchCapability, SearchDocument, SearchSnapshot};
-use tft_plugin_api::tft_search::copy_results::CopyEntry;
 use tft_plugin_api::tft_search::{
     context_window, match_lines, parse, MatchLine, Query, Search, SearchFile,
 };
@@ -169,7 +168,6 @@ pub struct SearchPane {
     list: ListState,
     error: Option<SharedString>,
     generation: u64,
-    count_menu_open: bool,
     sort_menu_open: bool,
     menu_at: Point<Pixels>,
     _subscriptions: Vec<Subscription>,
@@ -211,7 +209,11 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
     manifest: PluginManifest {
         panes: &[PaneContribution {
             kind: PaneKind::SEARCH,
-            spec: PaneSpec::new(PaneScope::Singleton).leaf_type("empty"),
+            spec: PaneSpec::new(PaneScope::Singleton)
+                .leaf_type("empty")
+                .tool()
+                .reuses_tab_for_document()
+                .untitled("Search"),
             factory: Some(create_pane),
         }],
         bind_keys: None,
@@ -324,7 +326,6 @@ impl SearchPane {
             list: ListState::new(0, ListAlignment::Top, px(400.)),
             error: None,
             generation: 0,
-            count_menu_open: false,
             sort_menu_open: false,
             menu_at: Point::default(),
             _subscriptions: subscriptions,
@@ -687,17 +688,6 @@ impl SearchPane {
         }
         // The count names no file count; a file name hit counts as one.
         format!("{total} results").into()
-    }
-
-    /// The files in list order, for "Copy search results".
-    fn copy_entries(&self) -> Vec<CopyEntry> {
-        self.results
-            .iter()
-            .map(|f| CopyEntry {
-                path: f.path.clone(),
-                name: f.name.clone(),
-            })
-            .collect()
     }
 
     /// What a match row shows: the windowed line, or whole lines with
@@ -1194,44 +1184,21 @@ impl SearchPane {
         )
     }
 
-    /// `search-results-info`: the count with its menu at the left, the sort
-    /// order at the right, 8 px above the results.
+    /// `search-results-info`: the count at the left, the sort order at the
+    /// right, 8 px above the results.
     fn render_results_info(&mut self, theme: &Theme, cx: &mut Context<Self>) -> gpui::Div {
         let count = self.count_text(cx);
-        let count_open = self.count_menu_open;
         let count_control = div()
             .id("search-count")
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(6.))
             .px(px(6.))
             .py(px(4.))
-            .rounded(px(4.))
-            .cursor_pointer()
             .text_size(px(FONT_UI_SMALLER))
             .text_color(theme.tokens.text_muted)
-            .when(count_open, |d| d.bg(theme.tokens.background_modifier_hover))
-            .hover(|s| s.bg(theme.tokens.background_modifier_hover))
             .when(count.is_empty(), |d| d.invisible())
-            .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
-                this.menu_at = event.position();
-                this.count_menu_open = !this.count_menu_open;
-                this.sort_menu_open = false;
-                cx.notify();
-            }))
-            .child(div().whitespace_nowrap().child(count))
-            .child(
-                // `more-options-icon`: the ellipsis in a filled disc.
-                div()
-                    .size(px(14.))
-                    .rounded_full()
-                    .bg(theme.tokens.text_muted)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(icon("ellipsis", 10., theme.tokens.background_secondary)),
-            );
+            .child(div().whitespace_nowrap().child(count));
         let sort_open = self.sort_menu_open;
         let sort_control = div()
             .id("search-sort")
@@ -1252,10 +1219,13 @@ impl SearchPane {
             .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
                 this.menu_at = event.position();
                 this.sort_menu_open = !this.sort_menu_open;
-                this.count_menu_open = false;
                 cx.notify();
             }))
-            .child(div().whitespace_nowrap().child(self.sort.label()))
+            .child(
+                div()
+                    .whitespace_nowrap()
+                    .child(tft_shared_ui::design::sort_order_label(self.sort)),
+            )
             .child(icon("chevrons-up-down", 12., theme.tokens.text_muted));
         div()
             .flex_shrink_0()
@@ -1265,60 +1235,13 @@ impl SearchPane {
             .flex_row()
             .items_center()
             .justify_between()
-            .child(
-                div()
-                    .relative()
-                    .child(count_control)
-                    .children(self.render_count_menu(theme, cx)),
-            )
+            .child(count_control)
             .child(
                 div()
                     .relative()
                     .child(sort_control)
                     .children(self.render_sort_menu(theme, cx)),
             )
-    }
-
-    /// The count's menu: Copy search results.
-    fn render_count_menu(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
-        if !self.count_menu_open {
-            return None;
-        }
-        let items = [menu_item(
-            "search-count-item",
-            0,
-            Some("copy"),
-            "Copy search results",
-            false,
-            theme,
-        )
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.count_menu_open = false;
-            let entries = this
-                .copy_entries()
-                .into_iter()
-                .map(|entry| (entry.path, entry.name))
-                .collect();
-            cx.emit(PaneEvent::CopyResults(entries));
-            cx.notify();
-        }))];
-        let list = menu("search-count-menu", theme)
-            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                this.count_menu_open = false;
-                cx.notify();
-            }))
-            .children(items);
-        Some(
-            deferred(
-                anchored()
-                    .position(self.menu_at)
-                    .anchor(Anchor::TopLeft)
-                    .snap_to_window_with_margin(px(8.))
-                    .child(list),
-            )
-            .with_priority(1)
-            .into_any_element(),
-        )
     }
 
     /// The sort control's list: the six orders in three pairs, a check
@@ -1348,7 +1271,7 @@ impl SearchPane {
                     "search-sort-item",
                     ix,
                     None,
-                    order.label(),
+                    tft_shared_ui::design::sort_order_label(order),
                     order == current,
                     theme,
                 )
@@ -1521,7 +1444,6 @@ fn line_number(text: &str, offset: usize) -> Option<usize> {
 #[allow(clippy::single_range_in_vec_init)]
 mod tests {
     use super::*;
-    use tft_plugin_api::tft_search::copy_results::{copy_text, LinkStyle, ListPrefix};
 
     fn snapshot() -> SearchSnapshot {
         let excluded = tft_plugin_api::tft_search::ExcludeFilters::new(&["Archive/"]);
@@ -1654,65 +1576,5 @@ mod tests {
             ranges: vec![0..6],
         }];
         assert_eq!(file.results(), 2);
-    }
-
-    #[test]
-    fn copy_text_matches_the_24_observed_forms() {
-        let entries = vec![
-            CopyEntry {
-                path: "apple.md".into(),
-                name: "apple".into(),
-            },
-            CopyEntry {
-                path: "Apple Pie.md".into(),
-                name: "Apple Pie".into(),
-            },
-            CopyEntry {
-                path: "notes/banana.md".into(),
-                name: "banana".into(),
-            },
-            CopyEntry {
-                path: "mango.md".into(),
-                name: "mango".into(),
-            },
-        ];
-        let line = |show_path, link, prefix| {
-            copy_text(&entries, show_path, link, prefix)
-                .lines()
-                .nth(2)
-                .unwrap()
-                .to_string()
-        };
-        assert_eq!(line(false, LinkStyle::None, ListPrefix::None), "banana");
-        assert_eq!(
-            line(false, LinkStyle::Wikilink, ListPrefix::None),
-            "[[banana]]"
-        );
-        assert_eq!(
-            line(false, LinkStyle::Markdown, ListPrefix::None),
-            "[banana](banana)"
-        );
-        assert_eq!(
-            line(true, LinkStyle::None, ListPrefix::None),
-            "notes/banana.md"
-        );
-        assert_eq!(
-            line(true, LinkStyle::Wikilink, ListPrefix::None),
-            "[[notes/banana.md]]"
-        );
-        assert_eq!(
-            line(true, LinkStyle::Markdown, ListPrefix::None),
-            "[banana](notes/banana.md)"
-        );
-        assert_eq!(line(false, LinkStyle::None, ListPrefix::Dash), "- banana");
-        assert_eq!(
-            line(false, LinkStyle::None, ListPrefix::Asterisk),
-            "* banana"
-        );
-        assert_eq!(
-            copy_text(&entries, true, LinkStyle::Markdown, ListPrefix::Numbered),
-            "1. [apple](apple.md)\n2. [Apple Pie](Apple Pie.md)\n3. [banana](notes/banana.md)\n4. [mango](mango.md)",
-            "the bytes the probe read off the clipboard"
-        );
     }
 }

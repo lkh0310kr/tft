@@ -22,7 +22,7 @@ fn run() {
                 &wasm_bindgen::JsValue::TRUE,
             )
             .expect("publish browser-test boot marker");
-            cx.set_global(tft_shared_ui::theme::Theme::from_appearance(
+            cx.set_global(tft_app::appearance::theme_from_config(
                 &tft_formats::config::AppearanceConfig::default(),
                 system_is_dark(),
             ));

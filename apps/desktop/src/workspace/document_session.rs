@@ -135,7 +135,9 @@ impl Workspace {
             return;
         };
         if tft_app::workspace::linked_note_opens_new_tab(
-            self.active_group_state.mode(),
+            self.panes
+                .spec(self.active_group_state.mode())
+                .is_some_and(|spec| spec.opens_links_new_tab),
             self.active_group_state.active_tab_pinned(),
             self.active_group_state.current(),
             &path,
@@ -148,10 +150,9 @@ impl Workspace {
         // replace the search view instead of opening underneath it. A graph
         // restored from an old layout with no file behaves the same way.
         if self
-            .active_group_state
-            .mode()
-            .traits()
-            .reuses_tab_for_document
+            .panes
+            .spec(self.active_group_state.mode())
+            .is_some_and(|spec| spec.reuses_tab_for_document)
         {
             self.active_group_state.set_mode(self.default_mode());
         }

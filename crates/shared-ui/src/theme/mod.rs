@@ -1,13 +1,11 @@
-//! The shell's GPUI theme: `appearance.json` chooses dark, light or system.
-//! Token values come from `crate::design`; this module converts them to
-//! GPUI colours. Paint sites read the surface's own token.
+//! The shell's GPUI theme over a host-resolved color-scheme choice. Token
+//! values come from `crate::design`; paint sites read the surface's own token.
 
 pub mod registry;
 
 use std::sync::OnceLock;
 
-use gpui::{rgb, Global, Hsla, SharedString};
-use tft_formats::config::AppearanceConfig;
+use gpui::{Global, Hsla, SharedString};
 
 pub use crate::design::{
     heading_style, DEFAULT_MONO_FONT, FONT_UI_MEDIUM, FONT_UI_SMALL, FONT_UI_SMALLER,
@@ -34,6 +32,15 @@ pub struct Theme {
 
 pub type CanvasColors = crate::design::CanvasColors<Hsla>;
 
+/// The semantic color-scheme choice, independent of how a host stores it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ThemeMode {
+    Light,
+    Dark,
+    #[default]
+    System,
+}
+
 impl Global for Theme {}
 
 /// The fixed tokens of one base theme, including TFT's primary accent
@@ -57,7 +64,7 @@ impl Theme {
     }
 
     /// Obsidian's light theme with TFT's accent. The app's windows reach
-    /// the light theme through `from_appearance`; Export to PDF prints in
+    /// the light theme through its configured mode; Export to PDF prints in
     /// this one, as Obsidian prints in its light theme whatever is on
     /// screen, and the tests reach it here.
     pub fn light() -> Theme {
@@ -81,58 +88,15 @@ impl Theme {
         }
     }
 
-    /// The theme `appearance.json` asks for: the base color scheme only.
-    /// `system` (and an absent key) means the desktop's own scheme, which
-    /// only a window can answer; `system_dark` is that answer.
-    pub fn from_appearance(config: &AppearanceConfig, system_dark: bool) -> Theme {
-        let dark = match config.theme.as_deref() {
-            Some("light") => false,
-            Some("dark") => true,
-            _ => system_dark,
+    /// Builds the selected base scheme. The host resolves `System` from its
+    /// platform appearance before passing the result here.
+    pub fn from_mode(mode: ThemeMode, system_dark: bool) -> Theme {
+        let dark = match mode {
+            ThemeMode::Light => false,
+            ThemeMode::Dark => true,
+            ThemeMode::System => system_dark,
         };
         Theme::from_tokens(dark, base_tokens(dark).clone())
-    }
-
-    /// The wash behind a `==🔴word==` highlight: Obsidian paints the
-    /// theme's `--color-<name>` at 0.3 alpha — red was read back as
-    /// `oklch(0.659737 0.216875 23.8105 / 0.3)` on the dark theme, which is
-    /// its `#fb464c`; the other five are the same tokens the canvas presets
-    /// use, at the same alpha.
-    pub fn highlight_color(&self, color: tft_markdown::HighlightColor) -> Hsla {
-        use tft_markdown::HighlightColor as C;
-        let t = &self.tokens;
-        let mut c = match color {
-            C::Red => t.background_modifier_error,
-            C::Orange => t.color_orange,
-            C::Yellow => t.color_yellow,
-            C::Green => t.color_green,
-            C::Blue => t.color_blue,
-            C::Purple => t.color_purple,
-        };
-        c.a = 0.3;
-        c
-    }
-
-    /// Obsidian's default callout colors by canonical type. `--callout-color`
-    /// is a `--color-<name>` token, the same six the canvas presets and the
-    /// highlight washes draw from, so the hue is picked here and the theme's
-    /// own value comes from the registry — which is what makes the dark
-    /// theme's callouts the dark theme's colours. The values were read in
-    /// the default dark theme; the light column is the same tokens' light
-    /// values.
-    pub fn callout_color(&self, kind: &str) -> Hsla {
-        let t = &self.tokens;
-        match kind {
-            "abstract" | "tip" => t.color_cyan,
-            "success" => t.color_green,
-            "question" | "warning" => t.color_orange,
-            "failure" | "danger" | "bug" => t.background_modifier_error,
-            "example" => t.color_purple,
-            // Obsidian's grey is a flat value in both themes.
-            "quote" => rgb(0x9e9e9e).into(),
-            // `note`, `info`, `todo` and anything Obsidian does not know.
-            _ => t.color_blue,
-        }
     }
 }
 
@@ -180,15 +144,11 @@ mod tests {
     }
 
     #[test]
-    fn appearance_picks_dark_light_or_the_system() {
-        let config = |theme: Option<&str>| AppearanceConfig {
-            theme: theme.map(str::to_string),
-            ..AppearanceConfig::default()
-        };
-        assert!(Theme::from_appearance(&config(Some("dark")), false).dark);
-        assert!(!Theme::from_appearance(&config(Some("light")), true).dark);
-        assert!(Theme::from_appearance(&config(Some("system")), true).dark);
-        assert!(!Theme::from_appearance(&config(None), false).dark);
+    fn mode_picks_dark_light_or_the_system() {
+        assert!(Theme::from_mode(ThemeMode::Dark, false).dark);
+        assert!(!Theme::from_mode(ThemeMode::Light, true).dark);
+        assert!(Theme::from_mode(ThemeMode::System, true).dark);
+        assert!(!Theme::from_mode(ThemeMode::System, false).dark);
     }
 
     #[test]

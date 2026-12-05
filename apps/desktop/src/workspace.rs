@@ -2,7 +2,6 @@
 //! Commands run by id; hotkeys come from `hotkeys.json`; the vault is indexed in the background.
 
 use crate::chooser::Chooser;
-use crate::copy_results::CopyResults;
 use crate::file_menu::{self, Pick};
 use crate::files::FilesView;
 use crate::inline_field;
@@ -91,7 +90,6 @@ mod render;
 mod render_requests;
 pub(crate) use render::context_names;
 use render_requests::RenderRequests;
-pub(super) use tab_strip::leaf_title;
 #[cfg(test)]
 use tft_app::workspace::tab_display_name;
 mod settings_window;
@@ -107,7 +105,7 @@ mod main_window;
 mod view_header;
 mod window_node;
 #[cfg(test)]
-use commands::{any_markdown_leaf, full_path_text, missing_file_notice, TRASH_FOLDER};
+use commands::{any_markdown_leaf, full_path_text};
 #[cfg(test)]
 use control_api::vault_path_in;
 use main_window::MainWindowState;
@@ -165,13 +163,10 @@ pub struct Workspace {
     files: Entity<FilesView>,
     switcher: Entity<QuickSwitcher>,
     chooser: Entity<Chooser>,
-    /// Attachment import and download modal lifecycle.
-    attachments: attachments::AttachmentState,
     /// Frontmatter migration dialog and its last run's Undo data.
     /// Requests delivered by event callbacks that need a Window on the next render.
     render_requests: RenderRequests,
     prompt: PromptState,
-    copy_results: Entity<CopyResults>,
     /// "Debug info", filled each time it opens.
     /// "Export to PDF", filled each time it opens.
     /// Current overlay and the window that owns its focus/presentation lifecycle.
@@ -237,20 +232,10 @@ impl Workspace {
         let chooser = cx.new(Chooser::new);
         let settings = cx.new(SettingsView::new);
         let prompt = cx.new(Prompt::new);
-        let copy_results = cx.new(CopyResults::new);
         let reading = cx.new(ReadingView::new);
         let editor = cx.new(|cx| crate::new_editor(window, cx));
         let subscriptions = workspace_subscriptions(
-            &files,
-            &switcher,
-            &chooser,
-            &settings,
-            &prompt,
-            &copy_results,
-            &editor,
-            &reading,
-            window,
-            cx,
+            &files, &switcher, &chooser, &settings, &prompt, &editor, &reading, window, cx,
         );
         let groups = vec![TabGroup::new(
             0,
@@ -288,10 +273,8 @@ impl Workspace {
             files,
             switcher,
             chooser,
-            attachments: attachments::AttachmentState::default(),
             render_requests: RenderRequests::default(),
             prompt: PromptState::new(prompt.clone()),
-            copy_results,
             overlay: OverlayState::default(),
             fold_store: FoldStoreState::default(),
             sidebar: SidebarState::new(cx.focus_handle(), SIDEBAR_WIDTH as f64),

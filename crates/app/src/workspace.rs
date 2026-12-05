@@ -14,8 +14,6 @@ pub enum FileOperationRequest {
 
 pub use tft_workspace::{PaneKind, PaneScope};
 
-pub use tft_workspace::PaneTraits;
-
 /// Pane limit used by workspace split controls and command availability.
 pub const MAX_WORKSPACE_GROUPS: usize = 8;
 
@@ -46,10 +44,10 @@ pub fn tab_display_name(file_name: &str) -> &str {
 }
 
 /// The title shared by a workspace tab and its view header.
-pub fn workspace_leaf_title(path: Option<&str>, mode: PaneKind) -> String {
+pub fn workspace_leaf_title(path: Option<&str>, untitled: &str) -> String {
     match path {
         Some(path) => tab_display_name(path.rsplit('/').next().unwrap_or(path)).to_owned(),
-        None => mode.traits().untitled.to_owned(),
+        None => untitled.to_owned(),
     }
 }
 
@@ -81,14 +79,14 @@ pub fn workspace_breadcrumbs(path: Option<&str>) -> Vec<(String, String)> {
 /// An explicit new-tab request always takes precedence; reopening the current
 /// pinned note stays in place, matching the Desktop workspace rule.
 pub fn linked_note_opens_new_tab(
-    mode: PaneKind,
+    opens_links_new_tab: bool,
     active_tab_pinned: bool,
     active_path: Option<&str>,
     target_path: &str,
     explicitly_new_tab: bool,
 ) -> bool {
     explicitly_new_tab
-        || mode.traits().link_opens_new_tab
+        || opens_links_new_tab
         || (active_tab_pinned && active_path != Some(target_path))
 }
 
@@ -1282,43 +1280,6 @@ mod tests {
         assert_eq!(PaneKind::parse("editing"), Some(PaneKind::EDITOR));
         assert_eq!(PaneKind::parse("source"), None);
         assert_eq!(PaneKind::parse("reading"), None);
-    }
-
-    #[test]
-    fn pane_traits_describe_the_tab_without_naming_it_at_call_sites() {
-        let graph = PaneKind::GRAPH.traits();
-        assert!(graph.tool);
-        assert!(graph.reuses_tab_for_document);
-        assert!(!graph.link_opens_new_tab);
-        assert_eq!(graph.untitled, "Graph view");
-
-        let search = PaneKind::SEARCH.traits();
-        assert!(search.tool);
-        assert!(search.reuses_tab_for_document);
-
-        let terminal = PaneKind::TERMINAL.traits();
-        assert!(terminal.tool);
-        assert!(terminal.link_opens_new_tab);
-        assert!(!terminal.reuses_tab_for_document);
-
-        let browser = PaneKind::BROWSER.traits();
-        assert!(browser.tool);
-        assert!(browser.link_opens_new_tab);
-
-        for kind in [
-            PaneKind::EDITOR,
-            PaneKind::EMPTY,
-            PaneKind::PREVIEW,
-            PaneKind::CANVAS,
-            PaneKind::PDF,
-        ] {
-            let traits = kind.traits();
-            assert!(!traits.tool, "{kind:?}");
-            assert!(!traits.link_opens_new_tab, "{kind:?}");
-            assert!(!traits.reuses_tab_for_document, "{kind:?}");
-        }
-        assert_eq!(PaneKind::EDITOR.traits().untitled, "New tab");
-        assert_eq!(PaneKind::EMPTY.traits().untitled, "New tab");
     }
 
     #[test]

@@ -203,6 +203,29 @@ pub fn fonts() -> Vec<Cow<'static, [u8]>> {
     ]
 }
 
+/// The bundled static faces, exposed without tying the asset crate to a
+/// particular text renderer.
+#[derive(Clone, Copy)]
+pub struct FontFaces {
+    pub regular: &'static [u8],
+    pub italic: &'static [u8],
+    pub medium: &'static [u8],
+    pub semibold: &'static [u8],
+    pub bold: &'static [u8],
+    pub bold_italic: &'static [u8],
+}
+
+pub fn font_faces() -> FontFaces {
+    FontFaces {
+        regular: NOTO_REGULAR,
+        italic: NOTO_ITALIC,
+        medium: NOTO_MEDIUM,
+        semibold: NOTO_SEMIBOLD,
+        bold: NOTO_BOLD,
+        bold_italic: NOTO_BOLD_ITALIC,
+    }
+}
+
 const NOTO_REGULAR: &[u8] =
     include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-Regular.ttf");
 const NOTO_ITALIC: &[u8] =
@@ -214,18 +237,6 @@ const NOTO_SEMIBOLD: &[u8] =
 const NOTO_BOLD: &[u8] = include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-Bold.ttf");
 const NOTO_BOLD_ITALIC: &[u8] =
     include_bytes!("../../../assets/fonts/noto-sans-kr/NotoSansKR-BoldItalic.ttf");
-
-/// The faces Mermaid diagrams are measured in (`mermaid`): Noto Sans KR,
-/// its bold at the `--bold-weight` of 600.
-pub fn mermaid_fonts() -> tft_mermaid::Fonts {
-    tft_mermaid::Fonts {
-        regular: NOTO_REGULAR,
-        bold: Some(NOTO_SEMIBOLD),
-        italic: Some(NOTO_ITALIC),
-        bold_italic: Some(NOTO_BOLD_ITALIC),
-        mono: None,
-    }
-}
 
 /// The interface family [`fonts`] registers.
 pub const FONT_FAMILY: &str = "Noto Sans KR";
@@ -239,34 +250,6 @@ pub fn icon(name: &str, size: f32, color: Hsla) -> Svg {
         .size(px(size))
         .flex_shrink_0()
         .text_color(color)
-}
-
-/// The Lucide icon Obsidian draws in a callout's title row, by canonical
-/// callout type (see [`tft_markdown::canonical_callout_type`]). The
-/// pairing was read from the rendered `.callout-icon svg`'s own class in
-/// Obsidian 1.14.5. Two of the names Obsidian leaves there are Lucide's
-/// older ones, and the drawing is
-/// bundled under its current name instead: `check-circle-2` is
-/// `circle-check`, `alert-triangle` is `triangle-alert`. A type Obsidian
-/// does not know keeps its own name in the DOM but takes `note`'s pencil,
-/// which it already has by the time it arrives here — the canonical type of
-/// anything unrecognized is `note`.
-pub fn callout_icon(kind: &str) -> &'static str {
-    match kind {
-        "abstract" => "clipboard-list",
-        "info" => "info",
-        "todo" => "circle-check",
-        "tip" => "flame",
-        "success" => "check",
-        "question" => "circle-help",
-        "warning" => "triangle-alert",
-        "failure" => "x",
-        "danger" => "zap",
-        "bug" => "bug",
-        "example" => "list",
-        "quote" => "quote",
-        _ => "pencil",
-    }
 }
 
 #[cfg(test)]
@@ -283,55 +266,6 @@ mod tests {
                 text.contains("viewBox=\"0 0 24 24\""),
                 "{path} is not on Lucide's 24-unit grid"
             );
-        }
-    }
-
-    #[test]
-    fn every_callout_type_draws_the_icon_reference_draws() {
-        // The whole of the probe's table, aliases and all, plus a type
-        // Obsidian does not know: it falls back to note's pencil.
-        let table = [
-            ("note", "pencil"),
-            ("abstract", "clipboard-list"),
-            ("summary", "clipboard-list"),
-            ("tldr", "clipboard-list"),
-            ("info", "info"),
-            ("todo", "circle-check"),
-            ("tip", "flame"),
-            ("hint", "flame"),
-            ("important", "flame"),
-            ("success", "check"),
-            ("check", "check"),
-            ("done", "check"),
-            ("question", "circle-help"),
-            ("help", "circle-help"),
-            ("faq", "circle-help"),
-            ("warning", "triangle-alert"),
-            ("caution", "triangle-alert"),
-            ("attention", "triangle-alert"),
-            ("failure", "x"),
-            ("fail", "x"),
-            ("missing", "x"),
-            ("danger", "zap"),
-            ("error", "zap"),
-            ("bug", "bug"),
-            ("example", "list"),
-            ("quote", "quote"),
-            ("cite", "quote"),
-            ("nosuchtype", "pencil"),
-        ];
-        for (written, want) in table {
-            let name = callout_icon(tft_markdown::canonical_callout_type(written));
-            assert_eq!(name, want, "[!{written}]");
-            let path = format!("icons/{name}.svg");
-            assert!(
-                Assets.load(&path).unwrap().is_some(),
-                "{path} is not bundled"
-            );
-        }
-        // The fold chevron, drawn in both states.
-        for name in ["chevron-down", "chevron-right"] {
-            assert!(Assets.load(&format!("icons/{name}.svg")).unwrap().is_some());
         }
     }
 

@@ -63,8 +63,6 @@ impl WebWorkspace {
                 | "editor:set-heading-2"
                 | "editor:set-heading-3"
                 | "editor:set-heading-4"
-                | "editor:set-heading-5"
-                | "editor:set-heading-6"
                 | "editor:indent-list"
                 | "editor:unindent-list"
                 | "editor:swap-line-up"
@@ -214,9 +212,7 @@ impl WebWorkspace {
             "editor:set-heading-1"
             | "editor:set-heading-2"
             | "editor:set-heading-3"
-            | "editor:set-heading-4"
-            | "editor:set-heading-5"
-            | "editor:set-heading-6" => {
+            | "editor:set-heading-4" => {
                 if let Some(level) = id.rsplit('-').next().and_then(|value| value.parse().ok()) {
                     editor.set_heading(level, window, cx);
                 }
@@ -278,15 +274,6 @@ impl WebWorkspace {
                     .update(cx, |editor, cx| editor.add_alias(true, window, cx));
                 if changed {
                     self.store_editor_text(Some(node), cx);
-                    cx.emit(WebWorkspaceEvent::SaveRequested);
-                }
-            }
-            "markdown:clear-metadata-properties" => {
-                let before = document_text(&self.vault, node);
-                self.active_editor()
-                    .update(cx, |editor, cx| editor.clear_properties(window, cx));
-                self.store_editor_text(Some(node), cx);
-                if document_text(&self.vault, node) != before {
                     cx.emit(WebWorkspaceEvent::SaveRequested);
                 }
             }

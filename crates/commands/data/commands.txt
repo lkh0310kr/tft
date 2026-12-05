@@ -3,7 +3,6 @@ app:delete-file
 app:go-back
 app:go-forward
 app:open-settings
-app:show-tab-switcher
 app:switch-vault
 app:toggle-left-sidebar
 canvas:new-file
@@ -12,10 +11,7 @@ editor:add-cursor-below
 editor:attach-file
 editor:clear-formatting
 editor:context-menu
-editor:copy
-editor:cut
 editor:delete-paragraph
-editor:download-attachments
 editor:focus
 editor:focus-top
 editor:focus-bottom
@@ -25,8 +21,6 @@ editor:fold-all
 editor:fold-less
 editor:fold-more
 editor:follow-link
-editor:go-end
-editor:go-start
 editor:indent-list
 editor:insert-callout
 editor:insert-codeblock
@@ -38,17 +32,11 @@ editor:insert-mathblock
 editor:insert-table
 editor:insert-tag
 editor:insert-wikilink
-editor:move-caret-down
-editor:move-caret-left
-editor:move-caret-right
-editor:move-caret-up
 editor:open-link-in-new-leaf
 editor:open-link-in-new-split
 editor:open-link-in-new-window
 editor:open-search
 editor:open-search-replace
-editor:paste
-editor:redo
 editor:rename-heading
 editor:save-file
 editor:set-heading
@@ -56,8 +44,6 @@ editor:set-heading-1
 editor:set-heading-2
 editor:set-heading-3
 editor:set-heading-4
-editor:set-heading-5
-editor:set-heading-6
 editor:swap-line-down
 editor:swap-line-up
 editor:table-row-before
@@ -86,10 +72,8 @@ editor:toggle-inline-math
 editor:toggle-italics
 editor:toggle-numbered-list
 editor:toggle-strikethrough
-editor:undo
 editor:unfold-all
 editor:unindent-list
-files:duplicate-file
 files:move-file
 files:new-file
 files:new-folder
@@ -100,9 +84,7 @@ graph:open
 radial-tree:open
 markdown:add-alias
 markdown:add-metadata-property
-markdown:clear-metadata-properties
 open-with-default-app:open
-open-with-default-app:show
 switcher:open
 theme:toggle-light-dark
 window:reset-zoom
@@ -113,7 +95,6 @@ workspace:close-others
 workspace:close-others-tab-group
 workspace:close-tab-group
 workspace:close-window
-workspace:copy-full-path
 workspace:copy-path
 workspace:edit-file-title
 workspace:goto-last-tab
@@ -131,7 +112,6 @@ workspace:new-window
 workspace:next-tab
 workspace:open-in-new-window
 workspace:previous-tab
-workspace:show-trash
 workspace:split-horizontal
 workspace:split-vertical
 workspace:toggle-pin

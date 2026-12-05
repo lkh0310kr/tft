@@ -1,20 +1,13 @@
-//! Attach file, Download attachments and Open file. Names and links come from
+//! Attach file and Open file. Names and links come from
 //! `tft_vault`/`tft_suggest`, so every entry point writes the same embed.
 
-use super::{Changes, Modal, Workspace};
+use super::Workspace;
 use crate::editor::{Editor, IncomingAttachments};
-use gpui::{App, AppContext, Context, Entity, Focusable, IntoElement, Subscription, Window};
-use serde_json::Value;
+use gpui::{Context, Entity, Focusable, Window};
 use std::path::Path;
 #[cfg(test)]
 use std::path::PathBuf;
 use tft_formats::FileKind;
-use tft_vault::attachments as att;
-use tft_vault::FileChange;
-
-pub(super) mod download_modal;
-
-use download_modal::{DownloadEvent, DownloadModal};
 
 /// The extensions Obsidian 1.15.0's open dialog filters on ("Supported
 /// files"), in the order it sent them: every extension a registered view
@@ -23,41 +16,6 @@ pub(super) const OPEN_FILE_EXTENSIONS: [&str; 25] = [
     "md", "bmp", "png", "jpg", "jpeg", "gif", "svg", "webp", "avif", "mp3", "wav", "m4a", "3gp",
     "flac", "ogg", "oga", "opus", "mp4", "webm", "ogv", "mov", "mkv", "pdf", "canvas", "base",
 ];
-
-/// Attachment-specific transient UI state.
-#[derive(Default)]
-pub(super) struct AttachmentState {
-    downloads: Option<DownloadsModal>,
-}
-
-/// The download modal while it is up, and the note it was opened for.
-struct DownloadsModal {
-    view: Entity<DownloadModal>,
-    _subscription: Subscription,
-    note: String,
-}
-
-impl AttachmentState {
-    fn set_downloads(&mut self, downloads: DownloadsModal) {
-        self.downloads = Some(downloads);
-    }
-
-    fn take_downloads(&mut self) -> Option<DownloadsModal> {
-        self.downloads.take()
-    }
-
-    fn downloads_element(&self) -> Option<gpui::AnyElement> {
-        self.downloads
-            .as_ref()
-            .map(|downloads| downloads.view.clone().into_any_element())
-    }
-
-    fn describe_downloads(&self, cx: &App) -> Option<Value> {
-        self.downloads
-            .as_ref()
-            .map(|downloads| downloads.view.read(cx).describe())
-    }
-}
 
 /// The vault path of `picked` when it is inside the vault at `root`, `/`
 /// separated; `None` for a file anywhere else. Both are made absolute and
@@ -109,9 +67,7 @@ impl Workspace {
     pub(super) fn attachments_can_run(&self, id: &str) -> Option<bool> {
         match id {
             // Offered while editing a Markdown note, not in a reading view or an empty tab.
-            "editor:attach-file" | "editor:download-attachments" => {
-                Some(self.attachment_note().is_some())
-            }
+            "editor:attach-file" => Some(self.attachment_note().is_some()),
             "app:open-file" => Some(self.vault_session.state.is_some()),
             _ => None,
         }
@@ -245,148 +201,6 @@ impl Workspace {
         });
         window.focus(&editor.focus_handle(cx), cx);
         cx.notify();
-    }
-
-    /// "Download attachments for current file": the notice when the note
-    /// has no remote image, else the modal over its URLs.
-    pub(super) fn start_download_attachments(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(note) = self.attachment_note() else {
-            return;
-        };
-        let urls = att::distinct_urls(&att::external_embeds(self.active_editor().read(cx).text()));
-        if urls.is_empty() {
-            return self.report(att::NOTHING_TO_DOWNLOAD, cx);
-        }
-        let view = cx.new(|cx| DownloadModal::new(urls, cx));
-        let subscription =
-            cx.subscribe_in(&view, window, |this, _, event, window, cx| match event {
-                DownloadEvent::Download(urls) => {
-                    let urls = urls.clone();
-                    this.close_downloads(window, cx);
-                    this.download_attachments(urls, window, cx);
-                }
-                DownloadEvent::Close => this.close_downloads(window, cx),
-            });
-        self.close_editor_suggest(cx);
-        window.focus(&view.focus_handle(cx), cx);
-        self.attachments.set_downloads(DownloadsModal {
-            view,
-            _subscription: subscription,
-            note,
-        });
-        self.overlay.modal = Modal::Downloads;
-        cx.notify();
-    }
-
-    fn close_downloads(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let note = self.attachments.take_downloads().map(|d| d.note);
-        if self.overlay.modal == Modal::Downloads {
-            self.close_modal(window, cx);
-        }
-        if note.is_some() && note.as_deref() == self.active_group_state.current() {
-            window.focus(&self.active_editor().focus_handle(cx), cx);
-        }
-        cx.notify();
-    }
-
-    /// Fetches `urls` one after another, saving each as it arrives; when
-    /// every one came back the note's embeds of them are rewritten and the
-    /// count reported. The first failure ends the run with no notice and no
-    /// rewrite, the files already saved left where they are -- a known command ID
-    /// behaviour for a 404 and for a refused connection.
-    fn download_attachments(
-        &mut self,
-        urls: Vec<String>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(note) = self.active_group_state.current().map(str::to_owned) else {
-            return;
-        };
-        if urls.is_empty() {
-            return;
-        }
-        cx.spawn_in(window, async move |this, cx| {
-            let mut links: Vec<(String, String)> = Vec::new();
-            for url in urls {
-                let fetch_url = url.clone();
-                let got = cx
-                    .background_executor()
-                    .spawn(async move { crate::remote::download(&fetch_url) })
-                    .await;
-                let Ok(got) = got else {
-                    return;
-                };
-                let (stem, ext) = att::downloaded_name(&url, got.content_type.as_deref());
-                let saved = this.update(cx, |ws, cx| {
-                    let state = ws.vault_session.state.clone()?;
-                    match state.add_attachment(&note, &stem, &ext, &got.bytes) {
-                        Ok((path, changes)) => {
-                            ws.after_changes(changes, cx);
-                            Some(state.embed_link(&path, &note))
-                        }
-                        Err(err) => {
-                            ws.report(err, cx);
-                            None
-                        }
-                    }
-                });
-                match saved {
-                    Ok(Some(link)) => links.push((url, link)),
-                    _ => return,
-                }
-            }
-            this.update_in(cx, |ws, window, cx| {
-                ws.rewrite_downloaded(&note, &links, window, cx)
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    fn rewrite_downloaded(
-        &mut self,
-        note: &str,
-        links: &[(String, String)],
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(state) = self.vault_session.state.clone() else {
-            return;
-        };
-        if self.active_group_state.current() == Some(note) {
-            let (_, edits) = att::rewrite(self.active_editor().read(cx).text(), links);
-            self.active_editor()
-                .update(cx, |e, cx| e.replace_ranges(edits, window, cx));
-        } else {
-            // The note left the tab while the files came in: its bytes on
-            // disk are rewritten instead.
-            let written = (|| -> Result<Changes, String> {
-                let abs = state.vault().write_path(note).map_err(|e| e.to_string())?;
-                let text = std::fs::read_to_string(&abs).map_err(|e| e.to_string())?;
-                let (new, _) = att::rewrite(&text, links);
-                tft_vault::write_no_follow(&abs, new.as_bytes()).map_err(|e| e.to_string())?;
-                Ok(state.absorb(vec![FileChange::Modified(note.to_string())]))
-            })();
-            match written {
-                Ok(changes) => self.after_changes(changes, cx),
-                Err(err) => return self.report(err, cx),
-            }
-        }
-        self.report(att::downloaded_notice(links.len()), cx);
-    }
-
-    /// The modal's element, for the overlay.
-    pub(super) fn downloads_element(&self) -> Option<gpui::AnyElement> {
-        self.attachments.downloads_element()
-    }
-
-    pub(super) fn describe_downloads(&self, cx: &App) -> Option<Value> {
-        self.attachments.describe_downloads(cx)
     }
 
     /// "Open file from outside the vault...": a file asked for; one inside
@@ -572,60 +386,12 @@ mod tests {
     /// `s03` `collision` and `markdownLinks` end to end: each URL saved in
     /// document order under its name (a `photo.png` already there), and
     /// the note's bytes after the rewrite equal a known command ID.
-    #[test]
-    fn downloaded_attachments_rewrite_the_note_to_references_bytes() {
-        let m = "http://127.0.0.1:9343";
-        let note = format!(
-            "a ![]({m}/img/photo.png) b\n![alt]({m}/img/two%20words.png)\n[link]({m}/img/pic.jpg)\n\
-             ![x]({m}/png-noext)\n![j]({m}/jpeg-noext)\n![q]({m}/img/photo.png?size=2)\n\
-             ![sized|100]({m}/img/pic.jpg)\n![t]({m}/img/again/photo.png \"a title\")\n\
-             <img src=\"{m}/img/pic.jpg\">\n![[{m}/img/photo.png]]\n![pdf]({m}/doc.pdf)\n"
-        );
-        let types = |url: &str| -> &'static str {
-            if url.contains("jpeg") || url.ends_with(".jpg") {
-                "image/jpeg"
-            } else if url.ends_with(".pdf") {
-                "application/pdf"
-            } else {
-                "image/png"
-            }
-        };
-        let expected = format!(
-            "a ![[photo 1.png]] b\n![[two%20words.png|alt]]\n[link]({m}/img/pic.jpg)\n\
-             ![[Image.png|x]]\n![[Image.jpg|j]]\n![[photo 2.png|q]]\n![[pic.jpg|sized]]\n\
-             ![[photo 3.png|t]]\n<img src=\"{m}/img/pic.jpg\">\n![[{m}/img/photo.png]]\n\
-             ![[doc.pdf|pdf]]\n"
-        );
-        let (dir, state, _) = setup("{\"useMarkdownLinks\": true}");
-        std::fs::write(dir.path().join("Probe Vault/photo.png"), b"existing").unwrap();
-        let urls = att::distinct_urls(&att::external_embeds(&note));
-        assert_eq!(urls.len(), 8);
-        let mut links = Vec::new();
-        for url in &urls {
-            let (stem, ext) = att::downloaded_name(url, Some(types(url)));
-            let (path, _) = state
-                .add_attachment("Sub/Page.md", &stem, &ext, PNG)
-                .unwrap();
-            links.push((url.clone(), state.embed_link(&path, "Sub/Page.md")));
-        }
-        let (out, _) = att::rewrite(&note, &links);
-        assert_eq!(out, expected);
-        assert_eq!(
-            std::fs::read(dir.path().join("Probe Vault/photo.png")).unwrap(),
-            b"existing"
-        );
-    }
-
     /// The four this round settled run and are a known command ID ids; the
     /// frontmatter converter is left unrunnable.
     #[test]
     fn the_attachment_commands_are_runnable() {
         let known = tft_commands::known_ids();
-        for id in [
-            "editor:attach-file",
-            "editor:download-attachments",
-            "app:open-file",
-        ] {
+        for id in ["editor:attach-file", "app:open-file"] {
             assert!(RUNNABLE.contains(&id), "{id} runnable");
             assert!(known.contains(&id), "{id} is a known command ID");
         }

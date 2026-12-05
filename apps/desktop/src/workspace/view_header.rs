@@ -1,8 +1,7 @@
 //! Per-group document header controls and title presentation.
 
 use super::render::GroupView;
-use super::tab_strip::TabTitle;
-use super::{leaf_title, Workspace};
+use super::Workspace;
 use crate::theme::Theme;
 use gpui::{div, prelude::*, px, Context};
 
@@ -23,8 +22,8 @@ impl Workspace {
         let title = view
             .tabs
             .get(view.active_tab)
-            .map(|t| t.title())
-            .unwrap_or_else(|| leaf_title(view.current.as_deref(), view.mode));
+            .map(|t| self.tab_title(t))
+            .unwrap_or_else(|| self.leaf_title(view.current.as_deref(), view.mode));
         let crumbs = tft_app::workspace::workspace_breadcrumbs(view.current.as_deref());
         let breadcrumb = crate::ui::workspace_breadcrumb_trail(
             crumbs

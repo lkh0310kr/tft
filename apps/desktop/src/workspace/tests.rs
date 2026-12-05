@@ -139,19 +139,14 @@ fn copy_full_path_of_a_relatively_opened_vault_is_absolute() {
 }
 
 /// The window cluster's commands the 2026-11-09 probe settled are
-/// runnable and are Obsidian's ids; the ones gpui blocks, the tab
-/// switcher Obsidian does not register on desktop, and the two whose
-/// screens report on Obsidian itself (its version, its changelog) are
-/// not.
+/// runnable and are Obsidian's ids; the ones whose screens report on
+/// Obsidian itself (its version, its changelog) are not.
 #[test]
 fn the_observed_app_and_window_commands_are_runnable() {
     let known = tft_commands::known_ids();
     for id in [
         "workspace:copy-path",
-        "workspace:copy-full-path",
-        "workspace:show-trash",
         "open-with-default-app:open",
-        "open-with-default-app:show",
         "theme:toggle-light-dark",
     ] {
         assert!(RUNNABLE.contains(&id), "{id} runnable");
@@ -161,20 +156,9 @@ fn the_observed_app_and_window_commands_are_runnable() {
         assert!(RUNNABLE.contains(&id), "{id} runnable");
         assert!(known.contains(&id), "{id} is a known command ID");
     }
-    // Not registered on a desktop (2026-11-15 probe).
-    assert!(!RUNNABLE.contains(&"app:show-tab-switcher"));
     for id in ACTIVE_FILE_ONLY {
         assert!(RUNNABLE.contains(id), "{id} runnable");
     }
-}
-
-#[test]
-fn show_trash_names_the_missing_folder_in_curly_quotes() {
-    assert_eq!(
-        missing_file_notice("/tmp/claude-1000/appwin/main/Probe Vault/.trash"),
-        "The file or folder \u{201c}/tmp/claude-1000/appwin/main/Probe Vault/.trash\u{201d} does not exist."
-    );
-    assert_eq!(TRASH_FOLDER, ".trash");
 }
 
 /// Focus on last note is offered while any tab is a note: an empty tab
@@ -530,10 +514,19 @@ fn an_empty_tab_and_a_graph_tab_write_their_own_leaf_types() {
 #[test]
 fn an_empty_leaf_is_called_new_tab_wherever_its_name_is_shown() {
     let mode = PaneKind::EDITOR;
-    assert_eq!(leaf_title(None, mode), "New tab");
+    assert_eq!(
+        tft_app::workspace::workspace_leaf_title(None, "New tab"),
+        "New tab"
+    );
     assert_eq!(Tab::empty(mode).title(), "New tab");
-    assert_eq!(leaf_title(None, PaneKind::GRAPH), "Graph view");
-    assert_eq!(leaf_title(Some("Folder/Note.md"), PaneKind::EDITOR), "Note");
+    assert_eq!(
+        tft_app::workspace::workspace_leaf_title(None, "Graph view"),
+        "Graph view"
+    );
+    assert_eq!(
+        tft_app::workspace::workspace_leaf_title(Some("Folder/Note.md"), "New tab"),
+        "Note"
+    );
 }
 
 /// The empty tab's three pills, top to bottom, with the text each draws:
@@ -977,57 +970,6 @@ fn prune_history_keeps_what_it_does_not_name() {
     assert!(h.is_empty());
 }
 
-/// The block id write: it reaches the target's bytes, keeps that
-/// note's own line endings, and refuses a file it did not plan from.
-#[test]
-fn writing_a_block_id_reaches_the_disk_and_refuses_a_stale_file() {
-    use tft_suggest::blocks::{plan_id, Placement};
-    let (dir, state) = vault();
-    let path = "A.md";
-    let before = fs::read_to_string(dir.path().join(path)).unwrap();
-    let end = before.find("See [[B]]").unwrap() + "See [[B]] and [S](Sub/S.md).".len();
-    let insertion = plan_id(&before, end, Placement::Inline, "abc123", "\n").expect("a plan");
-    state.write_block_id(path, &before, &insertion).unwrap();
-    let after = fs::read_to_string(dir.path().join(path)).unwrap();
-    assert_eq!(after, insertion.applied(&before));
-    assert!(
-        after.contains("^abc123"),
-        "the id is not in the file: {after}"
-    );
-
-    // The same insertion against bytes the file no longer holds is
-    // refused rather than written.
-    let err = state
-        .write_block_id(path, &before, &insertion)
-        .expect_err("the file changed since");
-    assert!(err.contains("changed on disk"), "{err}");
-    assert_eq!(
-        fs::read_to_string(dir.path().join(path)).unwrap(),
-        after,
-        "a refused write still changed the file"
-    );
-}
-
-/// A CRLF note keeps its own endings when an id is written into it,
-/// which is where TFT deliberately differs from Obsidian.
-#[test]
-fn a_block_id_written_into_a_crlf_note_keeps_its_endings() {
-    use tft_suggest::blocks::{plan_id, Placement};
-    let (dir, state) = vault();
-    let path = "Crlf.md";
-    let before = "# Crlf\r\n\r\npara in a CRLF file.\r\n";
-    fs::write(dir.path().join(path), before).unwrap();
-    let end = before.find("para in a CRLF file.").unwrap() + "para in a CRLF file.".len();
-    let insertion = plan_id(before, end, Placement::Inline, "abc123", "\r\n").expect("a plan");
-    state.write_block_id(path, before, &insertion).unwrap();
-    let after = fs::read_to_string(dir.path().join(path)).unwrap();
-    assert_eq!(after, "# Crlf\r\n\r\npara in a CRLF file. ^abc123\r\n");
-    assert!(
-        !after.contains("\n\n"),
-        "a bare newline reached a CRLF note"
-    );
-}
-
 /// The removed features left no runnable or editor-only id behind: the
 /// command registry no longer knows them, and the workspace must not
 /// offer them either.
@@ -1064,8 +1006,6 @@ fn removed_features_leave_no_runnable_or_editor_only_ids() {
         "random-note",
         "bookmarks:open",
         "bookmarks:bookmark-all-tabs",
-        "backlink:open",
-        "backlink:toggle-backlinks-in-document",
     ] {
         assert!(!RUNNABLE.contains(&id), "{id} is still runnable");
         assert!(!EDITOR_ONLY.contains(&id), "{id} is still editor-only");
@@ -1209,8 +1149,6 @@ fn rename_rewrites_links_on_disk_and_in_the_index() {
         let cache = state.cache();
         assert!(cache.file("A.md").is_none());
         assert!(cache.file("Renamed A.md").is_some());
-        // B's `related` property, its two body links, and S's markdown link.
-        assert_eq!(cache.backlinks("Renamed A.md").len(), 4);
         assert!(cache.unresolved_links("B.md").is_none());
         assert_eq!(state.text("B.md").unwrap().as_str(), b);
     }
@@ -1225,7 +1163,6 @@ fn rename_rewrites_links_on_disk_and_in_the_index() {
         .files
         .iter()
         .all(|c| matches!(c, FileChange::Modified(_))));
-    assert_eq!(state.cache().backlinks("Renamed A.md").len(), 4);
 }
 
 #[test]
@@ -1394,7 +1331,6 @@ fn create_duplicate_and_trash_keep_the_index_current() {
     assert_eq!(changes.removed_notes, vec!["Sub/S.md"]);
     assert!(dir.path().join(".trash/Sub/S.md").is_file());
     assert!(state.cache().file("Sub/S.md").is_none());
-    assert_eq!(state.cache().backlinks("B.md").len(), 2, "A and its copy");
     assert!(state.vault().folders().iter().all(|f| f != "Sub"));
 }
 

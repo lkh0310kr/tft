@@ -1,10 +1,9 @@
 //! Vault-wide metadata: the per-file records plus the derived indexes
 //! Obsidian exposes on `MetadataCache` (`resolvedLinks`, `unresolvedLinks`,
-//! backlinks, and the tag index), built once from every note and updated one
+//! incoming link sources, and the tag index), built once from every note and updated one
 //! file at a time.
 
-use crate::{CachedMetadata, LinkCache, LinkResolver};
-use std::borrow::Cow;
+use crate::{CachedMetadata, LinkResolver};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tft_formats::config::PropertyTypes;
 use tft_formats::properties::{reserved_type, PropertyType, Value};
@@ -21,19 +20,6 @@ pub struct TagEntry {
     pub files: BTreeSet<String>,
 }
 
-/// A link into a file from another file, with the occurrence for context.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Backlink<'a> {
-    pub source: &'a str,
-    /// The occurrence. A link written in a property has no `LinkCache` of its
-    /// own in Obsidian's cache shape, so that one is rebuilt from the
-    /// `FrontmatterLinkCache` and owned by the row.
-    pub link: Cow<'a, LinkCache>,
-    /// Property path (`related`, `aliases.1`) when the link was written in
-    /// frontmatter, which Obsidian shows as the row's context.
-    pub key: Option<&'a str>,
-}
-
 #[derive(Debug, Default, Clone)]
 pub struct MetadataCache {
     resolver: LinkResolver,
@@ -43,7 +29,7 @@ pub struct MetadataCache {
     /// Source path -> raw link text -> count (`metadataCache.unresolvedLinks`).
     unresolved: HashMap<String, BTreeMap<String, usize>>,
     /// Target path -> source paths.
-    backlinks: HashMap<String, BTreeSet<String>>,
+    incoming_sources: HashMap<String, BTreeSet<String>>,
     /// Lowercased tag -> entry.
     tags: BTreeMap<String, TagEntry>,
 }
@@ -125,7 +111,7 @@ impl MetadataCache {
             match self.resolver.resolve(link, path) {
                 Some(target) => {
                     let target = target.to_string();
-                    self.backlinks
+                    self.incoming_sources
                         .entry(target.clone())
                         .or_default()
                         .insert(path.to_string());
@@ -148,10 +134,10 @@ impl MetadataCache {
     fn unlink_edges(&mut self, path: &str) {
         if let Some(targets) = self.resolved.remove(path) {
             for target in targets.keys() {
-                if let Some(sources) = self.backlinks.get_mut(target) {
+                if let Some(sources) = self.incoming_sources.get_mut(target) {
                     sources.remove(path);
                     if sources.is_empty() {
-                        self.backlinks.remove(target);
+                        self.incoming_sources.remove(target);
                     }
                 }
             }
@@ -164,7 +150,7 @@ impl MetadataCache {
     pub fn reresolve(&mut self) {
         self.resolved.clear();
         self.unresolved.clear();
-        self.backlinks.clear();
+        self.incoming_sources.clear();
         let files: Vec<(String, CachedMetadata)> = self
             .files
             .iter()
@@ -213,49 +199,10 @@ impl MetadataCache {
     /// Paths of the notes with at least one resolved link, embed or
     /// frontmatter link to `target`.
     pub fn sources_linking_to(&self, target: &str) -> impl Iterator<Item = &str> {
-        self.backlinks
+        self.incoming_sources
             .get(target)
             .into_iter()
             .flat_map(|s| s.iter().map(String::as_str))
-    }
-
-    /// Every link, embed and property link in other notes that resolves to
-    /// `path`, grouped by source file in path order.
-    pub fn backlinks(&self, path: &str) -> Vec<Backlink<'_>> {
-        let Some(sources) = self.backlinks.get(path) else {
-            return Vec::new();
-        };
-        let mut out = Vec::new();
-        for source in sources {
-            let Some(meta) = self.files.get(source) else {
-                continue;
-            };
-            // Properties first, the order they are written in the file.
-            for link in &meta.frontmatter_links {
-                if self.resolver.resolve(&link.link, source) == Some(path) {
-                    out.push(Backlink {
-                        source: source.as_str(),
-                        link: Cow::Owned(LinkCache {
-                            link: link.link.clone(),
-                            original: link.original.clone(),
-                            display_text: link.display_text.clone(),
-                            position: link.position,
-                        }),
-                        key: Some(link.key.as_str()),
-                    });
-                }
-            }
-            for link in meta.links.iter().chain(meta.embeds.iter()) {
-                if self.resolver.resolve(&link.link, source) == Some(path) {
-                    out.push(Backlink {
-                        source: source.as_str(),
-                        link: Cow::Borrowed(link),
-                        key: None,
-                    });
-                }
-            }
-        }
-        out
     }
 
     /// Tags across the vault keyed by lowercased name, in key order.
@@ -477,67 +424,29 @@ mod tests {
     }
 
     #[test]
-    fn backlinks_list_each_occurrence_with_its_position() {
+    fn incoming_sources_include_body_and_property_links() {
         let c = cache();
-        let links = c.backlinks("Home.md");
-        let sources: Vec<&str> = links.iter().map(|b| b.source).collect();
-        assert_eq!(
-            sources,
-            vec!["Projects/Notes.md", "Projects/Notes.md", "Projects/Plan.md"]
-        );
-        assert_eq!(links[2].link.display_text.as_deref(), Some("home"));
-        assert_eq!(links[2].link.position.start.line, 0);
-        let plan = c.backlinks("Projects/Plan.md");
-        assert_eq!(
-            plan.len(),
-            4,
-            "two from Home, one from Notes, one self link"
-        );
-        assert!(c.backlinks("Assets/pic.png").len() == 1);
-        assert!(c.backlinks("nope.md").is_empty());
-    }
+        let sources: Vec<&str> = c.sources_linking_to("Home.md").collect();
+        assert_eq!(sources, vec!["Projects/Notes.md", "Projects/Plan.md"]);
 
-    #[test]
-    fn a_link_written_in_a_property_is_a_backlink() {
-        let source = "---\ntitle: Source\nrelated: \"[[Target]]\"\n---\nNo link in the body.\n";
-        let c = MetadataCache::new(
-            LinkResolver::new(["Source.md", "Target.md"]),
-            [
-                ("Source.md", index_markdown(source)),
-                ("Target.md", index_markdown("# Target")),
-            ],
-        );
-        assert_eq!(
-            c.resolved_links("Source.md").unwrap().get("Target.md"),
-            Some(&1)
-        );
-        let back = c.backlinks("Target.md");
-        assert_eq!(back.len(), 1);
-        assert_eq!(back[0].source, "Source.md");
-        assert_eq!(back[0].key, Some("related"));
-        let at = back[0].link.position;
-        assert_eq!(at.start.line, 2);
-        assert_eq!(&source[at.start.offset..at.end.offset], "[[Target]]");
-    }
-
-    #[test]
-    fn property_occurrences_come_before_body_ones() {
-        let c = MetadataCache::new(
+        let property = MetadataCache::new(
             LinkResolver::new(["Source.md", "Target.md"]),
             [
                 (
                     "Source.md",
-                    index_markdown(
-                        "---\nrelated:\n  - \"[[Target]]\"\n---\nAlso [[Target|here]].\n",
-                    ),
+                    index_markdown("---\nrelated: \"[[Target]]\"\n---\nAlso [[Target]].\n"),
                 ),
                 ("Target.md", index_markdown("# Target")),
             ],
         );
-        let back = c.backlinks("Target.md");
-        let keys: Vec<Option<&str>> = back.iter().map(|b| b.key).collect();
-        assert_eq!(keys, vec![Some("related.0"), None]);
-        assert_eq!(back[1].link.display_text.as_deref(), Some("here"));
+        assert_eq!(
+            property.sources_linking_to("Target.md").collect::<Vec<_>>(),
+            vec!["Source.md"]
+        );
+        assert_eq!(
+            property.resolved_links("Source.md").unwrap()["Target.md"],
+            2
+        );
     }
 
     #[test]
@@ -621,8 +530,10 @@ mod tests {
     fn removing_a_file_drops_its_edges_and_tags() {
         let mut c = cache();
         c.remove_file("Projects/Notes.md");
-        let home = c.backlinks("Home.md");
-        assert_eq!(home.len(), 1);
+        assert_eq!(
+            c.sources_linking_to("Home.md").collect::<Vec<_>>(),
+            vec!["Projects/Plan.md"]
+        );
         assert!(c.resolved_links("Projects/Notes.md").is_none());
         c.forget_path("Home.md");
         assert!(c.tags().get("project").is_none());
@@ -634,11 +545,14 @@ mod tests {
             c.unresolved_links("Projects/Plan.md").unwrap().get("Home"),
             Some(&1)
         );
-        // Home comes back: re-resolving turns the unresolved link into a backlink.
+        // Home comes back: re-resolving turns the unresolved link into a resolved edge.
         c.insert_file("Home.md".into(), index_markdown("# Home"));
         c.reresolve();
         assert!(c.unresolved_links("Projects/Plan.md").is_none());
-        assert_eq!(c.backlinks("Home.md").len(), 1);
+        assert_eq!(
+            c.sources_linking_to("Home.md").collect::<Vec<_>>(),
+            vec!["Projects/Plan.md"]
+        );
         c.add_path("Assets/new.png");
         assert_eq!(c.resolve("new.png", "Home.md"), Some("Assets/new.png"));
     }

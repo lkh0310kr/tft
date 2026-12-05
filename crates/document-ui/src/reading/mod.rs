@@ -1,5 +1,6 @@
 //! Reading view: the rendered form of a note.
 
+mod callout;
 pub mod model;
 pub mod view;
 

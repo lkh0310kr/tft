@@ -18,7 +18,10 @@ impl WebWorkspace {
             .and_then(|group| group.active())
             .map(|tab| (tab.mode, tab.pinned, tab.path.clone(), tab.node));
         let open_in_new_tab = tft_app::workspace::linked_note_opens_new_tab(
-            active_tab.as_ref().map_or(PaneKind::EDITOR, |tab| tab.0),
+            active_tab
+                .as_ref()
+                .and_then(|tab| plugins::spec(tab.0))
+                .is_some_and(|spec| spec.opens_links_new_tab),
             active_tab.as_ref().is_some_and(|tab| tab.1),
             active_tab.as_ref().and_then(|tab| tab.2.as_deref()),
             &path,

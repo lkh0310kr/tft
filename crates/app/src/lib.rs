@@ -14,7 +14,6 @@ pub mod link;
 pub mod page_preview;
 #[cfg(feature = "gpui-ui")]
 pub mod prompt;
-pub mod search_copy;
 #[cfg(feature = "gpui-ui")]
 pub mod suggestion_source;
 #[cfg(feature = "gpui-ui")]
@@ -27,6 +26,8 @@ pub use link::{
 };
 #[cfg(feature = "gpui-ui")]
 pub use tft_document_ui::DocumentState;
+#[cfg(feature = "gpui-ui")]
+pub mod appearance;
 pub use tft_domain::{
     BackendInstanceId, BackendObjectId, FileMeta, InvariantError, LookupError, NameConflict,
     NodeId, NodeKind, RenameError, ScannedNode, VaultData, VaultEvent, VaultNode,

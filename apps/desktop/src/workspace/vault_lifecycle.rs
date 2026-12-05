@@ -3,7 +3,6 @@ use crate::editor::Editor;
 use crate::files::FileTree;
 use crate::reading;
 use crate::settings::{self, SettingChange};
-use crate::theme::Theme;
 use crate::watch;
 use crate::zoom;
 use gpui::{App, Context, Entity, SharedString, Window};
@@ -550,7 +549,8 @@ impl Workspace {
             return;
         };
         let config = state.reload_appearance();
-        let theme = Theme::from_appearance(&config, self.theme_appearance.effective_dark());
+        let theme =
+            tft_app::appearance::theme_from_config(&config, self.theme_appearance.effective_dark());
         cx.set_global(theme);
         self.refresh_terminal_theme(cx);
         cx.notify();

@@ -28,7 +28,11 @@ pub const PLUGIN: tft_plugin_api::Plugin<tft_plugin_api::PaneFactory> = tft_plug
     manifest: PluginManifest {
         panes: &[PaneContribution {
             kind: PaneKind::GRAPH,
-            spec: PaneSpec::new(PaneScope::Singleton).leaf_icon("lucide-git-fork"),
+            spec: PaneSpec::new(PaneScope::Singleton)
+                .leaf_icon("lucide-git-fork")
+                .tool()
+                .reuses_tab_for_document()
+                .untitled("Graph view"),
             factory: Some(create_pane),
         }],
         bind_keys: Some(bind_keys),

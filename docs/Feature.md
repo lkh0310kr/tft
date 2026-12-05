@@ -95,7 +95,7 @@ Vault 전체에서 내용·경로·태그·속성을 한 번에 찾습니다. Se
 
 - `Mod+Shift+F`로 Search 탭을 엽니다.
 - `path:`, `file:`, `tag:`, `line:`, `section:`, `block:`, `task:`, regex, 대소문자/설명 옵션을 조합할 수 있습니다.
-- 결과는 파일별로 묶이고 일치 부분이 강조됩니다. Copy search results로 결과를 복사합니다.
+- 결과는 파일별로 묶이고 일치 부분이 강조됩니다.
 - 결과를 열어도 Search 탭은 유지됩니다.
 
 ### Quick switcher

@@ -31,7 +31,11 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
     manifest: PluginManifest {
         panes: &[PaneContribution {
             kind: PaneKind::RADIAL_TREE,
-            spec: PaneSpec::new(PaneScope::Singleton).missing("The radial tree is loading"),
+            spec: PaneSpec::new(PaneScope::Singleton)
+                .missing("The radial tree is loading")
+                .tool()
+                .reuses_tab_for_document()
+                .untitled("Radial tree"),
             factory: Some(create_pane),
         }],
         bind_keys: None,

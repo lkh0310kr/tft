@@ -4,7 +4,6 @@
 //! a vault edited by Obsidian after TFT never loses data it does not understand.
 
 pub mod canvas;
-pub mod color;
 pub mod config;
 pub mod files;
 pub mod migrate;

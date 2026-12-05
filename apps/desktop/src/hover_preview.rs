@@ -60,8 +60,8 @@ pub fn exact(path: &str) -> String {
 /// A row (a pane's row, a tab) that previews: reports the pointer coming
 /// onto it (`true`) and leaving it, with the row's bounds in window
 /// coordinates — the anchor, since a row anchors exactly as a link does
-/// (the probe's Files, Bookmarks, Backlinks and Outline rows and its tab
-/// header all put the popover 10 px under their bottom edge) — and the
+/// (the probe's file and outline rows and its tab header put the popover
+/// 10 px under their bottom edge) — and the
 /// modifiers held then.
 pub fn hover_row(
     el: Stateful<Div>,
@@ -478,8 +478,11 @@ mod tests {
     #[test]
     fn only_the_reading_view_previews_without_mod_by_default() {
         let config = PagePreviewConfig::default();
-        assert!(!Source::Reading.requires_mod(&config));
-        assert!(Source::Editor.requires_mod(&config));
+        assert!(!tft_app::page_preview::requires_mod(
+            Source::Reading,
+            &config
+        ));
+        assert!(tft_app::page_preview::requires_mod(Source::Editor, &config));
         // A key set to true means "require Mod" (observed with `preview: true`
         // and `editor: false`).
         let flipped = PagePreviewConfig {
@@ -487,12 +490,21 @@ mod tests {
             editor: Some(false),
             ..PagePreviewConfig::default()
         };
-        assert!(Source::Reading.requires_mod(&flipped));
-        assert!(!Source::Editor.requires_mod(&flipped));
+        assert!(tft_app::page_preview::requires_mod(
+            Source::Reading,
+            &flipped
+        ));
+        assert!(!tft_app::page_preview::requires_mod(
+            Source::Editor,
+            &flipped
+        ));
         // Every pane and the tab header needed Mod in the probe (`plain: 0`,
         // `mod: 1` for each), each under its own key.
         for source in [Source::Files, Source::TabHeader, Source::Graph] {
-            assert!(source.requires_mod(&config), "{source:?}");
+            assert!(
+                tft_app::page_preview::requires_mod(source, &config),
+                "{source:?}"
+            );
         }
         let off = PagePreviewConfig {
             files: Some(false),
@@ -501,7 +513,10 @@ mod tests {
             ..PagePreviewConfig::default()
         };
         for source in [Source::Files, Source::TabHeader, Source::Graph] {
-            assert!(!source.requires_mod(&off), "{source:?}");
+            assert!(
+                !tft_app::page_preview::requires_mod(source, &off),
+                "{source:?}"
+            );
         }
     }
 

@@ -293,12 +293,6 @@ fn integerize_graph_numbers(value: &mut Value) {
 pub struct SwitcherConfig {
     #[serde(
         default,
-        rename = "showExistingOnly",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub show_existing_only: Option<bool>,
-    #[serde(
-        default,
         rename = "showAttachments",
         skip_serializing_if = "Option::is_none"
     )]
@@ -323,27 +317,10 @@ pub struct SwitcherConfig {
 
 /// `canvas.json`: the Canvas plugin's options.
 ///
-/// 기준 앱's first write held both snap keys at once
-/// (`{"snapToObjects": true, "snapToGrid": false}`), with each dropdown's
-/// key appended as it was picked. Two rows of the tab are not here: the
-/// folder name the `folder` option reveals, and the zoom threshold slider;
-/// their keys are unknown.
+/// TFT models only `newFileLocation`; the snap, wheel, drag and card-label
+/// settings Obsidian writes stay in `extra` so they round trip unchanged.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CanvasConfig {
-    /// "Snap to objects", on when absent.
-    #[serde(
-        default,
-        rename = "snapToObjects",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub snap_to_objects: Option<bool>,
-    /// "Snap to grid", on when absent.
-    #[serde(
-        default,
-        rename = "snapToGrid",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub snap_to_grid: Option<bool>,
     /// "Default location for new canvas files": `root`, `current`, `folder`.
     #[serde(
         default,
@@ -351,28 +328,6 @@ pub struct CanvasConfig {
         skip_serializing_if = "Option::is_none"
     )]
     pub new_file_location: Option<String>,
-    /// "Default mouse wheel behavior": `pan` or `zoom`.
-    #[serde(
-        default,
-        rename = "defaultWheelBehavior",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub default_wheel_behavior: Option<String>,
-    /// "Default Ctrl + Drag behavior": `menu`, `card`, `note`, `media`,
-    /// `webpage` or `group`.
-    #[serde(
-        default,
-        rename = "defaultModDragBehavior",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub default_mod_drag_behavior: Option<String>,
-    /// "Show card names": `always`, `hover` or `never`.
-    #[serde(
-        default,
-        rename = "cardLabelVisibility",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub card_label_visibility: Option<String>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -567,7 +522,6 @@ mod tests {
     fn switcher_json() {
         let s: SwitcherConfig = serde_json::from_str(r#"{"showAttachments":false}"#).unwrap();
         assert_eq!(s.show_attachments, Some(false));
-        assert_eq!(s.show_existing_only, None);
     }
 
     /// Every core-plugin options file: the keys 기준 앱 1.14.5 writes read
@@ -601,12 +555,13 @@ mod tests {
             CanvasConfig,
             r#"{"snapToObjects":true,"snapToGrid":false,"newFileLocation":"folder","defaultWheelBehavior":"zoom","defaultModDragBehavior":"group","cardLabelVisibility":"never","someFutureKey":{"nested":[1,2]}}"#
         );
-        assert_eq!(canvas.snap_to_objects, Some(true));
-        assert_eq!(canvas.snap_to_grid, Some(false));
         assert_eq!(canvas.new_file_location.as_deref(), Some("folder"));
-        assert_eq!(canvas.default_wheel_behavior.as_deref(), Some("zoom"));
-        assert_eq!(canvas.default_mod_drag_behavior.as_deref(), Some("group"));
-        assert_eq!(canvas.card_label_visibility.as_deref(), Some("never"));
+        // Settings TFT does not model stay in the flattened map.
+        assert_eq!(canvas.extra["snapToObjects"], serde_json::json!(true));
+        assert_eq!(
+            canvas.extra["cardLabelVisibility"],
+            serde_json::json!("never")
+        );
 
         let preview = round_trip!(
             PagePreviewConfig,

@@ -329,7 +329,10 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
             kind: PaneKind::BROWSER,
             spec: PaneSpec::new(PaneScope::Singleton)
                 .leaf_icon("lucide-globe")
-                .missing("The browser is starting"),
+                .missing("The browser is starting")
+                .tool()
+                .opens_links_new_tab()
+                .untitled("Browser"),
             factory: Some(create_pane),
         }],
         bind_keys: None,
@@ -344,7 +347,10 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
             kind: PaneKind::BROWSER,
             spec: PaneSpec::new(PaneScope::Singleton)
                 .leaf_icon("lucide-globe")
-                .missing("The browser is starting"),
+                .missing("The browser is starting")
+                .tool()
+                .opens_links_new_tab()
+                .untitled("Browser"),
             factory: None,
         }],
         bind_keys: None,

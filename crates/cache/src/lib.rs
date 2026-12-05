@@ -16,51 +16,12 @@ pub use properties::note_properties;
 pub use resolver::LinkResolver;
 pub use tft_markdown::{LineIndex, Loc, Pos, Span};
 pub use vault::{
-    all_properties, all_tags, frontmatter_aliases, frontmatter_tags, Backlink, MetadataCache,
-    PropertyEntry, TagEntry,
+    all_properties, all_tags, frontmatter_aliases, frontmatter_tags, MetadataCache, PropertyEntry,
+    TagEntry,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
 use tft_markdown::{parse, walk_inlines, Block, BlockKind, Document, Inline, InlineKind, ListItem};
-
-/// Obsidian's `SectionCache.type` vocabulary.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SectionKind {
-    Paragraph,
-    Heading,
-    List,
-    Code,
-    Blockquote,
-    Table,
-    ThematicBreak,
-    Yaml,
-    Html,
-    FootnoteDefinition,
-    Callout,
-    Math,
-    Comment,
-}
-
-impl SectionKind {
-    /// The string Obsidian stores in `SectionCache.type`.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            SectionKind::Paragraph => "paragraph",
-            SectionKind::Heading => "heading",
-            SectionKind::List => "list",
-            SectionKind::Code => "code",
-            SectionKind::Blockquote => "blockquote",
-            SectionKind::Table => "table",
-            SectionKind::ThematicBreak => "thematicBreak",
-            SectionKind::Yaml => "yaml",
-            SectionKind::Html => "html",
-            SectionKind::FootnoteDefinition => "footnoteDefinition",
-            SectionKind::Callout => "callout",
-            SectionKind::Math => "math",
-            SectionKind::Comment => "comment",
-        }
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkCache {
@@ -89,26 +50,18 @@ pub struct HeadingCache {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SectionCache {
-    pub kind: SectionKind,
-    /// `^id` attached to the section.
-    pub id: Option<String>,
     pub position: Loc,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListItemCache {
-    /// Start line of the parent item, or for a root item the negative of the
-    /// start line of the list's first item (Obsidian's encoding).
-    pub parent: i64,
     /// The character inside `[ ]` for task items.
     pub task: Option<char>,
-    pub id: Option<String>,
     pub position: Loc,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BlockCache {
-    pub id: String,
     /// Covers the whole block the id belongs to.
     pub position: Loc,
 }
@@ -121,9 +74,8 @@ pub struct FrontmatterLinkCache {
     pub original: String,
     pub display_text: Option<String>,
     /// Obsidian's own `FrontmatterLinkCache` has no position, but the
-    /// backlinks pane has to show a property link beside its line like any
-    /// other occurrence, so the indexer finds the written text again in the
-    /// raw YAML.
+    /// link rewrite needs its written position, so the indexer finds the text
+    /// again in the raw YAML.
     pub position: Loc,
 }
 
@@ -165,31 +117,11 @@ pub fn index_document(doc: &Document<'_>) -> CachedMetadata {
     };
     for block in &doc.blocks {
         ix.meta.sections.push(SectionCache {
-            kind: section_kind(block),
-            id: block.id.map(|i| i.id.to_string()),
             position: ix.lines.loc(block.span),
         });
     }
     ix.blocks(&doc.blocks);
     ix.meta
-}
-
-fn section_kind(block: &Block<'_>) -> SectionKind {
-    match &block.kind {
-        BlockKind::Yaml { .. } => SectionKind::Yaml,
-        BlockKind::Paragraph { .. } => SectionKind::Paragraph,
-        BlockKind::Heading { .. } => SectionKind::Heading,
-        BlockKind::ThematicBreak => SectionKind::ThematicBreak,
-        BlockKind::CodeBlock { .. } => SectionKind::Code,
-        BlockKind::HtmlBlock { .. } => SectionKind::Html,
-        BlockKind::BlockQuote { .. } => SectionKind::Blockquote,
-        BlockKind::Callout { .. } => SectionKind::Callout,
-        BlockKind::List { .. } => SectionKind::List,
-        BlockKind::Table { .. } => SectionKind::Table,
-        BlockKind::Math { .. } => SectionKind::Math,
-        BlockKind::Comment { .. } => SectionKind::Comment,
-        BlockKind::FootnoteDefinition { .. } => SectionKind::FootnoteDefinition,
-    }
 }
 
 struct Indexer<'a> {
@@ -250,7 +182,6 @@ impl<'a> Indexer<'a> {
             self.meta.blocks.insert(
                 id.id.to_string(),
                 BlockCache {
-                    id: id.id.to_string(),
                     position: self.lines.loc(block.span),
                 },
             );
@@ -299,7 +230,7 @@ impl<'a> Indexer<'a> {
                 }
                 self.blocks(children);
             }
-            BlockKind::List { items, .. } => self.list(items, None),
+            BlockKind::List { items, .. } => self.list(items),
             BlockKind::Table { header, rows, .. } => {
                 for cell in header.iter().chain(rows.iter().flatten()) {
                     self.inlines(&cell.content);
@@ -313,40 +244,24 @@ impl<'a> Indexer<'a> {
         }
     }
 
-    fn list(&mut self, items: &[ListItem<'a>], parent_line: Option<u32>) {
-        let first_line = items
-            .first()
-            .map(|i| self.lines.pos(i.span.start).line)
-            .unwrap_or(0);
+    fn list(&mut self, items: &[ListItem<'a>]) {
         for item in items {
             let position = self.lines.loc(item.span);
-            let parent = match parent_line {
-                Some(l) => l as i64,
-                None => -(first_line as i64),
-            };
             let id = item.children.first().and_then(|b| match &b.kind {
                 BlockKind::Paragraph { .. } => b.id.map(|i| i.id.to_string()),
                 _ => None,
             });
             if let Some(id) = &id {
-                self.meta.blocks.insert(
-                    id.clone(),
-                    BlockCache {
-                        id: id.clone(),
-                        position,
-                    },
-                );
+                self.meta.blocks.insert(id.clone(), BlockCache { position });
             }
             self.meta.list_items.push(ListItemCache {
-                parent,
                 task: item.task,
-                id,
                 position,
             });
             for child in &item.children {
                 match &child.kind {
                     BlockKind::List { items, .. } => {
-                        self.list(items, Some(position.start.line));
+                        self.list(items);
                     }
                     _ => self.block(child),
                 }
@@ -545,37 +460,15 @@ mod tests {
     #[test]
     fn sections_and_list_items() {
         let m = index_markdown(NOTE);
-        let kinds: Vec<&str> = m.sections.iter().map(|s| s.kind.as_str()).collect();
-        assert_eq!(
-            kinds,
-            vec![
-                "yaml",
-                "heading",
-                "paragraph",
-                "code",
-                "heading",
-                "list",
-                "paragraph",
-                "paragraph",
-                "footnoteDefinition"
-            ]
-        );
-        assert_eq!(m.sections[2].id.as_deref(), Some("blk1"));
+        assert_eq!(m.sections.len(), 9);
+        assert!(m.sections[2].position.start.line > 0);
         assert_eq!(m.frontmatter_position.unwrap().end.line, 5);
-        let items: Vec<(i64, Option<char>, Option<&str>)> = m
+        let tasks: Vec<(Option<char>, u32)> = m
             .list_items
             .iter()
-            .map(|i| (i.parent, i.task, i.id.as_deref()))
+            .map(|item| (item.task, item.position.start.line))
             .collect();
-        // The list starts on line 16; the nested item's parent is line 16.
-        assert_eq!(
-            items,
-            vec![
-                (-16, Some(' '), None),
-                (16, None, None),
-                (-16, None, Some("item"))
-            ]
-        );
+        assert_eq!(tasks, vec![(Some(' '), 16), (None, 17), (None, 18)]);
         assert_eq!(m.blocks["item"].position.start.line, 18);
     }
 

@@ -783,10 +783,9 @@ impl Render for Workspace {
             )
             .children(controls)
             .children(overlay)
-            // One file menu for every view that raises it -- the Backlinks
-            // and Outgoing links rows, the editor's text, a link in the
-            // reading view -- positioned at the click and drawn over
-            // everything else, so no dock's clipping can cut it off.
+            // One file menu for the editor's text and reading links,
+            // positioned at the click and drawn over everything else, so no
+            // dock's clipping can cut it off.
             .children(self.render_file_menu(None, &theme, window, cx))
             .children(notices)
             .children(preview);

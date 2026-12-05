@@ -101,9 +101,6 @@ paste = { path = "crates/paste" }
 anyhow = "1"
 # std::time for wasm32-unknown-unknown, where std has no clock.
 web-time = "1"
-# The KaTeX font crate embeds its faces through rust-embed; on wasm, debug
-# builds must embed them too because there is no filesystem to read.
-rust-embed = "8"
 # The WHATWG HTML parser Servo uses, pure Rust (MIT/Apache-2.0), and the
 # reference tree it builds: copied rich text (`text/html`) is parsed with them
 # before `paste` writes it out as Markdown. A browser's fragment is

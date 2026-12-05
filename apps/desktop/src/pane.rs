@@ -627,7 +627,7 @@ impl PaneRegistry {
 
 #[cfg(test)]
 mod tests {
-    use super::{PaneKind, PaneScope, PaneSpec};
+    use super::{PaneScope, PaneSpec};
 
     #[test]
     fn pane_spec_defaults_to_own_leaf_without_a_missing_notice() {
@@ -640,8 +640,11 @@ mod tests {
     }
 
     #[test]
-    fn pane_traits_stay_on_the_shared_kind() {
-        assert!(PaneKind::SEARCH.traits().tool);
-        assert!(!PaneKind::EDITOR.traits().tool);
+    fn pane_policy_is_declared_by_registration() {
+        let search = PaneSpec::new(PaneScope::Singleton)
+            .tool()
+            .reuses_tab_for_document();
+        assert!(search.tool);
+        assert!(search.reuses_tab_for_document);
     }
 }

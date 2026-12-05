@@ -19,7 +19,7 @@ impl WebWorkspace {
             self.is_markdown_node(active_tab.and_then(|tab| tab.node));
         let title = tft_app::workspace::workspace_leaf_title(
             active_tab.and_then(|tab| tab.path.as_deref()),
-            mode,
+            plugins::untitled(mode),
         );
         let can_back = active_tab.is_some_and(|tab| tab.history_ix > 1);
         let can_forward = active_tab.is_some_and(|tab| tab.history_ix < tab.history.len());
@@ -58,7 +58,7 @@ impl WebWorkspace {
                 let active = index == active_index;
                 let pinned = tab.pinned;
                 let tab_title =
-                    tft_app::workspace::workspace_leaf_title(tab.path.as_deref(), tab.mode);
+                    tft_app::workspace::workspace_leaf_title(tab.path.as_deref(), plugins::untitled(tab.mode));
                 let divider = !active && index + 1 != active_index && index + 1 != tab_count;
                 (index, tab.path.clone(), tab_title, active, pinned, divider)
             })

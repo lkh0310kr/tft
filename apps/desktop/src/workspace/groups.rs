@@ -18,9 +18,7 @@ pub(super) struct ClosedTabHistory {
 }
 
 impl ClosedTabHistory {
-    fn remember(&mut self, ix: usize, tab: Tab) {
-        // Empty tabs are not worth bringing back.
-        let restorable = tab.path.is_some() || tab.mode.traits().tool;
+    fn remember(&mut self, ix: usize, tab: Tab, restorable: bool) {
         self.shared.remember(ix, tab, restorable);
     }
 
@@ -499,7 +497,9 @@ impl Workspace {
     }
 
     pub(super) fn remember_closed(&mut self, ix: usize, tab: Tab) {
-        self.closed_tab_history.remember(ix, tab);
+        let restorable =
+            tab.path.is_some() || self.panes.spec(tab.mode).is_some_and(|spec| spec.tool);
+        self.closed_tab_history.remember(ix, tab, restorable);
     }
 
     /// `workspace:close-others`: every tab but the active one and the

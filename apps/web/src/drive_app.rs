@@ -1976,7 +1976,7 @@ impl DriveApp {
         self.pending_note = None;
         self.vault_id.clear();
         self.vault_name.clear();
-        cx.set_global(Theme::from_appearance(
+        cx.set_global(tft_app::appearance::theme_from_config(
             &AppearanceConfig::default(),
             drive::system_is_dark(),
         ));
@@ -2085,7 +2085,7 @@ impl Render for DriveApp {
             if let Some(vault) = self.pending.take() {
                 self.vault_epoch = self.vault_epoch.wrapping_add(1);
                 self.vault_workspace_epoch = self.vault_workspace_epoch.wrapping_add(1);
-                cx.set_global(Theme::from_appearance(
+                cx.set_global(tft_app::appearance::theme_from_config(
                     &vault.appearance,
                     drive::system_is_dark(),
                 ));

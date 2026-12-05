@@ -13,9 +13,6 @@ name = "tft_shared_ui"
 [dependencies]
 gpui.workspace = true
 anyhow.workspace = true
-formats.workspace = true
-markdown.workspace = true
-mermaid.workspace = true
 workspace-model.workspace = true
 
 [lints]

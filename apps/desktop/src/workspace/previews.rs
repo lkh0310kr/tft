@@ -185,7 +185,7 @@ impl Workspace {
         {
             return;
         }
-        if pending.source.requires_mod(&state.page_preview())
+        if tft_app::page_preview::requires_mod(pending.source, &state.page_preview())
             && !crate::hover_preview::mod_held(&self.preview_state.model.modifiers)
         {
             return;

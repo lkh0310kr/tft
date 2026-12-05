@@ -330,7 +330,7 @@ impl Workspace {
     }
 
     /// Drops every row that describes the open note; panes are not refreshed on the way
-    /// out, so a gone note's outline, backlinks and outgoing links would stay clickable.
+    /// out, so a gone note's outline would stay clickable.
     pub(super) fn forget_history(&mut self, path: &str) {
         let ix = self.active_group_state.history_ix();
         let ix = prune_history(self.active_group_state.history_mut(), ix, path);
@@ -345,7 +345,7 @@ impl Workspace {
             .update(cx, |r, cx| r.scroll_to_offset(offset, cx));
         self.active_editor()
             .update(cx, |e, cx| e.reveal_offset(offset, cx));
-        // An outline row or backlink moved the caret; the keyboard goes where the caret went.
+        // An outline row moved the caret; the keyboard goes where the caret went.
         self.request_focus_main(cx);
     }
 

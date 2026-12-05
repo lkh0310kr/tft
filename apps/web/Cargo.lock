@@ -802,7 +802,6 @@ version = "0.7.0"
 dependencies = [
  "formats",
  "markdown",
- "serde",
  "serde_yaml",
 ]
 
@@ -1578,7 +1577,6 @@ name = "domain"
 version = "0.7.0"
 dependencies = [
  "formats",
- "serde_json",
 ]
 
 [[package]]
@@ -3643,7 +3641,6 @@ dependencies = [
  "ratex-layout",
  "ratex-parser",
  "ratex-types",
- "rust-embed",
 ]
 
 [[package]]
@@ -5149,7 +5146,6 @@ dependencies = [
  "formats",
  "markdown",
  "mermaid",
- "serde_json",
 ]
 
 [[package]]
@@ -5702,10 +5698,7 @@ name = "shared-ui"
 version = "0.7.0"
 dependencies = [
  "anyhow",
- "formats",
  "gpui",
- "markdown",
- "mermaid",
  "workspace-model",
 ]
 
@@ -7718,9 +7711,6 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "workspace-model"
 version = "0.7.0"
-dependencies = [
- "formats",
-]
 
 [[package]]
 name = "writeable"

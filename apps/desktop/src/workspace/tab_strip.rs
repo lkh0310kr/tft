@@ -13,13 +13,42 @@ use gpui::{
 };
 use std::time::Instant;
 
+#[cfg(test)]
 pub(super) trait TabTitle {
     fn title(&self) -> SharedString;
 }
 
+#[cfg(test)]
 impl TabTitle for Tab {
     fn title(&self) -> SharedString {
-        if let Some(title) = self
+        let fallback = if matches!(self.mode, PaneKind::EDITOR | PaneKind::EMPTY) {
+            "New tab"
+        } else {
+            self.mode.as_str()
+        };
+        self.view_state
+            .as_ref()
+            .and_then(|state| state.get("title"))
+            .and_then(serde_json::Value::as_str)
+            .map_or_else(
+                || leaf_title(self.path.as_deref(), fallback),
+                |title| title.into(),
+            )
+    }
+}
+
+impl Workspace {
+    pub(super) fn tab_title(&self, tab: &Tab) -> SharedString {
+        let fallback = self
+            .panes
+            .spec(tab.mode)
+            .and_then(|spec| spec.untitled)
+            .unwrap_or(if matches!(tab.mode, PaneKind::EDITOR | PaneKind::EMPTY) {
+                "New tab"
+            } else {
+                tab.mode.as_str()
+            });
+        if let Some(title) = tab
             .view_state
             .as_ref()
             .and_then(|state| state.get("title"))
@@ -27,13 +56,25 @@ impl TabTitle for Tab {
         {
             return title.to_string().into();
         }
-        leaf_title(self.path.as_deref(), self.mode)
+        leaf_title(tab.path.as_deref(), fallback)
+    }
+
+    pub(super) fn leaf_title(&self, path: Option<&str>, mode: PaneKind) -> SharedString {
+        let fallback = self
+            .panes
+            .spec(mode)
+            .and_then(|spec| spec.untitled)
+            .unwrap_or(if matches!(mode, PaneKind::EDITOR | PaneKind::EMPTY) {
+                "New tab"
+            } else {
+                mode.as_str()
+            });
+        tft_app::workspace::workspace_leaf_title(path, fallback).into()
     }
 }
 
-/// The name a tab, view header and window title share for a leaf.
-pub(crate) fn leaf_title(path: Option<&str>, mode: PaneKind) -> SharedString {
-    tft_app::workspace::workspace_leaf_title(path, mode).into()
+fn leaf_title(path: Option<&str>, untitled: &str) -> SharedString {
+    tft_app::workspace::workspace_leaf_title(path, untitled).into()
 }
 
 impl Workspace {
@@ -131,7 +172,7 @@ impl Workspace {
                     // No divider between the last tab and the new-tab
                     // button: that 1 px line read as a stray border.
                     let divider = !active && ix + 1 != active_ix && ix + 1 != tabs.len();
-                    let title = tab.title();
+                    let title = self.tab_title(tab);
                     let drag = TabDrag {
                         source: tft_app::TabDragSource {
                             group_id: group,

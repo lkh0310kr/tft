@@ -1,6 +1,5 @@
 //! Pure encoding of tab and layout state into persisted workspace JSON.
 
-use super::tab_strip::TabTitle;
 use serde_json::{json, Map, Value};
 use tft_app::{Layout, PaneKind, SplitDirection, Tab};
 
@@ -145,7 +144,14 @@ pub(crate) fn leaf_json(tab: &Tab, spec: PaneSpec) -> Value {
         PaneKind::EDITOR => "editing",
         kind => kind.as_str(),
     };
-    let title = tab.title();
+    let fallback =
+        spec.untitled
+            .unwrap_or(if matches!(tab.mode, PaneKind::EDITOR | PaneKind::EMPTY) {
+                "New tab"
+            } else {
+                tab.mode.as_str()
+            });
+    let title = tft_app::workspace::workspace_leaf_title(tab.path.as_deref(), fallback);
     let leaf_type = spec.leaf_type.unwrap_or_else(|| tab.mode.as_str());
     let leaf_icon_name = spec.leaf_icon.unwrap_or("lucide-file");
     let mut leaf = tab

@@ -1,10 +1,9 @@
-use super::attachments::download_modal;
 use super::{
     FocusFiles, GoBack, GoForward, Modal, OpenGraph, OpenSearch, PaneKind, TreeActivate, TreeDown,
     TreeLeft, TreeRight, TreeUp, Workspace,
 };
 use crate::zoom;
-use gpui::{Action, App, ClipboardItem, Context, Focusable, Global, KeyBinding, Window};
+use gpui::{Action, App, Context, Focusable, Global, KeyBinding, Window};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tft_app::SplitDirection;
@@ -12,7 +11,6 @@ use tft_commands::{keystroke, CommandRegistry};
 use tft_formats::FileKind;
 use tft_text::table::TableCommand;
 use tft_text::{BlockInsert, LinePrefix, LinkSyntax};
-use tft_vault::TrashOption;
 
 /// Runs the command with this Obsidian id (bound from the registry's hotkeys).
 #[derive(Debug, Clone, PartialEq, Action)]
@@ -58,8 +56,6 @@ pub const EDITOR_ONLY: &[&str] = &[
     "editor:set-heading-2",
     "editor:set-heading-3",
     "editor:set-heading-4",
-    "editor:set-heading-5",
-    "editor:set-heading-6",
     "editor:swap-line-down",
     "editor:swap-line-up",
     "editor:toggle-blockquote",
@@ -81,12 +77,7 @@ pub const EDITOR_ONLY: &[&str] = &[
 
 /// The ids that act on the active file, offered only while one is open
 /// (Obsidian 1.15.0's empty-tab palette listed none of them).
-pub const ACTIVE_FILE_ONLY: &[&str] = &[
-    "workspace:copy-path",
-    "workspace:copy-full-path",
-    "open-with-default-app:open",
-    "open-with-default-app:show",
-];
+pub const ACTIVE_FILE_ONLY: &[&str] = &["workspace:copy-path", "open-with-default-app:open"];
 
 /// Command ids the workspace can run; the palette lists only these, as Obsidian hides failed checks.
 pub const RUNNABLE: &[&str] = &[
@@ -123,8 +114,6 @@ pub const RUNNABLE: &[&str] = &[
     "editor:set-heading-2",
     "editor:set-heading-3",
     "editor:set-heading-4",
-    "editor:set-heading-5",
-    "editor:set-heading-6",
     "editor:indent-list",
     "editor:unindent-list",
     "editor:delete-paragraph",
@@ -142,7 +131,6 @@ pub const RUNNABLE: &[&str] = &[
     "canvas:new-file",
     "markdown:add-metadata-property",
     "markdown:add-alias",
-    "markdown:clear-metadata-properties",
     "editor:toggle-fold-properties",
     "editor:context-menu",
     "editor:focus",
@@ -173,7 +161,6 @@ pub const RUNNABLE: &[&str] = &[
     "files:new-file",
     "files:new-folder",
     "files:move-file",
-    "files:duplicate-file",
     "workspace:edit-file-title",
     "workspace:new-tab",
     "workspace:close",
@@ -207,13 +194,9 @@ pub const RUNNABLE: &[&str] = &[
     "editor:open-link-in-new-window",
     "app:delete-file",
     "workspace:copy-path",
-    "workspace:copy-full-path",
-    "workspace:show-trash",
     "open-with-default-app:open",
-    "open-with-default-app:show",
     "theme:toggle-light-dark",
     "editor:attach-file",
-    "editor:download-attachments",
     "app:open-file",
     "window:zoom-in",
     "window:zoom-out",
@@ -314,7 +297,6 @@ pub fn bind_keys(cx: &mut App, registry: &CommandRegistry) {
         KeyBinding::new("space", TreeActivate, tree),
     ]);
     crate::reading::view::bind_keys(cx);
-    download_modal::bind_keys(cx);
 }
 
 /// The plugin a command belongs to, when turning that plugin off must also
@@ -427,12 +409,6 @@ impl Workspace {
             "editor:rename-heading" => {
                 if self.editing_or_report(id, window, cx) {
                     self.start_rename_heading(window, cx);
-                }
-            }
-            "markdown:clear-metadata-properties" => {
-                if self.note_has_keys(window, cx) {
-                    self.active_editor()
-                        .update(cx, |e, cx| e.clear_properties(window, cx));
                 }
             }
             "theme:toggle-light-dark" => self.toggle_light_dark(cx),
@@ -565,9 +541,7 @@ impl Workspace {
             "editor:set-heading-1"
             | "editor:set-heading-2"
             | "editor:set-heading-3"
-            | "editor:set-heading-4"
-            | "editor:set-heading-5"
-            | "editor:set-heading-6" => {
+            | "editor:set-heading-4" => {
                 if self.editing_or_report(id, window, cx) {
                     let level = id
                         .rsplit('-')
@@ -624,7 +598,6 @@ impl Workspace {
                 }
             }
             "editor:attach-file" => self.attach_file(window, cx),
-            "editor:download-attachments" => self.start_download_attachments(window, cx),
             "app:open-file" => self.open_file_dialog(window, cx),
             _ if TableCommand::from_id(id).is_some() => {
                 let cmd = TableCommand::from_id(id).expect("checked above");
@@ -684,11 +657,6 @@ impl Workspace {
             "files:move-file" => {
                 if let Some(current) = self.active_group_state.current().map(str::to_owned) {
                     self.start_move(&current, window, cx);
-                }
-            }
-            "files:duplicate-file" => {
-                if let Some(current) = self.active_group_state.current().map(str::to_owned) {
-                    self.duplicate(&current, cx);
                 }
             }
             "workspace:edit-file-title" => {
@@ -766,38 +734,9 @@ impl Workspace {
                     self.report("Copied to your clipboard", cx);
                 }
             }
-            "workspace:copy-full-path" => {
-                if let (Some(state), Some(current)) = (
-                    self.vault_session.state.clone(),
-                    self.active_group_state.current().map(str::to_owned),
-                ) {
-                    let text = full_path_text(state.vault().absolute(&current));
-                    cx.write_to_clipboard(ClipboardItem::new_string(text));
-                    self.report("Copied to your clipboard", cx);
-                }
-            }
-            // "Show trash", offered only under `trashOption: "local"`: the `.trash`
-            // folder, or Obsidian's notice when it is missing.
-            "workspace:show-trash" => {
-                if let Some(state) = self.vault_session.state.clone() {
-                    if state.trash_option() == TrashOption::Local {
-                        let trash = state.vault().absolute(TRASH_FOLDER);
-                        if trash.exists() {
-                            self.show_in_system_explorer(TRASH_FOLDER, cx);
-                        } else {
-                            self.report(missing_file_notice(&full_path_text(trash)), cx);
-                        }
-                    }
-                }
-            }
             "open-with-default-app:open" => {
                 if let Some(current) = self.active_group_state.current().map(str::to_owned) {
                     self.open_in_default_app(&current, cx);
-                }
-            }
-            "open-with-default-app:show" => {
-                if let Some(current) = self.active_group_state.current().map(str::to_owned) {
-                    self.show_in_system_explorer(&current, cx);
                 }
             }
             "app:switch-vault" => self.toggle_vault_menu(cx),
@@ -833,14 +772,6 @@ impl Workspace {
         // The active file's commands are check callbacks: offered only with a note or image open.
         if ACTIVE_FILE_ONLY.contains(&id) {
             return self.active_group_state.current().is_some();
-        }
-        // "Show trash" only where there is a trash of the vault's own.
-        if id == "workspace:show-trash" {
-            return self
-                .vault_session
-                .state
-                .as_ref()
-                .is_some_and(|state| state.trash_option() == TrashOption::Local);
         }
         // "Focus on last note" whenever a Markdown leaf exists, in any mode or tab.
         if id == "editor:focus" {
@@ -977,16 +908,6 @@ pub(super) fn full_path_text(absolute: PathBuf) -> String {
         .unwrap_or(absolute)
         .to_string_lossy()
         .into_owned()
-}
-
-/// The vault's own trash folder, at the vault root, where
-/// `trashOption: "local"` moves a deleted file.
-pub(super) const TRASH_FOLDER: &str = ".trash";
-
-/// Obsidian's notice for a path that is not there, as "Show trash" showed
-/// it with no `.trash` folder: the absolute path in curly quotes.
-pub(super) fn missing_file_notice(absolute: &str) -> String {
-    format!("The file or folder \u{201c}{absolute}\u{201d} does not exist.")
 }
 
 /// Whether any of `leaves` is a Markdown leaf, which is what

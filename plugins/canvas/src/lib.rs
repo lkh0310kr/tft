@@ -42,7 +42,9 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
     manifest: PluginManifest {
         panes: &[PaneContribution {
             kind: PaneKind::CANVAS,
-            spec: PaneSpec::new(PaneScope::PerTab).missing("The canvas is loading"),
+            spec: PaneSpec::new(PaneScope::PerTab)
+                .missing("The canvas is loading")
+                .untitled("canvas"),
             factory: Some(create_canvas_pane),
         }],
         bind_keys: Some(view::bind_keys),

@@ -97,7 +97,10 @@ impl Render for WebWorkspace {
             .flat_map(|group| group.tabs.iter())
             .enumerate()
             .map(|(index, tab)| {
-                let title = tft_app::workspace::workspace_leaf_title(tab.path.as_deref(), tab.mode);
+                let title = tft_app::workspace::workspace_leaf_title(
+                    tab.path.as_deref(),
+                    plugins::untitled(tab.mode),
+                );
                 let active = index == active_index;
                 let divider = !active && index + 1 != active_index && index + 1 != tab_count;
                 (
@@ -123,7 +126,7 @@ impl Render for WebWorkspace {
         );
         let active_title = tft_app::workspace::workspace_leaf_title(
             active_tab.and_then(|tab| tab.path.as_deref()),
-            active_tab.map_or(PaneKind::EDITOR, |tab| tab.mode),
+            plugins::untitled(active_tab.map_or(PaneKind::EDITOR, |tab| tab.mode)),
         );
         let breadcrumbs = tft_app::workspace::workspace_breadcrumbs(
             active_tab.and_then(|tab| tab.path.as_deref()),
@@ -1448,7 +1451,6 @@ impl Render for WebWorkspace {
                     }
                     "markdown:add-metadata-property"
                     | "markdown:add-alias"
-                    | "markdown:clear-metadata-properties"
                     | "editor:toggle-fold-properties" => {
                         this.run_metadata_command(&action.id, window, cx)
                     }
@@ -1484,11 +1486,6 @@ impl Render for WebWorkspace {
                                 parent: String::new(),
                             },
                         ));
-                    }
-                    "files:duplicate-file" => {
-                        if let Some(path) = this.current_path().map(str::to_owned) {
-                            cx.emit(WebWorkspaceEvent::DuplicateFileRequested { path });
-                        }
                     }
                     "app:delete-file" => {
                         if let Some(path) = this.current_path().map(str::to_owned) {

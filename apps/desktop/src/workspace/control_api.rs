@@ -2,7 +2,6 @@
 
 use super::empty_tab::{empty_tab_actions, EmptyAction};
 use super::file_menu;
-use super::tab_strip::TabTitle;
 use super::{context_names, Commands, Modal, PaneKind, PendingOp, Tab, Workspace};
 use crate::files::kind_name;
 use gpui::{App, Context, Window};
@@ -177,7 +176,7 @@ impl Workspace {
             json!(self.active_group_state.history_ix()),
         );
 
-        let tab_json = |t: &Tab| json!({"path": t.path, "mode": t.mode.as_str(), "title": t.title(), "pinned": t.pinned});
+        let tab_json = |t: &Tab| json!({"path": t.path, "mode": t.mode.as_str(), "title": self.tab_title(t), "pinned": t.pinned});
         let tabs = json!({
             "active": self.active_group_state.active_tab,
             "items": self.active_group_state.tab_snapshots().iter().map(tab_json).collect::<Vec<Value>>(),
@@ -366,9 +365,7 @@ impl Workspace {
                 Modal::None => "none",
                 Modal::Switcher => "switcher",
                 Modal::Prompt => "prompt",
-                Modal::CopyResults => "copy-results",
                 Modal::Chooser(_) => "chooser",
-                Modal::Downloads => "download-attachments",
             }),
         );
         // The popout it draws in, by id, or null for the vault window (and
@@ -383,9 +380,7 @@ impl Workspace {
         let view = match self.overlay.modal {
             Modal::Switcher => Some(self.switcher.read(cx).describe(rows, cx)),
             Modal::Prompt => Some(self.prompt.view.read(cx).describe(rows, cx)),
-            Modal::CopyResults => Some(self.copy_results.read(cx).describe()),
             Modal::Chooser(_) => Some(self.chooser.read(cx).describe(rows, cx)),
-            Modal::Downloads => self.describe_downloads(cx),
             Modal::None => None,
         };
         if let Some(Value::Object(view)) = view {

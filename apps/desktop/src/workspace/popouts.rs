@@ -1,12 +1,11 @@
 //! Desktop popout window lifecycle and rendering against the shared Workspace state.
 
 use super::tab_drag::TabDrag;
-use super::tab_strip::TabTitle;
 use super::window_frame::{popout_margin, window_controls, WindowFrame};
 use super::window_node::{WindowBounds, WindowNode};
 use super::{
-    desktop_split, leaf_title, popout_outer_size, popout_placement, Layout, Modal, PaneKind,
-    SplitDirection, Tab, Workspace,
+    desktop_split, popout_outer_size, popout_placement, Layout, Modal, PaneKind, SplitDirection,
+    Tab, Workspace,
 };
 use crate::popout::PopoutWindow;
 use crate::reading::LinkTarget;
@@ -322,9 +321,9 @@ impl Workspace {
             .and_then(|g| self.group_ix(g))
             .and_then(|ix| {
                 let view = self.group_view(ix);
-                view.tabs.get(view.active_tab).map(|t| t.title())
+                view.tabs.get(view.active_tab).map(|t| self.tab_title(t))
             })
-            .unwrap_or_else(|| leaf_title(None, PaneKind::EDITOR))
+            .unwrap_or_else(|| self.leaf_title(None, PaneKind::EDITOR))
     }
 
     /// `workspace:move-to-new-window`: the active tab moves to a popout, which takes the

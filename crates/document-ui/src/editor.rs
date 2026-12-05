@@ -859,7 +859,7 @@ pub struct Editor {
     pub parse_samples: Sample,
     /// Edit-to-decoration latency, including waiting for the background thread.
     pub parse_latency: Sample,
-    /// What the host draws under the note's last line, such as the in-document backlinks block;
+    /// What the host draws under the note's last line;
     /// built at prepaint, so it reads the host's state for that frame.
     footer: Option<crate::reading::view::FooterBuilder>,
     /// The footer's height as last laid out; for scroll maths it belongs to the last line.
@@ -4213,9 +4213,7 @@ impl Editor {
             &item,
             accept,
             self.name.as_ref(),
-            self.buf.text(),
             self.link_options,
-            self.buf.crlf(),
         ) {
             Ok(inserted) => inserted,
             Err(error) => {
@@ -4226,16 +4224,9 @@ impl Editor {
         };
         let range = line_start + trigger.range.start
             ..line_start + trigger.range.end + inserted.text.consume;
-        let mut cursor = range.start + inserted.text.cursor;
+        let cursor = range.start + inserted.text.cursor;
         self.suggest = None;
-        let mut edits = vec![(range.clone(), inserted.text.text)];
-        if let Some(extra) = inserted.own_note {
-            if extra.range.start <= range.start {
-                let grew = extra.text.len() as isize - extra.range.len() as isize;
-                cursor = (cursor as isize + grew).max(0) as usize;
-            }
-            edits.push((extra.range, extra.text));
-        }
+        let edits = vec![(range.clone(), inserted.text.text)];
         self.edit_many(edits, cursor, None, window, cx);
         true
     }
@@ -4603,21 +4594,6 @@ impl Editor {
         }
         cx.notify();
         wrote
-    }
-
-    /// `markdown:clear-metadata-properties`: removes every property, and with
-    /// it the fences, as Obsidian does (`---\na: 1\n---\nbody\n` leaves
-    /// `body\n`).
-    pub fn clear_properties(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.property_field = None;
-        self.selected_pill = None;
-        let Some(block) = self.properties() else {
-            return;
-        };
-        let changes = properties::clear_all(&block.entries);
-        if !changes.is_empty() {
-            self.apply_property_changes(&changes, Some(window), cx);
-        }
     }
 
     /// `editor:toggle-fold-properties`.

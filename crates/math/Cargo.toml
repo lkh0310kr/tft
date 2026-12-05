@@ -18,8 +18,5 @@ ratex-font = { workspace = true }
 ratex-katex-fonts = { workspace = true }
 ab_glyph = { workspace = true }
 
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-rust-embed = { workspace = true, features = ["debug-embed"] }
-
 [lints]
 workspace = true

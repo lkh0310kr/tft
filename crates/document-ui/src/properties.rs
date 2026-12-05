@@ -774,16 +774,6 @@ pub fn alias_field(rows: &[Row]) -> Option<Field> {
         .map(Row::append_field)
 }
 
-/// Every property of the block removed, for `markdown:clear-metadata-properties`.
-/// [`plan`](tft_formats::properties::plan) turns a full set of removals into
-/// one edit that takes the fences with it.
-pub fn clear_all(entries: &[tft_formats::properties::Property]) -> Vec<Change> {
-    entries
-        .iter()
-        .map(|p| Change::Remove { key: p.key.clone() })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1102,21 +1092,6 @@ mod tests {
                 key: "l".into(),
                 value: Value::Text("a, b".into())
             }
-        );
-    }
-
-    #[test]
-    fn clearing_removes_every_property() {
-        let entries = [
-            prop("a", Value::Number(1.0)),
-            prop("b", Value::Text("x".into())),
-        ];
-        assert_eq!(
-            clear_all(&entries),
-            vec![
-                Change::Remove { key: "a".into() },
-                Change::Remove { key: "b".into() }
-            ]
         );
     }
 

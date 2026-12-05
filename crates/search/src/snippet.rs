@@ -118,8 +118,8 @@ pub fn match_lines(text: &str, ranges: &[Range<usize>]) -> Vec<MatchLine> {
 /// The line at `line_offset` with up to `before` lines above and `after`
 /// lines below it, each trimmed and joined with `\n`, the way a result row
 /// reads with "Show more context" on or after its chevrons were pressed.
-/// A blank line ends the context in its direction, as the Backlinks pane's
-/// does. `hits` are the note's hit ranges; the ones on the shown lines come
+/// A blank line ends the context in its direction. `hits` are the note's hit
+/// ranges; the ones on the shown lines come
 /// back mapped into the snippet. The matched line is never windowed here:
 /// context shows whole lines.
 pub fn context_window(

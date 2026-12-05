@@ -3,6 +3,7 @@
 //! Top-level blocks go through a lazily measured `list`; inline content is
 //! one `InteractiveText` per run, with styled and clickable ranges.
 
+use super::callout::{callout_color, callout_icon, highlight_color};
 use super::model::{
     Embed, EmbedKind, HtmlTableExtras, InlineStyle, LinkTarget, Model, RBlock, RItem, RichText,
     Script, Segment, TaskMarker,
@@ -31,7 +32,7 @@ use tft_formats::properties::{PropertiesInDocument, Property, PropertyType};
 use tft_formats::FileKind;
 use tft_highlight::{highlight, Paint};
 use tft_markdown::Alignment;
-use tft_shared_ui::assets::{callout_icon, icon};
+use tft_shared_ui::assets::icon;
 use tft_shared_ui::keymap;
 use tft_shared_ui::theme::Theme;
 
@@ -661,9 +662,7 @@ pub struct HoverHost {
     pub current: Rc<std::cell::Cell<Option<(usize, usize)>>>,
 }
 /// What a host draws under a note at the width given (the readable line or the
-/// view less padding): the backlinks block of
-/// `backlink:toggle-backlinks-in-document`, in `.cm-sizer` or `.mod-footer`.
-/// Built during layout, so it reads the host as it is that frame.
+/// view less padding). Built during layout, so it reads the host as it is that frame.
 pub type FooterBuilder = Rc<dyn Fn(f32, &mut Window, &mut App) -> Option<AnyElement>>;
 /// What a foldable callout's title does when clicked, by title id.
 pub type ToggleHandler = Rc<dyn Fn(usize, &mut App)>;
@@ -2211,7 +2210,7 @@ impl<'a> Renderer<'a> {
                 title,
                 children,
             } => {
-                let color = t.callout_color(kind);
+                let color = callout_color(t, kind);
                 let foldable = fold.is_some();
                 let flipped = self.toggled.contains(&title.id);
                 let collapsed = fold.unwrap_or(false) != flipped;
@@ -4037,7 +4036,7 @@ impl<'a> Renderer<'a> {
         }
         if s.highlight {
             h.background_color = Some(match s.highlight_color {
-                Some(c) => t.highlight_color(c),
+                Some(c) => highlight_color(t, c),
                 None => k.highlight_background,
             });
         }

@@ -15,7 +15,7 @@ impl WebWorkspace {
         source: tft_app::page_preview::Source,
         cx: &mut Context<Self>,
     ) {
-        let requires_mod = source.requires_mod(&self.page_preview_config);
+        let requires_mod = tft_app::page_preview::requires_mod(source, &self.page_preview_config);
         if over {
             let Some(node) = node.filter(|node| {
                 matches!(
@@ -66,7 +66,7 @@ impl WebWorkspace {
         depth: usize,
         cx: &mut Context<Self>,
     ) {
-        let requires_mod = source.requires_mod(&self.page_preview_config);
+        let requires_mod = tft_app::page_preview::requires_mod(source, &self.page_preview_config);
         let Some(hover) = hover else {
             self.hovered_preview_link = None;
             self.arm_file_preview_hide(cx);

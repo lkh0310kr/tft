@@ -26,7 +26,9 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
     manifest: PluginManifest {
         panes: &[PaneContribution {
             kind: PaneKind::PDF,
-            spec: PaneSpec::new(PaneScope::PerTab).missing("The PDF is loading"),
+            spec: PaneSpec::new(PaneScope::PerTab)
+                .missing("The PDF is loading")
+                .untitled("pdf"),
             factory: Some(create_pane),
         }],
         bind_keys: Some(tft_pdf_view::view::bind_keys),

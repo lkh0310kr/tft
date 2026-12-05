@@ -215,8 +215,7 @@ pub enum FilesEvent {
 }
 
 /// The [`FilesEvent`] a menu row's pick stands for, on the row the menu
-/// was opened on. `None` for a pick the Files menus never offer
-/// ([`Pick::RevealInNavigation`] is the Backlinks pane's).
+/// was opened on. `None` for a pick the Files menus never offer.
 fn event_for(pick: Pick, target: &Target) -> Option<FilesEvent> {
     use FilesEvent as E;
     let path = || target.path().to_string();

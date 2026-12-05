@@ -648,24 +648,6 @@ impl VaultState {
         )
     }
 
-    /// Writes a block id into `path`, a note the user is not editing. The bytes
-    /// on disk must be the bytes the insertion was planned against; the watcher re-indexes.
-    pub fn write_block_id(
-        &self,
-        path: &str,
-        before: &str,
-        insertion: &tft_suggest::blocks::IdInsertion,
-    ) -> Result<(), String> {
-        let absolute = self.vault().write_path(path).map_err(|e| e.to_string())?;
-        let on_disk = std::fs::read_to_string(&absolute)
-            .map_err(|e| format!("Could not read {path}: {e}"))?;
-        if on_disk != before {
-            return Err(format!("{path} changed on disk; no id was written"));
-        }
-        tft_vault::write_no_follow(&absolute, insertion.applied(&on_disk).as_bytes())
-            .map_err(|e| format!("Could not write {path}: {e}"))
-    }
-
     /// Renames or moves a file or folder, rewrites links to it when `update_links`,
     /// and brings the index up to date.
     pub fn rename(

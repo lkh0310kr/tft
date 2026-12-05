@@ -35,7 +35,10 @@ pub const PLUGIN: Plugin<PaneFactory> = Plugin {
             kind: PaneKind::TERMINAL,
             spec: PaneSpec::new(PaneScope::PerTab)
                 .leaf_type("empty")
-                .missing("The terminal is not running"),
+                .missing("The terminal is not running")
+                .tool()
+                .opens_links_new_tab()
+                .untitled("Terminal"),
             factory: Some(create_pane),
         }],
         bind_keys: Some(bind_keys),

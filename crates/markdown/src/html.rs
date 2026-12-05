@@ -13,6 +13,9 @@ use crate::ast::*;
 use std::borrow::Cow;
 use std::fmt::Write;
 
+mod color;
+pub use color::parse_color;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HtmlOptions {
     /// Emit 기준 앱's reading-view classes and attributes.

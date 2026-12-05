@@ -486,7 +486,7 @@ impl WebWorkspace {
                             tft_shared_ui::ui::file_tree_sort_item(
                                 "web-search-sort-option",
                                 index,
-                                order.label(),
+                                tft_shared_ui::design::sort_order_label(order),
                                 order == sort,
                                 theme,
                             )
@@ -574,7 +574,7 @@ impl WebWorkspace {
                                     .cursor_pointer()
                                     .hover(|style| style.bg(tokens.background_modifier_hover))
                                     .text_color(tokens.text_normal)
-                                    .child(sort.label())
+                                    .child(tft_shared_ui::design::sort_order_label(sort))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.search_sort_menu_open = !this.search_sort_menu_open;
                                         cx.notify();

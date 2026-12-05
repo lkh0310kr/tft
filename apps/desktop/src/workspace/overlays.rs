@@ -3,9 +3,8 @@
 use super::notices::NOTICE_LIFETIME;
 use super::{ChooserPurpose, PendingOp, Workspace};
 use crate::theme::Theme;
-use gpui::{div, prelude::*, px, Context, Focusable, Pixels, SharedString, Window};
+use gpui::{div, prelude::*, px, Context, Pixels, SharedString, Window};
 use tft_app::prompt::PromptSpec;
-use tft_search::copy_results::CopyEntry;
 
 /// The modal overlay currently shown by the Desktop workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,8 +13,6 @@ pub(super) enum Modal {
     Switcher,
     Prompt,
     Chooser(ChooserPurpose),
-    CopyResults,
-    Downloads,
 }
 
 /// Modal selection and the window it is anchored to share one overlay lifecycle.
@@ -177,16 +174,10 @@ impl Workspace {
         }
         match self.overlay.modal {
             Modal::None => None,
-            Modal::Switcher
-            | Modal::Prompt
-            | Modal::Chooser(_)
-            | Modal::Downloads
-            | Modal::CopyResults => {
+            Modal::Switcher | Modal::Prompt | Modal::Chooser(_) => {
                 let child: gpui::AnyElement = match self.overlay.modal {
                     Modal::Switcher => self.switcher.clone().into_any_element(),
                     Modal::Chooser(_) => self.chooser.clone().into_any_element(),
-                    Modal::Downloads => self.downloads_element()?,
-                    Modal::CopyResults => self.copy_results.clone().into_any_element(),
                     _ => self.prompt.view.clone().into_any_element(),
                 };
                 Some(
@@ -219,19 +210,5 @@ impl Workspace {
             let mode = self.active_group_state.mode();
             self.set_mode(mode, window, cx);
         }
-    }
-
-    /// "Copy search results" from the Search pane's count menu.
-    pub(super) fn open_copy_results(
-        &mut self,
-        entries: Vec<CopyEntry>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.close_editor_suggest(cx);
-        self.copy_results.update(cx, |m, cx| m.open(entries, cx));
-        self.overlay.modal = Modal::CopyResults;
-        window.focus(&self.copy_results.focus_handle(cx), cx);
-        cx.notify();
     }
 }

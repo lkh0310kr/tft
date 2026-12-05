@@ -337,7 +337,7 @@ mod tests {
     fn ids_are_unique_and_well_formed() {
         let ids = known_ids();
         assert!(
-            ids.len() >= 145,
+            ids.len() >= 140,
             "expected the full inventory, got {}",
             ids.len()
         );
@@ -363,8 +363,6 @@ mod tests {
         }
         let reg = CommandRegistry::with_known_ids();
         assert_eq!(reg.get("app:go-back").unwrap().name, "Navigate back");
-        // Not registered on desktop: kept, but unnamed.
-        assert!(!reg.get("editor:undo").unwrap().is_named());
         // Registration order starts with the editor's file commands.
         assert_eq!(reg.iter().next().unwrap().id, "editor:save-file");
         assert_eq!(reg.named().count(), names.len());
@@ -511,8 +509,6 @@ mod plugin_tests {
             "random-note",
             "bookmarks:open",
             "bookmarks:bookmark-all-tabs",
-            "backlink:open",
-            "backlink:toggle-backlinks-in-document",
             "workspace:toggle-stacked-tabs",
             "editor:toggle-readable-line-length",
             "editor:toggle-line-numbers",

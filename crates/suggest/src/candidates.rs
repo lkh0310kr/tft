@@ -5,7 +5,6 @@
 //! link targets. An empty query is ordered by modification time, newest
 //! first; a query is fuzzy matched.
 
-use crate::blocks::Placement;
 use crate::trigger::{Kind, Triggered};
 use std::ops::Range;
 use tft_cache::{frontmatter_aliases, MetadataCache};
@@ -26,10 +25,6 @@ pub struct Vault<'a> {
     pub source: &'a str,
     /// `showUnsupportedFiles`: whether files TFT has no view for are offered.
     pub show_unsupported: bool,
-    /// A note's text, for the labels a block row reads. Only a `#^` query
-    /// asks for it, so the common `[[` keystroke costs nothing. The same
-    /// shape as the `texts` the rename planner takes.
-    pub text: &'a dyn Fn(&str) -> Option<String>,
     /// `userIgnoreFilters`: the files a query offers last, and an empty
     /// query not at all.
     pub excluded: &'a ExcludeFilters,
@@ -49,26 +44,11 @@ pub enum Item {
         heading: String,
         level: u8,
     },
-    /// A block of a file. `path` is empty for a block of the note being
-    /// edited (`[[#^`).
-    Block { path: String, id: BlockId },
     /// A tag, without its `#`.
     Tag { tag: String },
     /// The query as typed: a note that does not exist yet, or display text
     /// after a `|` that is not one of the target's aliases.
     Literal,
-}
-
-/// The id a block row links by: the one it carries, or the one that has to
-/// be written into the target note before the link can be made.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BlockId {
-    Existing(String),
-    /// Where the block ends in the target's text, and how an id goes in.
-    New {
-        end: usize,
-        placement: Placement,
-    },
 }
 
 /// One row of the popup.
@@ -131,7 +111,7 @@ fn link_suggestions(query: &str, v: &Vault<'_>) -> Vec<Suggestion> {
         return alias_suggestions(parsed.path, alias, v);
     }
     match parsed.subpath {
-        Some(Subpath::Block(query)) => block_suggestions(parsed.path, query, v),
+        Some(Subpath::Block(_)) => Vec::new(),
         Some(Subpath::Headings(headings)) => {
             heading_suggestions(parsed.path, headings.last().copied().unwrap_or(""), v)
         }
@@ -247,121 +227,6 @@ fn heading_suggestions(path: &str, query: &str, v: &Vault<'_>) -> Vec<Suggestion
         out.push(s);
     }
     out
-}
-
-/// The blocks of the note the query points at that already carry an id, in
-/// document order.
-///
-/// Obsidian also offers blocks with no id and writes one into the target
-/// note when such a row is accepted. TFT offers only the rows it can
-/// link to without touching another file; the rest wait for the commit that
-/// writes ids.
-fn block_suggestions(path: &str, query: &str, v: &Vault<'_>) -> Vec<Suggestion> {
-    let target = match target_note(path, v) {
-        Some(t) => t,
-        None => return Vec::new(),
-    };
-    let Some(meta) = v.cache.file(&target) else {
-        return Vec::new();
-    };
-    let text = (v.text)(&target).unwrap_or_default();
-    let shown_path = if path.is_empty() {
-        String::new()
-    } else {
-        target.clone()
-    };
-    // Every block of the note in document order: the sections Obsidian
-    // writes an id onto, and a list's items rather than the list itself.
-    let sections = meta.sections.iter().filter_map(|s| {
-        let placement = Placement::of(s.kind)?;
-        Some((s.position, s.id.clone(), placement))
-    });
-    let items = meta
-        .list_items
-        .iter()
-        .map(|i| (i.position, i.id.clone(), Placement::Inline));
-    let mut rows: Vec<(usize, Suggestion)> = Vec::new();
-    for (position, carried, placement) in sections.chain(items) {
-        let label = block_label(&text, position.start.offset..position.end.offset);
-        if label.is_empty() {
-            continue;
-        }
-        let id = match carried {
-            Some(id) => BlockId::Existing(id),
-            None => BlockId::New {
-                end: position.end.offset,
-                placement,
-            },
-        };
-        let detail = match &id {
-            BlockId::Existing(id) => Some(format!("^{id}")),
-            BlockId::New { .. } => None,
-        };
-        let item = Item::Block {
-            path: shown_path.clone(),
-            id: id.clone(),
-        };
-        let mut s = Suggestion::new(item, label.clone(), detail);
-        if !query.is_empty() {
-            // A caret query is matched as a substring, not fuzzily the way
-            // a file query is: Obsidian offers `A paragraph.` for `^ara`
-            // and does not offer `Some text with ...`, which a subsequence
-            // match would. It matches the block's text or the id it
-            // carries, either way and whatever the case.
-            let by_id = match &id {
-                BlockId::Existing(id) => contains_fold(id, query).is_some(),
-                BlockId::New { .. } => false,
-            };
-            match contains_fold(&label, query) {
-                Some(range) => s.ranges = vec![range],
-                None if by_id => {}
-                None => continue,
-            }
-        }
-        rows.push((position.start.offset, s));
-    }
-    // A list and its only item can start at the same byte; the item wins,
-    // being the row Obsidian offers.
-    rows.sort_by_key(|(at, _)| *at);
-    rows.dedup_by(|a, b| a.0 == b.0);
-    rows.into_iter().map(|(_, s)| s).collect()
-}
-
-/// Where `needle` sits in `hay`, ignoring case. ASCII-folded, which is
-/// what a block id and the text around one are in practice.
-fn contains_fold(hay: &str, needle: &str) -> Option<Range<usize>> {
-    let (h, n) = (hay.to_lowercase(), needle.to_lowercase());
-    // Lowercasing can change byte lengths, so the hit is mapped back by
-    // walking the original's char boundaries.
-    let at = h.find(&n)?;
-    let prefix_chars = h[..at].chars().count();
-    let start = hay
-        .char_indices()
-        .nth(prefix_chars)
-        .map(|(i, _)| i)
-        .unwrap_or(hay.len());
-    let len_chars = n.chars().count();
-    let end = hay[start..]
-        .char_indices()
-        .nth(len_chars)
-        .map(|(i, _)| start + i)
-        .unwrap_or(hay.len());
-    Some(start..end)
-}
-
-/// What a block row reads: the block's own text with the `^id` taken off,
-/// since the id is shown beside it rather than in it.
-fn block_label(text: &str, span: Range<usize>) -> String {
-    let raw = text.get(span).unwrap_or_default().trim();
-    let stripped = match raw.rsplit_once('^') {
-        Some((before, id))
-            if !id.is_empty() && id.chars().all(|c| c.is_alphanumeric() || c == '-') =>
-        {
-            before.trim_end()
-        }
-        _ => raw,
-    };
-    stripped.trim().to_string()
 }
 
 /// The note a `#` or `#^` query points at: the one named, or the one being

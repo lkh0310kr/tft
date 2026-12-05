@@ -413,8 +413,8 @@ fn handle(
             ctl.workspace(|ws, window, cx| {
                 // Every pane is keyed on the vault's own spelling of the
                 // path; the caller's is only a request for it. Opening the
-                // raw string instead would leave the Files view, the
-                // backlinks and the outline looking up a key nothing has.
+                // raw string instead would leave the Files view and outline
+                // looking up a key nothing has.
                 let key = ws
                     .vault_file_path(path)
                     .ok_or_else(|| format!("no such file in the vault: {path}"))?;
